@@ -63,6 +63,10 @@ def lottery_view(request):
     return render(request, 'lottery.html', context)
 
 
+def puzzle_arcade_view(request):
+    return render(request, 'puzzle-arcade.html')
+
+
 def exchange_rate_view(request):
 
     return render(request, 'exchange-rate.html')
