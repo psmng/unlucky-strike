@@ -20,6 +20,7 @@ class PuzzleArcadeTests(TestCase):
             ("game_solitaire", "game-solitaire.html"),
             ("image_compressor", "image-compressor.html"),
             ("pdf_tools", "pdf-tools.html"),
+            ("hwp_converter", "hwp-converter.html"),
         )
         for route_name, template_name in pages:
             with self.subTest(route_name=route_name):

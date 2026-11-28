@@ -91,6 +91,10 @@ def pdf_tools_view(request):
     return render(request, 'pdf-tools.html')
 
 
+def hwp_converter_view(request):
+    return render(request, 'hwp-converter.html')
+
+
 def exchange_rate_view(request):
 
     return render(request, 'exchange-rate.html')
