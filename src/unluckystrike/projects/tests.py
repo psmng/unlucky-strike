@@ -112,8 +112,19 @@ class PuzzleArcadeTests(TestCase):
         response.json.return_value = {"status": "020", "message": "rate limit"}
         with override_settings(DART_API_KEY="test-key"):
             with patch("projects.dart.requests.get", return_value=response):
-                with self.assertRaises(DartAPIError):
+                with self.assertRaises(DartAPIError) as raised:
                     get_recent_disclosures()
+        self.assertEqual(raised.exception.status_code, "020")
+
+    def test_dashboard_shows_safe_dart_error_code(self):
+        with override_settings(DART_API_KEY="test-key"):
+            with patch(
+                "projects.views.get_recent_disclosures",
+                side_effect=DartAPIError("OpenDART rejected the request.", "010"),
+            ):
+                response = self.client.get(reverse("finance_dashboard"))
+
+        self.assertContains(response, "OpenDART 오류 코드 010")
 
     def test_etf_pages_show_finance_disclaimer(self):
         response = self.client.get(reverse("etf"))

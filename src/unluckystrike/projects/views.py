@@ -33,10 +33,21 @@ def finance_dashboard_view(request):
         try:
             feed = get_recent_disclosures()
         except DartAPIError as error:
-            logger.warning("OpenDART disclosure request failed: %s", error)
+            logger.warning(
+                "OpenDART disclosure request failed (status=%s): %s",
+                error.status_code,
+                error,
+            )
+            if error.status_code:
+                error_message = (
+                    f"OpenDART 오류 코드 {error.status_code}입니다. "
+                    "인증키, 접근 IP, API 사용 한도를 확인하세요."
+                )
+            else:
+                error_message = "공시 데이터를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요."
             context.update({
                 "disclosure_state": "error",
-                "disclosure_error": "공시 데이터를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+                "disclosure_error": error_message,
             })
         else:
             context.update({

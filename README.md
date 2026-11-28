@@ -269,6 +269,20 @@ exchange-rate/rate/commodity feeds still need separate data-provider choices,
 credentials where required, and their own implementations. Do not describe
 those sections as live until their provider feeds are connected and validated.
 
+If the dashboard reports an OpenDART error code, verify that the web process
+received the key without printing the secret:
+
+```sh
+docker compose -f docker-compose.dev.yml exec -T web \
+  python -c 'import os; print(bool(os.environ.get("DART_API_KEY")))'
+```
+
+`False` means the key is not in that running container's environment. Update
+the correct Compose `env_file` and recreate the container; a simple restart
+does not reload changed environment variables. If it is `True`, use the
+displayed OpenDART response code to check key validity, access restrictions,
+and request limits in the official API guide.
+
 ## Operations
 
 ### Back up blog data
