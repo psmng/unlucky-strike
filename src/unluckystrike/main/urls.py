@@ -21,7 +21,12 @@ from django.contrib.sitemaps.views import sitemap
 
 from . import settings
 
-from main.sitemaps import StaticViewSitemap, PostSiteMap, CategorySiteMap
+from main.sitemaps import (
+    StaticViewSitemap,
+    ProjectViewSitemap,
+    PostSiteMap,
+    CategorySiteMap,
+)
 
 from django.views.generic import TemplateView
 
@@ -48,6 +53,7 @@ sitemaps = {
     'blog': PostSiteMap,
     'category': CategorySiteMap,
     'static': StaticViewSitemap,
+    'projects': ProjectViewSitemap,
 }
 
 # admin page custom
