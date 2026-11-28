@@ -1,5 +1,8 @@
+from django.conf import settings
 from django.shortcuts import render, get_object_or_404
+from django.utils import timezone
 from projects.models import Project, ETF, Dividend
+from projects.dart import DartAPIError, get_recent_disclosures
 
 from rest_framework.parsers import JSONParser
 from rest_framework.views import APIView
@@ -7,12 +10,43 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from datetime import datetime
+import logging
 import random
 import requests, json, subprocess
+
+logger = logging.getLogger(__name__)
+
 
 # Create your views here.
 def project_index(request):
     return render(request, 'project_index.html')
+
+
+def finance_dashboard_view(request):
+    context = {
+        "disclosure_state": "not_configured",
+        "disclosures": [],
+        "disclosure_error": "",
+        "disclosure_retrieved_at": "",
+    }
+    if settings.DART_API_KEY:
+        try:
+            feed = get_recent_disclosures()
+        except DartAPIError as error:
+            logger.warning("OpenDART disclosure request failed: %s", error)
+            context.update({
+                "disclosure_state": "error",
+                "disclosure_error": "공시 데이터를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+            })
+        else:
+            context.update({
+                "disclosure_state": "ready" if feed["disclosures"] else "empty",
+                "disclosures": feed["disclosures"],
+                "disclosure_retrieved_at": feed["retrieved_at"],
+            })
+
+    context["today"] = timezone.localdate()
+    return render(request, 'finance-dashboard.html', context)
 
 
 def project_detail(request, project):

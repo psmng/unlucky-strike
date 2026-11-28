@@ -17,7 +17,7 @@
     <h2 id="project">Projects</h2>
     <p>실험과 도구를 모은 프로젝트 목록입니다.</p>
   </div>
-  <span class="project-total">13 projects</span>
+  <span class="project-total">14 projects</span>
 </header>
 
 <div class="project-toolbar" aria-label="프로젝트 탐색">
@@ -71,10 +71,17 @@
   </article>
 
   <article class="project-card" data-category="data" data-search="etf analytics dividend finance stock market data 배당 금융">
-    <span class="project-category">Data</span>
-    <h3>ETF Analytics</h3>
-    <p>ETF 정보와 배당 데이터를 조회하고 시각화합니다.</p>
+    <span class="project-category">Finance / Dividends</span>
+    <h3>배당 · ETF</h3>
+    <p>ETF 정보와 배당 지급 이력을 조회하고 시각화합니다.</p>
     <a class="project-link" href="/projects/etf">프로젝트 보기 <span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="project-card" data-category="data" data-search="finance dashboard dart disclosure ipo calendar delayed stock quote exchange rate interest rate commodity 금융 대시보드 공시 캘린더 시세 환율 금리 원자재">
+    <span class="project-category">Finance / Dashboard</span>
+    <h3>금융 정보 허브</h3>
+    <p>공시, 일정, 지연 시세와 거시지표를 한곳에서 살펴보는 금융 대시보드입니다.</p>
+    <a class="project-link" href="{% url 'finance_dashboard' %}">대시보드 보기 <span aria-hidden="true">→</span></a>
   </article>
 
   <article class="project-card" data-category="system" data-search="system monitoring cpu memory disk network uptime 시스템 모니터링">

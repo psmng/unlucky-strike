@@ -3,6 +3,7 @@ from . import views
 
 urlpatterns = [
     path('', views.project_index, name="project_index"),
+    path('finance/', views.finance_dashboard_view, name='finance_dashboard'),
     path('puzzle-arcade/', views.puzzle_arcade_view, name='puzzle_arcade'),
     path('puzzle-arcade/2048/', views.game_2048_view, name='game_2048'),
     path('puzzle-arcade/minesweeper/', views.game_minesweeper_view, name='game_minesweeper'),

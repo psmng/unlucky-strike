@@ -25,6 +25,8 @@ application.
   draft/published states.
 - **Gallery**: Galleries, ordered photos, tags, likes, and comments.
 - **Projects**: Project pages and ETF, dividend, and currency data.
+- **Finance dashboard**: Recent DART disclosures through OpenDART when an API
+  key is configured; other market feeds require their own providers.
 - **Administration**: Django Admin for managing users and application data.
 - **SEO and API documentation**: Sitemap, `robots.txt`, `ads.txt`, Swagger UI,
   and ReDoc.
@@ -222,10 +224,50 @@ docker compose run --rm --no-deps certbot renew --dry-run
 | `SQL_DATABASE` | Database name or SQLite file path |
 | `SQL_USER` / `SQL_PASSWORD` | Database credentials |
 | `SQL_HOST` / `SQL_PORT` | Database network location |
+| `DART_API_KEY` | OpenDART API key used to retrieve recent disclosures |
 
 Static files are collected into `.static` and uploaded files are stored in
 `.media`. In production, both directories are shared between the `web` and
 `nginx` containers through named volumes.
+
+### Enable real DART disclosure data
+
+1. Register for an OpenDART account and issue an API key from the
+   [OpenDART portal](https://opendart.fss.or.kr/). The
+   [disclosure search API](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001)
+   requires this key.
+2. Add the key to the ignored environment file used by the web container:
+   `src/unluckystrike/.env.dev` for development or
+   `src/unluckystrike/.env.prod` for production:
+
+   ```dotenv
+   DART_API_KEY=your_40_character_key
+   ```
+
+   Never commit the key or paste it into source code. For a local process
+   outside Docker, export `DART_API_KEY` in its environment instead.
+3. Recreate the web container so it receives the new environment, then open
+   `/projects/finance/`:
+
+   ```sh
+   cd src
+   docker compose -f docker-compose.dev.yml up -d --force-recreate web
+   ```
+
+   For production, run `docker compose up -d --force-recreate web` from `src`.
+   Restart a local non-Docker Django process after exporting the variable.
+
+The dashboard queries the last seven calendar days, shows up to ten results
+ordered newest-first, and caches successful responses for ten minutes. Each
+record links to its original DART filing. If the key is missing or OpenDART
+returns an error, the page reports that state rather than showing fabricated
+data.
+
+This connection covers recent disclosures only. DART keyword/company alert
+delivery, AI summaries, IPO/dividend calendars, delayed quotes, and
+exchange-rate/rate/commodity feeds still need separate data-provider choices,
+credentials where required, and their own implementations. Do not describe
+those sections as live until their provider feeds are connected and validated.
 
 ## Operations
 

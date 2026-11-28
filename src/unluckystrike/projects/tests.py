@@ -1,6 +1,18 @@
-from django.test import TestCase
+from datetime import date
+from unittest.mock import Mock, patch
+
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from main.sitemaps import ProjectViewSitemap
+from projects.dart import (
+    DART_CACHE_KEY,
+    DartAPIError,
+    DartConfigurationError,
+    get_recent_disclosures,
+)
+from projects.models import Currency, Dividend, ETF
 
 
 class PuzzleArcadeTests(TestCase):
@@ -10,9 +22,11 @@ class PuzzleArcadeTests(TestCase):
         self.assertIn("hwp_converter", names)
         self.assertIn("pdf_tools", names)
         self.assertIn("puzzle_arcade", names)
+        self.assertIn("finance_dashboard", names)
         self.assertNotIn("project_detail", names)
         self.assertNotIn("system_monitoring_api", names)
         self.assertIn("/projects/hwp-converter/", ProjectViewSitemap().location("hwp_converter"))
+        self.assertIn("/projects/finance/", ProjectViewSitemap().location("finance_dashboard"))
 
     def test_project_index_renders_portfolio_layout(self):
         response = self.client.get(reverse("project_index"))
@@ -21,6 +35,104 @@ class PuzzleArcadeTests(TestCase):
         self.assertTemplateUsed(response, "project_index.html")
         self.assertContains(response, "Projects")
         self.assertContains(response, "PDF Tools")
+        self.assertContains(response, "금융 정보 허브")
+
+    @override_settings(DART_API_KEY="")
+    def test_finance_dashboard_lists_features_and_disclaimer(self):
+        response = self.client.get(reverse("finance_dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "finance-dashboard.html")
+        self.assertContains(response, "DART 최신 공시")
+        self.assertContains(response, "공시 핵심 요약")
+        self.assertContains(response, "배당 · 공모주 · IPO 일정")
+        self.assertContains(response, "관심종목 대시보드")
+        self.assertContains(response, "환율 · 금리 · 원자재")
+        self.assertContains(response, reverse("etf"))
+        self.assertContains(response, "투자 판단과 그에 따른 책임은 본인에게 있습니다.")
+        self.assertContains(response, "OpenDART API 키 설정 필요")
+
+    def test_finance_dashboard_renders_live_dart_records(self):
+        feed = {
+            "disclosures": [{
+                "company_name": "예시 회사",
+                "report_name": "주요사항보고서",
+                "receipt_date": "2026-11-28",
+                "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261128000001",
+            }],
+            "retrieved_at": "2026-11-28 20:00:00",
+        }
+        with override_settings(DART_API_KEY="test-key"):
+            with patch("projects.views.get_recent_disclosures", return_value=feed):
+                response = self.client.get(reverse("finance_dashboard"))
+
+        self.assertContains(response, "OpenDART 공시 데이터 연결됨")
+        self.assertContains(response, "예시 회사")
+        self.assertContains(response, "주요사항보고서")
+        self.assertContains(response, "2026-11-28")
+
+    def test_dart_client_parses_records_and_caches_success(self):
+        today = timezone.localdate()
+        cache_key = f"{DART_CACHE_KEY}:{today:%Y%m%d}"
+        cache.delete(cache_key)
+        self.addCleanup(cache.delete, cache_key)
+
+        response = Mock()
+        response.json.return_value = {
+            "status": "000",
+            "list": [{
+                "corp_name": "예시 회사",
+                "report_nm": "주요사항보고서",
+                "rcept_dt": "20261128",
+                "rcept_no": "20261128000001",
+            }],
+        }
+        with override_settings(DART_API_KEY="test-key"):
+            with patch("projects.dart.requests.get", return_value=response) as get:
+                result = get_recent_disclosures()
+                cached_result = get_recent_disclosures()
+
+        self.assertEqual(result["disclosures"][0]["company_name"], "예시 회사")
+        self.assertEqual(
+            result["disclosures"][0]["url"],
+            "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261128000001",
+        )
+        self.assertEqual(cached_result, result)
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(get.call_args.kwargs["params"]["page_count"], 10)
+        self.assertEqual(get.call_args.kwargs["params"]["crtfc_key"], "test-key")
+        self.assertEqual(get.call_args.kwargs["timeout"], (3.05, 8))
+
+    def test_dart_client_requires_key_and_surfaces_api_errors(self):
+        with override_settings(DART_API_KEY=""):
+            with self.assertRaises(DartConfigurationError):
+                get_recent_disclosures()
+
+        response = Mock()
+        response.json.return_value = {"status": "020", "message": "rate limit"}
+        with override_settings(DART_API_KEY="test-key"):
+            with patch("projects.dart.requests.get", return_value=response):
+                with self.assertRaises(DartAPIError):
+                    get_recent_disclosures()
+
+    def test_etf_pages_show_finance_disclaimer(self):
+        response = self.client.get(reverse("etf"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "투자 판단과 그에 따른 책임은 본인에게 있습니다.")
+
+        etf = ETF.objects.create(name="Test ETF", ticker="TEST")
+        currency = Currency.objects.create(code="USD", name="US Dollar")
+        Dividend.objects.create(
+            etf=etf,
+            amount="1.25",
+            paid_date=date(2025, 1, 15),
+            currency=currency,
+        )
+        response = self.client.get(reverse("etf_detail", kwargs={"ticker": etf.ticker}))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "투자 판단과 그에 따른 책임은 본인에게 있습니다.")
 
     def test_separate_puzzle_pages_are_available(self):
         pages = (
