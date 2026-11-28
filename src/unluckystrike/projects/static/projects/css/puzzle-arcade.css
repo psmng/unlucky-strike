@@ -1,0 +1,146 @@
+.arcade-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+
+.arcade-tab.is-active {
+  color: #fff;
+  background: #003399;
+  box-shadow: inset 1px 1px #001d55;
+}
+
+.arcade-panel {
+  max-width: 560px;
+  padding: 12px;
+  border: 1px solid #404040;
+  background: #e8e8e8;
+  box-shadow: 2px 2px 0 #fff;
+}
+
+.game-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.game-toolbar button {
+  margin-left: auto;
+}
+
+.board-2048 {
+  --cell-size: 92px;
+  display: grid;
+  grid-template-columns: repeat(4, var(--cell-size));
+  grid-auto-rows: var(--cell-size);
+  gap: 8px;
+  width: calc((var(--cell-size) * 4) + 24px);
+  max-width: 100%;
+  padding: 8px;
+  touch-action: none;
+  background: #b8b09f;
+  border: 1px solid #777;
+}
+
+.tile-2048 {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  font-size: clamp(20px, 6vw, 34px);
+  font-weight: 700;
+  background: #cdc7b7;
+  border: 1px solid #9a927e;
+}
+
+.tile-2048[data-value="2"] { background: #eee4da; }
+.tile-2048[data-value="4"] { background: #ede0c8; }
+.tile-2048[data-value="8"] { background: #f2b179; color: #fff; }
+.tile-2048[data-value="16"] { background: #f59563; color: #fff; }
+.tile-2048[data-value="32"] { background: #f67c5f; color: #fff; }
+.tile-2048[data-value="64"] { background: #f65e3b; color: #fff; }
+.tile-2048[data-value="128"], .tile-2048[data-value="256"],
+.tile-2048[data-value="512"], .tile-2048[data-value="1024"],
+.tile-2048[data-value="2048"] { background: #edcf72; color: #fff; }
+
+.board-mines {
+  --mine-size: 36px;
+  display: grid;
+  grid-template-columns: repeat(9, var(--mine-size));
+  width: calc(var(--mine-size) * 9);
+  max-width: 100%;
+  border: 1px solid #777;
+  background: #c6c6c6;
+  touch-action: manipulation;
+}
+
+.mine-cell {
+  width: var(--mine-size);
+  height: var(--mine-size);
+  padding: 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  border-radius: 0;
+  user-select: none;
+}
+
+.mine-cell.is-open {
+  background: #ddd;
+  box-shadow: none;
+  border: 1px solid #999;
+}
+
+.board-memory {
+  display: grid;
+  grid-template-columns: repeat(4, 70px);
+  gap: 8px;
+}
+
+.memory-card {
+  width: 70px;
+  height: 70px;
+  padding: 0;
+  min-height: 0;
+  font-size: 26px;
+}
+
+.memory-card.is-hidden {
+  color: transparent;
+  background: #003399;
+  box-shadow: inset -1px -1px #001d55, inset 1px 1px #6e96dd;
+}
+
+.game-help {
+  margin: 8px 0 0;
+  color: #555;
+}
+
+.game-result {
+  min-height: 24px;
+  margin-top: 10px;
+  font-weight: 700;
+  color: #003399;
+}
+
+@media (max-width: 32rem) {
+  .board-2048 {
+    --cell-size: min(18vw, 74px);
+  }
+
+  .board-mines {
+    --mine-size: 34px;
+  }
+
+  .board-memory {
+    grid-template-columns: repeat(4, min(18vw, 70px));
+  }
+
+  .memory-card {
+    width: min(18vw, 70px);
+    height: min(18vw, 70px);
+  }
+}
