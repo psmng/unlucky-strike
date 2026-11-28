@@ -1,8 +1,19 @@
 from django.test import TestCase
 from django.urls import reverse
+from main.sitemaps import ProjectViewSitemap
 
 
 class PuzzleArcadeTests(TestCase):
+    def test_project_sitemap_includes_named_project_pages_automatically(self):
+        names = set(ProjectViewSitemap().items())
+
+        self.assertIn("hwp_converter", names)
+        self.assertIn("pdf_tools", names)
+        self.assertIn("puzzle_arcade", names)
+        self.assertNotIn("project_detail", names)
+        self.assertNotIn("system_monitoring_api", names)
+        self.assertIn("/projects/hwp-converter/", ProjectViewSitemap().location("hwp_converter"))
+
     def test_project_index_renders_portfolio_layout(self):
         response = self.client.get(reverse("project_index"))
 
