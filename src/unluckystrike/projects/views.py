@@ -87,6 +87,10 @@ def image_compressor_view(request):
     return render(request, 'image-compressor.html')
 
 
+def pdf_tools_view(request):
+    return render(request, 'pdf-tools.html')
+
+
 def exchange_rate_view(request):
 
     return render(request, 'exchange-rate.html')
