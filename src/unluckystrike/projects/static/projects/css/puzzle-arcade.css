@@ -126,6 +126,87 @@
   color: #003399;
 }
 
+.arcade-game-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  max-width: 760px;
+  margin-top: 16px;
+}
+
+.arcade-game-card {
+  min-height: 150px;
+  padding: 12px;
+  border: 1px solid #404040;
+  background: #e8e8e8;
+  box-shadow: 2px 2px 0 #fff;
+}
+
+.arcade-game-card h3 {
+  margin: 0 0 8px;
+  padding: 0;
+  color: #003399;
+}
+
+.arcade-game-card p {
+  min-height: 42px;
+}
+
+.arcade-play-link {
+  display: inline-block;
+  min-height: 25px;
+  padding: 3px 10px;
+  color: #111;
+  border: 1px solid #555;
+  border-top-color: #fff;
+  border-left-color: #fff;
+  background: #d4d0c8;
+  box-shadow: 1px 1px 0 #404040;
+  text-decoration: none;
+}
+
+.solitaire-panel {
+  max-width: 760px;
+  overflow-x: auto;
+}
+
+.solitaire-board {
+  display: grid;
+  grid-template-columns: repeat(7, 78px);
+  grid-template-rows: 104px auto;
+  gap: 8px;
+  min-width: 590px;
+  min-height: 420px;
+}
+
+.solitaire-card {
+  width: 78px;
+  height: 104px;
+  padding: 4px;
+  font-size: 18px;
+  line-height: 1.1;
+  text-align: left;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 1px 1px 0 #555;
+  user-select: none;
+}
+
+.solitaire-card.is-hidden {
+  color: transparent;
+  background: repeating-linear-gradient(45deg, #003399, #003399 5px, #1b56a0 5px, #1b56a0 10px);
+  box-shadow: 1px 1px 0 #555;
+}
+
+.solitaire-card.is-selected {
+  outline: 3px solid #ffd400;
+  outline-offset: -3px;
+}
+
+.solitaire-card.is-red {
+  color: #b00020;
+}
+
 @media (max-width: 32rem) {
   .board-2048 {
     --cell-size: min(18vw, 74px);

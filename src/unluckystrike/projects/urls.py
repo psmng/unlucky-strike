@@ -4,6 +4,10 @@ from . import views
 urlpatterns = [
     path('', views.project_index, name="project_index"),
     path('puzzle-arcade/', views.puzzle_arcade_view, name='puzzle_arcade'),
+    path('puzzle-arcade/2048/', views.game_2048_view, name='game_2048'),
+    path('puzzle-arcade/minesweeper/', views.game_minesweeper_view, name='game_minesweeper'),
+    path('puzzle-arcade/memory/', views.game_memory_view, name='game_memory'),
+    path('puzzle-arcade/solitaire/', views.game_solitaire_view, name='game_solitaire'),
     path('<project>', views.project_detail, name="project_detail"),
     path('etf/', views.etf_view, name='etf'),
     path('etf/<str:ticker>/', views.etf_detail_view, name='etf_detail'),

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}지뢰찾기 - Puzzle Arcade{% endblock title %}
+{% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/puzzle-arcade.css' %}">{% endblock page_head %}
+{% block content %}
+<p><a href="{% url 'puzzle_arcade' %}">← Puzzle Arcade</a></p>
+<h2>지뢰찾기</h2>
+<section class="arcade-panel" aria-label="지뢰찾기">
+  <div class="game-toolbar">
+    <strong>지뢰: <span id="mines-left">10</span></strong>
+    <strong>시간: <span id="mine-time">0</span>s</strong>
+    <button type="button" id="restart-mines">새 게임</button>
+  </div>
+  <div id="board-mines" class="board-mines"></div>
+  <p class="game-help">왼쪽 클릭: 열기 · 오른쪽 클릭 또는 길게 누르기: 깃발</p>
+  <div id="game-result" class="game-result" role="status"></div>
+</section>
+<script src="{% static 'projects/js/game-minesweeper.js' %}"></script>
+{% endblock %}

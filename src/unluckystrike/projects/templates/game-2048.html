@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}2048 - Puzzle Arcade{% endblock title %}
+{% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/puzzle-arcade.css' %}">{% endblock page_head %}
+{% block content %}
+<p><a href="{% url 'puzzle_arcade' %}">← Puzzle Arcade</a></p>
+<h2>2048</h2>
+<section class="arcade-panel" aria-label="2048">
+  <div class="game-toolbar">
+    <strong>점수: <span id="score-2048">0</span></strong>
+    <strong>최고: <span id="best-2048">0</span></strong>
+    <button type="button" id="restart-2048">새 게임</button>
+  </div>
+  <div id="board-2048" class="board-2048" tabindex="0"></div>
+  <p class="game-help">화살표 키 또는 스와이프로 이동</p>
+  <div id="game-result" class="game-result" role="status"></div>
+</section>
+<script src="{% static 'projects/js/game-2048.js' %}"></script>
+{% endblock %}

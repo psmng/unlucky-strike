@@ -67,6 +67,22 @@ def puzzle_arcade_view(request):
     return render(request, 'puzzle-arcade.html')
 
 
+def game_2048_view(request):
+    return render(request, 'game-2048.html')
+
+
+def game_minesweeper_view(request):
+    return render(request, 'game-minesweeper.html')
+
+
+def game_memory_view(request):
+    return render(request, 'game-memory.html')
+
+
+def game_solitaire_view(request):
+    return render(request, 'game-solitaire.html')
+
+
 def exchange_rate_view(request):
 
     return render(request, 'exchange-rate.html')

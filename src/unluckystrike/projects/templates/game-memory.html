@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}카드 짝맞추기 - Puzzle Arcade{% endblock title %}
+{% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/puzzle-arcade.css' %}">{% endblock page_head %}
+{% block content %}
+<p><a href="{% url 'puzzle_arcade' %}">← Puzzle Arcade</a></p>
+<h2>카드 짝맞추기</h2>
+<section class="arcade-panel" aria-label="카드 짝맞추기">
+  <div class="game-toolbar">
+    <strong>이동: <span id="memory-moves">0</span></strong>
+    <strong>최고 기록: <span id="memory-best">-</span></strong>
+    <button type="button" id="restart-memory">다시 섞기</button>
+  </div>
+  <div id="board-memory" class="board-memory"></div>
+  <p class="game-help">같은 모양의 카드를 모두 찾으세요</p>
+  <div id="game-result" class="game-result" role="status"></div>
+</section>
+<script src="{% static 'projects/js/game-memory.js' %}"></script>
+{% endblock %}
