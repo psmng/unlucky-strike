@@ -10,6 +10,7 @@ class PuzzleArcadeTests(TestCase):
             ("game_minesweeper", "game-minesweeper.html"),
             ("game_memory", "game-memory.html"),
             ("game_solitaire", "game-solitaire.html"),
+            ("image_compressor", "image-compressor.html"),
         )
         for route_name, template_name in pages:
             with self.subTest(route_name=route_name):

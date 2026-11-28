@@ -8,6 +8,7 @@ urlpatterns = [
     path('puzzle-arcade/minesweeper/', views.game_minesweeper_view, name='game_minesweeper'),
     path('puzzle-arcade/memory/', views.game_memory_view, name='game_memory'),
     path('puzzle-arcade/solitaire/', views.game_solitaire_view, name='game_solitaire'),
+    path('image-compressor/', views.image_compressor_view, name='image_compressor'),
     path('<project>', views.project_detail, name="project_detail"),
     path('etf/', views.etf_view, name='etf'),
     path('etf/<str:ticker>/', views.etf_detail_view, name='etf_detail'),
