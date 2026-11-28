@@ -1,0 +1,239 @@
+.counter-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) 280px;
+  gap: 16px;
+  max-width: 1040px;
+}
+
+.counter-editor,
+.counter-results {
+  border: 1px solid #404040;
+  background: #e8e8e8;
+  box-shadow: 2px 2px 0 #fff;
+}
+
+.counter-editor {
+  min-width: 0;
+  padding: 12px;
+}
+
+.counter-toolbar,
+.counter-actions,
+.counter-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.counter-toolbar {
+  justify-content: space-between;
+  min-height: 34px;
+  margin-bottom: 8px;
+  color: #666;
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+}
+
+.counter-toolbar > div {
+  display: flex;
+  gap: 6px;
+}
+
+.counter-file-button,
+.counter-actions button,
+.counter-presets button {
+  min-height: 25px;
+  padding: 3px 8px;
+  border: 1px solid #555;
+  border-top-color: #fff;
+  border-left-color: #fff;
+  border-radius: 2px;
+  background: #d4d0c8;
+  box-shadow: 1px 1px 0 #404040;
+  color: #111;
+  font: 12px Arial, sans-serif;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.counter-text {
+  width: 100%;
+  min-height: 480px;
+  resize: vertical;
+  border: 1px solid #777;
+  border-top-color: #404040;
+  border-left-color: #404040;
+  background: #fff;
+  color: #111;
+  font: 16px/1.75 "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  padding: 18px;
+  tab-size: 4;
+}
+
+.counter-actions {
+  margin-top: 8px;
+}
+
+.counter-results {
+  align-self: start;
+  overflow: hidden;
+}
+
+.counter-primary {
+  min-height: 145px;
+  padding: 18px;
+  border-bottom: 1px solid #aaa;
+  background:
+    linear-gradient(rgba(0, 51, 153, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 51, 153, 0.05) 1px, transparent 1px),
+    #f7f7f7;
+  background-size: 12px 12px;
+  text-align: center;
+}
+
+.counter-primary span,
+.counter-primary small {
+  display: block;
+  color: #666;
+  font-family: "Courier New", monospace;
+  text-transform: uppercase;
+}
+
+.counter-primary strong {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: #003399;
+  font-family: "Courier New", monospace;
+  font-size: 48px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+}
+
+.counter-target {
+  padding: 10px 12px;
+  border-bottom: 1px solid #aaa;
+}
+
+.counter-target-head {
+  display: grid;
+  grid-template-columns: 1fr 78px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.counter-target-head input {
+  width: 78px;
+  height: 25px;
+  text-align: right;
+}
+
+.counter-progress {
+  height: 8px;
+  margin: 9px 0 5px;
+  border: 1px solid #777;
+  background: #fff;
+}
+
+.counter-progress span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #003399;
+  transition: width 100ms ease;
+}
+
+.counter-target p {
+  margin: 4px 0 0;
+  color: #555;
+  font-size: 11px;
+  text-align: right;
+}
+
+.counter-metrics {
+  margin: 0;
+  background: #f7f7f7;
+  font-size: 12px;
+}
+
+.counter-metrics div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  border-bottom: 1px solid #ccc;
+}
+
+.counter-metrics dt,
+.counter-metrics dd {
+  margin: 0;
+  padding: 7px 10px;
+}
+
+.counter-metrics dd {
+  min-width: 72px;
+  border-left: 1px solid #ccc;
+  color: #003399;
+  font-family: "Courier New", monospace;
+  font-weight: 700;
+  text-align: right;
+}
+
+.counter-presets {
+  padding: 9px;
+  justify-content: space-between;
+  border-top: 1px solid #aaa;
+  background: #ddd;
+}
+
+.counter-presets button {
+  flex: 1 1 42px;
+  padding-inline: 4px;
+  font-size: 11px;
+}
+
+.counter-notice {
+  min-height: 24px;
+  margin-top: 8px;
+  color: #006400;
+  font-weight: 700;
+}
+
+@media (max-width: 52rem) {
+  .counter-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .counter-results {
+    width: 100%;
+  }
+
+  .counter-text {
+    min-height: 360px;
+  }
+}
+
+@media (max-width: 32rem) {
+  .counter-toolbar,
+  .counter-toolbar > div {
+    align-items: stretch;
+  }
+
+  .counter-toolbar {
+    align-items: flex-start;
+  }
+
+  .counter-toolbar > div {
+    justify-content: flex-end;
+  }
+
+  .counter-text {
+    min-height: 300px;
+    padding: 12px;
+  }
+
+  .counter-actions button {
+    flex: 1 1 140px;
+  }
+}
