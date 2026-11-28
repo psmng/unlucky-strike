@@ -1,0 +1,130 @@
+.pdf-tool {
+  display: grid;
+  grid-template-columns: 280px minmax(300px, 1fr);
+  gap: 16px;
+  max-width: 980px;
+}
+
+.pdf-toolbar,
+.pdf-status,
+.pdf-pages {
+  border: 1px solid #404040;
+  background: #e8e8e8;
+  box-shadow: 2px 2px 0 #fff;
+}
+
+.pdf-toolbar {
+  align-self: start;
+  padding: 12px;
+}
+
+.pdf-drop-zone {
+  position: relative;
+  display: flex;
+  min-height: 130px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 2px dashed #6b6b6b;
+  background: #fff;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pdf-drop-zone.is-dragging {
+  border-color: #003399;
+  background: #edf3ff;
+}
+
+.pdf-drop-zone input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.pdf-toolbar fieldset {
+  margin: 12px 0;
+  border: 1px solid #808080;
+}
+
+.pdf-toolbar input {
+  width: 100%;
+  margin: 4px 0 8px;
+}
+
+.pdf-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.pdf-actions button:last-child {
+  grid-column: 1 / -1;
+}
+
+.pdf-status {
+  min-height: 28px;
+  margin-bottom: 10px;
+  padding: 6px 8px;
+  font-weight: 700;
+}
+
+.pdf-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  min-height: 180px;
+  padding: 10px;
+}
+
+.pdf-page {
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #808080;
+  background: #fff;
+  text-align: center;
+  cursor: grab;
+  user-select: none;
+}
+
+.pdf-page.is-selected {
+  outline: 3px solid #ffd400;
+  outline-offset: -3px;
+}
+
+.pdf-page.is-dragging {
+  opacity: 0.45;
+}
+
+.pdf-page canvas {
+  display: block;
+  width: 118px;
+  max-width: 100%;
+  height: 150px;
+  margin: 0 auto 5px;
+  object-fit: contain;
+  border: 1px solid #aaa;
+  background: #ddd;
+}
+
+.pdf-page strong,
+.pdf-page span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-page span {
+  font-size: 11px;
+  color: #555;
+}
+
+@media (max-width: 52rem) {
+  .pdf-tool {
+    grid-template-columns: 1fr;
+  }
+}
