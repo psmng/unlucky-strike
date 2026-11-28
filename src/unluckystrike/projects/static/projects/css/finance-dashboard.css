@@ -196,6 +196,41 @@
   color: #8a3325;
 }
 
+.finance-card .finance-macro-list {
+  padding: 0;
+  list-style: none;
+}
+
+.finance-macro-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #edf0f3;
+}
+
+.finance-macro-list strong {
+  display: block;
+  color: #31455b;
+  font-size: 12px;
+}
+
+.finance-macro-list span {
+  display: block;
+  margin-top: 3px;
+  color: #68717b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.finance-macro-list a {
+  flex: 0 0 auto;
+  color: #174a83;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .finance-card-state {
   margin-top: auto;
   padding-top: 10px;

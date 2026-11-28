@@ -225,6 +225,9 @@ docker compose run --rm --no-deps certbot renew --dry-run
 | `SQL_USER` / `SQL_PASSWORD` | Database credentials |
 | `SQL_HOST` / `SQL_PORT` | Database network location |
 | `DART_API_KEY` | OpenDART API key used to retrieve recent disclosures |
+| `ECOS_API_KEY` | Bank of Korea ECOS API key for USD/KRW and base-rate data |
+| `FRED_API_KEY` | FRED API key for daily EIA oil and natural-gas series |
+| `DISCORD_WEBHOOK_URL` | Private Discord webhook URL for threshold alerts |
 
 Static files are collected into `.static` and uploaded files are stored in
 `.media`. In production, both directories are shared between the `web` and
@@ -268,6 +271,51 @@ delivery, AI summaries, IPO/dividend calendars, delayed quotes, and
 exchange-rate/rate/commodity feeds still need separate data-provider choices,
 credentials where required, and their own implementations. Do not describe
 those sections as live until their provider feeds are connected and validated.
+
+### Enable macro monitoring and Discord alerts
+
+The daily monitor uses the Bank of Korea ECOS for USD/KRW and the Bank of
+Korea base rate, plus FRED series sourced from the U.S. Energy Information
+Administration for WTI, Brent, and Henry Hub natural gas. These are published
+observations, not intraday quotes. FRED links and source attribution are shown
+with the values; verify provider terms before redistributing data.
+
+1. Register for an API key from the [Bank of Korea ECOS portal](https://ecos.bok.or.kr/)
+   and a [FRED API key](https://fred.stlouisfed.org/docs/api/api_key.html).
+2. In your Discord server, create a channel webhook under **Edit Channel >
+   Integrations > Webhooks** and copy its URL.
+3. Add the values to the ignored environment file used by the web container:
+   `src/unluckystrike/.env.dev` or `src/unluckystrike/.env.prod`:
+
+   ```dotenv
+   ECOS_API_KEY=your_ecos_key
+   FRED_API_KEY=your_fred_key
+   DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+   ```
+
+   Never commit these credentials. Recreate the web container after changing
+   its environment file.
+4. Apply the database migration and run one collection manually:
+
+   ```sh
+   cd src
+   docker compose -f docker-compose.dev.yml exec -T web \
+     python ./unluckystrike/manage.py migrate
+   docker compose -f docker-compose.dev.yml exec -T web \
+     python ./unluckystrike/manage.py sync_macro_data
+   ```
+
+5. In Django Admin, create `Macro alert rule` entries. Select a metric,
+   `초과 돌파` or `미만 하락`, and a threshold in that metric's displayed
+   unit. The job alerts only when consecutive observations cross the
+   threshold; rerunning the job for the same observation will not send it
+   twice. Delivery history is available in Admin.
+6. Schedule `sync_macro_data` once per day on the host after the providers
+   publish their daily observations. For production, run the equivalent
+   `docker compose exec -T web python ./unluckystrike/manage.py sync_macro_data`
+   from `src` using the host's scheduler. The command reports missing keys,
+   provider failures, and Discord delivery failures instead of substituting
+   sample values.
 
 If the dashboard reports an OpenDART error code, verify that the web process
 received the key without printing the secret:

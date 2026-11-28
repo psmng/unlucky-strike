@@ -1,8 +1,9 @@
 from django.conf import settings
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
-from projects.models import Project, ETF, Dividend
+from projects.models import MacroObservation, Project, ETF, Dividend
 from projects.dart import DartAPIError, get_recent_disclosures
+from projects.macro_config import MACRO_METRICS
 
 from rest_framework.parsers import JSONParser
 from rest_framework.views import APIView
@@ -28,6 +29,15 @@ def finance_dashboard_view(request):
         "disclosures": [],
         "disclosure_error": "",
         "disclosure_retrieved_at": "",
+        "macro_metrics": [
+            {
+                **metric,
+                "observation": MacroObservation.objects.filter(
+                    metric=metric["code"]
+                ).first(),
+            }
+            for metric in MACRO_METRICS
+        ],
     }
     if settings.DART_API_KEY:
         try:
