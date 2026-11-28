@@ -4,7 +4,7 @@
 {% block title %}Projects - Unlucky Strike{% endblock title %}
 
 {% block meta %}
-<meta name="description" content="Unlucky Strike의 딥러닝, 데이터, 시스템 도구 및 인터랙티브 프로젝트 목록">
+<meta name="description" content="Unlucky Strike 프로젝트 목록">
 {% endblock meta %}
 
 {% block page_head %}
@@ -14,159 +14,120 @@
 {% block content %}
 <header class="project-header">
   <div>
-    <p class="project-eyebrow"><span aria-hidden="true">●</span> SYSTEM / PROJECT INDEX</p>
-    <h2 id="project">Engineering Portfolio</h2>
-    <p class="project-summary">딥러닝, 데이터 분석, 시스템 모니터링과 브라우저 기반 유틸리티를 한곳에 모았습니다.</p>
+    <h2 id="project">Projects</h2>
+    <p>실험과 도구를 모은 프로젝트 목록입니다.</p>
   </div>
-  <div class="project-count" aria-label="프로젝트 통계">
-    <strong>11</strong>
-    <span>PROJECTS</span>
-  </div>
+  <span class="project-total">13 projects</span>
 </header>
 
-<div class="project-toolbar" aria-label="프로젝트 필터">
+<div class="project-toolbar" aria-label="프로젝트 탐색">
   <label class="project-search">
-    <span>SEARCH</span>
-    <input id="project-search" type="search" placeholder="프로젝트 또는 기술 검색" autocomplete="off">
+    <span class="sr-only">프로젝트 검색</span>
+    <input id="project-search" type="search" placeholder="프로젝트 검색" autocomplete="off">
   </label>
   <div class="project-filters" role="group" aria-label="카테고리">
-    <button type="button" class="project-filter is-active" data-filter="all" aria-pressed="true">All</button>
-    <button type="button" class="project-filter" data-filter="ai" aria-pressed="false">AI / CV</button>
-    <button type="button" class="project-filter" data-filter="data" aria-pressed="false">Data</button>
-    <button type="button" class="project-filter" data-filter="system" aria-pressed="false">System</button>
-    <button type="button" class="project-filter" data-filter="tool" aria-pressed="false">Tools</button>
+    <button type="button" class="project-filter is-active" data-filter="all" aria-pressed="true">전체</button>
+    <button type="button" class="project-filter" data-filter="ai" aria-pressed="false">AI / Vision</button>
+    <button type="button" class="project-filter" data-filter="data" aria-pressed="false">데이터</button>
+    <button type="button" class="project-filter" data-filter="system" aria-pressed="false">시스템</button>
+    <button type="button" class="project-filter" data-filter="tool" aria-pressed="false">도구</button>
   </div>
 </div>
 
 <section class="project-grid" aria-labelledby="project">
-  <article class="project-card" data-category="ai" data-search="object detection cnn mobile computer vision tensorflow">
-    <div class="project-card-head">
-      <span class="project-id">01 / CV</span>
-      <span class="project-status"><i></i> RESEARCH</span>
-    </div>
+  <article class="project-card" data-category="ai" data-search="object detection cnn mobile computer vision tensorflow 객체 탐지">
+    <span class="project-category">AI / Vision</span>
     <h3>Object Detection</h3>
-    <p>모바일 환경에서 실시간 객체 탐지를 수행하는 CNN 기반 컴퓨터 비전 프로젝트입니다.</p>
-    <div class="project-tags"><span>Python</span><span>CNN</span><span>Mobile</span></div>
-    <a class="project-link" href="/projects/object-detection"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>모바일 환경을 위한 실시간 객체 탐지 프로젝트입니다.</p>
+    <a class="project-link" href="/projects/object-detection">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="ai" data-search="raspberry pi smoking detection cctv deep learning">
-    <div class="project-card-head">
-      <span class="project-id">02 / EDGE</span>
-      <span class="project-status"><i></i> LAB</span>
-    </div>
+  <article class="project-card" data-category="ai" data-search="raspberry pi smoking detection cctv deep learning 흡연 감지">
+    <span class="project-category">AI / Edge</span>
     <h3>Raspberry Pi Lab</h3>
-    <p>Raspberry Pi와 딥러닝 모델을 활용해 흡연 행위를 감지하는 지능형 CCTV 실험입니다.</p>
-    <div class="project-tags"><span>Raspberry Pi</span><span>DL</span><span>CCTV</span></div>
-    <a class="project-link" href="/projects/raspberry-pi-lab"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>Raspberry Pi와 딥러닝을 이용한 흡연 감지 CCTV입니다.</p>
+    <a class="project-link" href="/projects/raspberry-pi-lab">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="ai" data-search="adas driver assistance deep learning autonomous">
-    <div class="project-card-head">
-      <span class="project-id">03 / ADAS</span>
-      <span class="project-status"><i></i> RESEARCH</span>
-    </div>
+  <article class="project-card" data-category="ai" data-search="adas driver assistance deep learning autonomous 운전자 보조">
+    <span class="project-category">AI / Mobility</span>
     <h3>jADAS</h3>
-    <p>첨단 운전자 보조 시스템을 위한 객체 인식과 딥러닝 응용 기술을 연구합니다.</p>
-    <div class="project-tags"><span>Deep Learning</span><span>ADAS</span><span>Vision</span></div>
-    <a class="project-link" href="/projects/deep-learning-for-advanced-driver-assistance-system-applications"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>첨단 운전자 보조 시스템을 위한 딥러닝 응용 프로젝트입니다.</p>
+    <a class="project-link" href="/projects/deep-learning-for-advanced-driver-assistance-system-applications">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="ai" data-search="image processing computer vision histogram recognition">
-    <div class="project-card-head">
-      <span class="project-id">04 / CV</span>
-      <span class="project-status"><i></i> ARCHIVE</span>
-    </div>
+  <article class="project-card" data-category="ai" data-search="image processing computer vision histogram recognition 이미지 처리">
+    <span class="project-category">AI / Vision</span>
     <h3>Image Processing</h3>
-    <p>색상, 히스토그램, 움직임 차분 등 전통적 이미지 처리 기법을 시각적으로 검증합니다.</p>
-    <div class="project-tags"><span>OpenCV</span><span>Vision</span><span>Filtering</span></div>
-    <a class="project-link" href="/projects/image-processing"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>색상, 히스토그램, 움직임 차분 기반 이미지 처리 예제입니다.</p>
+    <a class="project-link" href="/projects/image-processing">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="tool" data-search="microsoft azure cognitive services api vision text">
-    <div class="project-card-head">
-      <span class="project-id">05 / API</span>
-      <span class="project-status"><i></i> INTEGRATION</span>
-    </div>
+  <article class="project-card" data-category="tool" data-search="microsoft azure cognitive services api vision text 클라우드">
+    <span class="project-category">API / Cloud</span>
     <h3>Cognitive Services</h3>
-    <p>Microsoft Azure API를 연동해 외부 인지 기능과 웹 애플리케이션을 결합한 통합 예제입니다.</p>
-    <div class="project-tags"><span>Azure</span><span>REST API</span><span>Cloud</span></div>
-    <a class="project-link" href="/projects/cognitive-services"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>Microsoft Azure 인지 서비스 API를 연동한 예제입니다.</p>
+    <a class="project-link" href="/projects/cognitive-services">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="data" data-search="etf analytics dividend finance stock market data">
-    <div class="project-card-head">
-      <span class="project-id">06 / DATA</span>
-      <span class="project-status"><i></i> ACTIVE</span>
-    </div>
+  <article class="project-card" data-category="data" data-search="etf analytics dividend finance stock market data 배당 금융">
+    <span class="project-category">Data</span>
     <h3>ETF Analytics</h3>
-    <p>ETF 정보와 배당 이력을 조회하고 금융 데이터를 시계열로 분석합니다.</p>
-    <div class="project-tags"><span>Django</span><span>Finance</span><span>Chart</span></div>
-    <a class="project-link" href="/projects/etf"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>ETF 정보와 배당 데이터를 조회하고 시각화합니다.</p>
+    <a class="project-link" href="/projects/etf">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="system" data-search="system monitoring cpu memory disk network uptime">
-    <div class="project-card-head">
-      <span class="project-id">07 / OPS</span>
-      <span class="project-status"><i></i> LIVE</span>
-    </div>
+  <article class="project-card" data-category="system" data-search="system monitoring cpu memory disk network uptime 시스템 모니터링">
+    <span class="project-category">System</span>
     <h3>System Monitoring</h3>
-    <p>CPU, 메모리, 디스크, 네트워크와 업타임을 실시간으로 확인하는 운영 대시보드입니다.</p>
-    <div class="project-tags"><span>Linux</span><span>Metrics</span><span>API</span></div>
-    <a class="project-link" href="/projects/system-monitoring"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>CPU, 메모리, 디스크와 네트워크 상태를 실시간으로 확인합니다.</p>
+    <a class="project-link" href="/projects/system-monitoring">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="tool" data-search="2048 minesweeper memory solitaire puzzle browser game">
-    <div class="project-card-head">
-      <span class="project-id">08 / UX</span>
-      <span class="project-status"><i></i> INTERACTIVE</span>
-    </div>
+  <article class="project-card" data-category="tool" data-search="2048 minesweeper memory solitaire puzzle browser game 퍼즐">
+    <span class="project-category">Browser Game</span>
     <h3>Puzzle Arcade</h3>
-    <p>2048, 지뢰찾기, 카드 짝맞추기와 솔리테어를 제공하는 브라우저 퍼즐 모음입니다.</p>
-    <div class="project-tags"><span>JavaScript</span><span>Canvas</span><span>Local UI</span></div>
-    <a class="project-link" href="/projects/puzzle-arcade/"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>2048, 지뢰찾기, 카드 짝맞추기와 솔리테어를 제공합니다.</p>
+    <a class="project-link" href="/projects/puzzle-arcade/">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="tool" data-search="image compressor resize rotate flip jpg png webp browser privacy">
-    <div class="project-card-head">
-      <span class="project-id">09 / WEB</span>
-      <span class="project-status"><i></i> CLIENT-SIDE</span>
-    </div>
+  <article class="project-card" data-category="tool" data-search="image compressor resize rotate flip jpg png webp browser privacy 이미지 압축">
+    <span class="project-category">Image Tool</span>
     <h3>Image Compressor</h3>
-    <p>이미지 크기 조정, 회전, 뒤집기, 품질 압축과 JPG·PNG·WebP 변환을 브라우저에서 처리합니다.</p>
-    <div class="project-tags"><span>Canvas</span><span>Privacy</span><span>Web API</span></div>
-    <a class="project-link" href="/projects/image-compressor/"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>크기 조정과 압축, 회전 및 이미지 형식 변환을 제공합니다.</p>
+    <a class="project-link" href="/projects/image-compressor/">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="tool" data-search="pdf merge split reorder page browser pdf-lib privacy">
-    <div class="project-card-head">
-      <span class="project-id">10 / WEB</span>
-      <span class="project-status"><i></i> CLIENT-SIDE</span>
-    </div>
+  <article class="project-card" data-category="tool" data-search="pdf merge split reorder page browser pdf-lib privacy 문서">
+    <span class="project-category">Document Tool</span>
     <h3>PDF Tools</h3>
-    <p>PDF 병합, 분할과 페이지 순서 변경을 서버 업로드 없이 브라우저에서 안전하게 처리합니다.</p>
-    <div class="project-tags"><span>PDF.js</span><span>PDF-Lib</span><span>Privacy</span></div>
-    <a class="project-link" href="/projects/pdf-tools/"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>PDF 병합, 분할과 페이지 순서 변경을 브라우저에서 처리합니다.</p>
+    <a class="project-link" href="/projects/pdf-tools/">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 
-  <article class="project-card" data-category="tool" data-search="hwp hwpx hangul 한글 converter text html markdown browser privacy">
-    <div class="project-card-head">
-      <span class="project-id">11 / DOC</span>
-      <span class="project-status"><i></i> CLIENT-SIDE</span>
-    </div>
+  <article class="project-card" data-category="tool" data-search="hwp hwpx hangul 한글 converter text html markdown browser privacy 한글 변환">
+    <span class="project-category">Document Tool</span>
     <h3>HWP Converter</h3>
-    <p>한글 HWPX 문서를 텍스트, HTML, Markdown으로 변환하고 브라우저에서 미리보기합니다.</p>
-    <div class="project-tags"><span>HWPX</span><span>XML</span><span>Privacy</span></div>
-    <a class="project-link" href="/projects/hwp-converter/"><span>Open project</span><b aria-hidden="true">→</b></a>
+    <p>한글 HWPX 문서를 텍스트, HTML과 Markdown으로 변환합니다.</p>
+    <a class="project-link" href="/projects/hwp-converter/">프로젝트 보기 <span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="project-card" data-category="tool" data-search="글자수 자소서 character counter word count hangul 한글">
+    <span class="project-category">Text Tool</span>
+    <h3>글자수 세기</h3>
+    <p>자소서와 문서 글자수를 공백 기준별로 즉시 계산합니다.</p>
+    <a class="project-link" href="/projects/character-counter/">프로젝트 보기 <span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="project-card" data-category="tool" data-search="regex regexp regular expression 정규식 tester matcher replacement capture group">
+    <span class="project-category">Developer Tool</span>
+    <h3>Regex Tester</h3>
+    <p>정규식 매칭, 캡처 그룹과 치환 결과를 확인합니다.</p>
+    <a class="project-link" href="/projects/regex-tester/">프로젝트 보기 <span aria-hidden="true">→</span></a>
   </article>
 </section>
 
-<p id="project-empty" class="project-empty" hidden>검색 조건에 맞는 프로젝트가 없습니다.</p>
-<div class="project-footer">
-  <span>UNLUCKY STRIKE / PROJECTS</span>
-  <span>INDEX <b id="visible-count">11</b> / 11</span>
-</div>
+<p id="project-empty" class="project-empty" hidden>검색 결과가 없습니다.</p>
 
 <script src="{% static 'projects/js/project-index.js' %}"></script>
-
 {% endblock %}

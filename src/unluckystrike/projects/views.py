@@ -95,6 +95,14 @@ def hwp_converter_view(request):
     return render(request, 'hwp-converter.html')
 
 
+def character_counter_view(request):
+    return render(request, 'character-counter.html')
+
+
+def regex_tester_view(request):
+    return render(request, 'regex-tester.html')
+
+
 def exchange_rate_view(request):
 
     return render(request, 'exchange-rate.html')

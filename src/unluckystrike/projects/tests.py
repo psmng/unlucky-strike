@@ -19,7 +19,7 @@ class PuzzleArcadeTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "project_index.html")
-        self.assertContains(response, "Engineering Portfolio")
+        self.assertContains(response, "Projects")
         self.assertContains(response, "PDF Tools")
 
     def test_separate_puzzle_pages_are_available(self):
@@ -32,6 +32,8 @@ class PuzzleArcadeTests(TestCase):
             ("image_compressor", "image-compressor.html"),
             ("pdf_tools", "pdf-tools.html"),
             ("hwp_converter", "hwp-converter.html"),
+            ("character_counter", "character-counter.html"),
+            ("regex_tester", "regex-tester.html"),
         )
         for route_name, template_name in pages:
             with self.subTest(route_name=route_name):

@@ -5,7 +5,6 @@
   const filters = Array.from(document.querySelectorAll(".project-filter"));
   const cards = Array.from(document.querySelectorAll(".project-card"));
   const empty = document.getElementById("project-empty");
-  const visibleCount = document.getElementById("visible-count");
   let activeCategory = "all";
 
   function filterProjects() {
@@ -21,7 +20,10 @@
       if (show) visible++;
     });
 
-    visibleCount.textContent = visible;
+    const total = document.querySelector(".project-total");
+    if (total) {
+      total.textContent = visible + (visible === 1 ? " project" : " projects");
+    }
     empty.hidden = visible !== 0;
   }
 
