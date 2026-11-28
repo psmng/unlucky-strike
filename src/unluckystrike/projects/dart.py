@@ -16,7 +16,9 @@ class DartConfigurationError(Exception):
 
 
 class DartAPIError(Exception):
-    pass
+    def __init__(self, message, status_code=None):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def get_recent_disclosures():
@@ -56,7 +58,12 @@ def get_recent_disclosures():
     if status == "013":
         disclosures = []
     elif status != "000":
-        raise DartAPIError(f"OpenDART returned status {status or 'unknown'}.")
+        status_code = (
+            status
+            if isinstance(status, str) and len(status) == 3 and status.isdigit()
+            else None
+        )
+        raise DartAPIError("OpenDART rejected the disclosure request.", status_code)
     else:
         raw_disclosures = payload.get("list")
         if not isinstance(raw_disclosures, list):
