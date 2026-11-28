@@ -83,6 +83,10 @@ def game_solitaire_view(request):
     return render(request, 'game-solitaire.html')
 
 
+def image_compressor_view(request):
+    return render(request, 'image-compressor.html')
+
+
 def exchange_rate_view(request):
 
     return render(request, 'exchange-rate.html')
