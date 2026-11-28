@@ -2,6 +2,7 @@ from datetime import date
 from unittest.mock import Mock, patch
 
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -12,7 +13,16 @@ from projects.dart import (
     DartConfigurationError,
     get_recent_disclosures,
 )
-from projects.models import Currency, Dividend, ETF
+from projects.macro_alerts import notify_crossed_thresholds
+from projects.macro_data import fetch_metric_observations
+from projects.models import (
+    Currency,
+    Dividend,
+    ETF,
+    MacroAlertDelivery,
+    MacroAlertRule,
+    MacroObservation,
+)
 
 
 class PuzzleArcadeTests(TestCase):
@@ -125,6 +135,104 @@ class PuzzleArcadeTests(TestCase):
                 response = self.client.get(reverse("finance_dashboard"))
 
         self.assertContains(response, "OpenDART 오류 코드 010")
+
+    def test_dashboard_displays_stored_macro_observations(self):
+        observed_on = timezone.localdate()
+        MacroObservation.objects.create(
+            metric="usd_krw",
+            observed_on=observed_on,
+            value="1375.25",
+        )
+        with override_settings(DART_API_KEY=""):
+            response = self.client.get(reverse("finance_dashboard"))
+
+        self.assertContains(response, "원/달러 환율")
+        self.assertContains(response, observed_on.strftime("%Y-%m-%d"))
+        self.assertContains(response, "한국은행 기준금리")
+        self.assertContains(response, "일일 수집")
+
+    def test_ecos_client_parses_daily_observations(self):
+        observed_on = timezone.localdate()
+        response = Mock()
+        response.json.return_value = {
+            "StatisticSearch": {
+                "row": [{
+                    "TIME": observed_on.strftime("%Y%m%d"),
+                    "DATA_VALUE": "1375.25",
+                }],
+            },
+        }
+        with override_settings(ECOS_API_KEY="test-key"):
+            with patch("projects.macro_data.requests.get", return_value=response) as get:
+                observations = fetch_metric_observations("usd_krw", observed_on)
+
+        self.assertEqual(observations[0]["observed_on"], observed_on)
+        self.assertEqual(str(observations[0]["value"]), "1375.25")
+        self.assertIn("/731Y001/D/", get.call_args.args[0])
+        self.assertEqual(get.call_args.kwargs["timeout"], (3.05, 10))
+
+    def test_fred_client_parses_values_and_skips_missing_days(self):
+        observed_on = timezone.localdate()
+        response = Mock()
+        response.json.return_value = {
+            "observations": [
+                {"date": observed_on.isoformat(), "value": "82.24"},
+                {"date": observed_on.isoformat(), "value": "."},
+            ],
+        }
+        with override_settings(FRED_API_KEY="test-key"):
+            with patch("projects.macro_data.requests.get", return_value=response) as get:
+                observations = fetch_metric_observations("wti_oil", observed_on)
+
+        self.assertEqual(len(observations), 1)
+        self.assertEqual(str(observations[0]["value"]), "82.24")
+        self.assertEqual(get.call_args.kwargs["params"]["series_id"], "DCOILWTICO")
+
+    def test_macro_sync_command_persists_provider_observations(self):
+        observed_on = timezone.localdate()
+        point = {"observed_on": observed_on, "value": 1}
+        with override_settings(ECOS_API_KEY="ecos-test", FRED_API_KEY="fred-test"):
+            with patch(
+                "projects.management.commands.sync_macro_data.fetch_metric_observations",
+                return_value=[point],
+            ):
+                with patch(
+                    "projects.management.commands.sync_macro_data.notify_crossed_thresholds",
+                    return_value=0,
+                ):
+                    call_command("sync_macro_data")
+
+        self.assertEqual(MacroObservation.objects.count(), 5)
+
+    def test_macro_alert_sends_once_when_threshold_is_crossed(self):
+        observed_on = timezone.localdate()
+        previous = MacroObservation.objects.create(
+            metric="usd_krw",
+            observed_on=observed_on - date.resolution,
+            value="1370",
+        )
+        current = MacroObservation.objects.create(
+            metric="usd_krw",
+            observed_on=observed_on,
+            value="1380",
+        )
+        rule = MacroAlertRule.objects.create(
+            metric="usd_krw",
+            operator=MacroAlertRule.ABOVE,
+            threshold="1375",
+        )
+
+        with patch("projects.macro_alerts.send_discord_alert") as send:
+            self.assertEqual(notify_crossed_thresholds("usd_krw"), 1)
+            self.assertEqual(notify_crossed_thresholds("usd_krw"), 0)
+
+        self.assertEqual(send.call_count, 1)
+        self.assertTrue(
+            MacroAlertDelivery.objects.filter(
+                rule=rule,
+                observation=current,
+            ).exists()
+        )
 
     def test_etf_pages_show_finance_disclaimer(self):
         response = self.client.get(reverse("etf"))

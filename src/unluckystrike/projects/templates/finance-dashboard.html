@@ -18,11 +18,11 @@
     <h1>금융 정보 허브</h1>
     <p class="finance-intro">공시부터 배당, 시장 일정과 주요 지표까지. 확인 가능한 출처를 바탕으로 차근차근 확장합니다.</p>
     {% if disclosure_state == "ready" or disclosure_state == "empty" %}
-      <p class="finance-data-note"><strong>OpenDART 공시 데이터 연결됨</strong> — 최근 7일 공시를 표시합니다. 시세·캘린더·거시지표는 아직 연결되지 않았습니다.</p>
+      <p class="finance-data-note"><strong>OpenDART 공시 데이터 연결됨</strong> — 최근 7일 공시를 표시합니다. 환율·금리·원자재는 아래에 마지막 수집값과 관측일을 표시하며, 실시간 시세·일정은 아직 연결되지 않았습니다.</p>
     {% elif disclosure_state == "error" %}
-      <p class="finance-data-note"><strong>OpenDART 조회 오류</strong> — {{ disclosure_error }} 다른 금융 데이터도 아직 연결되지 않았습니다.</p>
+      <p class="finance-data-note"><strong>OpenDART 조회 오류</strong> — {{ disclosure_error }} 거시지표 수집 상태는 아래에서 확인하세요.</p>
     {% else %}
-      <p class="finance-data-note"><strong>OpenDART API 키 설정 필요</strong> — 공시 데이터를 보려면 <a href="https://opendart.fss.or.kr/" target="_blank" rel="noopener noreferrer">OpenDART에서 인증키를 발급</a>하고 <code>DART_API_KEY</code>를 설정하세요. 시세·캘린더·거시지표는 별도 연동이 필요합니다.</p>
+      <p class="finance-data-note"><strong>OpenDART API 키 설정 필요</strong> — 공시 데이터를 보려면 <a href="https://opendart.fss.or.kr/" target="_blank" rel="noopener noreferrer">OpenDART에서 인증키를 발급</a>하고 <code>DART_API_KEY</code>를 설정하세요. 거시지표는 ECOS·FRED 키 설정 후 수집 명령을 실행해야 표시됩니다.</p>
     {% endif %}
     <nav class="finance-shortcuts" aria-label="금융 정보 메뉴">
       <a href="#disclosures">공시</a>
@@ -111,12 +111,23 @@
       <article class="finance-card" id="macro">
         <span class="finance-card-index">05 · MACRO</span>
         <h3>환율 · 금리 · 원자재</h3>
-        <p>환율, 주요 금리와 원자재 지표를 모니터링하고 사용자가 설정한 기준에 도달하면 알리는 기능을 계획하고 있습니다.</p>
-        <ul>
-          <li>지표별 업데이트 시각과 단위</li>
-          <li>임계값 도달 알림 설정</li>
+        <p>한국은행 ECOS와 FRED/EIA에서 수집한 일별 관측값입니다. 장중 실시간 시세가 아니며, 제공처의 발표 시차가 적용됩니다.</p>
+        <ul class="finance-macro-list">
+          {% for item in macro_metrics %}
+            <li>
+              <div>
+                <strong>{{ item.name }}</strong>
+                {% if item.observation %}
+                  <span>{{ item.observation.value|floatformat:2 }} {{ item.unit }} · 관측 {{ item.observation.observed_on|date:"Y-m-d" }} · 수집 {{ item.observation.fetched_at|date:"Y-m-d H:i" }}</span>
+                {% else %}
+                  <span>수집된 데이터 없음</span>
+                {% endif %}
+              </div>
+              <a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">{{ item.provider }}</a>
+            </li>
+          {% endfor %}
         </ul>
-        <span class="finance-card-state">지표 데이터 연동 준비 중</span>
+        <span class="finance-card-state">일일 수집 · 임계값 규칙과 Discord 알림은 관리자 설정</span>
       </article>
 
       <article class="finance-card finance-card-available" id="dividends">

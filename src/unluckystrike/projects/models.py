@@ -1,4 +1,7 @@
 from django.db import models
+from django.utils import timezone
+
+from projects.macro_config import MACRO_METRIC_CHOICES
 
 class Project(models.Model):
     pass
@@ -27,3 +30,69 @@ class Currency(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.code})"
+
+
+class MacroObservation(models.Model):
+    metric = models.CharField(max_length=32, choices=MACRO_METRIC_CHOICES)
+    observed_on = models.DateField()
+    value = models.DecimalField(max_digits=20, decimal_places=6)
+    fetched_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("-observed_on",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("metric", "observed_on"),
+                name="unique_macro_metric_observation",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.metric} {self.observed_on}: {self.value}"
+
+
+class MacroAlertRule(models.Model):
+    ABOVE = "above"
+    BELOW = "below"
+    OPERATORS = (
+        (ABOVE, "초과 돌파"),
+        (BELOW, "미만 하락"),
+    )
+
+    metric = models.CharField(max_length=32, choices=MACRO_METRIC_CHOICES)
+    operator = models.CharField(max_length=8, choices=OPERATORS)
+    threshold = models.DecimalField(max_digits=20, decimal_places=6)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("metric", "operator", "threshold")
+
+    def __str__(self):
+        symbol = ">" if self.operator == self.ABOVE else "<"
+        return f"{self.metric} {symbol} {self.threshold}"
+
+
+class MacroAlertDelivery(models.Model):
+    rule = models.ForeignKey(
+        MacroAlertRule,
+        on_delete=models.CASCADE,
+        related_name="deliveries",
+    )
+    observation = models.ForeignKey(
+        MacroObservation,
+        on_delete=models.CASCADE,
+        related_name="alert_deliveries",
+    )
+    delivered_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("rule", "observation"),
+                name="unique_macro_alert_delivery",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.rule} at {self.observation.observed_on}"

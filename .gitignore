@@ -130,6 +130,8 @@ dmypy.json
 .static/
 .media/
 migrations/
+!src/unluckystrike/projects/migrations/
+!src/unluckystrike/projects/migrations/*.py
 secrets.py
 .env.prod
 .env.prod.db
