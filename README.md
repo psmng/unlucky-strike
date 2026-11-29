@@ -283,8 +283,7 @@ confirmed exchange listing date. Dates are shown with their original DART
 filing or ETF record as the source.
 
 After setting `DART_API_KEY` as described above, apply migrations and run the
-calendar sync at least once. Schedule it daily to refresh the next 90 days of
-equity-securities filings:
+calendar sync at least once:
 
 ```sh
 cd src
@@ -294,7 +293,7 @@ docker compose -f docker-compose.dev.yml exec -T web \
   python ./unluckystrike/manage.py sync_finance_calendar
 ```
 
-For production, run this from `src` using the host's scheduler:
+For production, run the equivalent command from `src`.
 
 ```sh
 docker compose exec -T web \
@@ -303,6 +302,28 @@ docker compose exec -T web \
 
 Failed provider requests leave the last successful calendar data unchanged and
 are reported by the command.
+
+### Register daily finance cron jobs
+
+The project registers `sync_finance_calendar` and `sync_macro_data` with
+`django-cron`. Both run every 24 hours and retry an unsuccessful run after one
+hour. `django-cron` does not run as a background daemon: the host must invoke
+`runcrons` periodically so it can check which jobs are due.
+
+Install the requirements, rebuild/recreate the web container, and apply
+migrations. Then add this to the host's crontab, replacing the path with the
+checkout directory:
+
+```cron
+* * * * * cd /path/to/unlucky-strike/src && docker compose exec -T web python ./unluckystrike/manage.py runcrons
+```
+
+For development, use
+`docker compose -f docker-compose.dev.yml exec -T web ... runcrons` in the
+crontab command. The first `runcrons` invocation may run both jobs immediately;
+after that Django Cron tracks their last run. Keep `DART_API_KEY`, `ECOS_API_KEY`,
+and `FRED_API_KEY` configured for the jobs. `DISCORD_WEBHOOK_URL` is also
+required when a macro alert rule is crossed.
 
 ### Enable macro monitoring and Discord alerts
 
@@ -342,10 +363,7 @@ with the values; verify provider terms before redistributing data.
    unit. The job alerts only when consecutive observations cross the
    threshold; rerunning the job for the same observation will not send it
    twice. Delivery history is available in Admin.
-6. Schedule `sync_macro_data` once per day on the host after the providers
-   publish their daily observations. For production, run the equivalent
-   `docker compose exec -T web python ./unluckystrike/manage.py sync_macro_data`
-   from `src` using the host's scheduler. The command reports missing keys,
+6. The `sync_macro_data` cron runs daily. Its command reports missing keys,
    provider failures, and Discord delivery failures instead of substituting
    sample values.
 
@@ -385,6 +403,10 @@ docker compose ps
 docker compose logs -f web
 docker compose logs -f nginx
 ```
+
+`sh sh/compose-logs.sh` archives the previous 24 hours of Compose logs into
+the sibling `logs` directory and removes archives older than seven days. It
+requires the Docker Compose v2 plugin (`docker compose`).
 
 Use `docker compose exec web python ./unluckystrike/manage.py check
 --deploy` before a production release to identify deployment configuration

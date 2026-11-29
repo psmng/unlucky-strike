@@ -60,11 +60,17 @@ INSTALLED_APPS = [
     'projects',
     'blog',
     'gallery',
+    'django_cron',
     # addon apps
     'rest_framework',
     'drf_yasg',
     'ckeditor',
     'ckeditor_uploader',
+]
+
+CRON_CLASSES = [
+    'projects.cron.SyncFinanceCalendarCron',
+    'projects.cron.SyncMacroDataCron',
 ]
 
 MIDDLEWARE = [
