@@ -18,7 +18,7 @@
     <h1>금융 정보 허브</h1>
     <p class="finance-intro">공시부터 배당, 시장 일정과 주요 지표까지. 확인 가능한 출처를 바탕으로 차근차근 확장합니다.</p>
     {% if disclosure_state == "ready" or disclosure_state == "empty" %}
-      <p class="finance-data-note"><strong>OpenDART 공시 데이터 연결됨</strong> — 최근 7일 공시를 표시합니다. 환율·금리·원자재는 아래에 마지막 수집값과 관측일을 표시하며, 실시간 시세·일정은 아직 연결되지 않았습니다.</p>
+      <p class="finance-data-note"><strong>OpenDART 공시 데이터 연결됨</strong> — 최근 7일 공시를 표시합니다. 일정은 아래에서 OpenDART 공모주 청약 일정과 등록된 ETF 배당 데이터를 확인하세요. 환율·금리·원자재는 마지막 수집값과 관측일을 표시합니다.</p>
     {% elif disclosure_state == "error" %}
       <p class="finance-data-note"><strong>OpenDART 조회 오류</strong> — {{ disclosure_error }} 거시지표 수집 상태는 아래에서 확인하세요.</p>
     {% else %}
@@ -89,12 +89,46 @@
       <article class="finance-card" id="calendar">
         <span class="finance-card-index">03 · CALENDAR</span>
         <h3>배당 · 공모주 · IPO 일정</h3>
-        <p>배당 기준일·지급일과 공모주 청약, IPO 관련 주요 일정을 모아보는 달력을 준비하고 있습니다.</p>
+        <p>OpenDART 증권신고서와 등록된 ETF 배당 데이터를 기준으로 앞으로 90일의 청약·배당 일정을 표시합니다.</p>
+        {% if calendar_synced_at %}<p class="finance-calendar-meta">OpenDART 마지막 수집 {{ calendar_synced_at }}</p>{% endif %}
+        {% if calendar_events %}
+          <ul class="finance-calendar-list">
+            {% for event in calendar_events %}
+              <li>
+                <time datetime="{{ event.date|date:'Y-m-d' }}">{{ event.date|date:"Y-m-d" }}</time>
+                <div>
+                  <strong>{{ event.kind }} · {{ event.title }}</strong>
+                  {% if event.period_start %}
+                    <span>청약 기간 {{ event.period_start|date:"Y-m-d" }}{% if event.period_end != event.period_start %} ~ {{ event.period_end|date:"Y-m-d" }}{% endif %}</span>
+                    {% if event.payment_date %}<span>납입일 {{ event.payment_date|date:"Y-m-d" }}</span>{% endif %}
+                    {% if event.announcement_date %}<span>청약공고일 {{ event.announcement_date|date:"Y-m-d" }}</span>{% endif %}
+                    {% if event.allotment_date %}<span>배정공고일 {{ event.allotment_date|date:"Y-m-d" }}</span>{% endif %}
+                  {% else %}
+                    <span>{{ event.amount }} {{ event.currency }}</span>
+                  {% endif %}
+                  <a href="{{ event.source_url }}" target="_blank" rel="noopener noreferrer">{{ event.source_name }} 출처</a>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="finance-disclosure-empty">
+            {% if calendar_state == "not_configured" %}
+              OpenDART API 키 설정 후 공모주 일정을 수집할 수 있습니다. 배당 일정은 등록된 ETF 데이터가 있을 때 표시됩니다.
+            {% elif calendar_state == "not_collected" %}
+              아직 수집된 공모주 일정이 없습니다. 배포 환경에서 <code>sync_finance_calendar</code>를 실행하세요.
+            {% else %}
+              앞으로 90일 내 등록된 일정이 없습니다.
+            {% endif %}
+          </p>
+        {% endif %}
         <ul>
-          <li>일정별 출처와 기준일 표시</li>
-          <li>관심 일정 알림은 추후 제공</li>
+          <li>일정별 날짜와 공식 출처 표시</li>
+          <li>일정은 매일 수집하며, 관심 일정 알림은 추후 제공</li>
         </ul>
-        <span class="finance-card-state">일정 데이터 연동 준비 중</span>
+        <span class="finance-card-state">
+          {% if calendar_state == "not_configured" %}DART_API_KEY 설정 필요{% elif calendar_state == "ready" %}OpenDART · 등록 배당 데이터{% else %}일일 수집 · sync_finance_calendar 실행 필요{% endif %}
+        </span>
       </article>
 
       <article class="finance-card" id="quotes">

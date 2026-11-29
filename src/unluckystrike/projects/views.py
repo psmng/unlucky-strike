@@ -1,7 +1,19 @@
+from datetime import datetime, timedelta
+
 from django.conf import settings
+from django.db.models import Q
 from django.shortcuts import render, get_object_or_404
+from django.urls import reverse
 from django.utils import timezone
-from projects.models import MacroObservation, Project, ETF, Dividend
+
+from projects.models import (
+    Dividend,
+    ETF,
+    FinanceCalendarSync,
+    IPOEvent,
+    MacroObservation,
+    Project,
+)
 from projects.dart import DartAPIError, get_recent_disclosures
 from projects.macro_config import MACRO_METRICS
 
@@ -10,7 +22,6 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 
-from datetime import datetime
 import logging
 import random
 import requests, json, subprocess
@@ -24,11 +35,73 @@ def project_index(request):
 
 
 def finance_dashboard_view(request):
+    today = timezone.localdate()
+    calendar_end = today + timedelta(days=90)
+    calendar_events = []
+    ipo_events = IPOEvent.objects.filter(
+        subscription_end__gte=today,
+        subscription_start__lte=calendar_end,
+    )
+    for event in ipo_events:
+        calendar_events.append({
+            "date": event.subscription_start,
+            "title": event.company_name,
+            "kind": "공모주 청약",
+            "period_start": event.subscription_start,
+            "period_end": event.subscription_end,
+            "payment_date": event.payment_date,
+            "announcement_date": event.announcement_date,
+            "allotment_date": event.allotment_date,
+            "source_url": (
+                "https://dart.fss.or.kr/dsaf001/main.do"
+                f"?rcpNo={event.receipt_no}"
+            ),
+            "source_name": "OpenDART",
+        })
+
+    dividends = Dividend.objects.filter(
+        Q(paid_date__range=(today, calendar_end))
+        | Q(record_date__range=(today, calendar_end))
+    ).select_related("etf", "currency")
+    for dividend in dividends:
+        if dividend.record_date and today <= dividend.record_date <= calendar_end:
+            calendar_events.append({
+                "date": dividend.record_date,
+                "title": dividend.etf.name,
+                "kind": "배당 기준일",
+                "amount": dividend.amount,
+                "currency": dividend.currency.code,
+                "source_url": reverse("etf_detail", args=(dividend.etf.ticker,)),
+                "source_name": "등록 배당 데이터",
+            })
+        if today <= dividend.paid_date <= calendar_end:
+            calendar_events.append({
+                "date": dividend.paid_date,
+                "title": dividend.etf.name,
+                "kind": "배당 지급일",
+                "amount": dividend.amount,
+                "currency": dividend.currency.code,
+                "source_url": reverse("etf_detail", args=(dividend.etf.ticker,)),
+                "source_name": "등록 배당 데이터",
+            })
+    calendar_events.sort(key=lambda event: (event["date"], event["title"]))
+    calendar_sync = FinanceCalendarSync.objects.filter(pk=1).first()
+
     context = {
         "disclosure_state": "not_configured",
         "disclosures": [],
         "disclosure_error": "",
         "disclosure_retrieved_at": "",
+        "calendar_events": calendar_events,
+        "calendar_synced_at": (
+            timezone.localtime(calendar_sync.last_synced_at).strftime("%Y-%m-%d %H:%M")
+            if calendar_sync else ""
+        ),
+        "calendar_state": (
+            "ready" if calendar_sync
+            else "not_configured" if not settings.DART_API_KEY
+            else "not_collected"
+        ),
         "macro_metrics": [
             {
                 **metric,
@@ -66,7 +139,7 @@ def finance_dashboard_view(request):
                 "disclosure_retrieved_at": feed["retrieved_at"],
             })
 
-    context["today"] = timezone.localdate()
+    context["today"] = today
     return render(request, 'finance-dashboard.html', context)
 
 
