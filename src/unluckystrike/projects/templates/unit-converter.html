@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}단위 변환기 - 평수 계산기, 길이·무게·온도 변환{% endblock title %}
+{% block meta %}
+<meta name="description" content="평을 제곱미터(㎡)로, 제곱미터를 평으로 변환하세요. 길이, 무게, 부피, 온도와 데이터 단위도 계산합니다.">
+{% endblock meta %}
+{% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/everyday-calculators.css' %}">{% endblock page_head %}
+
+{% block content %}
+<h2>단위 변환기</h2>
+<p>평수와 ㎡를 포함해 자주 쓰는 생활 단위를 빠르게 변환합니다.</p>
+
+<section class="everyday-calculator unit-converter" aria-label="단위 변환">
+  <div class="everyday-fields">
+    <label class="everyday-field">
+      변환 종류
+      <select id="unit-category">
+        <option value="area">넓이 · 평수</option>
+        <option value="length">길이</option>
+        <option value="mass">무게</option>
+        <option value="volume">부피</option>
+        <option value="temperature">온도</option>
+        <option value="data">데이터 용량</option>
+      </select>
+    </label>
+
+    <label class="everyday-field">
+      변환할 값
+      <input id="unit-value" type="number" step="any" value="10" inputmode="decimal">
+    </label>
+
+  </div>
+
+  <div class="unit-conversion-row">
+    <label class="everyday-field">
+      변환 전 단위
+      <select id="unit-from" aria-label="변환 전 단위"></select>
+    </label>
+    <button id="unit-swap" class="everyday-button unit-swap" type="button" aria-label="변환 방향 바꾸기">⇄ 방향 바꾸기</button>
+    <label class="everyday-field">
+      변환 후 단위
+      <select id="unit-to" aria-label="변환 후 단위"></select>
+    </label>
+  </div>
+
+  <output id="unit-result" class="everyday-result" aria-live="polite"></output>
+  <p class="everyday-note">대표 환산: 1평 = 3.305785㎡ · 데이터 용량은 1KiB = 1,024B 기준입니다.</p>
+</section>
+
+<script src="{% static 'projects/js/unit-converter.js' %}"></script>
+{% endblock %}

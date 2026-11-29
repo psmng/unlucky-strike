@@ -67,10 +67,17 @@ class PuzzleArcadeTests(TestCase):
         self.assertIn("pdf_tools", names)
         self.assertIn("puzzle_arcade", names)
         self.assertIn("finance_dashboard", names)
+        self.assertIn("date_calculator", names)
+        self.assertIn("unit_converter", names)
+        self.assertIn("percentage_calculator", names)
+        self.assertIn("loan_calculator", names)
+        self.assertIn("bmi_calculator", names)
         self.assertNotIn("project_detail", names)
         self.assertNotIn("system_monitoring_api", names)
         self.assertIn("/projects/hwp-converter/", ProjectViewSitemap().location("hwp_converter"))
         self.assertIn("/projects/finance/", ProjectViewSitemap().location("finance_dashboard"))
+        self.assertIn("/projects/date-calculator/", ProjectViewSitemap().location("date_calculator"))
+        self.assertIn("/projects/unit-converter/", ProjectViewSitemap().location("unit_converter"))
 
     def test_project_index_renders_portfolio_layout(self):
         response = self.client.get(reverse("project_index"))
@@ -80,6 +87,11 @@ class PuzzleArcadeTests(TestCase):
         self.assertContains(response, "Projects")
         self.assertContains(response, "PDF Tools")
         self.assertContains(response, "금융 정보 허브")
+        self.assertContains(response, "날짜 계산기")
+        self.assertContains(response, "단위 변환기")
+        self.assertContains(response, "할인 · 퍼센트 계산기")
+        self.assertContains(response, "대출 상환 계산기")
+        self.assertContains(response, "BMI 계산기")
 
     @override_settings(DART_API_KEY="")
     def test_finance_dashboard_lists_features_and_disclaimer(self):
@@ -437,6 +449,11 @@ class PuzzleArcadeTests(TestCase):
             ("hwp_converter", "hwp-converter.html"),
             ("character_counter", "character-counter.html"),
             ("regex_tester", "regex-tester.html"),
+            ("date_calculator", "date-calculator.html"),
+            ("unit_converter", "unit-converter.html"),
+            ("percentage_calculator", "percentage-calculator.html"),
+            ("loan_calculator", "loan-calculator.html"),
+            ("bmi_calculator", "bmi-calculator.html"),
         )
         for route_name, template_name in pages:
             with self.subTest(route_name=route_name):

@@ -17,7 +17,7 @@
     <h2 id="project">Projects</h2>
     <p>실험과 도구를 모은 프로젝트 목록입니다.</p>
   </div>
-  <span class="project-total">14 projects</span>
+  <span class="project-total">19 projects</span>
 </header>
 
 <div class="project-toolbar" aria-label="프로젝트 탐색">
@@ -131,6 +131,41 @@
     <h3>Regex Tester</h3>
     <p>정규식 매칭, 캡처 그룹과 치환 결과를 확인합니다.</p>
     <a class="project-link" href="/projects/regex-tester/">프로젝트 보기 <span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="project-card" data-category="tool" data-search="날짜 계산기 디데이 d-day 근속일수 입사일 만 나이 생일 date calculator">
+    <span class="project-category">Date Tool</span>
+    <h3>날짜 계산기</h3>
+    <p>D-day, 입사일 기준 근속일수와 생년월일 기준 만 나이를 계산합니다.</p>
+    <a class="project-link" href="{% url 'date_calculator' %}">계산기 열기 <span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="project-card" data-category="tool" data-search="단위 변환기 평수 계산기 평 제곱미터 m2 ㎡ 길이 무게 부피 온도 데이터 unit converter">
+    <span class="project-category">Unit Converter</span>
+    <h3>단위 변환기</h3>
+    <p>평수와 ㎡를 비롯해 길이, 무게, 부피, 온도와 데이터 단위를 변환합니다.</p>
+    <a class="project-link" href="{% url 'unit_converter' %}">변환하기 <span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="project-card" data-category="tool" data-search="퍼센트 계산기 할인율 할인 가격 세일 가격 인상 인하 percentage discount calculator">
+    <span class="project-category">Everyday Calculator</span>
+    <h3>할인 · 퍼센트 계산기</h3>
+    <p>할인 가격, 특정 비율의 금액과 가격 변동률을 계산합니다.</p>
+    <a class="project-link" href="{% url 'percentage_calculator' %}">계산하기 <span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="project-card" data-category="tool" data-search="대출 계산기 대출 이자 원리금균등 월 상환금 상환액 mortgage loan payment interest calculator">
+    <span class="project-category">Finance Calculator</span>
+    <h3>대출 상환 계산기</h3>
+    <p>대출 금액, 금리와 기간으로 월 상환금과 총 이자를 추정합니다.</p>
+    <a class="project-link" href="{% url 'loan_calculator' %}">계산하기 <span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="project-card" data-category="tool" data-search="BMI 계산기 체질량지수 비만도 키 몸무게 건강 body mass index">
+    <span class="project-category">Health Calculator</span>
+    <h3>BMI 계산기</h3>
+    <p>키와 몸무게로 체질량지수와 성인 기준 범위를 확인합니다.</p>
+    <a class="project-link" href="{% url 'bmi_calculator' %}">계산하기 <span aria-hidden="true">→</span></a>
   </article>
 </section>
 

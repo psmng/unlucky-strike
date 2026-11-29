@@ -231,6 +231,26 @@ def regex_tester_view(request):
     return render(request, 'regex-tester.html')
 
 
+def date_calculator_view(request):
+    return render(request, 'date-calculator.html')
+
+
+def unit_converter_view(request):
+    return render(request, 'unit-converter.html')
+
+
+def percentage_calculator_view(request):
+    return render(request, 'percentage-calculator.html')
+
+
+def loan_calculator_view(request):
+    return render(request, 'loan-calculator.html')
+
+
+def bmi_calculator_view(request):
+    return render(request, 'bmi-calculator.html')
+
+
 def exchange_rate_view(request):
 
     return render(request, 'exchange-rate.html')

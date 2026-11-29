@@ -1,0 +1,227 @@
+.everyday-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 1080px;
+  margin-top: 20px;
+}
+
+.everyday-calculator {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #404040;
+  background: #e8e8e8;
+  box-shadow: 2px 2px 0 #fff;
+}
+
+.everyday-calculator h3 {
+  margin: 0 0 6px;
+  font-size: 19px;
+}
+
+.everyday-calculator > p {
+  min-height: 40px;
+  margin: 0 0 16px;
+  color: #555;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.everyday-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.everyday-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+  color: #333;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.everyday-field input,
+.everyday-field select {
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid #777;
+  border-top-color: #404040;
+  border-left-color: #404040;
+  border-radius: 0;
+  background: #fff;
+  color: #111;
+  font: 14px Arial, sans-serif;
+}
+
+.everyday-result {
+  display: block;
+  min-height: 68px;
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid #ccc;
+  background: #f7f7f7;
+  color: #003399;
+  font-family: "Courier New", monospace;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.everyday-result small {
+  display: block;
+  margin-top: 4px;
+  color: #666;
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.everyday-result.is-error,
+.everyday-error {
+  color: #a00000;
+}
+
+.everyday-button {
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid #555;
+  border-top-color: #fff;
+  border-left-color: #fff;
+  border-radius: 2px;
+  background: #d4d0c8;
+  box-shadow: 1px 1px 0 #404040;
+  color: #111;
+  font: 12px Arial, sans-serif;
+  cursor: pointer;
+}
+
+.unit-converter {
+  max-width: 760px;
+  margin-top: 20px;
+}
+
+.unit-conversion-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.everyday-note {
+  max-width: 1080px;
+  margin-top: 14px;
+  color: #666;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.loan-calculator,
+.bmi-calculator {
+  max-width: 760px;
+  margin-top: 20px;
+}
+
+.loan-calculator .everyday-fields,
+.bmi-calculator .everyday-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.bmi-calculator .everyday-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.everyday-error {
+  min-height: 20px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.loan-results {
+  margin: 0;
+  border: 1px solid #bbb;
+  background: #f7f7f7;
+}
+
+.loan-results div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  border-bottom: 1px solid #ccc;
+}
+
+.loan-results div:last-child {
+  border-bottom: 0;
+}
+
+.loan-results dt,
+.loan-results dd {
+  margin: 0;
+  padding: 11px 12px;
+}
+
+.loan-results dt {
+  font-size: 13px;
+}
+
+.loan-results dd {
+  color: #003399;
+  font-family: "Courier New", monospace;
+  font-weight: 700;
+  text-align: right;
+}
+
+.loan-results dd.is-error {
+  color: #a00000;
+}
+
+.bmi-result {
+  min-height: 94px;
+  margin-top: 18px;
+  font-size: 30px;
+}
+
+.bmi-range {
+  min-height: 20px;
+  margin: 10px 0 0;
+  color: #444;
+  font-size: 13px;
+}
+
+@media (max-width: 52rem) {
+  .everyday-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .everyday-calculator > p {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 36rem) {
+  .everyday-fields,
+  .loan-calculator .everyday-fields,
+  .bmi-calculator .everyday-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .unit-converter .everyday-fields,
+  .unit-conversion-row {
+    grid-template-columns: 1fr;
+  }
+
+  .unit-swap {
+    width: 100%;
+  }
+
+  .everyday-calculator {
+    padding: 14px;
+  }
+}
