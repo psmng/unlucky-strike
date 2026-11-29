@@ -1,7 +1,8 @@
 from datetime import date, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -20,7 +21,7 @@ from projects.dart_calendar import (
     _parse_date_range,
     fetch_ipo_schedules,
 )
-from projects.cron import SyncFinanceCalendarCron, SyncMacroDataCron
+from projects.cron_runner import run_scheduled_job
 from projects.macro_alerts import notify_crossed_thresholds
 from projects.macro_data import fetch_metric_observations
 from projects.models import (
@@ -36,28 +37,28 @@ from projects.models import (
 
 
 class PuzzleArcadeTests(TestCase):
-    def test_finance_cron_jobs_are_registered_and_call_their_commands(self):
-        self.assertEqual(
-            settings.CRON_CLASSES,
-            [
-                "projects.cron.SyncFinanceCalendarCron",
-                "projects.cron.SyncMacroDataCron",
-            ],
-        )
-        self.assertEqual(
-            SyncFinanceCalendarCron.schedule.run_every_mins,
-            24 * 60,
-        )
-        self.assertEqual(SyncMacroDataCron.schedule.run_every_mins, 24 * 60)
+    def test_scheduled_job_retries_after_failure_and_stops_after_success(self):
+        results = [Mock(returncode=1), Mock(returncode=0)]
+        executed_commands = []
+        retry_delays = []
 
-        with patch("projects.cron.call_command") as call_command_mock:
-            SyncFinanceCalendarCron().do()
-            SyncMacroDataCron().do()
+        def execute(command, **kwargs):
+            executed_commands.append(command)
+            return results.pop(0)
 
-        self.assertEqual(
-            [call.args[0] for call in call_command_mock.call_args_list],
-            ["sync_finance_calendar", "sync_macro_data"],
-        )
+        with TemporaryDirectory() as temporary_directory:
+            result = run_scheduled_job(
+                "sync_finance_calendar",
+                {"SECRET_KEY": "test"},
+                execute=execute,
+                sleep=retry_delays.append,
+                lock_dir=Path(temporary_directory),
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(len(executed_commands), 2)
+        self.assertEqual(retry_delays, [60 * 60])
+        self.assertEqual(executed_commands[0][-1], "sync_finance_calendar")
 
     def test_project_sitemap_includes_named_project_pages_automatically(self):
         names = set(ProjectViewSitemap().items())
