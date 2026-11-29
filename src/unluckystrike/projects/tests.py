@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from unittest.mock import Mock, patch
 
+from django.conf import settings
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -19,6 +20,7 @@ from projects.dart_calendar import (
     _parse_date_range,
     fetch_ipo_schedules,
 )
+from projects.cron import SyncFinanceCalendarCron, SyncMacroDataCron
 from projects.macro_alerts import notify_crossed_thresholds
 from projects.macro_data import fetch_metric_observations
 from projects.models import (
@@ -34,6 +36,29 @@ from projects.models import (
 
 
 class PuzzleArcadeTests(TestCase):
+    def test_finance_cron_jobs_are_registered_and_call_their_commands(self):
+        self.assertEqual(
+            settings.CRON_CLASSES,
+            [
+                "projects.cron.SyncFinanceCalendarCron",
+                "projects.cron.SyncMacroDataCron",
+            ],
+        )
+        self.assertEqual(
+            SyncFinanceCalendarCron.schedule.run_every_mins,
+            24 * 60,
+        )
+        self.assertEqual(SyncMacroDataCron.schedule.run_every_mins, 24 * 60)
+
+        with patch("projects.cron.call_command") as call_command_mock:
+            SyncFinanceCalendarCron().do()
+            SyncMacroDataCron().do()
+
+        self.assertEqual(
+            [call.args[0] for call in call_command_mock.call_args_list],
+            ["sync_finance_calendar", "sync_macro_data"],
+        )
+
     def test_project_sitemap_includes_named_project_pages_automatically(self):
         names = set(ProjectViewSitemap().items())
 
