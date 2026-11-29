@@ -266,11 +266,43 @@ record links to its original DART filing. If the key is missing or OpenDART
 returns an error, the page reports that state rather than showing fabricated
 data.
 
-This connection covers recent disclosures only. DART keyword/company alert
-delivery, AI summaries, IPO/dividend calendars, delayed quotes, and
-exchange-rate/rate/commodity feeds still need separate data-provider choices,
-credentials where required, and their own implementations. Do not describe
-those sections as live until their provider feeds are connected and validated.
+This connection covers recent disclosures, and the calendar's IPO subscription
+schedule is collected separately from OpenDART's equity-securities report API.
+DART keyword/company alert delivery, AI summaries, delayed quotes, and
+exchange-rate/rate/commodity feeds still need separate implementations. Do not
+describe those sections as live until their provider feeds are connected and
+validated.
+
+### Enable the finance calendar
+
+The finance calendar combines upcoming subscription dates from OpenDART's
+[equity-securities report API](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS006&apiId=2020054)
+with record and payment dates already registered for ETFs. The provider reports
+subscription, payment, and allotment-related dates; it does not supply a
+confirmed exchange listing date. Dates are shown with their original DART
+filing or ETF record as the source.
+
+After setting `DART_API_KEY` as described above, apply migrations and run the
+calendar sync at least once. Schedule it daily to refresh the next 90 days of
+equity-securities filings:
+
+```sh
+cd src
+docker compose -f docker-compose.dev.yml exec -T web \
+  python ./unluckystrike/manage.py migrate
+docker compose -f docker-compose.dev.yml exec -T web \
+  python ./unluckystrike/manage.py sync_finance_calendar
+```
+
+For production, run this from `src` using the host's scheduler:
+
+```sh
+docker compose exec -T web \
+  python ./unluckystrike/manage.py sync_finance_calendar
+```
+
+Failed provider requests leave the last successful calendar data unchanged and
+are reported by the command.
 
 ### Enable macro monitoring and Discord alerts
 

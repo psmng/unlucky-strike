@@ -1,8 +1,9 @@
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import Mock, patch
 
 from django.core.cache import cache
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -13,12 +14,15 @@ from projects.dart import (
     DartConfigurationError,
     get_recent_disclosures,
 )
+from projects.dart_calendar import DartCalendarError, fetch_ipo_schedules
 from projects.macro_alerts import notify_crossed_thresholds
 from projects.macro_data import fetch_metric_observations
 from projects.models import (
     Currency,
     Dividend,
     ETF,
+    FinanceCalendarSync,
+    IPOEvent,
     MacroAlertDelivery,
     MacroAlertRule,
     MacroObservation,
@@ -136,6 +140,137 @@ class PuzzleArcadeTests(TestCase):
 
         self.assertContains(response, "OpenDART 오류 코드 010")
 
+    def test_dashboard_renders_upcoming_ipo_and_dividend_events_with_sources(self):
+        today = timezone.localdate()
+        etf = ETF.objects.create(name="Test ETF", ticker="TEST")
+        currency = Currency.objects.create(code="USD", name="US Dollar")
+        Dividend.objects.create(
+            etf=etf,
+            amount="1.25",
+            paid_date=today + timedelta(days=5),
+            record_date=today + timedelta(days=2),
+            currency=currency,
+        )
+        IPOEvent.objects.create(
+            receipt_no="20261128000001",
+            corp_code="00123456",
+            company_name="예시 공모주",
+            subscription_start=today + timedelta(days=10),
+            subscription_end=today + timedelta(days=11),
+            payment_date=today + timedelta(days=15),
+            allotment_date=today + timedelta(days=14),
+        )
+        FinanceCalendarSync.objects.create(pk=1, last_synced_at=timezone.now())
+
+        with override_settings(DART_API_KEY="test-key"):
+            response = self.client.get(reverse("finance_dashboard"))
+
+        self.assertContains(response, "예시 공모주")
+        self.assertContains(response, "공모주 청약")
+        self.assertContains(response, "배당 기준일")
+        self.assertContains(response, "배당 지급일")
+        self.assertContains(response, "OpenDART 출처")
+        self.assertContains(response, "등록 배당 데이터 출처")
+        self.assertContains(response, "OpenDART · 등록 배당 데이터")
+
+    def test_dart_ipo_client_parses_schedule_and_skips_expired_or_unscheduled(self):
+        end_date = date(2026, 12, 1)
+        filing_response = Mock()
+        filing_response.json.return_value = {
+            "status": "000",
+            "total_count": 2,
+            "list": [
+                {"corp_code": "00123456", "corp_cls": "E"},
+                {"corp_code": "00654321", "corp_cls": "K"},
+            ],
+        }
+        schedule_response = Mock()
+        schedule_response.json.return_value = {
+            "status": "000",
+            "group": [{
+                "title": "일반사항",
+                "list": [
+                    {
+                        "rcept_no": "20261128000001",
+                        "corp_code": "00123456",
+                        "corp_name": "예시 공모주",
+                        "sbd": "2026.12.10 ~ 2026.12.11",
+                        "pymd": "2026.12.15",
+                        "sband": "2026.12.08",
+                        "asand": "2026.12.14",
+                    },
+                    {
+                        "rcept_no": "20261128000002",
+                        "corp_code": "00123456",
+                        "corp_name": "지난 공모주",
+                        "sbd": "2026.11.01 ~ 2026.11.02",
+                    },
+                    {
+                        "rcept_no": "20261128000003",
+                        "corp_code": "00123456",
+                        "corp_name": "미정 공모주",
+                        "sbd": "-",
+                    },
+                ],
+            }],
+        }
+        with override_settings(DART_API_KEY="test-key"):
+            with patch(
+                "projects.dart_calendar.requests.get",
+                side_effect=[filing_response, schedule_response],
+            ) as get:
+                schedules = fetch_ipo_schedules(end_date)
+
+        self.assertEqual(len(schedules), 1)
+        self.assertEqual(schedules[0]["company_name"], "예시 공모주")
+        self.assertEqual(schedules[0]["subscription_start"], date(2026, 12, 10))
+        self.assertEqual(schedules[0]["subscription_end"], date(2026, 12, 11))
+        self.assertEqual(schedules[0]["payment_date"], date(2026, 12, 15))
+        self.assertEqual(schedules[0]["announcement_date"], date(2026, 12, 8))
+        self.assertEqual(schedules[0]["allotment_date"], date(2026, 12, 14))
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(get.call_args.kwargs["timeout"], (3.05, 10))
+        self.assertEqual(get.call_args.kwargs["params"]["corp_code"], "00123456")
+
+    def test_dart_ipo_client_requires_key_and_surfaces_provider_errors(self):
+        with override_settings(DART_API_KEY=""):
+            with self.assertRaises(DartCalendarError):
+                fetch_ipo_schedules()
+
+        response = Mock()
+        response.json.return_value = {"status": "020", "message": "rate limit"}
+        with override_settings(DART_API_KEY="test-key"):
+            with patch("projects.dart_calendar.requests.get", return_value=response):
+                with self.assertRaises(DartCalendarError) as raised:
+                    fetch_ipo_schedules(date(2026, 12, 1))
+        self.assertEqual(raised.exception.status_code, "020")
+
+    def test_finance_calendar_sync_replaces_events_only_after_success(self):
+        schedule = {
+            "receipt_no": "20261128000001",
+            "corp_code": "00123456",
+            "company_name": "예시 공모주",
+            "subscription_start": date(2026, 12, 10),
+            "subscription_end": date(2026, 12, 11),
+            "payment_date": None,
+            "announcement_date": None,
+            "allotment_date": None,
+        }
+        with patch(
+            "projects.management.commands.sync_finance_calendar.fetch_ipo_schedules",
+            return_value=[schedule],
+        ):
+            call_command("sync_finance_calendar")
+
+        self.assertEqual(IPOEvent.objects.count(), 1)
+        self.assertTrue(FinanceCalendarSync.objects.filter(pk=1).exists())
+        with patch(
+            "projects.management.commands.sync_finance_calendar.fetch_ipo_schedules",
+            side_effect=DartCalendarError("provider unavailable"),
+        ):
+            with self.assertRaises(CommandError):
+                call_command("sync_finance_calendar")
+        self.assertEqual(IPOEvent.objects.count(), 1)
     def test_dashboard_displays_stored_macro_observations(self):
         observed_on = timezone.localdate()
         MacroObservation.objects.create(

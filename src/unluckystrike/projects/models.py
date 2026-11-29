@@ -24,6 +24,29 @@ class Dividend(models.Model):
     def __str__(self):
         return f"{self.etf.name} - {self.paid_date}: {self.amount} {self.currency}"
 
+
+class IPOEvent(models.Model):
+    receipt_no = models.CharField(max_length=14, unique=True)
+    corp_code = models.CharField(max_length=8)
+    company_name = models.CharField(max_length=255)
+    subscription_start = models.DateField()
+    subscription_end = models.DateField()
+    payment_date = models.DateField(null=True, blank=True)
+    announcement_date = models.DateField(null=True, blank=True)
+    allotment_date = models.DateField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("subscription_start", "company_name")
+
+    def __str__(self):
+        return f"{self.company_name} subscription {self.subscription_start}"
+
+
+class FinanceCalendarSync(models.Model):
+    last_synced_at = models.DateTimeField()
+
+
 class Currency(models.Model):
     code = models.CharField(max_length=10, unique=True)  # 통화 코드 (예: USD, EUR)
     name = models.CharField(max_length=100)              # 통화 이름 (예: US Dollar)

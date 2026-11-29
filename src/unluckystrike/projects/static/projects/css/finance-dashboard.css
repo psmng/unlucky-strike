@@ -196,6 +196,53 @@
   color: #8a3325;
 }
 
+.finance-card .finance-calendar-list {
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+}
+
+.finance-calendar-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid #edf0f3;
+}
+
+.finance-calendar-meta {
+  color: #68717b !important;
+  font-size: 11px !important;
+}
+
+.finance-calendar-list time {
+  color: #31455b;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.finance-calendar-list strong,
+.finance-calendar-list span,
+.finance-calendar-list a {
+  display: block;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.finance-calendar-list strong {
+  color: #31455b;
+}
+
+.finance-calendar-list span {
+  color: #68717b;
+}
+
+.finance-calendar-list a {
+  color: #174a83;
+}
+
 .finance-card .finance-macro-list {
   padding: 0;
   list-style: none;
