@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y \
     python3-dev \
     libpq-dev \
     libffi-dev \
+    cron \
     ninja-build \
     cmake \
     postgresql \
@@ -25,6 +26,8 @@ RUN apt-get update && apt-get install -y \
     libfreetype6-dev
 
 COPY . /usr/src/app/
+
+RUN install -m 0644 /usr/src/app/cron.d/unlucky-strike /etc/cron.d/unlucky-strike
 
 RUN pip install --upgrade pip
 RUN pip install --upgrade pip setuptools wheel

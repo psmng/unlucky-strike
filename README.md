@@ -305,25 +305,25 @@ are reported by the command.
 
 ### Register daily finance cron jobs
 
-The project registers `sync_finance_calendar` and `sync_macro_data` with
-`django-cron`. Both run every 24 hours and retry an unsuccessful run after one
-hour. `django-cron` does not run as a background daemon: the host must invoke
-`runcrons` periodically so it can check which jobs are due.
+The production Compose stack runs these commands in a dedicated `scheduler`
+container daily at 03:00 Korea time (18:00 UTC). A failed command is retried
+hourly until it succeeds; concurrent runs of the same command are prevented.
+The scheduler uses the same production environment file as `web`.
 
-Install the requirements, rebuild/recreate the web container, and apply
-migrations. Then add this to the host's crontab, replacing the path with the
-checkout directory:
+Rebuild and start both services:
 
-```cron
-* * * * * cd /path/to/unlucky-strike/src && docker compose exec -T web python ./unluckystrike/manage.py runcrons
+```sh
+docker compose up -d --build web scheduler
 ```
 
-For development, use
-`docker compose -f docker-compose.dev.yml exec -T web ... runcrons` in the
-crontab command. The first `runcrons` invocation may run both jobs immediately;
-after that Django Cron tracks their last run. Keep `DART_API_KEY`, `ECOS_API_KEY`,
-and `FRED_API_KEY` configured for the jobs. `DISCORD_WEBHOOK_URL` is also
-required when a macro alert rule is crossed.
+Follow scheduler output with:
+
+```sh
+docker compose logs -f --tail=100 scheduler
+```
+
+Keep `DART_API_KEY`, `ECOS_API_KEY`, and `FRED_API_KEY` configured for the jobs.
+`DISCORD_WEBHOOK_URL` is also required when a macro alert rule is crossed.
 
 ### Enable macro monitoring and Discord alerts
 

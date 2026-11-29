@@ -1,6 +1,5 @@
 # Python packages required for main.py
 django
-django-cron
 django-ckeditor
 djangorestframework
 django-letsencrypt

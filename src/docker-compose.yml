@@ -25,6 +25,7 @@ services:
 
   web:
     build: .
+    image: unlucky-strike-web
     command: sh -c "cd ./unluckystrike && gunicorn main.wsgi:application --bind 0.0.0.0:8000"
     volumes:
       - .:/usr/src/app
@@ -38,7 +39,19 @@ services:
       - ./unluckystrike/.env.prod
     depends_on:
       - db
-      
+
+  scheduler:
+    build: .
+    image: unlucky-strike-web
+    command: ["cron", "-f"]
+    volumes:
+      - .:/usr/src/app
+    restart: always
+    env_file:
+      - ./unluckystrike/.env.prod
+    depends_on:
+      - db
+
   db:
     image: postgres:14.2
     volumes:
