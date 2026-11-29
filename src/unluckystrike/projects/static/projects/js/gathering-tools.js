@@ -266,18 +266,16 @@
 
       const middle = start + arc / 2;
       context.save();
-      context.rotate(middle);
-      if (Math.cos(middle) < 0) {
-        context.rotate(Math.PI);
-        context.textAlign = "right";
-      } else {
-        context.textAlign = "left";
-      }
+      const flipLabel = Math.cos(middle) < 0;
+      const labelX = radius * 0.58 * (flipLabel ? -1 : 1);
+      const labelAngle = middle + (flipLabel ? Math.PI : 0);
+      context.rotate(labelAngle);
+      context.textAlign = "center";
       context.textBaseline = "middle";
       context.fillStyle = "#222";
       context.font = "bold 15px sans-serif";
       const label = Array.from(item).slice(0, 12).join("") + (Array.from(item).length > 12 ? "…" : "");
-      context.fillText(label, radius * 0.42, 0, radius * 0.48);
+      context.fillText(label, labelX, 0, radius * 0.62);
       context.restore();
     });
     context.beginPath();
@@ -292,6 +290,11 @@
 
   function refreshWheel() {
     try {
+      if (!wheelSpinning) {
+        wheelRotation = 0;
+        rouletteCanvas.style.transition = "none";
+        rouletteCanvas.style.transform = "rotate(0deg)";
+      }
       drawWheel(rouletteItems());
       if (!wheelSpinning) setStatus(rouletteStatus, "오늘의 선택을 기다리는 중!", false);
     } catch (error) {
