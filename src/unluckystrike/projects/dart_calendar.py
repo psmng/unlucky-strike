@@ -12,8 +12,11 @@ FILING_LOOKBACK_DAYS = 90
 PAGE_SIZE = 100
 MAX_PAGES = 100
 DATE_PATTERN = re.compile(
-    r"(?<!\d)(?:(\d{4})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})|"
-    r"(\d{4})(\d{2})(\d{2}))(?!\d)"
+    r"(?<!\d)(?P<year>\d{4})(?:"
+    r"\s*[./-]\s*(?P<month_sep>\d{1,2})\s*[./-]\s*(?P<day_sep>\d{1,2})|"
+    r"\s*년\s*(?P<month_ko>\d{1,2})\s*월\s*(?P<day_ko>\d{1,2})\s*일?|"
+    r"(?P<month_compact>\d{2})(?P<day_compact>\d{2})"
+    r")(?!\d)"
 )
 
 
@@ -139,7 +142,7 @@ def _parse_schedule(record, today):
     ):
         raise DartCalendarError("OpenDART returned incomplete IPO schedule fields.")
 
-    subscription_dates = _parse_date_range(record.get("sbd"))
+    subscription_dates = _parse_date_range(record.get("sbd"), "sbd")
     if not subscription_dates:
         return None
     subscription_start, subscription_end = subscription_dates
@@ -154,36 +157,50 @@ def _parse_schedule(record, today):
         "company_name": company_name.strip(),
         "subscription_start": subscription_start,
         "subscription_end": subscription_end,
-        "payment_date": _parse_optional_date(record.get("pymd")),
-        "announcement_date": _parse_optional_date(record.get("sband")),
-        "allotment_date": _parse_optional_date(record.get("asand")),
+        "payment_date": _parse_optional_date(record.get("pymd"), "pymd"),
+        "announcement_date": _parse_optional_date(record.get("sband"), "sband"),
+        "allotment_date": _parse_optional_date(record.get("asand"), "asand"),
     }
 
 
-def _parse_optional_date(value):
-    dates = _parse_date_range(value)
+def _parse_optional_date(value, field):
+    dates = _parse_date_range(value, field)
     return dates[0] if dates else None
 
 
-def _parse_date_range(value):
+def _parse_date_range(value, field):
     if value is None:
         return None
     if not isinstance(value, str):
-        raise DartCalendarError("OpenDART returned an invalid schedule date.")
+        raise DartCalendarError(
+            f"OpenDART returned an invalid {field} date: {value!r}."
+        )
     if not value.strip() or value.strip() == "-":
         return None
 
     dates = []
     for match in DATE_PATTERN.finditer(value):
-        year, month, day = match.group(1, 2, 3)
-        if year is None:
-            year, month, day = match.group(4, 5, 6)
+        year = match.group("year")
+        month = (
+            match.group("month_sep")
+            or match.group("month_ko")
+            or match.group("month_compact")
+        )
+        day = (
+            match.group("day_sep")
+            or match.group("day_ko")
+            or match.group("day_compact")
+        )
         try:
             dates.append(date(int(year), int(month), int(day)))
         except ValueError:
-            raise DartCalendarError("OpenDART returned an invalid schedule date.") from None
+            raise DartCalendarError(
+                f"OpenDART returned an invalid {field} date: {value[:80]!r}."
+            ) from None
     if not dates:
-        raise DartCalendarError("OpenDART returned an invalid schedule date.")
+        raise DartCalendarError(
+            f"OpenDART returned an invalid {field} date: {value[:80]!r}."
+        )
     if len(dates) == 1:
         return dates[0], dates[0]
     return dates[0], dates[-1]
