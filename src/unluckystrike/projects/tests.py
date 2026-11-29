@@ -72,6 +72,7 @@ class PuzzleArcadeTests(TestCase):
         self.assertIn("percentage_calculator", names)
         self.assertIn("loan_calculator", names)
         self.assertIn("bmi_calculator", names)
+        self.assertIn("gathering_tools", names)
         self.assertNotIn("project_detail", names)
         self.assertNotIn("system_monitoring_api", names)
         self.assertIn("/projects/hwp-converter/", ProjectViewSitemap().location("hwp_converter"))
@@ -92,6 +93,7 @@ class PuzzleArcadeTests(TestCase):
         self.assertContains(response, "할인 · 퍼센트 계산기")
         self.assertContains(response, "대출 상환 계산기")
         self.assertContains(response, "BMI 계산기")
+        self.assertContains(response, "모임 한판")
 
     @override_settings(DART_API_KEY="")
     def test_finance_dashboard_lists_features_and_disclaimer(self):
@@ -440,6 +442,7 @@ class PuzzleArcadeTests(TestCase):
     def test_separate_puzzle_pages_are_available(self):
         pages = (
             ("puzzle_arcade", "puzzle-arcade.html"),
+            ("gathering_tools", "gathering-tools.html"),
             ("game_2048", "game-2048.html"),
             ("game_minesweeper", "game-minesweeper.html"),
             ("game_memory", "game-memory.html"),

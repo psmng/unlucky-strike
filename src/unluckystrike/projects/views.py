@@ -195,6 +195,10 @@ def puzzle_arcade_view(request):
     return render(request, 'puzzle-arcade.html')
 
 
+def gathering_tools_view(request):
+    return render(request, 'gathering-tools.html')
+
+
 def game_2048_view(request):
     return render(request, 'game-2048.html')
 

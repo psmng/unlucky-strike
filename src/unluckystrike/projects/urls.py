@@ -5,6 +5,7 @@ urlpatterns = [
     path('', views.project_index, name="project_index"),
     path('finance/', views.finance_dashboard_view, name='finance_dashboard'),
     path('puzzle-arcade/', views.puzzle_arcade_view, name='puzzle_arcade'),
+    path('gathering-tools/', views.gathering_tools_view, name='gathering_tools'),
     path('puzzle-arcade/2048/', views.game_2048_view, name='game_2048'),
     path('puzzle-arcade/minesweeper/', views.game_minesweeper_view, name='game_minesweeper'),
     path('puzzle-arcade/memory/', views.game_memory_view, name='game_memory'),
