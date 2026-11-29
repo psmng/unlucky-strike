@@ -14,7 +14,11 @@ from projects.dart import (
     DartConfigurationError,
     get_recent_disclosures,
 )
-from projects.dart_calendar import DartCalendarError, fetch_ipo_schedules
+from projects.dart_calendar import (
+    DartCalendarError,
+    _parse_date_range,
+    fetch_ipo_schedules,
+)
 from projects.macro_alerts import notify_crossed_thresholds
 from projects.macro_data import fetch_metric_observations
 from projects.models import (
@@ -194,7 +198,7 @@ class PuzzleArcadeTests(TestCase):
                         "rcept_no": "20261128000001",
                         "corp_code": "00123456",
                         "corp_name": "예시 공모주",
-                        "sbd": "2026.12.10 ~ 2026.12.11",
+                        "sbd": "2026년 12월 10일 ~ 2026년 12월 11일",
                         "pymd": "2026.12.15",
                         "sband": "2026.12.08",
                         "asand": "2026.12.14",
@@ -231,6 +235,13 @@ class PuzzleArcadeTests(TestCase):
         self.assertEqual(get.call_count, 2)
         self.assertEqual(get.call_args.kwargs["timeout"], (3.05, 10))
         self.assertEqual(get.call_args.kwargs["params"]["corp_code"], "00123456")
+
+    def test_dart_calendar_parser_reports_unrecognized_date_field(self):
+        with self.assertRaisesRegex(
+            DartCalendarError,
+            r"invalid sbd date: '청약일 미정'",
+        ):
+            _parse_date_range("청약일 미정", "sbd")
 
     def test_dart_ipo_client_requires_key_and_surfaces_provider_errors(self):
         with override_settings(DART_API_KEY=""):
