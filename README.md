@@ -192,8 +192,9 @@ necessary hosted zone operations (`ListHostedZones`, `GetChange`, and
 ### Upgrade an existing PostgreSQL 14 database
 
 PostgreSQL major versions cannot reuse the previous version's data directory.
-The Compose configuration creates a separate `postgres_data_v19` volume and
-mounts it at `/var/lib/postgresql`, as required by the PostgreSQL 18+ image.
+The Compose configuration creates a separate
+`postgres_data_v19_migration` volume and mounts it at `/var/lib/postgresql`, as
+required by the PostgreSQL 18+ image.
 The existing PostgreSQL 14 volume is left untouched for backup/rollback.
 
 Build the new Django image, stop writers, and back up the existing database
