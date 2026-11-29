@@ -1,5 +1,6 @@
 # Python packages required for main.py
-django
+# Django 6.1 requires PostgreSQL 15 or newer; production uses PostgreSQL 19.
+Django>=6.1,<6.2
 django-ckeditor
 djangorestframework
 django-letsencrypt
