@@ -13,9 +13,9 @@ services:
     depends_on:
       - db
   db:
-    image: postgres:14.2
+    image: postgres:19
     volumes:
-      - postgres_data:/var/lib/postgresql/data/
+      - dev_postgres_data_v19:/var/lib/postgresql
     environment:
       - POSTGRES_USER=johyukjun
       - POSTGRES_PASSWORD=qkqh1214
@@ -31,5 +31,5 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
 volumes:
-  postgres_data:
+  dev_postgres_data_v19:
   grafana_data:

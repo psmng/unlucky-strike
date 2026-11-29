@@ -143,6 +143,12 @@ Stop the stack with `Ctrl-C`, or run `docker compose -f docker-compose.dev.yml
 down`. Add `-v` only when intentionally deleting local database and Grafana
 volumes.
 
+The development database also uses PostgreSQL 19 and a separate
+`dev_postgres_data_v19` volume. Existing PostgreSQL 14 development data remains
+in its old volume and is not copied automatically; use the dump/restore steps
+below with `docker-compose.dev.yml` and the development volume name if that data
+needs to be retained.
+
 ### Run Django commands
 
 ```sh
@@ -162,10 +168,11 @@ Open the admin site at <http://localhost:8000/admin/>.
 The production stack is defined in `src/docker-compose.yml` and consists of:
 
 - `web`: Django served by Gunicorn on internal port `8000`
-- `db`: PostgreSQL 14.2 with a named persistent volume
+- `db`: PostgreSQL 19 with a version-specific named persistent volume
 - `nginx`: public ports `80` and `443`, TLS termination, and static/media
   delivery
 - `certbot`: certificate renewal using the Route 53 DNS plugin
+- `scheduler`: daily finance-data synchronization jobs
 
 ### Configure environment files
 
@@ -181,6 +188,52 @@ At minimum, configure a strong `SECRET_KEY`, `DEBUG=0`, the production
 credentials required by the DNS plugin. Restrict the IAM policy to the
 necessary hosted zone operations (`ListHostedZones`, `GetChange`, and
 `ChangeResourceRecordSets`).
+
+### Upgrade an existing PostgreSQL 14 database
+
+PostgreSQL major versions cannot reuse the previous version's data directory.
+The Compose configuration creates a separate `postgres_data_v19` volume and
+mounts it at `/var/lib/postgresql`, as required by the PostgreSQL 18+ image.
+The existing PostgreSQL 14 volume is left untouched for backup/rollback.
+
+Build the new Django image, stop writers, and back up the existing database
+before starting PostgreSQL 19:
+
+```sh
+cd src
+docker-compose -f docker-compose.yml pull db
+docker-compose -f docker-compose.yml build web scheduler
+docker-compose -f docker-compose.yml stop web scheduler
+BACKUP="$HOME/unlucky-strike-postgres14.dump"
+docker-compose -f docker-compose.yml exec -T db \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$BACKUP"
+test -s "$BACKUP"
+```
+
+Start the new database and wait until its logs report that it is ready to accept
+connections:
+
+```sh
+docker-compose -f docker-compose.yml up -d db
+docker-compose -f docker-compose.yml logs -f --tail=100 db
+```
+
+After it is ready, press `Ctrl+C` to stop following logs and restore the dump,
+apply Django migrations, and start the application services:
+
+```sh
+BACKUP="$HOME/unlucky-strike-postgres14.dump"
+docker-compose -f docker-compose.yml exec -T db \
+  sh -c 'pg_restore --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < "$BACKUP"
+docker-compose -f docker-compose.yml run --rm --no-deps web \
+  python ./unluckystrike/manage.py migrate
+docker-compose -f docker-compose.yml up -d web scheduler nginx
+```
+
+Keep the backup and old volume until the restored application is verified.
+Do not run `docker-compose down -v` during this migration; it can remove
+persistent database volumes.
 
 ### Issue the first certificate and start the stack
 
