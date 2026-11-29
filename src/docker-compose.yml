@@ -55,10 +55,10 @@ services:
   db:
     image: postgres:19
     volumes:
-      - postgres_data_v19:/var/lib/postgresql
+      - postgres_data_v19_migration:/var/lib/postgresql
     env_file:
       - ./unluckystrike/.env.prod.db
 volumes:
-  postgres_data_v19:
+  postgres_data_v19_migration:
   static_volume:
   media_volume:
