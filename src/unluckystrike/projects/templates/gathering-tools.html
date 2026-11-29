@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}모임 한판 - 사다리타기 · 팀 나누기 · 룰렛 · 정산{% endblock title %}
+{% block meta %}
+<meta name="description" content="사다리타기, 팀 나누기, 룰렛과 더치페이 정산을 한곳에서! 링크 하나로 결과와 정산 내역을 친구들과 공유해 보세요.">
+{% endblock meta %}
+{% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/gathering-tools.css' %}">{% endblock page_head %}
+
+{% block content %}
+<header class="gathering-hero">
+  <span class="gathering-eyebrow">친구 소환 버튼 대신, 모임 한판</span>
+  <h2>결정은 가볍게, 정산은 깔끔하게</h2>
+  <p>점심 메뉴부터 팀 편성, 마지막 1원의 정산까지. 필요한 도구를 고르고 결과를 바로 공유하세요.</p>
+</header>
+
+<div class="gathering-tabs" role="tablist" aria-label="모임 도구">
+  <button id="tab-ladder" type="button" role="tab" aria-selected="true" aria-controls="panel-ladder" tabindex="0">🪜 사다리타기</button>
+  <button id="tab-teams" type="button" role="tab" aria-selected="false" aria-controls="panel-teams" tabindex="-1">🧢 팀 나누기</button>
+  <button id="tab-roulette" type="button" role="tab" aria-selected="false" aria-controls="panel-roulette" tabindex="-1">🎡 룰렛</button>
+  <button id="tab-bill" type="button" role="tab" aria-selected="false" aria-controls="panel-bill" tabindex="-1">🧾 N빵 정산</button>
+</div>
+
+<section id="panel-ladder" class="gathering-panel" role="tabpanel" aria-labelledby="tab-ladder">
+  <div class="gathering-panel-heading">
+    <div><h3>누가 계산할지… 사다리에게 맡겨!</h3><p>참가자와 도착 결과를 같은 순서로 입력하면 사다리가 공평하게 연결해요.</p></div>
+  </div>
+  <div class="gathering-form-grid">
+    <label class="gathering-field">참가자 <span>2~12명 · 한 줄에 한 명</span>
+      <textarea id="ladder-people" rows="5">민지
+준호
+서연
+도윤</textarea>
+    </label>
+    <label class="gathering-field">도착 결과 <span>참가자 수와 같은 개수</span>
+      <textarea id="ladder-outcomes" rows="5">커피 쏘기
+오늘은 패스
+간식 담당
+커피 쏘기</textarea>
+    </label>
+  </div>
+  <div class="gathering-actions">
+    <button id="ladder-create" type="button" class="gathering-primary">사다리 만들기</button>
+    <span id="ladder-status" class="gathering-status" aria-live="polite">참가자와 결과를 확인한 뒤 사다리를 만들어 보세요.</span>
+  </div>
+  <div id="ladder-board" class="ladder-board" aria-label="사다리 결과"></div>
+  <p class="gathering-hint">위 이름을 눌러 한 명씩 결과를 확인하세요. 새 사다리를 만들면 연결이 바뀝니다.</p>
+</section>
+
+<section id="panel-teams" class="gathering-panel" role="tabpanel" aria-labelledby="tab-teams" hidden>
+  <div class="gathering-panel-heading">
+    <div><h3>실력 말고 운으로 팀 짜기</h3><p>순서를 무작위로 섞은 뒤 팀마다 한 명씩 나눠, 인원 차이는 최대 한 명으로 맞춰요.</p></div>
+  </div>
+  <div class="gathering-form-grid team-controls">
+    <label class="gathering-field">참가자 <span>2~24명 · 한 줄에 한 명</span>
+      <textarea id="team-people" rows="7" placeholder="이름을 한 줄씩 입력하세요.">민지
+준호
+서연
+도윤
+하늘
+지우</textarea>
+    </label>
+    <div class="team-options">
+      <label class="gathering-field" for="team-count">팀 수
+        <input id="team-count" type="number" min="2" max="12" step="1" value="2" inputmode="numeric">
+      </label>
+      <button id="team-shuffle" type="button" class="gathering-primary">운명의 팀 나누기</button>
+    </div>
+  </div>
+  <p id="team-status" class="gathering-status" aria-live="polite">팀 수를 정하고 섞어보세요.</p>
+  <div id="team-results" class="team-results" aria-live="polite"></div>
+</section>
+
+<section id="panel-roulette" class="gathering-panel" role="tabpanel" aria-labelledby="tab-roulette" hidden>
+  <div class="gathering-panel-heading">
+    <div><h3>메뉴 결정, 꽝 없는 룰렛</h3><p>고민은 룰렛에게 넘기고 결과에 승복하기. 다시 돌리기는 언제나 가능!</p></div>
+  </div>
+  <label class="gathering-field roulette-options">선택지 <span>2~12개 · 한 줄에 하나씩</span>
+    <textarea id="roulette-options" rows="5">마라탕
+피자
+치킨
+국밥</textarea>
+  </label>
+  <div class="roulette-stage">
+    <span class="roulette-pointer" aria-hidden="true">▼</span>
+    <canvas id="roulette-wheel" width="360" height="360" role="img" aria-label="룰렛 준비 중"></canvas>
+  </div>
+  <div class="gathering-actions roulette-actions">
+    <button id="roulette-spin" type="button" class="gathering-primary">돌려 돌려, 룰렛!</button>
+    <p id="roulette-status" class="gathering-status" aria-live="polite">오늘의 선택을 기다리는 중!</p>
+  </div>
+</section>
+
+<section id="panel-bill" class="gathering-panel" role="tabpanel" aria-labelledby="tab-bill" hidden>
+  <div class="gathering-panel-heading">
+    <div><h3>누가 먼저 결제했든, 정산은 한 번에</h3><p>각 지출을 참석자끼리 똑같이 나누고, 송금할 사람과 받을 사람을 정리해요.</p></div>
+  </div>
+  <div class="bill-notice"><strong>🔒 공유 링크 안내</strong> 링크를 만들면 아래 이름·지출 내역이 링크에 포함됩니다. 서버에는 저장하지 않으며, 링크를 받은 사람은 누구나 내용을 볼 수 있어요.</div>
+  <label class="gathering-field">참석자 <span>2~12명 · 한 줄에 한 명</span>
+    <textarea id="bill-people" rows="4">민지
+준호
+서연</textarea>
+  </label>
+  <div class="bill-expense-heading">
+    <div><h4>함께한 지출</h4><p>각 지출은 참석자 전원이 똑같이 나눠 부담합니다.</p></div>
+    <button id="bill-add-expense" type="button" class="gathering-secondary">＋ 지출 추가</button>
+  </div>
+  <div id="bill-expenses" class="bill-expenses"></div>
+  <div class="gathering-actions">
+    <button id="bill-calculate" type="button" class="gathering-primary">정산 내역 보기</button>
+    <span id="bill-status" class="gathering-status" aria-live="polite">예시 내역을 바꿔서 정산해 보세요.</span>
+  </div>
+  <div id="bill-results" class="bill-results" aria-live="polite"></div>
+  <div class="bill-share">
+    <button id="bill-share" type="button" class="gathering-secondary">정산 링크 만들기 · 공유</button>
+    <label id="bill-link-wrap" class="gathering-field bill-link-wrap" hidden>공유 링크
+      <input id="bill-link" type="url" readonly>
+    </label>
+    <p id="bill-share-status" class="gathering-status" aria-live="polite"></p>
+  </div>
+</section>
+
+<p class="gathering-footer-note">사다리·팀·룰렛은 이 브라우저에서만 무작위로 결정돼요. 결과는 재미와 편의를 위한 참고용입니다.</p>
+<script src="{% static 'projects/js/gathering-tools.js' %}"></script>
+{% endblock %}
