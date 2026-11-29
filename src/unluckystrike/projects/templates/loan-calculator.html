@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}대출 이자 계산기 - 월 상환금·총 이자 계산{% endblock title %}
+{% block meta %}
+<meta name="description" content="대출 원금, 연이율과 상환 기간을 입력해 원리금균등상환 월 납입금과 총 이자를 계산하세요.">
+{% endblock meta %}
+{% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/everyday-calculators.css' %}">{% endblock page_head %}
+
+{% block content %}
+<h2>대출 상환 계산기</h2>
+<p>원리금균등상환 방식으로 예상 월 상환금과 총 이자를 계산합니다.</p>
+
+<section class="everyday-calculator loan-calculator" aria-label="대출 상환 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field">대출 금액 (원)
+      <input id="loan-principal" type="number" min="1" step="any" value="100000000" inputmode="decimal">
+    </label>
+    <label class="everyday-field">연 이자율 (%)
+      <input id="loan-rate" type="number" min="0" max="100" step="any" value="4.5" inputmode="decimal">
+    </label>
+    <label class="everyday-field">상환 기간 (년)
+      <input id="loan-years" type="number" min="1" max="100" step="1" value="30" inputmode="numeric">
+    </label>
+  </div>
+
+  <p id="loan-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>월 상환금</dt><dd id="loan-monthly">-</dd></div>
+    <div><dt>총 상환액</dt><dd id="loan-total">-</dd></div>
+    <div><dt>총 이자</dt><dd id="loan-interest">-</dd></div>
+  </dl>
+</section>
+
+<p class="everyday-note">원리금균등상환 기준의 단순 추정치입니다. 실제 상환액은 금융기관의 계산 방식, 수수료, 금리 변동 등에 따라 달라질 수 있습니다.</p>
+<script src="{% static 'projects/js/loan-calculator.js' %}"></script>
+{% endblock %}
