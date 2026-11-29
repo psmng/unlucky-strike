@@ -231,6 +231,10 @@ def regex_tester_view(request):
     return render(request, 'regex-tester.html')
 
 
+def date_calculator_view(request):
+    return render(request, 'date-calculator.html')
+
+
 def exchange_rate_view(request):
 
     return render(request, 'exchange-rate.html')

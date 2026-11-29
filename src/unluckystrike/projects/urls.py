@@ -14,6 +14,7 @@ urlpatterns = [
     path('hwp-converter/', views.hwp_converter_view, name='hwp_converter'),
     path('character-counter/', views.character_counter_view, name='character_counter'),
     path('regex-tester/', views.regex_tester_view, name='regex_tester'),
+    path('date-calculator/', views.date_calculator_view, name='date_calculator'),
     path('<project>', views.project_detail, name="project_detail"),
     path('etf/', views.etf_view, name='etf'),
     path('etf/<str:ticker>/', views.etf_detail_view, name='etf_detail'),

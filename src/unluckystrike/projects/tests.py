@@ -67,10 +67,12 @@ class PuzzleArcadeTests(TestCase):
         self.assertIn("pdf_tools", names)
         self.assertIn("puzzle_arcade", names)
         self.assertIn("finance_dashboard", names)
+        self.assertIn("date_calculator", names)
         self.assertNotIn("project_detail", names)
         self.assertNotIn("system_monitoring_api", names)
         self.assertIn("/projects/hwp-converter/", ProjectViewSitemap().location("hwp_converter"))
         self.assertIn("/projects/finance/", ProjectViewSitemap().location("finance_dashboard"))
+        self.assertIn("/projects/date-calculator/", ProjectViewSitemap().location("date_calculator"))
 
     def test_project_index_renders_portfolio_layout(self):
         response = self.client.get(reverse("project_index"))
@@ -80,6 +82,7 @@ class PuzzleArcadeTests(TestCase):
         self.assertContains(response, "Projects")
         self.assertContains(response, "PDF Tools")
         self.assertContains(response, "금융 정보 허브")
+        self.assertContains(response, "날짜 계산기")
 
     @override_settings(DART_API_KEY="")
     def test_finance_dashboard_lists_features_and_disclaimer(self):
@@ -437,6 +440,7 @@ class PuzzleArcadeTests(TestCase):
             ("hwp_converter", "hwp-converter.html"),
             ("character_counter", "character-counter.html"),
             ("regex_tester", "regex-tester.html"),
+            ("date_calculator", "date-calculator.html"),
         )
         for route_name, template_name in pages:
             with self.subTest(route_name=route_name):

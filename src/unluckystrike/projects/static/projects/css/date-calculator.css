@@ -1,0 +1,108 @@
+.date-calculator-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 1040px;
+  margin-top: 20px;
+}
+
+.date-calculator-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 18px;
+  border: 1px solid #404040;
+  background: #e8e8e8;
+  box-shadow: 2px 2px 0 #fff;
+}
+
+.date-calculator-label {
+  color: #666;
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.date-calculator-card h3 {
+  margin: 6px 0;
+  font-size: 20px;
+}
+
+.date-calculator-card p {
+  min-height: 42px;
+  margin: 0 0 18px;
+  color: #555;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.date-calculator-card label {
+  margin-bottom: 5px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.date-calculator-card input {
+  width: 100%;
+  min-height: 36px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid #777;
+  border-top-color: #404040;
+  border-left-color: #404040;
+  background: #fff;
+  color: #111;
+  font: 14px Arial, sans-serif;
+}
+
+.date-calculator-result {
+  display: block;
+  min-height: 84px;
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid #ccc;
+  background: #f7f7f7;
+  color: #003399;
+  font-family: "Courier New", monospace;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.date-calculator-result small {
+  display: block;
+  margin-top: 4px;
+  color: #666;
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.date-calculator-result.is-error {
+  color: #a00000;
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+}
+
+.date-calculator-note {
+  max-width: 1040px;
+  margin-top: 14px;
+  color: #666;
+  font-size: 12px;
+}
+
+@media (max-width: 52rem) {
+  .date-calculator-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .date-calculator-card p {
+    min-height: 0;
+  }
+
+  .date-calculator-result {
+    min-height: 70px;
+  }
+}
