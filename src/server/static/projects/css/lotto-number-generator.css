@@ -1,0 +1,72 @@
+.lotto-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.lotto-primary {
+  min-width: 120px;
+  font-weight: 700;
+}
+
+.lotto-results {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lotto-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid #ddd;
+}
+
+.lotto-label {
+  width: 22px;
+  color: #555;
+  font-weight: 700;
+}
+
+.lotto-ball {
+  display: inline-flex;
+  width: 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  font: 700 15px Arial, sans-serif;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+}
+
+/* Official ball colors by range: 1-10, 11-20, 21-30, 31-40, 41-45. */
+.ball-1 { background: #fbc400; }
+.ball-2 { background: #69c8f2; }
+.ball-3 { background: #ff7272; }
+.ball-4 { background: #aaa; }
+.ball-5 { background: #b0d840; }
+
+.lotto-tax {
+  margin-top: 16px;
+}
+
+.lotto-tax h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+
+.lotto-tax .loan-results {
+  margin-top: 12px;
+}
+
+@media (max-width: 24rem) {
+  .lotto-ball {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+}
