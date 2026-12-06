@@ -1,5 +1,3 @@
-use std::time::{Duration, Instant};
-
 use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::Serialize;
@@ -8,17 +6,9 @@ use sqlx::PgPool;
 
 use crate::app::{AppError, HandlerResult, Req, Shared, render};
 use crate::fx;
-use crate::jobs::dart::{self, DartError, DartFeed};
+use crate::jobs::dart;
 use crate::jobs::macro_data::MACRO_METRICS;
 use crate::util::{kst, today_kst};
-
-const DART_CACHE: Duration = Duration::from_secs(600);
-
-pub struct DartCacheEntry {
-    day: NaiveDate,
-    at: Instant,
-    feed: DartFeed,
-}
 
 #[derive(Serialize)]
 pub struct Observation {
@@ -72,6 +62,11 @@ async fn macro_with_change(db: &PgPool) -> anyhow::Result<Vec<serde_json::Value>
             let previous = rows.iter().find(|r| r.0 == m.code && r.3 == 2);
             json!({
                 "name": m.name, "unit": m.unit, "provider": m.provider, "source_url": m.source_url,
+                "url": match m.code {
+                    "bok_base_rate" => crate::routes::reverse("interest_rates", &[]),
+                    "wti_oil" | "brent_oil" => crate::routes::reverse("oil_price", &[]),
+                    _ => None,
+                },
                 "value": latest.map(|r| fx::fmt_num(num(&r.2), 2)),
                 "date": latest.map(|r| r.1.to_string()),
                 "change": match (latest, previous) {
@@ -83,16 +78,23 @@ async fn macro_with_change(db: &PgPool) -> anyhow::Result<Vec<serde_json::Value>
         .collect())
 }
 
-async fn recent_disclosures(app: &Shared) -> Result<DartFeed, DartError> {
-    let today = today_kst();
-    if let Some(entry) = app.dart_cache.lock().unwrap().as_ref() {
-        if entry.day == today && entry.at.elapsed() < DART_CACHE {
-            return Ok(entry.feed.clone());
-        }
-    }
-    let feed = dart::recent_disclosures(&app.http, &app.config.dart_api_key, today).await?;
-    *app.dart_cache.lock().unwrap() = Some(DartCacheEntry { day: today, at: Instant::now(), feed: feed.clone() });
-    Ok(feed)
+/// Latest stored disclosures and when they were collected (KST).
+async fn stored_disclosures(db: &PgPool) -> anyhow::Result<(Vec<dart::Disclosure>, Option<String>)> {
+    let rows: Vec<(String, String, String, String, String, NaiveDate)> = sqlx::query_as(
+        "SELECT receipt_no, corp_code, corp_cls, company_name, report_name, receipt_date
+         FROM projects_disclosure ORDER BY receipt_no DESC LIMIT 20",
+    )
+    .fetch_all(db)
+    .await?;
+    let fetched: Option<(DateTime<Utc>,)> =
+        sqlx::query_as("SELECT max(fetched_at) FROM projects_disclosure HAVING max(fetched_at) IS NOT NULL").fetch_optional(db).await?;
+    let list = rows
+        .into_iter()
+        .map(|(receipt_no, corp_code, corp_cls, company_name, report_name, receipt_date)| {
+            dart::Record { receipt_no, corp_code, corp_cls, company_name, report_name, receipt_date }.view()
+        })
+        .collect();
+    Ok((list, fetched.map(|f| f.0.with_timezone(&*crate::util::KST).format("%Y-%m-%d %H:%M").to_string())))
 }
 
 pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
@@ -174,36 +176,28 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     };
     let calendar_synced_at = sync.map(|(t,)| t.with_timezone(&*crate::util::KST).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
 
-    let mut page = json!({
-        "disclosure_state": "not_configured",
-        "disclosures": [],
-        "disclosure_error": "",
-        "disclosure_retrieved_at": "",
+    let (disclosures, disclosures_at) = stored_disclosures(&app.db).await?;
+    let disclosure_state = if !disclosures.is_empty() {
+        "ready"
+    } else if disclosures_at.is_some() {
+        "empty"
+    } else if has_key {
+        "not_collected"
+    } else {
+        "not_configured"
+    };
+    let page = json!({
+        "disclosure_state": disclosure_state,
+        "disclosures": disclosures,
+        "disclosure_retrieved_at": disclosures_at.unwrap_or_default(),
         "calendar_events": calendar_events,
         "calendar_synced_at": calendar_synced_at,
         "calendar_state": calendar_state,
         "macro_metrics": macro_with_change(&app.db).await?,
         "fx_quotes": fx_quotes(&app.db).await?.into_iter().take(8).collect::<Vec<_>>(),
+        "market_cards": crate::handlers::markets::index_quotes(&app.db).await?,
         "today": today.to_string(),
     });
-    if has_key {
-        match recent_disclosures(app).await {
-            Ok(feed) => {
-                page["disclosure_state"] = json!(if feed.disclosures.is_empty() { "empty" } else { "ready" });
-                page["disclosures"] = json!(feed.disclosures);
-                page["disclosure_retrieved_at"] = json!(feed.retrieved_at);
-            }
-            Err(error) => {
-                tracing::warn!("OpenDART disclosure request failed (status={:?}): {}", error.status_code, error.message);
-                let message = match &error.status_code {
-                    Some(code) => format!("OpenDART 오류 코드 {code}입니다. 인증키, 접근 IP, API 사용 한도를 확인하세요."),
-                    None => "공시 데이터를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.".to_string(),
-                };
-                page["disclosure_state"] = json!("error");
-                page["disclosure_error"] = json!(message);
-            }
-        }
-    }
     render(app, &req, "finance-dashboard.html", page).await
 }
 
@@ -275,7 +269,7 @@ async fn fx_series(
 }
 
 #[derive(Serialize)]
-struct FxQuote {
+pub struct FxQuote {
     currency: fx::CurrencyView,
     value: f64,
     rate: String,
@@ -309,7 +303,7 @@ fn quote(cur: &fx::Currency, s: &fx::Summary) -> FxQuote {
 }
 
 /// Latest quote for every covered currency (hub table and "other currencies").
-async fn fx_quotes(db: &PgPool) -> anyhow::Result<Vec<FxQuote>> {
+pub async fn fx_quotes(db: &PgPool) -> anyhow::Result<Vec<FxQuote>> {
     let all: Vec<&'static fx::Currency> = fx::CURRENCIES.iter().collect();
     let series = fx_series(db, &all, today_kst() - chrono::Duration::days(45)).await?;
     Ok(series.into_iter().filter_map(|(c, s)| fx::summarize(&s).map(|sum| quote(c, &sum))).collect())

@@ -1,14 +1,15 @@
 (function () {
   "use strict";
 
-  // Chart period tabs.
+  // Chart period tabs, each set switching the panels of its own section.
   document.querySelectorAll("[data-chart]").forEach(function (button) {
     button.addEventListener("click", function () {
       var key = button.getAttribute("data-chart");
-      document.querySelectorAll("[data-chart]").forEach(function (b) {
+      var scope = button.closest("section") || document;
+      scope.querySelectorAll("[data-chart]").forEach(function (b) {
         b.setAttribute("aria-pressed", String(b === button));
       });
-      document.querySelectorAll("[data-chart-panel]").forEach(function (panel) {
+      scope.querySelectorAll("[data-chart-panel]").forEach(function (panel) {
         panel.hidden = panel.getAttribute("data-chart-panel") !== key;
       });
     });

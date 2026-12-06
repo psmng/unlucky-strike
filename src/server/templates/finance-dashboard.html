@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 
-{% block title %}금융 정보 허브 - 오늘 환율, 공모주 청약 일정, 최신 공시, 금리·유가{% endblock title %}
+{% block title %}금융 정보 허브 - 오늘 환율, 코스피, 공모주 청약 일정, 최신 공시, 예금·대출 금리{% endblock title %}
 {% block meta %}
-<meta name="description" content="오늘 달러·엔화·유로 환율, 앞으로 90일 공모주 청약·배당 일정, OpenDART 최신 공시, 한국은행 기준금리와 WTI·브렌트 유가를 한 화면에서 확인합니다. 한국은행 ECOS, FRED, OpenDART 자료이며 투자 권유가 아닙니다.">
+<meta name="description" content="오늘 달러·엔화·유로 환율, 코스피·코스닥 지수, 예금·적금·대출 금리 비교, 앞으로 90일 공모주 청약·배당 일정, OpenDART 최신 공시, 한국은행 기준금리와 WTI·브렌트 유가를 한 화면에서 확인합니다. 한국은행 ECOS, FRED, OpenDART 자료이며 투자 권유가 아닙니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "오늘 환율, 공모주 청약 일정, 최신 공시, 기준금리와 유가를 한 화면에서 확인하는 금융 정보 허브", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261207">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
 <link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">
 {% endblock page_head %}
 
@@ -39,13 +39,21 @@
   </section>
 
   <section class="box" aria-labelledby="fh-macro">
-    <h2 id="fh-macro">금리 · 원자재 <a class="more" href="{{ url('interest_rates') }}">국고채·예금·대출 금리 ›</a></h2>
+    <h2 id="fh-macro">증시 · 금리 · 원자재 <a class="more" href="{{ url('interest_rates') }}">국고채·예금·대출 금리 ›</a></h2>
     <table class="data-table">
       <thead><tr><th scope="col">지표</th><th scope="col" class="num">값</th><th scope="col" class="num">변동</th><th scope="col" class="num">기준일</th></tr></thead>
       <tbody>
+        {% for q in market_cards %}
+        <tr>
+          <th scope="row"><a href="{{ q.index.url }}">{{ q.index.name }}</a></th>
+          <td class="num"><strong>{{ q.rate }}</strong></td>
+          {% if q.change %}<td class="num fx-{{ q.change.dir }}">{{ q.change.pct }}</td>{% else %}<td class="num">-</td>{% endif %}
+          <td class="num">{{ q.date[5:] }}</td>
+        </tr>
+        {% endfor %}
         {% for m in macro_metrics %}
         <tr>
-          <th scope="row"><a href="{{ m.source_url }}" target="_blank" rel="noopener noreferrer">{{ m.name }}</a></th>
+          <th scope="row">{% if m.url %}<a href="{{ m.url }}">{{ m.name }}</a>{% else %}<a href="{{ m.source_url }}" target="_blank" rel="noopener noreferrer">{{ m.name }}</a>{% endif %}</th>
           {% if m.value %}
           <td class="num"><strong>{{ m.value }}</strong> <small class="muted">{{ m.unit }}</small></td>
           {% if m.change %}<td class="num fx-{{ m.change.dir }}">{{ m.change.diff }}</td>{% else %}<td class="num">-</td>{% endif %}
@@ -57,7 +65,7 @@
         {% endfor %}
       </tbody>
     </table>
-    <p class="box-note">한국은행 ECOS, FRED(EIA) 일별 관측값. 발표 시차가 있습니다.</p>
+    <p class="box-note">한국은행 ECOS, FRED(EIA) 일별 관측값. 발표 시차가 있습니다. <a href="{{ url('stock_index') }}">코스피·코스닥</a> · <a href="{{ url('oil_price') }}">국제유가</a></p>
   </section>
 </div>
 
@@ -85,7 +93,7 @@
 </section>
 
 <section class="box" id="disclosures" aria-labelledby="fh-dart">
-  <h2 id="fh-dart">최신 공시 <span class="more">{% if disclosure_retrieved_at %}조회 {{ disclosure_retrieved_at[11:16] }} · {% endif %}OpenDART 최근 7일</span></h2>
+  <h2 id="fh-dart">최신 공시 <span class="more">{% if disclosure_retrieved_at %}수집 {{ disclosure_retrieved_at[5:] }} · {% endif %}OpenDART 최근 7일</span></h2>
   {% if disclosures %}
   <table class="data-table fh-dart">
     <thead><tr><th scope="col">접수일</th><th scope="col">회사</th><th scope="col" class="fx-hide-sm">시장</th><th scope="col">보고서</th></tr></thead>
@@ -101,14 +109,21 @@
     </tbody>
   </table>
   {% else %}
-  <p class="box-body muted" role="status">{% if disclosure_state == "empty" %}조회 기간에 접수된 공시가 없습니다.{% elif disclosure_state == "error" %}{{ disclosure_error }}{% else %}공시 데이터를 준비하고 있습니다.{% endif %}</p>
+  <p class="box-body muted" role="status">{% if disclosure_state == "empty" %}최근 7일 사이 접수된 공시가 없습니다.{% elif disclosure_state == "not_configured" %}공시를 가져오려면 OpenDART 인증키(<code>DART_API_KEY</code>) 설정이 필요합니다.{% else %}아직 수집된 공시가 없습니다. 평일 7시~20시 매시 정각에 수집합니다.{% endif %}</p>
   {% endif %}
-  <p class="box-note">공시 원문은 금융감독원 전자공시시스템(DART)으로 연결됩니다. 10분마다 새로 조회합니다.</p>
+  <p class="box-note">공시 원문은 금융감독원 전자공시시스템(DART)으로 연결됩니다. 7시~20시 매시 정각에 새로 수집합니다.</p>
 </section>
 
 <section class="box" aria-labelledby="fh-tools">
-  <h2 id="fh-tools">금융 계산기</h2>
+  <h2 id="fh-tools">금리 비교 · 금융 계산기</h2>
   <ul class="inline-list fh-tools">
+    <li><a href="{{ url('deposit_rates') }}">예금 금리 비교</a></li>
+    <li><a href="{{ url('savings_rates') }}">적금 금리 비교</a></li>
+    <li><a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a></li>
+    <li><a href="{{ url('jeonse_loan_rates') }}">전세대출 금리 비교</a></li>
+    <li><a href="{{ url('credit_loan_rates') }}">신용대출 금리 비교</a></li>
+    <li><a href="{{ url('stock_index') }}">코스피·코스닥 지수</a></li>
+    <li><a href="{{ url('oil_price') }}">국제유가</a></li>
     <li><a href="{{ url('exchange_rate') }}">환율 계산기</a></li>
     <li><a href="{{ url('ipo') }}">공모주 청약 일정</a></li>
     <li><a href="{{ url('interest_rates') }}">오늘 금리</a></li>
@@ -130,7 +145,9 @@
     <li><strong>환율</strong>: 한국은행 ECOS 주요국 통화의 대원화 환율(매매기준율), 매일 10시·16시·03시 수집.</li>
     <li><strong>기준금리·원자재</strong>: 한국은행 ECOS, 미국 FRED(EIA) 일별 관측값, 매일 03시 수집.</li>
     <li><strong>공모주 청약 일정</strong>: OpenDART 증권신고서의 청약·납입·배정공고일, 매일 03시 수집.</li>
-    <li><strong>공시</strong>: OpenDART 공시검색, 최근 7일 접수분을 10분마다 조회.</li>
+    <li><strong>공시</strong>: OpenDART 공시검색, 최근 7일 접수분을 7시~20시 매시 정각에 수집.</li>
+    <li><strong>코스피·코스닥·국제유가</strong>: 한국은행 ECOS 주식시장(일), FRED(EIA) 원유 현물 가격, 매일 10시·16시·03시 수집.</li>
+    <li><strong>예금·적금·대출 금리</strong>: 금융감독원 금융상품 한눈에, 매일 03시 수집.</li>
   </ul>
 </section>
 

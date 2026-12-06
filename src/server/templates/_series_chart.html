@@ -1,0 +1,40 @@
+{#- Period-tab line chart of a fx::summarize() result (1개월/3개월/1년).
+    series_chart(s, title, unit, id): s.charts drives the tabs; unit follows
+    each number in the caption ("원", "", "달러"). Tabs switch only inside
+    this section (exchange-rate.js). -#}
+{% macro series_chart(s, title, unit, id) %}
+{% if s.charts %}
+<section class="box fx-chart" aria-labelledby="{{ id }}">
+  <h2 id="{{ id }}">{{ title }} <span class="fx-tabs" role="group" aria-label="기간">{% for ch in s.charts %}<button type="button" data-chart="{{ ch.key }}"{% if loop.last %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ ch.label }}</button>{% endfor %}</span></h2>
+  {% for ch in s.charts %}
+  <figure class="fx-figure" data-chart-panel="{{ ch.key }}"{% if not loop.last %} hidden{% endif %}>
+    <div class="fx-plot">
+      <span class="fx-axis fx-axis-hi">{{ ch.high }}</span>
+      <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="{{ title }} {{ ch.label }}: {{ ch.start }} ~ {{ ch.end }}, 최고 {{ ch.high }}{{ unit }}, 최저 {{ ch.low }}{{ unit }}">
+        <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
+        <polyline class="fx-{{ ch.change.dir }}" points="{{ ch.points }}"/>
+      </svg>
+      <span class="fx-axis fx-axis-lo">{{ ch.low }}</span>
+    </div>
+    <figcaption><span>{{ ch.start }}</span> <span class="fx-{{ ch.change.dir }}">{{ ch.label }} {{ ch.change.diff }}{{ unit }} ({{ ch.change.pct }})</span> <span>{{ ch.end }}</span></figcaption>
+  </figure>
+  {% endfor %}
+</section>
+{% endif %}
+{% endmacro %}
+
+{#- Period changes and 52-week range table of a summary. -#}
+{% macro period_table(s, id) %}
+<section class="box" aria-labelledby="{{ id }}">
+  <h2 id="{{ id }}">기간별 변동</h2>
+  <table class="data-table">
+    <tbody>
+      {% if s.change %}<tr><th scope="row">전일 대비</th><td class="num fx-{{ s.change.dir }}">{{ s.change.diff }}</td><td class="num fx-{{ s.change.dir }}">{{ s.change.pct }}</td></tr>{% endif %}
+      {% for p in s.periods %}<tr><th scope="row">{{ p.label }} 전 <small class="muted">{{ p.since }}</small></th><td class="num fx-{{ p.change.dir }}">{{ p.change.diff }}</td><td class="num fx-{{ p.change.dir }}">{{ p.change.pct }}</td></tr>{% endfor %}
+      <tr><th scope="row">52주 최고 <small class="muted">{{ s.high.date }}</small></th><td class="num" colspan="2">{{ s.high.rate }}</td></tr>
+      <tr><th scope="row">52주 최저 <small class="muted">{{ s.low.date }}</small></th><td class="num" colspan="2">{{ s.low.rate }}</td></tr>
+      <tr><th scope="row">52주 평균</th><td class="num" colspan="2">{{ s.average }}</td></tr>
+    </tbody>
+  </table>
+</section>
+{% endmacro %}

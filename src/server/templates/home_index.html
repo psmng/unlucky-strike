@@ -46,9 +46,23 @@
       <table class="data-table">
         <thead><tr><th scope="col">지표</th><th scope="col" class="num">값</th><th scope="col" class="num">기준일</th></tr></thead>
         <tbody>
-          {% for item in macro_metrics %}
+          {% for q in fx_quotes %}
           <tr>
-            <td>{% if item.code == "usd_krw" %}<a href="{{ url('exchange_rate_currency', 'usd') }}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</td>
+            <td><a href="{{ q.currency.url }}">{{ q.currency.label }} 환율</a> <small class="muted">{{ q.currency.unit_label }}</small></td>
+            <td class="num"><strong>{{ q.rate }}</strong>원{% if q.change %} <small class="fx-{{ q.change.dir }}">{{ q.change.pct }}</small>{% endif %}</td>
+            <td class="num">{{ q.date[5:]|replace("-", ".") }}</td>
+          </tr>
+          {% endfor %}
+          {% for q in market_cards %}
+          <tr>
+            <td><a href="{{ q.index.url }}">{{ q.index.name }}</a></td>
+            <td class="num"><strong>{{ q.rate }}</strong>{% if q.change %} <small class="fx-{{ q.change.dir }}">{{ q.change.pct }}</small>{% endif %}</td>
+            <td class="num">{{ q.date[5:]|replace("-", ".") }}</td>
+          </tr>
+          {% endfor %}
+          {% for item in macro_metrics if not (fx_quotes and item.code == "usd_krw") %}
+          <tr>
+            <td>{% if item.code == "usd_krw" %}<a href="{{ url('exchange_rate_currency', 'usd') }}">{{ item.name }}</a>{% elif item.code == "bok_base_rate" %}<a href="{{ url('interest_rates') }}">{{ item.name }}</a>{% elif item.code in ["wti_oil", "brent_oil"] %}<a href="{{ url('oil_price') }}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</td>
             {% if item.observation %}
             <td class="num">{{ item.observation.value|floatformat(2) }} <small>{{ item.unit }}</small></td>
             <td class="num">{{ item.observation.observed_on|date("m.d") }}</td>
@@ -58,7 +72,7 @@
           </tr>
           {% endfor %}
           {% for ipo in upcoming_ipos %}
-          <tr><td>공모주 청약 · {{ ipo.company_name }}</td><td class="num">{{ ipo.subscription_start|date("m.d") }}~{{ ipo.subscription_end|date("m.d") }}</td><td class="num"><a href="{{ url('finance_dashboard') }}">일정</a></td></tr>
+          <tr><td>공모주 청약 · {{ ipo.company_name }}</td><td class="num">{{ ipo.subscription_start|date("m.d") }}~{{ ipo.subscription_end|date("m.d") }}</td><td class="num"><a href="{{ url('ipo') }}">일정</a></td></tr>
           {% endfor %}
         </tbody>
       </table>

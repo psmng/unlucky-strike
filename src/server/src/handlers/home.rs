@@ -50,6 +50,8 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
             "latest_posts": latest_posts,
             "latest_galleries": latest_galleries,
             "macro_metrics": macro_metrics_with_latest(&app.db).await?,
+            "fx_quotes": crate::handlers::finance::fx_quotes(&app.db).await?.into_iter().take(4).collect::<Vec<_>>(),
+            "market_cards": crate::handlers::markets::index_quotes(&app.db).await?,
             "upcoming_ipos": upcoming_ipos,
         }),
     )

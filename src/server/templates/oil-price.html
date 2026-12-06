@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_series_chart.html" import series_chart %}
+{% set w = oils[0] if oils else none %}
+
+{% block title %}국제유가 오늘{% if w %} {{ w.name }} {{ w.summary.rate }}달러{% endif %} - WTI·브렌트유 가격, 리터당 원화, 1년 차트{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% for o in oils %}{{ o.summary.date }} {{ o.name }} 배럴당 {{ o.summary.rate }}달러{% if o.summary.change %}({{ o.summary.change.pct }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% if oils %}. {% endif %}WTI·브렌트유 국제유가와 전일 대비 등락, 52주 최고·최저, 원화 환산(배럴·리터당) 가격과 1년 차트를 매일 정리합니다.">
+{% if not oils %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("국제유가", "WTI·브렌트유 국제유가와 원화 환산 가격, 1년 차트", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+{% endblock page_head %}
+
+{% block content %}
+<h1>국제유가 <small class="muted">WTI · 브렌트유</small></h1>
+<p>국제 원유 현물 가격(배럴당 달러)과 오늘 환율로 바꾼 원화 가격입니다. 미국 에너지정보청(EIA) 자료라 1~2영업일 늦게 반영됩니다.</p>
+
+{% if oils %}
+<div class="mk-cards">
+  {% for o in oils %}{% set s = o.summary %}
+  <section class="box mk-card" aria-labelledby="oil-{{ o.key }}">
+    <h2 id="oil-{{ o.key }}">{{ o.name }} <small class="muted">{{ o.about }}</small></h2>
+    <p class="fx-now"><strong>{{ s.rate }}</strong> 달러
+      {% if s.change %}<span class="fx-{{ s.change.dir }}">{% if s.change.dir == "up" %}▲{% elif s.change.dir == "down" %}▼{% endif %} {{ s.change.diff }} ({{ s.change.pct }})</span>{% endif %}</p>
+    <table class="data-table">
+      <tbody>
+        <tr><th scope="row">기준일</th><td class="num">{{ s.date }}</td></tr>
+        {% if o.won %}<tr><th scope="row">배럴당 원화</th><td class="num">{{ o.won.barrel }}원</td></tr>
+        <tr><th scope="row">리터당 원화 <small class="muted">원유 기준</small></th><td class="num">{{ o.won.liter }}원</td></tr>{% endif %}
+        <tr><th scope="row">52주 최고 <small class="muted">{{ s.high.date }}</small></th><td class="num">{{ s.high.rate }}</td></tr>
+        <tr><th scope="row">52주 최저 <small class="muted">{{ s.low.date }}</small></th><td class="num">{{ s.low.rate }}</td></tr>
+        {% for p in s.periods %}{% if p.label in ["1개월", "1년"] %}<tr><th scope="row">{{ p.label }} 전 대비</th><td class="num fx-{{ p.change.dir }}">{{ p.change.diff }} ({{ p.change.pct }})</td></tr>{% endif %}{% endfor %}
+      </tbody>
+    </table>
+    {% if o.won %}<p class="box-note">원화 환산: 달러 환율 {{ o.won.rate }}원({{ o.won.rate_date }}) 적용, 1배럴 = {{ liters }}리터.</p>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+{% for o in oils %}{{ series_chart(o.summary, o.name ~ " 가격 차트 (달러/배럴)", "달러", "oil-chart-" ~ o.key) }}{% endfor %}
+
+<section class="box" aria-labelledby="oil-days">
+  <h2 id="oil-days">최근 {{ days|length }}일 국제유가 <span class="more">달러/배럴</span></h2>
+  <table class="data-table fx-recent">
+    <thead><tr><th scope="col">날짜</th><th scope="col" class="num">WTI</th><th scope="col" class="num">브렌트유</th><th scope="col" class="num">브렌트−WTI</th></tr></thead>
+    <tbody>
+      {% for d in days %}<tr><td>{{ d.date }}</td><td class="num">{{ d.wti or "-" }}</td><td class="num">{{ d.brent or "-" }}</td><td class="num">{{ d.spread or "-" }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="box-note">출처: 미국 에너지정보청(EIA) 현물 가격, <a href="https://fred.stlouisfed.org/series/DCOILWTICO" target="_blank" rel="noopener noreferrer">FRED</a> 경유.{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 실시간 선물 시세가 아니며 투자 권유가 아닙니다.</p>
+</section>
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 유가 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}유가 데이터를 가져오려면 FRED 인증키(<code>FRED_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>국제유가와 국내 기름값</h2>
+  <p><strong>WTI</strong>는 미국 텍사스산 원유, <strong>브렌트유</strong>는 북해산 원유 가격으로 세계 원유 거래의 기준입니다. 우리나라가 주로 들여오는 중동산 두바이유는 보통 브렌트유와 비슷하게 움직입니다.</p>
+  <p>주유소 휘발유 값은 원유 가격보다 국제 휘발유 제품 가격과 환율, 유류세의 영향을 더 크게 받고, 국제 가격 변화가 반영되기까지 2~3주 정도 걸립니다. 리터당 원화 가격은 원유 자체의 값이라 주유소 가격과 직접 비교할 수 없습니다.</p>
+  <p>관련 정보: <a href="{{ url('exchange_rate_currency', 'usd') }}">달러 환율</a>, <a href="{{ url('stock_index') }}">코스피·코스닥</a>, <a href="{{ url('interest_rates') }}">오늘 금리</a>, <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "오늘 국제유가는 얼마인가요?", "a": (w.summary.date ~ " 기준 " ~ w.name ~ "는 배럴당 " ~ w.summary.rate ~ "달러입니다. EIA 현물 가격이라 1~2영업일 늦게 반영됩니다.") if w else "아직 수집된 데이터가 없습니다."},
+  {"q": "배럴은 몇 리터인가요?", "a": "원유 1배럴은 42미국갤런, 약 158.987리터입니다. 배럴당 가격을 158.987로 나누면 리터당 원유 가격이 됩니다."},
+  {"q": "국제유가가 내리면 주유소 가격은 언제 내리나요?", "a": "국내 휘발유·경유 가격은 싱가포르 국제 제품 가격과 환율을 따라가며, 보통 2~3주 뒤에 주유소 판매 가격에 반영됩니다. 유류세 인하 여부에 따라서도 달라집니다."}
+]) }}
+<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261210"></script>
+{% endblock content %}
