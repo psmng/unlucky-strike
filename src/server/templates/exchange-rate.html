@@ -7,7 +7,7 @@
 {% if not quotes %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("환율 조회·계산기", "달러, 엔화, 유로, 위안화 등 22개 통화의 원화 환율과 환율 계산기", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261206">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">{% endblock page_head %}
 
 {% block content %}
 <h1>오늘 환율</h1>
@@ -74,5 +74,5 @@
   {"q": "100엔 환율로 1만 엔은 얼마인지 어떻게 계산하나요?", "a": "엔화는 100엔 기준으로 고시합니다. 1만 엔은 100엔의 100배이므로 100엔 환율에 100을 곱합니다. 100엔이 900원이면 1만 엔은 9만 원입니다. 위 환율 계산기에 금액을 넣으면 바로 계산됩니다."},
   {"q": "환전은 언제 하는 것이 좋나요?", "a": "환율의 방향은 아무도 확실히 알 수 없습니다. 큰 금액이라면 여러 번에 나눠 환전해 평균 환율을 맞추는 방법이 흔히 쓰입니다. 이 페이지의 정보는 참고용이며 투자 권유가 아닙니다."}
 ]) }}
-<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261206"></script>
+<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261207"></script>
 {% endblock content %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_fx_fee.html" import fee_calc %}
+{% set c = currency %}
+{% set v = view %}
+
+{% block title %}{% if v %}{{ v.name }} 얼마? 원화 {{ v.won }}원 ({{ v.date[5:7]|int }}월 {{ v.date[8:]|int }}일 {{ c.label }} 환율){% else %}{{ v.name if v else "" }}{{ c.label }} 원화 환산{% endif %}{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if v %}{{ v.date }} 매매기준율로 {{ v.amount_text }} {{ c.code }}({{ v.name }})는 {{ v.won }}원입니다. 은행에서 현찰로 살 때는 약 {{ v.cash_buy }}원(수수료 {{ spread }}% 가정)이 듭니다. 1년 최고·최저와 환전 수수료 계산기를 함께 제공합니다.{% else %}{{ c.name }} 금액을 원화로 환산합니다.{% endif %}">
+{% if not v %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('exchange_rate') }}">환율</a> › <a href="{{ c.url }}">{{ c.label }} 환율</a> › <span aria-current="page">{{ v.name if v else c.code }}</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+{% if v %}
+<h1>{{ v.name_topic }} 한국 돈으로 얼마?</h1>
+<div class="fx-headline">
+  <p class="fx-now"><span class="fx-unit">{{ v.amount_text }} {{ c.code }} =</span> <strong>{{ v.won }}</strong>원</p>
+  <p class="muted">{{ v.date }} 매매기준율({{ c.unit_label }} = {{ (per_unit * c.unit)|round(2) }}원) 기준 · 한국은행 ECOS</p>
+</div>
+
+<section class="box" aria-labelledby="fx-amount-summary">
+  <h2 id="fx-amount-summary">{{ v.name }} 원화 환산 요약</h2>
+  <table class="data-table">
+    <tbody>
+      <tr><th scope="row">매매기준율로 환산</th><td class="num"><strong>{{ v.won }}원</strong></td></tr>
+      <tr><th scope="row">은행에서 현찰로 살 때 (수수료 {{ spread }}% 가정)</th><td class="num">약 {{ v.cash_buy }}원</td></tr>
+      <tr><th scope="row">같은 조건에 환율 우대 90%</th><td class="num">약 {{ v.cash_buy_pref90 }}원</td></tr>
+      <tr><th scope="row">은행에 현찰로 팔 때 (수수료 {{ spread }}% 가정)</th><td class="num">약 {{ v.cash_sell }}원</td></tr>
+      {% if v.month_ago %}<tr><th scope="row">1개월 전 <small class="muted">{{ v.month_ago.date }}</small></th><td class="num">{{ v.month_ago.won }}원 <span class="fx-{{ v.month_change.dir }}">({{ v.month_change.diff }}원, {{ v.month_change.pct }})</span></td></tr>{% endif %}
+      <tr><th scope="row">최근 1년 최고 <small class="muted">{{ v.year_high.date }}</small></th><td class="num">{{ v.year_high.won }}원</td></tr>
+      <tr><th scope="row">최근 1년 최저 <small class="muted">{{ v.year_low.date }}</small></th><td class="num">{{ v.year_low.won }}원</td></tr>
+    </tbody>
+  </table>
+</section>
+
+{{ fee_calc(c, per_unit * c.unit, spread, v.amount) }}
+
+{% if chart %}
+<section class="box fx-chart" aria-labelledby="fx-chart-title">
+  <h2 id="fx-chart-title">{{ c.label }} 환율 3개월 추이 <a class="more" href="{{ c.url }}">1년 차트 ›</a></h2>
+  <figure class="fx-figure">
+    <div class="fx-plot">
+      <span class="fx-axis fx-axis-hi">{{ chart.high }}</span>
+      <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="{{ c.label }} 환율 3개월 추이: {{ chart.start }} ~ {{ chart.end }}, 최고 {{ chart.high }}원, 최저 {{ chart.low }}원">
+        <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
+        <polyline class="fx-{{ chart.change.dir }}" points="{{ chart.points }}"/>
+      </svg>
+      <span class="fx-axis fx-axis-lo">{{ chart.low }}</span>
+    </div>
+    <figcaption><span>{{ chart.start }}</span> <span class="fx-{{ chart.change.dir }}">3개월 {{ chart.change.diff }}원 ({{ chart.change.pct }}) · {{ c.unit_label }} 기준</span> <span>{{ chart.end }}</span></figcaption>
+  </figure>
+</section>
+{% endif %}
+{% else %}
+<h1>{{ c.label }} 원화 환산</h1>
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ c.label }} 환율 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}환율 데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<div class="fx-cols">
+  <section class="box" aria-labelledby="fx-more-amounts">
+    <h2 id="fx-more-amounts">다른 금액 <a class="more" href="{{ c.url }}">{{ c.label }} 환율 ›</a></h2>
+    <ul>{% for a in amounts %}<li><a href="{{ a.url }}">{{ a.name }} 얼마</a>{% if a.won %} <span class="muted">{{ a.won }}원</span>{% endif %}</li>{% endfor %}</ul>
+  </section>
+  {% if siblings %}
+  <section class="box" aria-labelledby="fx-siblings">
+    <h2 id="fx-siblings">다른 통화 같은 금액 <a class="more" href="{{ url('exchange_rate') }}">전체 환율 ›</a></h2>
+    <ul>{% for a in siblings %}<li><a href="{{ a.url }}">{{ a.name }} 얼마</a></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+</div>
+
+{% if v %}
+<section class="tool-guide">
+  <h2>{{ v.name }} 계산 방법</h2>
+  {% if c.unit == 1 %}
+  <p>{{ c.name_topic }} 1{{ c.code }} 기준으로 고시하므로 원화 금액 = {{ v.amount_text }} × 환율입니다. {{ v.date }} 환율 {{ (per_unit)|round(2) }}원을 곱하면 {{ v.won }}원입니다.</p>
+  {% else %}
+  <p>{{ c.name_topic }} {{ c.unit_label }} 기준으로 고시합니다. {{ v.amount_text }} {{ c.code }}는 {{ c.unit_label }}의 {{ (v.amount / c.unit)|int }}배이므로 고시 환율 × {{ (v.amount / c.unit)|int }} = {{ v.won }}원입니다.</p>
+  {% endif %}
+  <p>실제로 은행에서 현찰로 바꾸면 매매기준율에 환전 수수료(스프레드)가 붙습니다. 위 환전 수수료 계산기에 은행 수수료율과 우대율을 넣으면 필요한 원화를 바로 확인할 수 있습니다. 공항 환전소는 보통 시중은행 앱보다 수수료가 높습니다.</p>
+</section>
+
+{{ faq([
+  {"q": v.name_topic ~ " 한국 돈으로 얼마인가요?", "a": v.date ~ " 매매기준율 기준으로 " ~ v.amount_text ~ " " ~ c.code ~ "는 " ~ v.won ~ "원입니다. 은행에서 현찰로 살 때는 수수료가 붙어 약 " ~ v.cash_buy ~ "원(수수료율 " ~ spread ~ "% 가정)이 듭니다."},
+  {"q": v.name_object ~ " 가장 싸게 바꾸는 방법은?", "a": "은행 앱에서 환율 우대를 받아 신청하고 지점이나 공항 지점에서 찾는 방법이 흔히 쓰입니다. 우대율 90%면 수수료가 10분의 1로 줄어듭니다. 공항 환전소에서 바로 바꾸면 수수료가 가장 높은 편입니다."},
+  {"q": "1년 사이 " ~ v.name ~ "의 원화 값은 얼마나 달라졌나요?", "a": "최근 1년 최고는 " ~ v.year_high.date ~ "의 " ~ v.year_high.won ~ "원, 최저는 " ~ v.year_low.date ~ "의 " ~ v.year_low.won ~ "원입니다. 환율은 앞으로도 계속 움직이므로 이 정보는 참고용이며 투자 권유가 아닙니다."}
+]) }}
+{% endif %}
+<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261207"></script>
+{% endblock content %}

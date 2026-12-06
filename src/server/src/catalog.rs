@@ -235,7 +235,11 @@ pub fn new_tools() -> Vec<ToolView> {
 /// Arguments that are not strings in Django (int converters) never match.
 pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'static ToolCategory)> {
     // Per-currency rate pages sit under the exchange rate tool.
-    let (url_name, args) = if url_name == "exchange_rate_currency" { ("exchange_rate", &[][..]) } else { (url_name, args) };
+    let (url_name, args) = if url_name == "exchange_rate_currency" || url_name == "exchange_rate_amount" {
+        ("exchange_rate", &[][..])
+    } else {
+        (url_name, args)
+    };
     for category in CATEGORIES {
         for tool in category.tools {
             if tool.matches(url_name, args) {

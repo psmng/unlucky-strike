@@ -47,6 +47,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "finance_dashboard" => finance::dashboard(app, req).await,
         "exchange_rate" => finance::exchange_rates(app, req).await,
         "exchange_rate_currency" => finance::exchange_rate(app, req).await,
+        "exchange_rate_amount" => finance::exchange_rate_amount(app, req).await,
         "etf" => finance::etf_list(app, req).await,
         "etf_detail" => finance::etf_detail(app, req).await,
         "system_monitoring" => projects::system_monitoring(app, req).await,

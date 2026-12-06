@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
+{% from "_fx_fee.html" import fee_calc %}
 {% set c = currency %}
 {% set s = summary %}
 
@@ -9,7 +10,7 @@
 {% if not s %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(c.label ~ " 환율 계산기", c.name ~ "(" ~ c.code ~ ") 원화 환율과 환율 계산기, 1년 차트", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261206">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">
@@ -43,6 +44,8 @@
   <p class="box-note">매매기준율로 환산한 값입니다. 은행에서 현찰로 바꿀 때는 환전 수수료가 더해집니다.</p>
   <script type="application/json" id="fx-data">{{ converter|tojson }}</script>
 </section>
+
+{{ fee_calc(c, s.value, spread, 1000 if c.unit == 100 else 100) }}
 
 {% if s.charts %}
 <section class="box fx-chart" aria-labelledby="fx-chart-title">
@@ -80,7 +83,7 @@
     <h2 id="fx-amount-title">금액별 환산 ({{ s.date[5:] }} 기준)</h2>
     <div class="fx-amounts">
       <table class="data-table">
-        <tbody>{% for r in to_won %}<tr><th scope="row">{{ r.from }}</th><td class="num">{{ r.to }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for r in to_won %}<tr><th scope="row">{% if r.url %}<a href="{{ r.url }}">{{ r.from }}</a>{% else %}{{ r.from }}{% endif %}</th><td class="num">{{ r.to }}</td></tr>{% endfor %}</tbody>
       </table>
       <table class="data-table">
         <tbody>{% for r in from_won %}<tr><th scope="row">{{ r.from }}</th><td class="num">{{ r.to }}</td></tr>{% endfor %}</tbody>
@@ -115,9 +118,9 @@
 <section class="tool-guide">
   <h2>{{ c.label }} 환율 계산 방법</h2>
   {% if c.unit == 1 %}
-  <p>{{ c.name }}는 1{{ c.code }} 기준으로 고시합니다. 원화 금액 = {{ c.code }} 금액 × 환율, {{ c.code }} 금액 = 원화 금액 ÷ 환율입니다.{% if s %} 오늘 환율 {{ s.rate }}원이면 100{{ c.code }}는 약 {{ hundred_won }}원입니다.{% endif %}</p>
+  <p>{{ c.name_topic }} 1{{ c.code }} 기준으로 고시합니다. 원화 금액 = {{ c.code }} 금액 × 환율, {{ c.code }} 금액 = 원화 금액 ÷ 환율입니다.{% if s %} 오늘 환율 {{ s.rate }}원이면 100{{ c.code }}는 약 {{ hundred_won }}원입니다.{% endif %}</p>
   {% else %}
-  <p>{{ c.name }}는 {{ c.unit }}{{ c.code }} 기준으로 고시합니다. 1{{ c.code }}의 원화 값은 고시 환율 ÷ {{ c.unit }}입니다.{% if s %} 오늘 {{ c.unit_label }}가 {{ s.rate }}원이면 1{{ c.code }}는 약 {{ (s.value / c.unit)|round(4) }}원입니다.{% endif %}</p>
+  <p>{{ c.name_topic }} {{ c.unit }}{{ c.code }} 기준으로 고시합니다. 1{{ c.code }}의 원화 값은 고시 환율 ÷ {{ c.unit }}입니다.{% if s %} 오늘 {{ c.unit_label }}가 {{ s.rate }}원이면 1{{ c.code }}는 약 {{ (s.value / c.unit)|round(4) }}원입니다.{% endif %}</p>
   {% endif %}
   <p>여행 경비를 바꿀 때는 은행 앱의 환율 우대와 환전 수수료를 함께 비교하세요. 큰 금액은 여러 번에 나눠 환전하면 평균 환율을 맞출 수 있습니다.</p>
   <p>관련 도구: <a href="{{ url('exchange_rate') }}">전체 환율표</a>, <a href="{{ url('percentage_calculator') }}">퍼센트 계산기</a>(변동률), <a href="{{ url('savings_calculator') }}">적금 이자 계산기</a>, <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a>.</p>
@@ -128,5 +131,5 @@
   {"q": "은행에서 " ~ c.label ~ " 환전을 하면 이 환율로 바꿀 수 있나요?", "a": "아닙니다. 매매기준율은 기준값이고, 현찰을 살 때는 은행 환전 수수료(스프레드)가 더해져 더 비싸고 팔 때는 더 싸게 쳐줍니다. 환율 우대를 받으면 차이가 줄어듭니다."},
   {"q": c.label ~ " 환율은 언제 갱신되나요?", "a": "한국은행 ECOS의 일별 환율을 매일 10시, 16시, 새벽 3시에 가져옵니다. 주말과 공휴일에는 새 값이 없어 직전 영업일 값이 표시됩니다."}
 ]) }}
-<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261206"></script>
+<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261207"></script>
 {% endblock content %}

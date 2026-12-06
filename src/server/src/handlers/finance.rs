@@ -314,7 +314,57 @@ pub async fn exchange_rate(app: &Shared, req: Req) -> HandlerResult {
             "from_won": from_won,
             "others": others,
             "converter": converter,
+            "spread": fx::CASH_SPREAD_PCT,
             "hundred_won": summary.as_ref().map(|s| fx::fmt_num(s.value * 100.0 / cur.unit as f64, 0)),
+            "has_key": !app.config.ecos_api_key.is_empty(),
+        }),
+    )
+    .await
+}
+
+/// "1만엔 얼마": one foreign amount in won (only the amounts each currency lists).
+pub async fn exchange_rate_amount(app: &Shared, req: Req) -> HandlerResult {
+    let cur = fx::currency(req.route.param("currency")).ok_or(AppError::NotFound)?;
+    let amount: u64 = req.route.param("amount").parse().map_err(|_| AppError::NotFound)?;
+    if !cur.has_amount(amount) {
+        return Err(AppError::NotFound);
+    }
+    let series = fx_series(&app.db, &[cur], today_kst() - chrono::Duration::days(400)).await?.pop().map(|s| s.1).unwrap_or_default();
+    let view = fx::amount_view(cur, amount, &series);
+    let summary = fx::summarize(&series);
+    let chart = summary.as_ref().and_then(|s| s.charts.iter().find(|c| c.key == "3m").cloned());
+    let per_unit = series.last().map(|p| p.1 / cur.unit as f64);
+    // Same currency, other amounts; and the same amount in other currencies that list it.
+    let amounts: Vec<serde_json::Value> = cur
+        .amounts
+        .iter()
+        .filter(|a| **a != amount)
+        .map(|a| {
+            json!({
+                "name": cur.amount_name(*a),
+                "url": cur.amount_url(*a),
+                "won": per_unit.map(|r| { let w = r * *a as f64; fx::fmt_num(w, if w < 100.0 { 2 } else { 0 }) }),
+            })
+        })
+        .collect();
+    let siblings: Vec<serde_json::Value> = fx::CURRENCIES
+        .iter()
+        .filter(|c| c.slug != cur.slug && c.has_amount(amount))
+        .take(8)
+        .map(|c| json!({"name": c.amount_name(amount), "url": c.amount_url(amount)}))
+        .collect();
+    render(
+        app,
+        &req,
+        "exchange-rate-amount.html",
+        json!({
+            "currency": cur.view(),
+            "view": view,
+            "chart": chart,
+            "per_unit": per_unit,
+            "amounts": amounts,
+            "siblings": siblings,
+            "spread": fx::CASH_SPREAD_PCT,
             "has_key": !app.config.ecos_api_key.is_empty(),
         }),
     )

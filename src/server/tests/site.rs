@@ -165,6 +165,22 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<meta name=\"robots\" content=\"noindex\">") && body.contains("fx-empty"));
     assert_eq!(get(&app, "/projects/exchange-rate/xyz/").await.0, StatusCode::NOT_FOUND);
+    assert!(body.contains("noindex"));
+    // Amount pages ("1만엔 얼마"): listed amounts only.
+    let (status, body, _) = get(&app, "/projects/exchange-rate/jpy/10000/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>1만엔 얼마? 원화 90,050원"));
+    assert!(body.contains("<h1>1만엔은 한국 돈으로 얼마?</h1>") && body.contains("id=\"fx-fee\""));
+    assert!(body.contains("href=\"/projects/exchange-rate/usd/10000/\">1만달러 얼마</a>"));
+    assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
+    let (_, body, _) = get(&app, "/projects/exchange-rate/usd/100/").await;
+    assert!(body.contains("<h1>100달러는 한국 돈으로 얼마?</h1>") && body.contains("140,000"));
+    assert!(body.contains("href=\"/projects/exchange-rate/usd/1000/\""));
+    assert_eq!(get(&app, "/projects/exchange-rate/jpy/12345/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/exchange-rate/xyz/100/").await.0, StatusCode::NOT_FOUND);
+    let (status, body, _) = get(&app, "/projects/exchange-rate/eur/100/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("noindex"));
     let (status, _, location) = get(&app, "/projects/exchange-rate").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/exchange-rate/")));
 
@@ -184,6 +200,8 @@ async fn site_end_to_end() {
         "/projects/exchange-rate/<",
         "/projects/exchange-rate/usd/<",
         "/projects/exchange-rate/jpy/<",
+        "/projects/exchange-rate/jpy/10000/<",
+        "/projects/exchange-rate/usd/1/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }

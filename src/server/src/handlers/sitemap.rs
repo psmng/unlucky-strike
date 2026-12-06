@@ -68,6 +68,14 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
                 changefreq: "daily",
                 priority: "0.7",
             });
+            for amount in cur.amounts {
+                entries.push(Entry {
+                    loc: format!("{site}{}", cur.amount_url(*amount)),
+                    lastmod: Some(latest.to_string()),
+                    changefreq: "daily",
+                    priority: "0.5",
+                });
+            }
         }
     }
     for category in catalog::CATEGORIES {

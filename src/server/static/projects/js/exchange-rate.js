@@ -62,3 +62,51 @@
   }
   render();
 })();
+
+(function () {
+  "use strict";
+
+  // Cash exchange fee: base rate +/- spread x (1 - preference).
+  var box = document.getElementById("fx-fee");
+  if (!box) return;
+  var rate = Number(box.getAttribute("data-rate"));
+  var unit = Number(box.getAttribute("data-unit")) || 1;
+  var amount = document.getElementById("fee-amount");
+  var side = document.getElementById("fee-side");
+  var spread = document.getElementById("fee-spread");
+  var pref = document.getElementById("fee-pref");
+  var out = {
+    rate: document.getElementById("fee-rate"),
+    total: document.getElementById("fee-total"),
+    totalLabel: document.getElementById("fee-total-label"),
+    base: document.getElementById("fee-base"),
+    cost: document.getElementById("fee-cost")
+  };
+
+  function won(value) {
+    var digits = Math.abs(value) < 100 ? 2 : 0;
+    return value.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits }) + "원";
+  }
+
+  function render() {
+    var a = Number(amount.value);
+    var s = Math.max(0, Number(spread.value) || 0) / 100;
+    var p = Math.min(100, Math.max(0, Number(pref.value) || 0)) / 100;
+    if (!isFinite(a) || !rate) return;
+    var buying = side.value === "buy";
+    var applied = rate * (1 + (buying ? 1 : -1) * s * (1 - p));
+    var base = a * rate / unit;
+    var total = a * applied / unit;
+    out.rate.textContent = applied.toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    out.totalLabel.textContent = buying ? "필요한 원화" : "받는 원화";
+    out.total.textContent = won(total);
+    out.base.textContent = won(base);
+    out.cost.textContent = won(Math.abs(total - base));
+  }
+
+  [amount, side, spread, pref].forEach(function (el) {
+    el.addEventListener("input", render);
+    el.addEventListener("change", render);
+  });
+  render();
+})();
