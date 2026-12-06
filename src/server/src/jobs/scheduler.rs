@@ -1,7 +1,7 @@
 //! The `scheduler` process: runs the daily data jobs at 18:00 UTC
 //! (03:00 KST), like the old cron entries, and the exchange rate job also at
 //! 01:00 and 07:00 UTC (10:00 and 16:00 KST) so rate pages show the day's
-//! rate. A failed job is retried every hour until it succeeds.
+//! rate (interest rates too). A failed job is retried every hour until it succeeds.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,8 +14,9 @@ use crate::config::Config;
 const RETRY_DELAY: Duration = Duration::from_secs(60 * 60);
 
 /// UTC hours the scheduler wakes at, and the jobs it runs then.
-const DAILY: &[&str] = &["sync_finance_calendar", "sync_macro_data", "sync_exchange_rates"];
-const SCHEDULE: &[(u32, &[&str])] = &[(1, &["sync_exchange_rates"]), (7, &["sync_exchange_rates"]), (18, DAILY)];
+const DAILY: &[&str] = &["sync_finance_calendar", "sync_macro_data", "sync_exchange_rates", "sync_interest_rates"];
+const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates"];
+const SCHEDULE: &[(u32, &[&str])] = &[(1, INTRADAY), (7, INTRADAY), (18, DAILY)];
 
 pub fn next_run_after(now: DateTime<Utc>) -> DateTime<Utc> {
     let day = now.date_naive();
@@ -39,6 +40,7 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
             Ok(())
         }
         "sync_exchange_rates" => super::fx::sync(db, http, &config.ecos_api_key).await,
+        "sync_interest_rates" => super::rates::sync(db, http, &config.ecos_api_key).await,
         "sync_macro_data" => {
             let keys =
                 super::macro_data::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key, discord: &config.discord_webhook_url };
@@ -102,7 +104,7 @@ mod tests {
         assert_eq!(next_run_after(t("2026-12-06T07:00:00Z")), t("2026-12-06T18:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-07T01:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T19:30:00Z")), t("2026-12-07T01:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 3);
-        assert_eq!(jobs_at(1), ["sync_exchange_rates"]);
+        assert_eq!(jobs_at(18).len(), 4);
+        assert_eq!(jobs_at(1), ["sync_exchange_rates", "sync_interest_rates"]);
     }
 }
