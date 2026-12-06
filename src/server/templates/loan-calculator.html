@@ -2,14 +2,14 @@
 
 {% block title %}대출 이자 계산기 - 월 상환금·총 이자 계산{% endblock title %}
 {% block meta %}
-<meta name="description" content="대출 원금, 연이율과 상환 기간을 입력해 원리금균등상환 월 납입금과 총 이자를 계산하세요.">
+<meta name="description" content="대출 금액, 연 이자율, 기간을 넣어 원리금균등·원금균등·만기일시 상환 방식별 월 상환금과 총 이자를 비교하는 무료 대출 이자 계산기입니다.">
 {% endblock meta %}
-{% block structured_data %}{{ webapp_jsonld("대출 이자 계산기", "대출 원금, 연이율과 상환 기간을 입력해 원리금균등상환 월 납입금과 총 이자를 계산하세요.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
+{% block structured_data %}{{ webapp_jsonld("대출 이자 계산기", "대출 금액, 연 이자율, 기간을 넣어 원리금균등·원금균등·만기일시 상환 방식별 월 상환금과 총 이자를 비교하는 무료 대출 이자 계산기입니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
 
 {% block content %}
-<h1>대출 상환 계산기</h1>
-<p>원리금균등상환 방식으로 예상 월 상환금과 총 이자를 계산합니다.</p>
+<h1>대출 이자 계산기</h1>
+<p>원리금균등, 원금균등, 만기일시 상환 방식별로 월 상환금과 총 이자를 계산합니다.</p>
 
 <section class="everyday-calculator loan-calculator" aria-label="대출 상환 계산">
   <div class="everyday-fields">
@@ -22,16 +22,59 @@
     <label class="everyday-field">상환 기간 (년)
       <input id="loan-years" type="number" min="1" max="100" step="1" value="30" inputmode="numeric">
     </label>
+    <label class="everyday-field">상환 방식
+      <select id="loan-method">
+        <option value="equal-payment">원리금균등</option>
+        <option value="equal-principal">원금균등</option>
+        <option value="bullet">만기일시</option>
+      </select>
+    </label>
   </div>
 
   <p id="loan-error" class="everyday-error" role="status" aria-live="polite"></p>
   <dl class="loan-results" aria-live="polite">
-    <div><dt>월 상환금</dt><dd id="loan-monthly">-</dd></div>
+    <div><dt id="loan-monthly-label">월 상환금</dt><dd id="loan-monthly">-</dd></div>
     <div><dt>총 상환액</dt><dd id="loan-total">-</dd></div>
     <div><dt>총 이자</dt><dd id="loan-interest">-</dd></div>
   </dl>
+  <p id="loan-detail" class="loan-detail" aria-live="polite"></p>
 </section>
 
-<p class="everyday-note">원리금균등상환 기준의 단순 추정치입니다. 실제 상환액은 금융기관의 계산 방식, 수수료, 금리 변동 등에 따라 달라질 수 있습니다.</p>
-<script src="{{ static('projects/js/loan-calculator.js') }}"></script>
+<p class="everyday-note">매달 연 이자율의 1/12을 적용한 단순 추정치입니다. 실제 상환액은 금융기관의 계산 방식, 수수료, 금리 변동 등에 따라 달라질 수 있습니다.</p>
+<script src="{{ static('projects/js/loan-calculator.js') }}?v=20261208"></script>
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">대출 이자 계산기 사용법</h2>
+  <ol>
+    <li>대출 금액을 원 단위로 입력합니다(예: 1억 원은 100000000).</li>
+    <li>연 이자율(%)과 상환 기간(년)을 입력합니다. 금리는 은행이 안내한 연 금리를 그대로 넣으면 됩니다.</li>
+    <li>상환 방식을 고르면 월 상환금, 총 상환액, 총 이자가 바로 계산됩니다. 세 방식을 바꿔 가며 총 이자를 비교해 보세요.</li>
+  </ol>
+
+  <h2>상환 방식별 차이</h2>
+  <p>같은 1억 원을 연 4.5%로 30년 빌렸을 때 방식별 결과는 다음과 같습니다.</p>
+  <table class="data-table">
+    <thead><tr><th>상환 방식</th><th>매달 내는 돈</th><th>총 이자</th></tr></thead>
+    <tbody>
+      <tr><td>원리금균등</td><td>매달 506,685원으로 같음</td><td>약 8,241만 원</td></tr>
+      <tr><td>원금균등</td><td>첫 달 652,778원 → 마지막 달 278,819원</td><td>약 6,769만 원</td></tr>
+      <tr><td>만기일시</td><td>매달 이자 375,000원, 만기에 원금 1억 원</td><td>1억 3,500만 원</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>원리금균등</strong>: 원금과 이자를 합친 금액이 매달 같아 생활비 계획을 세우기 쉽습니다. 주택담보대출에서 가장 많이 씁니다.</li>
+    <li><strong>원금균등</strong>: 원금을 매달 똑같이 나눠 갚고, 남은 원금이 줄어드는 만큼 이자도 줄어듭니다. 초반 부담은 크지만 총 이자가 가장 적습니다.</li>
+    <li><strong>만기일시</strong>: 기간 중에는 이자만 내고 만기에 원금을 한 번에 갚습니다. 월 부담은 가장 작지만 총 이자가 가장 많아 신용대출·마이너스통장 등 짧은 대출에 주로 씁니다.</li>
+  </ul>
+
+  <h2>계산 방법</h2>
+  <p>은행은 연 이자율을 12로 나눈 월 이자율(r)로 매달 이자를 계산합니다. 원리금균등 월 상환금은 <strong>대출금 × r ÷ (1 − (1 + r)<sup>−개월 수</sup>)</strong>, 원금균등의 첫 달 상환금은 <strong>대출금 ÷ 개월 수 + 대출금 × r</strong>입니다. 실제 대출은 거치 기간, 금리 변동(변동금리), 중도상환수수료, 납입일에 따른 일할 이자 때문에 이 결과와 몇백~몇천 원 차이가 날 수 있으니 최종 금액은 금융기관 상환 스케줄표로 확인하세요.</p>
+</section>
+{{ faq([
+  {"q": "원리금균등과 원금균등 중 어느 쪽이 유리한가요?", "a": "총 이자만 보면 원금균등이 더 적습니다. 1억 원을 연 4.5%로 30년 빌리면 원금균등이 약 1,470만 원 덜 냅니다. 다만 초반 월 부담이 더 크므로, 초기 현금 흐름이 빠듯하면 원리금균등이 관리하기 쉽습니다."},
+  {"q": "금리가 1%포인트 오르면 월 상환금은 얼마나 늘어나나요?", "a": "1억 원, 30년 원리금균등 기준으로 연 4.5%일 때 월 약 50만 7천 원이고, 연 5.5%이면 약 56만 8천 원으로 매달 6만 원 남짓 늘어납니다. 금리 칸 숫자를 바꿔 직접 비교해 보세요."},
+  {"q": "변동금리 대출도 계산할 수 있나요?", "a": "이 계산기는 기간 내내 같은 금리를 가정합니다. 변동금리는 현재 금리로 한 번, 오를 수 있는 금리로 한 번 계산해 월 상환금 범위를 미리 확인하는 용도로 쓰세요."},
+  {"q": "계산 결과가 은행 안내 금액과 조금 다른 이유는 무엇인가요?", "a": "은행은 실제 대출 실행일과 납입일 사이의 날짜 수로 첫 달 이자를 일할 계산하고, 원 단위 미만을 절사하거나 수수료를 반영합니다. 그래서 몇백 원에서 몇천 원 정도 차이가 날 수 있습니다."},
+  {"q": "입력한 대출 정보가 저장되나요?", "a": "아니요. 모든 계산은 브라우저에서만 이루어지고 입력한 금액은 서버로 전송되거나 저장되지 않습니다."}
+]) }}
 {% endblock %}
