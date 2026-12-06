@@ -337,6 +337,46 @@ hr {
   background: var(--line);
 }
 
+/* ---------- Tool usage guide and FAQ (_tool_guide.html) ---------- */
+.tool-guide {
+  max-width: 52rem;
+  margin-top: 20px;
+}
+
+.tool-guide h2 {
+  margin: 20px 0 6px;
+  padding-left: 8px;
+  border-left: 4px solid var(--accent);
+}
+
+.tool-guide h3 {
+  margin: 14px 0 4px;
+}
+
+.tool-guide p,
+.tool-guide li {
+  line-height: 1.7;
+}
+
+.tool-guide ol,
+.tool-guide ul {
+  margin: 4px 0 8px;
+  padding-left: 22px;
+}
+
+.tool-guide .data-table {
+  margin: 6px 0 10px;
+}
+
+.tool-faq .faq-item {
+  padding: 2px 0 6px;
+  border-bottom: 1px dotted var(--line);
+}
+
+.tool-faq .faq-item p {
+  margin: 0;
+}
+
 /* ---------- Boxes and lists ---------- */
 .box {
   margin: 0 0 10px;

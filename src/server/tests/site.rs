@@ -94,6 +94,26 @@ async fn site_end_to_end() {
     assert!(body.contains("\"@type\": \"WebApplication\""));
     assert!(body.contains("\"@type\": \"BreadcrumbList\""));
     assert!(body.contains("관련 도구"));
+    assert!(body.contains("id=\"loan-method\""));
+
+    // Tool pages with a usage guide show it with one matching FAQPage JSON-LD.
+    for path in [
+        "/projects/character-counter/",
+        "/projects/date-calculator/",
+        "/projects/loan-calculator/",
+        "/projects/percentage-calculator/",
+        "/projects/bmi-calculator/",
+        "/projects/unit-converter/",
+        "/projects/image-compressor/",
+        "/projects/pdf-tools/",
+        "/projects/gathering-tools/",
+        "/projects/hwp-converter/",
+    ] {
+        let (_, body, _) = get(&app, path).await;
+        assert!(body.contains("class=\"tool-guide\""), "{path}");
+        assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1, "{path}");
+        assert_eq!(body.matches("\"@type\": \"Question\"").count(), body.matches("class=\"faq-item\"").count(), "{path}");
+    }
 
     // Blog post: text description and BlogPosting JSON-LD; drafts stay out of lists.
     let (_, body, _) = get(&app, "/blog/1").await;

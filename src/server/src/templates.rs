@@ -34,6 +34,7 @@ pub fn build_env(config: &Config) -> Environment<'static> {
     env.add_function("website_jsonld", website_jsonld);
     env.add_function("blogposting_jsonld", blogposting_jsonld);
     env.add_function("breadcrumb_jsonld", breadcrumb_jsonld);
+    env.add_function("faqpage_jsonld", faqpage_jsonld);
 
     env.add_filter("date", date_filter);
     env.add_filter("default", default_filter);
@@ -152,6 +153,29 @@ fn breadcrumb_jsonld(state: &State, category: Value, tool: Option<Value>) -> Val
         "@type": "BreadcrumbList",
         "itemListElement": list,
     }))
+}
+
+/// FAQPage for the question/answer pairs shown on a tool page (`q`, `a` keys).
+/// The visible FAQ and this markup come from the same list in `_tool_guide.html`.
+fn faqpage_jsonld(items: Value) -> Result<Value, Error> {
+    let mut entities = Vec::new();
+    for item in items.try_iter()? {
+        let (q, a) = (attr_str(&item, "q"), attr_str(&item, "a"));
+        if q.is_empty() || a.is_empty() {
+            return Err(Error::new(ErrorKind::InvalidOperation, "faq item needs q and a"));
+        }
+        entities.push(serde_json::json!({
+            "@type": "Question",
+            "name": q,
+            "acceptedAnswer": {"@type": "Answer", "text": a},
+        }));
+    }
+    Ok(jsonld(&serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "inLanguage": "ko",
+        "mainEntity": entities,
+    })))
 }
 
 /// Plain-text summary of a post body for meta description (about 150 chars).
@@ -276,6 +300,17 @@ mod tests {
         assert_eq!(format_date(&dt, "Y.m.d H:i"), "2026.12.06 09:05");
         assert_eq!(format_date(&dt, "Y년 n월 j일"), "2026년 12월 6일");
         assert_eq!(date_filter(Value::from("2026-01-02"), Some("m.d".into())), "01.02");
+    }
+
+    #[test]
+    fn faq_jsonld() {
+        let items = ctx(serde_json::json!([{"q": "1평은 몇 ㎡인가요?", "a": "약 3.3058㎡입니다 <b>"}]));
+        let html = faqpage_jsonld(items).unwrap().to_string();
+        assert!(html.starts_with("<script type=\"application/ld+json\">"));
+        assert!(html.contains("\"@type\": \"FAQPage\""));
+        assert!(html.contains("\"name\": \"1평은 몇 ㎡인가요?\""));
+        assert!(html.contains("\\u003Cb\\u003E"));
+        assert!(faqpage_jsonld(ctx(serde_json::json!([{"q": "x"}]))).is_err());
     }
 
     #[test]

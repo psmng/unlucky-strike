@@ -1,0 +1,16 @@
+{#- Shared markup for the usage guide and FAQ under a tool.
+    faq(items): items is a list of {"q": ..., "a": ...} in plain text. Renders the
+    visible questions and the matching FAQPage JSON-LD from the same list, so the
+    two never drift apart. -#}
+{% macro faq(items) %}
+<section class="tool-guide tool-faq" aria-labelledby="tool-faq-title">
+  <h2 id="tool-faq-title">자주 묻는 질문</h2>
+  {% for item in items %}
+  <div class="faq-item">
+    <h3>Q. {{ item.q }}</h3>
+    <p>{{ item.a }}</p>
+  </div>
+  {% endfor %}
+</section>
+{{ faqpage_jsonld(items) }}
+{% endmacro %}
