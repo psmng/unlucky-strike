@@ -5,6 +5,7 @@ pub mod gallery;
 pub mod home;
 pub mod ipo;
 pub mod projects;
+pub mod rates;
 pub mod sitemap;
 
 use serde::Serialize;
@@ -49,6 +50,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "exchange_rate" => finance::exchange_rates(app, req).await,
         "exchange_rate_currency" => finance::exchange_rate(app, req).await,
         "exchange_rate_amount" => finance::exchange_rate_amount(app, req).await,
+        "interest_rates" => rates::page(app, req).await,
         "ipo" => ipo::index(app, req).await,
         "ipo_detail" => ipo::detail(app, req).await,
         "etf" => finance::etf_list(app, req).await,

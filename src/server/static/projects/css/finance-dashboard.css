@@ -364,3 +364,19 @@
 .ipo-calc label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; }
 .ipo-calc input { width: 120px; min-height: 32px; padding: 4px 6px; border: 1px solid #888; border-radius: 0; font: 14px Arial, sans-serif; }
 .ipo-result { flex: 1 1 260px; margin: 0; font-size: 16px; font-weight: 700; }
+
+/* Interest rate page. */
+.ir-table .ir-group th { padding-top: 6px; background: var(--soft); color: var(--muted); font-size: 12px; }
+.ir-table th[scope="row"] { font-weight: 400; white-space: nowrap; }
+.fx-plot polyline.ir-s0 { stroke: var(--accent); }
+.fx-plot polyline.ir-s1 { stroke: #1a5fb4; }
+.fx-plot polyline.ir-s2 { stroke: #2e7d32; }
+.fx-plot polyline.ir-s3 { stroke: #8a6d00; }
+.fx-plot polyline.ir-then { stroke: #999; stroke-dasharray: 4 3; }
+.ir-legend .ir-s0, .box-note .ir-s0 { color: var(--accent); }
+.ir-legend .ir-s1 { color: #1a5fb4; }
+.ir-legend .ir-s2 { color: #2e7d32; }
+.ir-legend .ir-s3 { color: #8a6d00; }
+.box-note .ir-then { color: #777; }
+.ir-ticks { display: flex; justify-content: space-between; padding-right: 64px; text-align: center; }
+.ir-ticks b { color: var(--text); font-variant-numeric: tabular-nums; }

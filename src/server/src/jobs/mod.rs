@@ -2,6 +2,7 @@ pub mod dart;
 pub mod dart_calendar;
 pub mod fx;
 pub mod macro_data;
+pub mod rates;
 pub mod scheduler;
 
 use std::time::Duration;

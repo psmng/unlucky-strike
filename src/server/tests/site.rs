@@ -35,6 +35,14 @@ async fn app() -> Option<axum::Router> {
              \"fund_usage\": [], \"sellers\": []}'),
                 ('20250601000002', '07654321', '지난로보틱스', current_date - 200, current_date - 199, current_date - 197, NULL, NULL, now(), 'E', '{}')",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT m, d::date, v + (d::date - current_date) / 1000.0, now()
+         FROM (VALUES ('ir_base', 3.25), ('ir_ktb1', 2.6), ('ir_ktb2', 2.7), ('ir_ktb3', 2.8), ('ir_ktb5', 2.9), ('ir_ktb10', 3.0),
+                      ('ir_ktb20', 3.05), ('ir_ktb30', 3.1)) AS t(m, v),
+              generate_series(current_date - 399, current_date, interval '1 day') d",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT 'ir_mortgage', (date_trunc('month', current_date) - make_interval(months => n))::date, 4.0 - n / 100.0, now()
+         FROM generate_series(1, 24) n",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_usd', d::date, 1400 + (d::date - current_date) / 10.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_jpy', d::date, 900.5, now() FROM generate_series(current_date - 2, current_date, interval '1 day') d",
@@ -143,6 +151,7 @@ async fn site_end_to_end() {
         "/projects/ipo/",
         "/projects/ipo/01234567/",
         "/projects/finance/",
+        "/projects/interest-rates/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");
@@ -167,6 +176,14 @@ async fn site_end_to_end() {
     assert!(body.contains("한국은행 기준금리") && body.contains("id=\"fh-dart\""));
     assert!(!body.contains("EARLY ACCESS") && !body.contains("sync_finance_calendar") && !body.contains("AI BRIEF"));
     assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
+
+    // Interest rates: daily table, yield curve, monthly bank rates.
+    let (status, body, _) = get(&app, "/projects/interest-rates/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>오늘 금리 - 기준금리 3.25%"));
+    assert!(body.contains("id=\"ir-curve\"") && body.contains("30년<br><b>3.10</b>"));
+    assert!(body.contains("주택담보대출") && body.contains("<strong>3.99</strong>"));
+    assert!(body.contains("CD 91일") && body.contains("수집된 데이터 없음") && !body.contains("noindex"));
 
     // IPO calendar and per-offering pages (past offerings stay).
     let (_, body, _) = get(&app, "/projects/ipo/").await;

@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% macro diffcell(d) %}{% if d %}<td class="num fx-{{ d.dir }}">{{ d.diff }}</td>{% else %}<td class="num">-</td>{% endif %}{% endmacro %}
+{% macro linechart(ch, title, id) %}
+<section class="box fx-chart" aria-labelledby="{{ id }}">
+  <h2 id="{{ id }}">{{ title }} <span class="more">{{ ch.note }}</span></h2>
+  <figure class="fx-figure">
+    <div class="fx-plot">
+      <span class="fx-axis fx-axis-hi">{{ ch.high }}</span>
+      <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="{{ title }}: {{ ch.start }} ~ {{ ch.end }}, {% for l in ch.lines %}{{ l.name }}{% if not loop.last %}, {% endif %}{% endfor %}">
+        <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
+        {% for l in ch.lines %}<polyline class="{{ l.class }}" points="{{ l.points }}"/>{% endfor %}
+      </svg>
+      <span class="fx-axis fx-axis-lo">{{ ch.low }}</span>
+    </div>
+    <figcaption><span>{{ ch.start }}</span> <span>{{ ch.end }}</span></figcaption>
+    <p class="box-note ir-legend">{% for l in ch.lines %}<span class="{{ l.class }}">━ {{ l.name }}</span> {% endfor %}</p>
+  </figure>
+</section>
+{% endmacro %}
+
+{% block title %}오늘 금리 - 기준금리{% if base_rate %} {{ base_rate }}%{% endif %}, 국고채·CD 금리, 예금·주담대 금리 추이{% endblock title %}
+{% block meta %}
+<meta name="description" content="한국은행 기준금리{% if base_rate %}({{ base_rate }}%){% endif %}, CD 91일·국고채 3년·10년·회사채 금리의 전일 대비 변동과 52주 범위, 국고채 수익률 곡선, 은행 정기예금·주택담보대출·신용대출 평균 금리 추이를 한국은행 ECOS 자료로 정리했습니다.">
+{% if not has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("오늘 금리", "기준금리, 국고채·CD·회사채 금리, 은행 예금·대출 금리 추이", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">
+{% endblock page_head %}
+
+{% block content %}
+<h1>오늘 금리</h1>
+<p>한국은행 기준금리와 시장금리(일별), 은행 예금·대출 금리(월별)입니다.{% if latest_daily %} <strong>시장금리 기준일 {{ latest_daily }}</strong>{% endif %}{% if latest_month %} · 은행 금리 {{ latest_month }}{% endif %}</p>
+
+{% if has_data %}
+<section class="box" aria-labelledby="ir-daily">
+  <h2 id="ir-daily">기준금리 · 시장금리 <span class="more">연 %, 변동은 %p</span></h2>
+  <table class="data-table ir-table">
+    <thead><tr><th scope="col">금리</th><th scope="col" class="num">현재</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num fx-hide-sm">1개월</th><th scope="col" class="num">1년</th><th scope="col" class="num fx-hide-sm">52주 범위</th><th scope="col" class="num fx-hide-sm">기준일</th></tr></thead>
+    {% for g in daily_groups %}
+    <tbody>
+      <tr class="ir-group"><th scope="rowgroup" colspan="7">{{ g.name }}</th></tr>
+      {% for r in g.rows %}
+      <tr>
+        <th scope="row">{{ r.name }}</th>
+        {% if r.value %}
+        <td class="num"><strong>{{ r.value }}</strong></td>{{ diffcell(r.day) }}<td class="num fx-hide-sm{% if r.month %} fx-{{ r.month.dir }}{% endif %}">{{ r.month.diff if r.month else "-" }}</td>{{ diffcell(r.year) }}
+        <td class="num fx-hide-sm">{{ r.low }} ~ {{ r.high }}</td><td class="num fx-hide-sm">{{ r.date[5:] }}</td>
+        {% else %}<td class="num muted" colspan="6">수집된 데이터 없음</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  <p class="box-note">출처: <a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 ECOS</a> 시장금리(일별), 기준금리. 국고채·회사채는 장 마감 민평·최종호가 수익률입니다.</p>
+</section>
+
+<div class="fh-grid">
+  {% if curve %}
+  <section class="box fx-chart" aria-labelledby="ir-curve">
+    <h2 id="ir-curve">국고채 수익률 곡선 <span class="more">연 %</span></h2>
+    <figure class="fx-figure">
+      <div class="fx-plot">
+        <span class="fx-axis fx-axis-hi">{{ curve.high }}</span>
+        <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="국고채 만기별 금리: {% for l in curve.labels %}{{ l.label }} {{ l.value }}%{% if not loop.last %}, {% endif %}{% endfor %}">
+          <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
+          {% if curve.then %}<polyline class="ir-then" points="{{ curve.then }}"/>{% endif %}
+          <polyline class="ir-s0" points="{{ curve.now }}"/>
+        </svg>
+        <span class="fx-axis fx-axis-lo">{{ curve.low }}</span>
+      </div>
+      <figcaption class="ir-ticks">{% for l in curve.labels %}<span>{{ l.label }}<br><b>{{ l.value }}</b></span>{% endfor %}</figcaption>
+      <p class="box-note"><span class="ir-s0">━ 현재</span>{% if curve.then %} <span class="ir-then">┅ 1년 전</span>{% endif %} · 장기 금리가 단기보다 높으면 우상향, 낮으면 역전된 곡선입니다.</p>
+    </figure>
+  </section>
+  {% endif %}
+  {% if base_chart %}{{ linechart(base_chart, "기준금리와 국고채 금리 추이", "ir-trend") }}{% endif %}
+</div>
+
+<section class="box" aria-labelledby="ir-bank">
+  <h2 id="ir-bank">은행 예금 · 대출 금리 <span class="more">예금은행 신규 취급액 가중평균{% if latest_month %} · {{ latest_month }}{% endif %}</span></h2>
+  <table class="data-table ir-table">
+    <thead><tr><th scope="col" class="fx-hide-sm">구분</th><th scope="col">금리</th><th scope="col" class="num">연 %</th><th scope="col" class="num">전월 대비</th><th scope="col" class="num">1년 전 대비</th></tr></thead>
+    <tbody>
+      {% for r in monthly_rows %}
+      <tr>
+        <td class="muted fx-hide-sm">{{ r.group }}</td><th scope="row">{{ r.name }}</th>
+        {% if r.value %}<td class="num"><strong>{{ r.value }}</strong></td>{{ diffcell(r.prev) }}{{ diffcell(r.year) }}{% else %}<td class="num muted" colspan="3">수집된 데이터 없음</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="box-note">한국은행이 매달 발표하는 전체 은행 평균입니다(보통 다음 달 말 발표). 개별 은행 상품 금리는 은행연합회 금리비교 공시에서 확인하세요.</p>
+</section>
+{% if bank_chart %}{{ linechart(bank_chart, "예금·대출 금리 추이", "ir-bank-trend") }}{% endif %}
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 금리 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}금리 데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>금리 보는 법</h2>
+  <ul>
+    <li><strong>기준금리</strong>는 한국은행 금융통화위원회가 정하는 정책금리로, 예금·대출 금리의 출발점입니다.</li>
+    <li><strong>CD 91일·국고채 금리</strong>는 시장에서 매일 움직이며, 변동금리 대출(CD 연동)과 고정금리 대출·예금 금리에 먼저 반영됩니다.</li>
+    <li><strong>은행 예금·대출 금리</strong>는 그달 새로 취급한 상품의 평균이라 한 달 늦게 발표됩니다. 내 대출 금리와 비교해 갈아타기를 검토할 때 기준으로 쓸 수 있습니다.</li>
+  </ul>
+  <p>계산해 보기: <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>, <a href="{{ url('prepayment_fee_calculator') }}">중도상환수수료 계산기</a>, <a href="{{ url('savings_calculator') }}">적금 이자 계산기</a>, <a href="{{ url('rent_conversion_calculator') }}">전월세 전환율 계산기</a>(기준금리로 법정 상한 계산).</p>
+</section>
+
+{{ faq([
+  {"q": "지금 한국은행 기준금리는 몇 %인가요?", "a": ("한국은행 ECOS 기준 현재 기준금리는 연 " ~ base_rate ~ "%입니다. 금융통화위원회 회의(연 8회)에서 바뀔 수 있습니다.") if base_rate else "아직 수집된 데이터가 없습니다."},
+  {"q": "기준금리가 내리면 예금·대출 금리도 바로 내리나요?", "a": "시장금리(CD, 국고채)가 먼저 움직이고, 은행 예금·대출 금리는 보통 며칠에서 몇 주에 걸쳐 따라갑니다. 변동금리 대출은 다음 금리 변경 주기에 반영됩니다."},
+  {"q": "국고채 금리 곡선이 역전되면 무슨 뜻인가요?", "a": "장기 국고채 금리가 단기보다 낮아진 상태로, 시장이 앞으로 금리 인하나 경기 둔화를 예상한다는 신호로 해석되곤 합니다. 이 정보는 참고용이며 투자 권유가 아닙니다."}
+]) }}
+{% endblock content %}
