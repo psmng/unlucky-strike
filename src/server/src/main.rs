@@ -15,6 +15,7 @@ commands:
   sync-market-data          fetch KOSPI/KOSDAQ (ECOS) and oil prices (FRED) now (backfills 2 years)
   sync-financial-products   fetch deposit/savings/loan products (FSS finlife) now
   sync-disclosures          fetch the latest OpenDART disclosures now
+  sync-history-data         fetch long-run FX/CPI/KOSPI/rate history (ECOS, FRED) now (backfills from 1964)
   create-user <username>    create an admin user (password from stdin)
   set-password <username>   change a user's password (password from stdin)
   check-templates           load every template (used in tests/CI)";
@@ -68,7 +69,8 @@ async fn main() -> anyhow::Result<()> {
         | "sync-interest-rates"
         | "sync-market-data"
         | "sync-financial-products"
-        | "sync-disclosures" => {
+        | "sync-disclosures"
+        | "sync-history-data" => {
             let db = connect(&config).await?;
             let job = command.replace('-', "_");
             jobs::scheduler::run_job(&job, &db, &jobs::http_client(), &config).await?;

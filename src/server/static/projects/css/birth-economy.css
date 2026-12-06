@@ -1,0 +1,137 @@
+/* 경제 출생증명서: date form, certificate, then/now table, race bars, crisis timeline, year grid. */
+.be-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  background: var(--soft);
+}
+.be-form label { font-weight: 700; }
+.be-form input { min-height: 40px; padding: 4px 8px; border: 1px solid var(--dark-line); font: inherit; background: var(--paper); }
+.be-note { flex-basis: 100%; margin: 0; font-size: 12px; }
+.be-error { padding: 8px 10px; border: 1px solid var(--accent); color: var(--accent-dark); background: #fbeaea; }
+
+.be-button {
+  display: inline-block;
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 1px solid var(--dark-line);
+  background: var(--paper);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.be-button:hover, .be-button:focus-visible { border-color: var(--accent); color: var(--accent); }
+.be-primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+.be-primary:hover, .be-primary:focus-visible { background: var(--accent-dark); color: #fff; }
+
+/* Certificate: double rule, serif type, red seal. */
+.be-cert {
+  position: relative;
+  margin: 16px 0 10px;
+  padding: 22px 20px 18px;
+  border: 4px double #8a6d3b;
+  outline: 1px solid #8a6d3b;
+  outline-offset: -12px;
+  background: #fffdf6;
+  font-family: "Nanum Myeongjo", "AppleMyungjo", "Batang", "바탕", serif;
+  text-align: center;
+  animation: be-issue 0.5s ease-out;
+}
+@keyframes be-issue { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.be-cert-hanja { margin: 0; color: #8a6d3b; font-size: 13px; letter-spacing: 6px; }
+.be-cert-title { margin: 2px 0; padding: 0; border: 0; background: none; font-size: 26px; letter-spacing: 8px; }
+.be-cert-serial { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.be-cert-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; max-width: 560px; margin: 0 auto 10px; text-align: left; }
+.be-cert-list div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 2px; border-bottom: 1px dotted #c9b98f; }
+.be-cert-list dt { color: #6b5a33; }
+.be-cert-list dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.be-cert-badge { margin: 12px 0 6px; font-size: 18px; }
+.be-cert-badge strong { color: var(--accent); }
+.be-cert-text { max-width: 520px; margin: 0 auto 8px; line-height: 1.7; }
+.be-cert-foot { margin: 0; color: var(--muted); font-size: 12px; }
+.be-stamp {
+  position: absolute;
+  right: 22px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  height: 74px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  opacity: 0.82;
+  transform: rotate(-14deg);
+}
+
+.be-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
+.be-share output { font-size: 13px; color: var(--muted); }
+
+.be-table td, .be-table th { vertical-align: top; }
+.be-table th[scope="row"] { min-width: 5em; word-break: keep-all; }
+.be-scroll { overflow-x: auto; }
+
+/* Race bars: width from --w, dashed baseline for inflation. */
+.be-lanes { margin: 0; padding: 8px; list-style: none; }
+.be-lane { margin: 0 0 12px; }
+.be-lane-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.be-lane-rank { min-width: 2.6em; color: var(--muted); font-size: 12px; }
+.be-lane-value { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.be-win .be-lane-rank { color: var(--accent); font-weight: 700; }
+.be-win .be-lane-value { color: var(--accent); }
+.be-track { position: relative; height: 18px; margin: 4px 0 2px; background: var(--soft); border: 1px solid var(--line); }
+.be-bar { display: block; height: 100%; width: var(--w); background: #9a9a9a; animation: be-grow 1.1s ease-out; }
+.be-win .be-bar { background: var(--accent); }
+.be-lane-kospi .be-bar { background: #6d7f94; }
+.be-lane-usd .be-bar { background: #7d8f5a; }
+.be-lane-deposit .be-bar { background: #a1791d; }
+.be-win.be-lane .be-bar { background: var(--accent); }
+@keyframes be-grow { from { width: 0; } to { width: var(--w); } }
+.be-baseline { position: absolute; top: -4px; bottom: -4px; border-left: 2px dashed var(--text); }
+.be-baseline-key { display: inline-block; width: 0; height: 12px; margin-right: 4px; border-left: 2px dashed var(--text); vertical-align: middle; }
+.be-lane-note { margin: 0; font-size: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .be-bar, .be-cert { animation: none; }
+}
+
+.be-strikes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 8px; list-style: none; }
+.be-strikes li { display: flex; flex-direction: column; gap: 2px; padding: 10px; border: 1px solid var(--line); border-top: 3px solid var(--accent); background: var(--paper); }
+.be-strike-title { color: var(--muted); font-size: 12px; }
+.be-strikes strong { font-size: 17px; }
+.be-unlucky h3 { margin: 6px 8px; font-size: 15px; }
+.be-timeline { margin: 0; padding: 4px 8px 8px 8px; list-style: none; }
+.be-timeline li { padding: 7px 0 7px 12px; border-left: 3px solid var(--line); line-height: 1.6; }
+.be-timeline li + li { margin-top: 2px; }
+.be-age { display: inline-block; min-width: 3.2em; padding: 0 4px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
+.be-more { margin: 4px 0 16px; font-weight: 700; }
+
+.be-years { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 4px; padding: 8px; }
+.be-years a { padding: 4px 0; border: 1px solid var(--line); text-align: center; font-variant-numeric: tabular-nums; }
+.be-years a[aria-current] { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+.be-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+.be-card p { margin: 0; padding: 0 8px 8px; }
+.be-big { padding-top: 8px !important; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.be-big small { font-size: 14px; font-weight: 400; }
+.be-pager { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 12px; font-weight: 700; }
+
+@media (max-width: 640px) {
+  .be-cert { padding: 20px 12px 16px; }
+  .be-cert-title { font-size: 22px; letter-spacing: 4px; }
+  .be-cert-list { grid-template-columns: minmax(0, 1fr); }
+  .be-stamp { position: static; margin: 10px auto 0; }
+  .be-strikes, .be-cards { grid-template-columns: minmax(0, 1fr); }
+  .be-table { font-size: 13px; }
+  .be-table td, .be-table th { padding-left: 4px; padding-right: 4px; }
+}

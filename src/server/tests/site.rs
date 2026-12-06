@@ -52,6 +52,15 @@ async fn app() -> Option<axum::Router> {
                       ('mk_kospi_foreign', 1234.0, 0.0), ('mk_kosdaq_foreign', -567.0, 0.0),
                       ('wti_oil', 70.0, 0.01), ('brent_oil', 74.0, 0.01)) AS t(m, v, s),
               generate_series(current_date - 399, current_date, interval '1 day') d",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT m, d::date, v + (extract(epoch FROM d) / 2629800.0) * s, now()
+         FROM (VALUES ('lh_usd', '1964-05-01'::date, 700.0, 1.0), ('lh_cpi', '1965-01-01', 60.0, 0.1),
+                      ('lh_kospi', '2000-02-01', 1500.0, 2.0), ('lh_base', '1999-05-01', 3.0, 0.0),
+                      ('lh_deposit', '1996-01-01', 4.0, 0.0), ('lh_wti', '1986-01-01', 50.0, 0.05)) AS t(m, f, v, s),
+              generate_series(f, date_trunc('month', current_date) - interval '1 month', interval '1 month') d",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT 'lh_kospi_y', make_date(y, 1, 1), CASE WHEN y = 2008 THEN 900 ELSE 100 + (y - 1976) * 40 END, now()
+         FROM generate_series(1976, extract(year FROM current_date)::int - 1) y",
         "INSERT INTO projects_finproduct (kind, group_code, company_code, product_code, company, name, disclosed_month, base, options, fetched_at)
          VALUES ('deposit', '020000', '0010001', 'D1', '우리은행', 'WON플러스예금', '202611',
                  '{\"join_way\": \"인터넷,스마트폰\", \"spcl_cnd\": \"해당사항 없음\", \"join_deny\": \"1\", \"max_limit\": null}',
@@ -352,6 +361,29 @@ async fn site_end_to_end() {
     assert!(!body.contains("property=\"og:title\""));
     assert_eq!(get(&app, "/projects/saju-personality-test/nope/").await.0, StatusCode::NOT_FOUND);
 
+    // 경제 출생증명서: hub, a report from ?d=, bad input, year pages.
+    let (status, body, _) = get(&app, "/projects/birth-economy/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>경제 출생증명서") && body.contains("href=\"/projects/birth-economy/1997/\""));
+    assert!(!body.contains("id=\"be-cert\"") && !body.contains("property=\"og:title\""));
+    let (status, body, _) = get(&app, "/projects/birth-economy/?d=1990-05-12").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("id=\"be-cert\"") && body.contains("1990년 5월 12일 (토)") && body.contains("흰 말띠"));
+    assert!(body.contains("인생 수익률 레이스") && body.contains("1997년 11월 IMF 외환위기") && body.contains("2008년"));
+    assert!(body.contains("property=\"og:title\"") && body.contains("id=\"be-data\""));
+    assert!(body.contains("rel=\"canonical\" href=\"https://unluckystrike.com/projects/birth-economy/\""));
+    let (status, body, _) = get(&app, "/projects/birth-economy/?d=1950-01-01").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("role=\"alert\"") && !body.contains("id=\"be-cert\""));
+    assert!(get(&app, "/projects/birth-economy/?d=%3Cscript%3E").await.1.contains("role=\"alert\""));
+    let (status, body, _) = get(&app, "/projects/birth-economy/1997/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("1997년 환율·물가·코스피") && body.contains("정축년") && body.contains("IMF 외환위기"));
+    assert!(body.contains("href=\"/projects/birth-economy/1996/\"") && body.contains("1997년 달별 경제 지표"));
+    assert!(!body.contains("noindex"));
+    assert_eq!(get(&app, "/projects/birth-economy/1964/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/birth-economy/3000/").await.0, StatusCode::NOT_FOUND);
+
     // Sitemap, robots, ads.txt.
     let (_, body, _) = get(&app, "/sitemap.xml").await;
     for loc in [
@@ -387,6 +419,9 @@ async fn site_end_to_end() {
         "/projects/brokerage-fee-calculator/<",
         "/projects/saju-personality-test/<",
         "/projects/saju-personality-test/gye-su/<",
+        "/projects/birth-economy/<",
+        "/projects/birth-economy/1965/<",
+        "/projects/birth-economy/1997/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }

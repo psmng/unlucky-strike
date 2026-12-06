@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod auth;
+pub mod birth;
 pub mod catalog;
 pub mod config;
 pub mod fx;

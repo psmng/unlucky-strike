@@ -125,6 +125,21 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
             priority: "0.6",
         });
     }
+    // One 경제 출생증명서 page per year that has consumer price data.
+    let years: Vec<(i32,)> = sqlx::query_as(
+        "SELECT DISTINCT extract(year FROM observed_on)::int4 FROM projects_macroobservation WHERE metric = 'lh_cpi' ORDER BY 1",
+    )
+    .fetch_all(&app.db)
+    .await?;
+    let today = crate::util::today_kst();
+    for (year,) in years.into_iter().filter(|(y,)| crate::birth::years(today).contains(y)) {
+        entries.push(Entry {
+            loc: format!("{site}{}", routes::reverse("birth_economy_year", &[year.to_string()]).unwrap()),
+            lastmod: None,
+            changefreq: "monthly",
+            priority: "0.6",
+        });
+    }
     for category in catalog::CATEGORIES {
         entries.push(Entry { loc: format!("{site}{}", category.url()), lastmod: None, changefreq: "weekly", priority: "0.6" });
     }
