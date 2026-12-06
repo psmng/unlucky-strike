@@ -201,7 +201,7 @@ pub async fn send_discord_alert(
         .json(&serde_json::json!({"content": content, "allowed_mentions": {"parse": []}}))
         .send()
         .await
-        .map_err(|_| "Discord webhook request failed.".to_string())?;
+        .map_err(|e| format!("Discord webhook request failed: {}", super::describe_error(e)))?;
     if !response.status().is_success() {
         return Err(format!("Discord returned HTTP {}.", response.status().as_u16()));
     }
