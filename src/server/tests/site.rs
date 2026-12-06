@@ -78,6 +78,7 @@ async fn site_end_to_end() {
         assert!(body.contains("<link rel=\"canonical\" href=\"https://unluckystrike.com/"), "{path}");
         assert_eq!(body.matches("gtag/js?id=G-Q1ZMP076V4").count(), 1, "{path}");
         assert!(body.contains("ca-pub-9643916358036281"), "{path}");
+        assert!(body.contains("naver-site-verification"), "{path}");
     }
 
     // Every indexable /projects/ route (the sitemap list) renders.
