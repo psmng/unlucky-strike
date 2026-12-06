@@ -183,6 +183,8 @@ async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
         let mut links = vec![serde_json::json!({"title": "연말정산 계산기", "url": reverse_or_root("year_end_tax_calculator")})];
         if month != 2 {
             links.push(serde_json::json!({"title": format!("{year} 공휴일·연차 꿀팁"), "url": reverse_or_root("public_holidays")}));
+            // 자동차세 1월 연납 (1월 16일~말일): announce from December.
+            links.push(serde_json::json!({"title": "자동차세 1월 연납 할인", "url": reverse_or_root("car_tax_calculator")}));
             links.push(serde_json::json!({"title": "연봉 실수령액 표", "url": reverse_or_root("salary_table")}));
         }
         let label = if month == 12 { "새해 준비" } else { "연말정산 시즌" };
