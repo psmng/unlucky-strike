@@ -51,6 +51,15 @@ services:
       - db
       - web
 
+  # Monitoring dashboard behind /grafana/ (nginx). Uses the same named volume
+  # as before, so existing dashboards are kept.
+  grafana:
+    image: grafana/grafana-oss:latest
+    container_name: grafana
+    restart: always
+    volumes:
+      - grafana_data:/var/lib/grafana
+
   db:
     image: postgres:19
     volumes:
@@ -61,3 +70,4 @@ volumes:
   postgres_data_v19_migration:
   static_volume:
   media_volume:
+  grafana_data:
