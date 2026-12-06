@@ -95,6 +95,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'main.context_processors.blog_categories',
                 'main.context_processors.seo',
+                'main.context_processors.site_nav',
             ],
         },
     },

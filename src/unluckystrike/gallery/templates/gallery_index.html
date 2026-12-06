@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 
-{% block title %}Gallery - Unlucky Strike{% endblock %}
+{% block title %}갤러리 - 사진 기록 | Unlucky Strike{% endblock %}
+{% block meta %}<meta name="description" content="Unlucky Strike 갤러리. 여행과 일상, 라즈베리파이 작업 사진을 모았습니다.">{% endblock meta %}
 
 {% block content %}
 <section class="gallery-wrap">
+  <h1>갤러리</h1>
   <header class="gallery-header">
     {% if user.is_authenticated %}
-      <button onclick="location.href='{% url 'gallery:photo_upload' %}'"><a href="{% url 'gallery:photo_upload' %}">Image Upload</a></button>
+      <button onclick="location.href='{% url 'gallery:photo_upload' %}'"><a href="{% url 'gallery:photo_upload' %}">사진 올리기</a></button>
     {% endif %}
   </header>
 
@@ -23,7 +25,7 @@
       {% endif %}
     </figure>
     {% empty %}
-    <p class="empty">There are no posts yet.</p>
+    <p class="empty">아직 올린 사진이 없습니다.</p>
     {% endfor %}
   </div>
 

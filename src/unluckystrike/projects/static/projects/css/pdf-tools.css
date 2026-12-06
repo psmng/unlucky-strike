@@ -8,9 +8,9 @@
 .pdf-toolbar,
 .pdf-status,
 .pdf-pages {
-  border: 1px solid #404040;
-  background: #e8e8e8;
-  box-shadow: 2px 2px 0 #fff;
+  border: 1px solid #d6d6d6;
+  background: #f5f5f3;
+  box-shadow: none;
 }
 
 .pdf-toolbar {
@@ -33,7 +33,7 @@
 }
 
 .pdf-drop-zone.is-dragging {
-  border-color: #003399;
+  border-color: #a4161a;
   background: #edf3ff;
 }
 

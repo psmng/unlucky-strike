@@ -9,7 +9,7 @@
 
 {% block content %}
 <p><a href="{% url 'finance_dashboard' %}">금융 정보 허브</a> / <a href="{% url 'etf' %}">배당 · ETF</a></p>
-<h2>{{ etf.name }} 배당금 차트</h2>
+<h1>{{ etf.name }} 배당금 차트</h1>
 <p style="color:#555; margin-bottom:24px;">
   {{ etf.description|default:"해당 ETF에 대한 설명이 없습니다." }}
 </p>

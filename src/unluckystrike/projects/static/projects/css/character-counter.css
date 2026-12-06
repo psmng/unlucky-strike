@@ -7,9 +7,9 @@
 
 .counter-editor,
 .counter-results {
-  border: 1px solid #404040;
-  background: #e8e8e8;
-  box-shadow: 2px 2px 0 #fff;
+  border: 1px solid #d6d6d6;
+  background: #f5f5f3;
+  box-shadow: none;
 }
 
 .counter-editor {
@@ -46,11 +46,11 @@
   min-height: 25px;
   padding: 3px 8px;
   border: 1px solid #555;
-  border-top-color: #fff;
-  border-left-color: #fff;
+  border-top-color: #999;
+  border-left-color: #999;
   border-radius: 2px;
-  background: #d4d0c8;
-  box-shadow: 1px 1px 0 #404040;
+  background: #eceae4;
+  box-shadow: none;
   color: #111;
   font: 12px Arial, sans-serif;
   cursor: pointer;
@@ -62,8 +62,8 @@
   min-height: 480px;
   resize: vertical;
   border: 1px solid #777;
-  border-top-color: #404040;
-  border-left-color: #404040;
+  border-top-color: #999;
+  border-left-color: #999;
   background: #fff;
   color: #111;
   font: 16px/1.75 "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
@@ -104,7 +104,7 @@
   display: block;
   max-width: 100%;
   overflow: hidden;
-  color: #003399;
+  color: #a4161a;
   font-family: "Courier New", monospace;
   font-size: 48px;
   line-height: 1.25;
@@ -142,7 +142,7 @@
   display: block;
   width: 0;
   height: 100%;
-  background: #003399;
+  background: #a4161a;
   transition: width 100ms ease;
 }
 
@@ -174,7 +174,7 @@
 .counter-metrics dd {
   min-width: 72px;
   border-left: 1px solid #ccc;
-  color: #003399;
+  color: #a4161a;
   font-family: "Courier New", monospace;
   font-weight: 700;
   text-align: right;

@@ -77,3 +77,20 @@ def post_description(post):
     """Plain-text summary of a post body for meta description (about 150 chars)."""
     text = ' '.join(html.unescape(strip_tags(post.body or '')).split())
     return Truncator(text).chars(150) or post.title
+
+
+@register.simple_tag
+def breadcrumb_jsonld(category, tool=None):
+    """BreadcrumbList structured data: 홈 > 카테고리 (> 도구)."""
+    site = settings.SITE_URL
+    items = [('홈', site + '/'), (category.title, site + category.url)]
+    if tool is not None:
+        items.append((tool.title, site + tool.url))
+    return _render({
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        'itemListElement': [
+            {'@type': 'ListItem', 'position': index, 'name': name, 'item': url}
+            for index, (name, url) in enumerate(items, start=1)
+        ],
+    })

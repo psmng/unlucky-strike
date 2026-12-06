@@ -11,9 +11,9 @@
   min-width: 0;
   flex-direction: column;
   padding: 18px;
-  border: 1px solid #404040;
-  background: #e8e8e8;
-  box-shadow: 2px 2px 0 #fff;
+  border: 1px solid #d6d6d6;
+  background: #f5f5f3;
+  box-shadow: none;
 }
 
 .date-calculator-label {
@@ -49,8 +49,8 @@
   margin: 0;
   padding: 5px 8px;
   border: 1px solid #777;
-  border-top-color: #404040;
-  border-left-color: #404040;
+  border-top-color: #999;
+  border-left-color: #999;
   background: #fff;
   color: #111;
   font: 14px Arial, sans-serif;
@@ -63,7 +63,7 @@
   padding: 12px;
   border: 1px solid #ccc;
   background: #f7f7f7;
-  color: #003399;
+  color: #a4161a;
   font-family: "Courier New", monospace;
   font-size: 24px;
   font-weight: 700;

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Unlucky Strike"><circle cx="50" cy="50" r="49" fill="#a4161a"/><circle cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="1.5"/><g transform="translate(50,52) scale(.8) translate(-50,-50)"><defs><g id="h">
+<path d="M29,27 C25,15 17,13 14,19 C12,25 15,32 20,36 Z" fill="#fff" stroke="#111" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M26,26 C23,19 19,18 17,21 C16,25 18,29 21,31 Z" fill="#111"/>
+<path d="M37,24 C41,26 44,30 45,35 C41,33 37,31 34,30 Z" fill="#111"/>
+<path d="M24,32 L39,38 L25,40 Z" fill="#111"/>
+<path d="M17,45 L35,47 L19,51 Z" fill="#111"/>
+<path d="M14,57 L33,59 L17,63 Z" fill="#111"/>
+<path d="M24,69 L37,68 L28,72 Z" fill="#111"/>
+<path d="M32,42 L46,44" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<path d="M34,47 C37,44.5 42,44.5 45,46.5 C41,49.5 37,49.5 34,47 Z" fill="#4a7fb5" stroke="#111" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="40.5" cy="47" r="1.6" fill="#111"/>
+<path d="M45.5,50 C46.5,53 46.5,56 45.5,58" fill="none" stroke="#111" stroke-width="1.8"/>
+<path d="M50,66 L50,69 L42,72" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="41" cy="63" r=".9" fill="#111"/><circle cx="38" cy="65.5" r=".9" fill="#111"/><circle cx="43" cy="66" r=".9" fill="#111"/></g></defs>
+<g id="ears"><use href="#h_ear"/></g>
+<path d="M29,27 C25,15 17,13 14,19 C12,25 15,32 20,36 Z" fill="#fff" stroke="#111" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M71,27 C75,15 83,13 86,19 C88,25 85,32 80,36 Z" fill="#fff" stroke="#111" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M50,20 L38,21 L28,26 L20,36 L15,46 L9,54 L18,57 L11,66 L22,67 L20,76 L32,74 L40,82 L50,85 L60,82 L68,74 L80,76 L78,67 L89,66 L82,57 L91,54 L85,46 L80,36 L72,26 L62,21 L50,20 Z" fill="#fff" stroke="#111" stroke-width="2.6" stroke-linejoin="round"/>
+<use href="#h"/><use href="#h" transform="translate(100,0) scale(-1,1)"/>
+<path d="M50,21 L46,27 L50,35 L54,27 Z" fill="#111"/>
+<path d="M44,40 L50,44 L56,40" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round"/>
+<path d="M43,58 L57,58 L50,65.5 Z" fill="#a4161a" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/></g></svg>

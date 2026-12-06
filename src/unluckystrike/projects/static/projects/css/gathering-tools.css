@@ -1,19 +1,19 @@
 .gathering-hero {
   margin: 12px 0 16px;
   padding: clamp(18px, 4vw, 30px);
-  border: 1px solid #404040;
+  border: 1px solid #d6d6d6;
   background: linear-gradient(125deg, #fff8df, #fff 58%, #e8f1ff);
-  box-shadow: 2px 2px 0 #fff;
+  box-shadow: none;
 }
 
 .gathering-eyebrow {
-  color: #003399;
+  color: #a4161a;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .04em;
 }
 
-.gathering-hero h2 {
+.gathering-hero h1 {
   margin: 5px 0 8px;
   padding: 0;
   border: 0;
@@ -40,17 +40,17 @@
 
 .gathering-tabs button[aria-selected="true"] {
   color: #fff;
-  border-color: #003399;
-  background: #003399;
+  border-color: #a4161a;
+  background: #a4161a;
   box-shadow: inset 1px 1px #001d55;
 }
 
 .gathering-panel {
   min-height: 340px;
   padding: clamp(14px, 3vw, 22px);
-  border: 1px solid #404040;
+  border: 1px solid #d6d6d6;
   background: #f4f4f4;
-  box-shadow: 2px 2px 0 #fff;
+  box-shadow: none;
 }
 
 .gathering-panel[hidden] {
@@ -67,7 +67,7 @@
 .gathering-panel-heading h3 {
   margin: 0 0 5px;
   padding: 0;
-  color: #003399;
+  color: #a4161a;
   font-size: 19px;
 }
 
@@ -123,8 +123,8 @@
 
 .gathering-primary {
   color: #fff;
-  border-color: #003399;
-  background: #003399;
+  border-color: #a4161a;
+  background: #a4161a;
 }
 
 .gathering-primary:hover,
@@ -136,10 +136,10 @@
 .gathering-secondary {
   color: #111;
   border: 1px solid #555;
-  border-top-color: #fff;
-  border-left-color: #fff;
-  background: #d4d0c8;
-  box-shadow: 1px 1px 0 #404040;
+  border-top-color: #999;
+  border-left-color: #999;
+  background: #eceae4;
+  box-shadow: none;
 }
 
 .gathering-status {
@@ -190,13 +190,13 @@
 
 .ladder-names button {
   min-height: 30px;
-  color: #003399;
+  color: #a4161a;
   font-weight: 700;
 }
 
 .ladder-names button[aria-pressed="true"] {
   color: #fff;
-  background: #003399;
+  background: #a4161a;
 }
 
 .ladder-svg {
@@ -258,7 +258,7 @@
 .team-card h4 {
   margin: 0 0 8px;
   padding: 0;
-  color: #003399;
+  color: #a4161a;
 }
 
 .team-card ol {
@@ -368,7 +368,7 @@
 .bill-summary {
   margin: 0 0 10px;
   padding: 10px;
-  border-left: 4px solid #003399;
+  border-left: 4px solid #a4161a;
   background: #e8f1ff;
   font-weight: 700;
 }
@@ -401,7 +401,7 @@
 }
 
 .bill-transfers strong {
-  color: #003399;
+  color: #a4161a;
 }
 
 .bill-share {
