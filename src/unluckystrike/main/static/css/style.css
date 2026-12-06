@@ -377,6 +377,11 @@ blockquote {
   background: #eee;
 }
 
+.ad-slot {
+  clear: both;
+  margin: 24px 0;
+}
+
 .site-footer {
   clear: both;
   margin-top: 24px;

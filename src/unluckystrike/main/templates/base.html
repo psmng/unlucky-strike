@@ -52,24 +52,14 @@
   <!-- Google AdSense-->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9643916358036281"
   crossorigin="anonymous"></script>
-  <!-- display-ad -->
-  <ins class="adsbygoogle"
-      style="display:block"
-      data-ad-client="ca-pub-9643916358036281"
-      data-ad-slot="9805113227"
-      data-ad-format="auto"
-      data-full-width-responsive="true"></ins>
-  <script>
-      (adsbygoogle = window.adsbygoogle || []).push({});
-  </script>
 
 </head>
 
-<!-- Google Tag Manager (noscript) -->
-<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-P82J5MW4"
-height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-<!-- End Google Tag Manager (noscript) -->
 <body>
+  <!-- Google Tag Manager (noscript) -->
+  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-P82J5MW4"
+  height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+  <!-- End Google Tag Manager (noscript) -->
   <a class="skip-link" href="#content">본문 바로가기</a>
   <nav class="site-nav" aria-label="주 메뉴">
     <aside class="site-sidebar">
@@ -105,10 +95,21 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <main id="content" class="site-main">
   {% block content %}
   {% endblock %}
-  <br>
+  <aside class="ad-slot" aria-label="광고">
+    <!-- display-ad -->
+    <ins class="adsbygoogle"
+        style="display:block"
+        data-ad-client="ca-pub-9643916358036281"
+        data-ad-slot="9805113227"
+        data-ad-format="auto"
+        data-full-width-responsive="true"></ins>
+    <script>
+        (adsbygoogle = window.adsbygoogle || []).push({});
+    </script>
+  </aside>
   <hr>
   <footer class="site-footer">
-    <p>© UNLUCKY STRIKE</p>
+    <p>© UNLUCKY STRIKE · <a href="{% url 'home_privacy' %}">개인정보처리방침</a> · <a href="{% url 'home_contact' %}">Contact</a></p>
   </footer>
   </main>
   <script async src="https://www.googletagmanager.com/gtag/js?id=UA-122725080-3"></script>

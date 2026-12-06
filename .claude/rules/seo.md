@@ -1,0 +1,29 @@
+---
+paths:
+  - "src/unluckystrike/**/templates/**"
+  - "src/unluckystrike/main/sitemaps.py"
+  - "src/unluckystrike/**/urls.py"
+---
+# SEO 규칙
+
+트래픽의 대부분은 검색(구글, 네이버)에서 올 것으로 가정합니다. 새 페이지나 URL 변경 시 아래를 확인합니다.
+
+## 페이지마다
+- [ ] 고유한 `<title>` (주 검색어를 앞에, 60자 이내)
+- [ ] 고유한 `meta description` (검색 의도에 답하는 문장, 80~120자)
+- [ ] `<h2>` 하나가 주 검색어를 포함
+- [ ] 도구 아래에 짧은 설명/사용법/FAQ 텍스트(얇은 콘텐츠 방지, 롱테일 검색어 확보)
+- [ ] 관련 도구로 가는 내부 링크 2~3개
+- [ ] 사이트맵에 포함되는지 확인(`/sitemap.xml`)
+- [ ] `project_index.html`에 카드 추가, `data-search`에 한국어/영어 동의어 키워드
+
+## URL
+- kebab-case 영어 slug, 끝 슬래시. 한 번 공개한 URL은 바꾸지 않습니다. 바꿔야 하면 301 리다이렉트를 추가합니다.
+
+## 사이트 전역 (base.html, robots.txt)
+- `robots.txt`, `ads.txt`, `sitemap.xml`을 건드리는 변경은 PR 본문에 영향을 명시합니다.
+- 구조화 데이터(JSON-LD)를 넣을 때는 도구 페이지 `WebApplication`, 블로그 `BlogPosting`, FAQ가 있으면 `FAQPage`를 씁니다.
+- 현재 사이트 전역의 알려진 SEO 문제는 `docs/growth-backlog.md` 참고.
+
+## 확인 방법
+- `python manage.py test` 의 사이트맵 테스트, 그리고 배포 후 Google Search Console / 네이버 서치어드바이저 (계정 연결 여부는 확인 필요).

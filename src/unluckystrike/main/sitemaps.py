@@ -15,6 +15,7 @@ class StaticViewSitemap(Sitemap):
             'home_index',
             'home_about',
             'home_contact',
+            'home_privacy',
             'project_index',
             'blog_index',
             'gallery:gallery_index',
