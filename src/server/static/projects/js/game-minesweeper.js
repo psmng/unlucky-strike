@@ -3,7 +3,7 @@
   const board = document.getElementById("board-mines");
   const result = document.getElementById("game-result");
   const mineCount = 10;
-  let cells = [], timer = null, elapsed = 0, started = false, over = false;
+  let cells = [], timer = null, pressTimer = null, longPressed = false, elapsed = 0, started = false, over = false;
 
   function restart() {
     clearInterval(timer); timer = null; elapsed = 0; started = false; over = false;
@@ -42,6 +42,11 @@
     if (over) return;
     const cell = cells[index];
     if (cell.open || cell.flag) return;
+    if (!started && cell.mine) {
+      // The first click is always safe: move the mine to the first free cell.
+      cell.mine = false;
+      cells.find(item => !item.mine && item.index !== index).mine = true;
+    }
     startTimer(); cell.open = true;
     if (cell.mine) {
       over = true; clearInterval(timer);
@@ -72,9 +77,21 @@
         button.classList.add("is-open");
         button.textContent = cell.mine ? "💣" : (adjacent(cell.index) || "");
       } else if (cell.flag) button.textContent = "🚩";
-      button.addEventListener("click", () => open(cell.index));
+      button.addEventListener("click", () => {
+        if (longPressed) { longPressed = false; return; }
+        open(cell.index);
+      });
+      // Long press flags on touch screens (iOS Safari has no contextmenu).
+      button.addEventListener("touchstart", () => {
+        longPressed = false;
+        clearTimeout(pressTimer);
+        pressTimer = setTimeout(() => { longPressed = true; toggleFlag(cell.index); }, 450);
+      }, {passive:true});
+      ["touchend", "touchmove", "touchcancel"].forEach(type =>
+        button.addEventListener(type, () => clearTimeout(pressTimer), {passive:true}));
       button.addEventListener("contextmenu", event => {
         event.preventDefault();
+        if (longPressed) return;
         toggleFlag(cell.index);
       });
       board.appendChild(button);

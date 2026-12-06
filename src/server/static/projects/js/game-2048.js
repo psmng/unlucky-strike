@@ -4,6 +4,7 @@
   const result = document.getElementById("game-result");
   let tiles = Array(16).fill(0);
   let score = 0;
+  let won = false;
   let best = Number(localStorage.getItem("arcade-2048-best") || 0);
   document.getElementById("best-2048").textContent = best;
 
@@ -74,11 +75,16 @@
       document.getElementById("best-2048").textContent = best;
     }
     render();
+    if (!won && tiles.includes(2048)) {
+      won = true;
+      result.textContent = "2048 달성! 계속해서 더 큰 타일에 도전할 수 있습니다.";
+    }
     if (!canMove()) result.textContent = "게임 종료! 점수: " + score;
   }
   function restart() {
     tiles = Array(16).fill(0);
     score = 0;
+    won = false;
     result.textContent = "";
     addTile(); addTile(); render();
   }

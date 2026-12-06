@@ -36,4 +36,23 @@
     <a class="arcade-play-link" href="{{ url('game_solitaire') }}">게임하기</a>
   </article>
 </div>
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">어떤 게임을 고를까</h2>
+  <table class="data-table">
+    <thead><tr><th>게임</th><th>한 판 시간</th><th>이런 분께</th></tr></thead>
+    <tbody>
+      <tr><td><a href="{{ url('game_2048') }}">2048</a></td><td>5~20분</td><td>전략을 세워 숫자를 키우는 퍼즐을 좋아한다면</td></tr>
+      <tr><td><a href="{{ url('game_minesweeper') }}">지뢰찾기</a></td><td>1~5분</td><td>짧게 추리하며 기록을 줄이고 싶다면</td></tr>
+      <tr><td><a href="{{ url('game_memory') }}">카드 짝맞추기</a></td><td>1~3분</td><td>기억력 훈련, 아이와 함께할 게임이 필요하다면</td></tr>
+      <tr><td><a href="{{ url('game_solitaire') }}">솔리테어</a></td><td>5~15분</td><td>윈도우 카드 게임을 다시 해 보고 싶다면</td></tr>
+    </tbody>
+  </table>
+  <p>모든 게임은 설치와 회원가입 없이 PC와 휴대폰 브라우저에서 바로 실행됩니다. 기록은 이 브라우저에만 저장되고 서버로 보내지 않습니다.</p>
+</section>
+{{ faq([
+  {"q": "게임을 하려면 설치나 로그인이 필요한가요?", "a": "필요 없습니다. 게임하기를 누르면 브라우저에서 바로 시작되고, PC와 휴대폰 모두 지원합니다."},
+  {"q": "최고 기록은 어디에 저장되나요?", "a": "각 게임의 최고 기록은 이 브라우저의 로컬 저장소에만 저장됩니다. 브라우저 데이터를 지우거나 다른 기기에서 접속하면 보이지 않습니다."},
+  {"q": "회사나 학교에서 해도 데이터가 많이 드나요?", "a": "게임 파일이 작아 처음 한 번만 내려받으면 되고, 플레이 중에는 서버와 통신하지 않습니다."}
+]) }}
 {% endblock %}
