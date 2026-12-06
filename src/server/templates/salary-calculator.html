@@ -5,7 +5,7 @@
 <meta name="description" content="연봉을 입력하면 국민연금, 건강보험, 고용보험, 소득세를 뺀 월 실수령액을 계산합니다. 2026년과 2027년 4대보험 요율, 국세청 간이세액표 기준입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("연봉 실수령액 계산기", "연봉을 입력하면 국민연금, 건강보험, 고용보험, 소득세를 뺀 월 실수령액을 계산합니다. 2026년과 2027년 4대보험 요율, 국세청 간이세액표 기준입니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
 
 {% block content %}
 <h1>연봉 실수령액 계산기</h1>
@@ -79,13 +79,13 @@
   <table class="data-table">
     <thead><tr><th>연봉</th><th class="num">월 세전</th><th class="num">공제 합계</th><th class="num">월 실수령액</th></tr></thead>
     <tbody>
-      <tr><td>3,000만 원</td><td class="num">2,500,000원</td><td class="num">255,560원</td><td class="num">2,244,440원</td></tr>
-      <tr><td>4,000만 원</td><td class="num">3,333,333원</td><td class="num">397,530원</td><td class="num">2,935,803원</td></tr>
-      <tr><td>5,000만 원</td><td class="num">4,166,667원</td><td class="num">595,080원</td><td class="num">3,571,587원</td></tr>
-      <tr><td>1억 원</td><td class="num">8,333,333원</td><td class="num">1,802,410원</td><td class="num">6,530,923원</td></tr>
+      <tr><td><a href="{{ url('salary_amount', 3000) }}">3,000만 원</a></td><td class="num">2,500,000원</td><td class="num">255,560원</td><td class="num">2,244,440원</td></tr>
+      <tr><td><a href="{{ url('salary_amount', 4000) }}">4,000만 원</a></td><td class="num">3,333,333원</td><td class="num">397,530원</td><td class="num">2,935,803원</td></tr>
+      <tr><td><a href="{{ url('salary_amount', 5000) }}">5,000만 원</a></td><td class="num">4,166,667원</td><td class="num">595,080원</td><td class="num">3,571,587원</td></tr>
+      <tr><td><a href="{{ url('salary_amount', 10000) }}">1억 원</a></td><td class="num">8,333,333원</td><td class="num">1,802,410원</td><td class="num">6,530,923원</td></tr>
     </tbody>
   </table>
-  <p>소득세는 누진세라 연봉이 오를수록 공제 비율이 커집니다. 위 예시에서 연봉 3,000만 원은 월급의 약 10%, 1억 원은 약 22%가 공제됩니다.</p>
+  <p>소득세는 누진세라 연봉이 오를수록 공제 비율이 커집니다. 위 예시에서 연봉 3,000만 원은 월급의 약 10%, 1억 원은 약 22%가 공제됩니다. 1,800만 원부터 3억 원까지 전체 금액은 <a href="{{ url('salary_table') }}">연봉 실수령액 표</a>에 있습니다.</p>
   <p>함께 쓰면 좋은 도구: <a href="{{ url('severance_calculator') }}">퇴직금 계산기</a>, <a href="{{ url('hourly_wage_calculator') }}">주휴수당 계산기</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a></p>
 </section>
 {{ faq([

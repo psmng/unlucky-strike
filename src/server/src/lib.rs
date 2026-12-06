@@ -8,6 +8,7 @@ pub mod fx;
 pub mod handlers;
 pub mod jobs;
 pub mod routes;
+pub mod salary;
 pub mod sysinfo;
 pub mod templates;
 pub mod util;

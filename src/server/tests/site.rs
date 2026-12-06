@@ -310,6 +310,29 @@ async fn site_end_to_end() {
     let (status, _, location) = get(&app, "/projects/exchange-rate").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/exchange-rate/")));
 
+    // Salary table and per-amount pages (computed, no data needed).
+    let (status, body, _) = get(&app, "/projects/salary-calculator/table/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("href=\"/projects/salary-calculator/4000/\">4,000만원</a>") && body.contains("2,935,803"));
+    let (status, body, _) = get(&app, "/projects/salary-calculator/4000/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>연봉 4,000만원 실수령액") && body.contains("2,935,803원"));
+    assert!(body.contains("href=\"/projects/salary-calculator/4100/\"") && body.contains("?annual=40000000"));
+    assert!(body.contains("\"@type\": \"BreadcrumbList\"") && body.contains("연봉 실수령액 계산기"));
+    assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
+    assert_eq!(get(&app, "/projects/salary-calculator/4050/").await.0, StatusCode::NOT_FOUND);
+    let (status, body, _) = get(&app, "/projects/salary-calculator/15000/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("연봉 1억 5,000만원 실수령액"));
+    for path in
+        ["/projects/unemployment-benefit-calculator/", "/projects/acquisition-tax-calculator/", "/projects/brokerage-fee-calculator/"]
+    {
+        let (status, body, _) = get(&app, path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1, "{path}");
+        assert!(body.contains("관련 도구"), "{path}");
+    }
+
     // Sitemap, robots, ads.txt.
     let (_, body, _) = get(&app, "/sitemap.xml").await;
     for loc in [
@@ -337,6 +360,12 @@ async fn site_end_to_end() {
         "/projects/oil-price/<",
         "/projects/deposit-rates/<",
         "/projects/credit-loan-rates/<",
+        "/projects/salary-calculator/table/<",
+        "/projects/salary-calculator/4000/<",
+        "/projects/salary-calculator/30000/<",
+        "/projects/unemployment-benefit-calculator/<",
+        "/projects/acquisition-tax-calculator/<",
+        "/projects/brokerage-fee-calculator/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }

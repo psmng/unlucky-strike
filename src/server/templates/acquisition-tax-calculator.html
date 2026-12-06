@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block title %}취득세 계산기 - 2026 아파트·주택 취득세율, 다주택 중과{% endblock title %}
+{% block meta %}
+<meta name="description" content="집값과 주택 수, 조정대상지역 여부를 넣으면 아파트·주택 취득세와 지방교육세, 농어촌특별세를 계산합니다. 2026년 세율, 생애최초 감면, 오피스텔·토지 4.6%도 지원합니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("취득세 계산기", "집값과 주택 수, 조정대상지역 여부로 아파트·주택 취득세와 지방교육세, 농어촌특별세를 계산합니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+
+{% block content %}
+<h1>취득세 계산기</h1>
+<p>아파트·주택을 살 때 내는 취득세와 지방교육세, 농어촌특별세를 2026년 세율로 계산합니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="취득세 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field">부동산 종류
+      <select id="acq-kind">
+        <option value="house">주택 (아파트·빌라·단독)</option>
+        <option value="other">오피스텔·상가·토지 (주택 외)</option>
+      </select>
+    </label>
+    <label class="everyday-field">취득가액 (매매가, 원)
+      <input id="acq-price" type="number" min="1" step="any" value="500000000" inputmode="numeric">
+    </label>
+  </div>
+  <div id="acq-house-fields" class="everyday-fields">
+    <label class="everyday-field">이번 집을 포함한 보유 주택 수
+      <select id="acq-houses">
+        <option value="1">1주택</option>
+        <option value="2">2주택</option>
+        <option value="3">3주택</option>
+        <option value="4">4주택 이상</option>
+      </select>
+    </label>
+    <label class="everyday-check"><input id="acq-adjusted" type="checkbox"> 조정대상지역에 있는 주택</label>
+    <label class="everyday-check"><input id="acq-temporary" type="checkbox"> 일시적 2주택 (기존 집을 기한 안에 팔 예정)</label>
+    <label class="everyday-check"><input id="acq-large" type="checkbox"> 전용면적 85㎡ 초과</label>
+    <label class="everyday-check"><input id="acq-first" type="checkbox"> 생애최초 주택 구입 (12억 이하, 최대 200만 원 감면)</label>
+  </div>
+
+  <p id="acq-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>취득세율</dt><dd id="acq-rate">-</dd></div>
+    <div><dt>취득세 (감면 후)</dt><dd id="acq-tax">-</dd></div>
+    <div><dt>생애최초 감면</dt><dd id="acq-relief">-</dd></div>
+    <div><dt>지방교육세</dt><dd id="acq-education">-</dd></div>
+    <div><dt>농어촌특별세</dt><dd id="acq-rural">-</dd></div>
+    <div class="result-strong"><dt>총 납부액</dt><dd id="acq-total">-</dd></div>
+    <div><dt>실효세율 (취득가액 대비)</dt><dd id="acq-total-rate">-</dd></div>
+  </dl>
+</section>
+
+<p class="everyday-note">유상 매매 기준 추정치입니다. 상속·증여, 신축(원시취득), 법인 취득, 지방 저가주택·미분양 감면은 반영하지 않습니다. 정확한 세액은 위택스나 관할 시·군·구청에서 확인하세요. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">2026년 주택 취득세율</h2>
+  <table class="data-table">
+    <thead><tr><th>취득가액 (1주택)</th><th class="num">취득세</th><th class="num">지방교육세</th><th class="num">농특세 (85㎡ 초과)</th><th class="num">합계 (85㎡ 이하 / 초과)</th></tr></thead>
+    <tbody>
+      <tr><td>6억 원 이하</td><td class="num">1%</td><td class="num">0.1%</td><td class="num">0.2%</td><td class="num">1.1% / 1.3%</td></tr>
+      <tr><td>6억 초과 9억 이하</td><td class="num">1.01~2.99%</td><td class="num">취득세율의 10%</td><td class="num">0.2%</td><td class="num">1.11~3.29% / 1.31~3.49%</td></tr>
+      <tr><td>9억 원 초과</td><td class="num">3%</td><td class="num">0.3%</td><td class="num">0.2%</td><td class="num">3.3% / 3.5%</td></tr>
+    </tbody>
+  </table>
+  <p>6억~9억 원 구간의 취득세율은 <strong>(취득가액 × 2 ÷ 3억 − 3)%</strong>입니다. 7억 원이면 1.67%, 8억 원이면 2.33%입니다.</p>
+
+  <h2>다주택자 취득세 중과</h2>
+  <table class="data-table">
+    <thead><tr><th>취득 후 주택 수</th><th class="num">조정대상지역</th><th class="num">비조정지역</th></tr></thead>
+    <tbody>
+      <tr><td>1주택, 일시적 2주택</td><td class="num">1~3%</td><td class="num">1~3%</td></tr>
+      <tr><td>2주택</td><td class="num">8%</td><td class="num">1~3%</td></tr>
+      <tr><td>3주택</td><td class="num">12%</td><td class="num">8%</td></tr>
+      <tr><td>4주택 이상, 법인</td><td class="num">12%</td><td class="num">12%</td></tr>
+    </tbody>
+  </table>
+  <p>중과세율이 적용되면 지방교육세는 0.4%, 85㎡ 초과 주택의 농어촌특별세는 8%일 때 0.6%, 12%일 때 1.0%입니다. 그래서 조정대상지역 2주택(85㎡ 초과)은 총 9.0%, 3주택은 13.4%를 냅니다. 지방의 공시가격 2억 원 이하 주택은 중과와 주택 수 계산에서 빠집니다.</p>
+
+  <h2>오피스텔·상가·토지</h2>
+  <p>주택이 아닌 부동산을 사면 취득세 4%, 농어촌특별세 0.2%, 지방교육세 0.4%로 <strong>총 4.6%</strong>입니다. 주거용으로 쓰는 오피스텔도 살 때는 4.6%를 내지만, 취득 후에는 다른 주택의 취득세를 계산할 때 주택 수에 포함될 수 있습니다.</p>
+  <p>함께 쓰면 좋은 도구: <a href="{{ url('brokerage_fee_calculator') }}">부동산 중개수수료 계산기</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>, <a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>, <a href="{{ url('pyeong_calculator') }}">평수 계산기</a></p>
+</section>
+{{ faq([
+  {"q": "5억 아파트 취득세는 얼마인가요?", "a": "1주택이고 전용 85㎡ 이하라면 취득세 1%(500만 원)와 지방교육세 0.1%(50만 원)로 총 550만 원입니다. 85㎡를 넘으면 농어촌특별세 0.2%(100만 원)가 더해져 650만 원입니다. 생애최초 구입이면 취득세에서 최대 200만 원이 감면됩니다."},
+  {"q": "10억 아파트 취득세는요?", "a": "1주택이면 취득세 3%(3,000만 원)와 지방교육세 0.3%(300만 원)로 3,300만 원, 85㎡ 초과면 농특세 200만 원을 더해 3,500만 원입니다. 조정대상지역에서 두 번째 집으로 사면 8% 중과로 85㎡ 초과 기준 9,000만 원입니다."},
+  {"q": "생애최초 취득세 감면 조건은?", "a": "본인과 배우자가 한 번도 주택을 가진 적이 없고, 취득가액이 12억 원 이하인 주택을 살 때 취득세를 200만 원 한도로 감면합니다(2028년 말까지, 소득 요건 없음). 구입 후 3개월 안에 전입하지 않거나 3년 안에 팔면 감면액을 추징합니다."},
+  {"q": "일시적 2주택은 취득세가 어떻게 되나요?", "a": "이사 등으로 새 집을 먼저 사고 기존 집을 정해진 기간(보통 3년) 안에 팔면 일시적 2주택으로 보아 1주택 세율(1~3%)을 적용합니다. 기한 안에 팔지 못하면 중과세율과의 차액을 추가로 냅니다."},
+  {"q": "취득세는 언제까지 내야 하나요?", "a": "잔금을 치른 날(또는 등기일 중 빠른 날)부터 60일 안에 신고·납부해야 합니다. 보통 법무사가 소유권 이전 등기를 하면서 함께 처리하고, 기한을 넘기면 가산세가 붙습니다."}
+]) }}
+<script src="{{ static('projects/js/acquisition-tax-calculator.js') }}"></script>
+{% endblock %}
