@@ -23,6 +23,7 @@ const DAILY: &[&str] = &[
     "sync_interest_rates",
     "sync_market_data",
     "sync_financial_products",
+    "sync_history_data",
 ];
 const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures"];
 const DISCLOSURES: &[&str] = &["sync_disclosures"];
@@ -79,6 +80,7 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
             super::markets::sync(db, http, &super::markets::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key }).await
         }
         "sync_financial_products" => super::finlife::sync(db, http, &config.finlife_api_key).await,
+        "sync_history_data" => super::history::sync(db, http, &config.ecos_api_key, &config.fred_api_key).await,
         "sync_disclosures" => super::dart::sync(db, http, &config.dart_api_key).await,
         "sync_macro_data" => {
             let keys =
@@ -143,10 +145,10 @@ mod tests {
         assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T18:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T22:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 6);
+        assert_eq!(jobs_at(18).len(), 7);
         assert_eq!(jobs_at(1), ["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures"]);
         assert_eq!(jobs_at(5), ["sync_disclosures"]);
         assert!(jobs_at(15).is_empty());
-        assert_eq!(all_jobs().len(), 7);
+        assert_eq!(all_jobs().len(), 8);
     }
 }
