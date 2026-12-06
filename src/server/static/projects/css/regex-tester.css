@@ -1,7 +1,7 @@
 .regex-layout {
   display: grid;
   grid-template-columns: minmax(520px, 1fr) 280px;
-  gap: 16px;
+  gap: 10px;
   max-width: 1120px;
 }
 
@@ -132,7 +132,7 @@
 
 .regex-highlight {
   background:
-    linear-gradient(rgba(0, 51, 153, 0.025) 1px, transparent 1px);
+    linear-gradient(rgba(0, 0, 0, 0.025) 1px, transparent 1px);
   background-size: 100% 21.45px;
 }
 

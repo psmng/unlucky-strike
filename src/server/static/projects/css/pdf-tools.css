@@ -1,7 +1,7 @@
 .pdf-tool {
   display: grid;
   grid-template-columns: 280px minmax(300px, 1fr);
-  gap: 16px;
+  gap: 10px;
   max-width: 980px;
 }
 
@@ -34,7 +34,7 @@
 
 .pdf-drop-zone.is-dragging {
   border-color: #a4161a;
-  background: #edf3ff;
+  background: #f5f5f3;
 }
 
 .pdf-drop-zone input {

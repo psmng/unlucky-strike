@@ -1,7 +1,7 @@
 .hwp-layout {
   display: grid;
   grid-template-columns: 300px minmax(320px, 720px);
-  gap: 16px;
+  gap: 10px;
   max-width: 1040px;
 }
 
@@ -33,7 +33,7 @@
 
 .hwp-drop-zone.is-dragging {
   border-color: #a4161a;
-  background: #edf3ff;
+  background: #f5f5f3;
 }
 
 .hwp-drop-zone input {
@@ -149,7 +149,7 @@
   width: min(620px, calc(100% - 32px));
   min-height: 520px;
   margin: 16px auto;
-  padding: 36px 42px;
+  padding: 20px 24px;
   border: 1px solid #aaa;
   background: #fff;
   box-shadow: 4px 4px 0 #aaa;
@@ -202,7 +202,7 @@
   .hwp-preview {
     width: calc(100% - 20px);
     min-height: 420px;
-    padding: 24px 20px;
+    padding: 14px 12px;
   }
 }
 

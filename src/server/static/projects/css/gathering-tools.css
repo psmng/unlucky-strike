@@ -1,8 +1,8 @@
 .gathering-hero {
   margin: 12px 0 16px;
-  padding: clamp(18px, 4vw, 30px);
+  padding: 12px 16px;
   border: 1px solid #d6d6d6;
-  background: linear-gradient(125deg, #fff8df, #fff 58%, #e8f1ff);
+  background: #f5f5f3;
   box-shadow: none;
 }
 
@@ -17,7 +17,7 @@
   margin: 5px 0 8px;
   padding: 0;
   border: 0;
-  font-size: clamp(23px, 4vw, 32px);
+  font-size: 20px;
 }
 
 .gathering-hero p,

@@ -1,7 +1,7 @@
 .counter-layout {
   display: grid;
   grid-template-columns: minmax(320px, 1fr) 280px;
-  gap: 16px;
+  gap: 10px;
   max-width: 1040px;
 }
 
@@ -67,7 +67,7 @@
   background: #fff;
   color: #111;
   font: 16px/1.75 "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  padding: 18px;
+  padding: 12px;
   tab-size: 4;
 }
 
@@ -82,11 +82,11 @@
 
 .counter-primary {
   min-height: 145px;
-  padding: 18px;
+  padding: 12px;
   border-bottom: 1px solid #aaa;
   background:
-    linear-gradient(rgba(0, 51, 153, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 51, 153, 0.05) 1px, transparent 1px),
+    linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.05) 1px, transparent 1px),
     #f7f7f7;
   background-size: 12px 12px;
   text-align: center;

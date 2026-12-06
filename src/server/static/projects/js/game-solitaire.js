@@ -161,7 +161,7 @@
       column.forEach((card,cardIndex)=>{
         const cardElement=makeCard(card,"tableau",index,cardIndex);
         cardElement.style.display="block";
-        cardElement.style.marginBottom="-82px";
+        cardElement.style.marginBottom="calc(var(--card-peek, 22px) - var(--card-h, 104px))";
         wrapper.appendChild(cardElement);
       });
       if(!column.length) {

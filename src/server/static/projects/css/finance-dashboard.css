@@ -5,7 +5,7 @@
 }
 
 .finance-hero {
-  padding: clamp(20px, 5vw, 48px);
+  padding: 14px 16px;
   border: 1px solid #d6d6d6;
   background: #fff;
 }
@@ -21,7 +21,7 @@
 .finance-hero h1 {
   margin: 0;
   color: #1d1d1d;
-  font-size: clamp(30px, 5vw, 44px);
+  font-size: 22px;
   line-height: 1.2;
 }
 
@@ -46,7 +46,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 20px;
+  margin-top: 12px;
 }
 
 .finance-shortcuts a,
@@ -72,14 +72,14 @@
 }
 
 .finance-section {
-  margin: 32px 0;
+  margin: 16px 0;
 }
 
 .finance-section-heading {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   margin-bottom: 14px;
 }
 
@@ -119,7 +119,7 @@
   display: flex;
   min-height: 255px;
   flex-direction: column;
-  padding: 18px;
+  padding: 12px;
   border: 1px solid #d6d6d6;
   background: #fff;
   scroll-margin-top: 18px;
@@ -300,8 +300,8 @@
 }
 
 .finance-disclaimer {
-  margin: 28px 0 12px;
-  padding: 18px 20px;
+  margin: 16px 0 8px;
+  padding: 12px 14px;
   border: 1px solid #e2d9c7;
   background: #fcfaf5;
 }

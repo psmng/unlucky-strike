@@ -3,12 +3,12 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   max-width: 1080px;
-  margin-top: 20px;
+  margin-top: 12px;
 }
 
 .everyday-calculator {
   min-width: 0;
-  padding: 18px;
+  padding: 12px;
   border: 1px solid #d6d6d6;
   background: #f5f5f3;
   box-shadow: none;
@@ -104,7 +104,7 @@
 
 .unit-converter {
   max-width: 760px;
-  margin-top: 20px;
+  margin-top: 12px;
 }
 
 .unit-conversion-row {
@@ -126,7 +126,7 @@
 .loan-calculator,
 .bmi-calculator {
   max-width: 760px;
-  margin-top: 20px;
+  margin-top: 12px;
 }
 
 .loan-calculator .everyday-fields,

@@ -19,7 +19,7 @@
   --down: #1a5fb4;
   --max: 1100px;
   --side: 300px;
-  --gap: 16px;
+  --gap: 12px;
   /* Legacy names still used by older page styles. */
   --blue: var(--accent);
   --page: var(--paper);
@@ -43,7 +43,7 @@ body {
   margin: 0;
   color: var(--text);
   background: var(--paper);
-  font: 14px/1.65 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", sans-serif;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", sans-serif;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -107,21 +107,21 @@ a:focus {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 
 .util-bar nav a {
-  margin-left: 12px;
+  margin-left: 10px;
   color: var(--muted);
 }
 
 .masthead .wrap {
   display: flex;
   align-items: center;
-  gap: 28px;
-  padding-top: 14px;
-  padding-bottom: 14px;
+  gap: 24px;
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 
 .brand {
@@ -141,7 +141,7 @@ a:focus {
 
 .brand-name {
   color: var(--accent);
-  font: 700 26px/1 Georgia, "Times New Roman", serif;
+  font: 700 24px/1 Georgia, "Times New Roman", serif;
   letter-spacing: -0.3px;
   white-space: nowrap;
 }
@@ -155,21 +155,21 @@ a:focus {
 .site-search input {
   flex: 1;
   min-width: 0;
-  height: 38px;
+  height: 34px;
   padding: 0 10px;
   border: 2px solid var(--accent);
   border-right: 0;
   border-radius: 0;
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   outline: 0;
   -webkit-appearance: none;
   appearance: none;
 }
 
 .site-search button {
-  height: 38px;
-  padding: 0 20px;
+  height: 34px;
+  padding: 0 18px;
   color: #fff;
   border: 0;
   border-radius: 0;
@@ -198,7 +198,7 @@ a:focus {
 
 .global-nav a {
   display: block;
-  padding: 8px 14px;
+  padding: 6px 12px;
   color: #fff;
   font-weight: 700;
   white-space: nowrap;
@@ -220,8 +220,8 @@ a:focus {
   grid-template-areas:
     "crumb crumb"
     "main side";
-  column-gap: 24px;
-  padding-top: 8px;
+  column-gap: 16px;
+  padding-top: 6px;
 }
 
 .page:not(:has(> .site-side)) {
@@ -258,7 +258,7 @@ a:focus {
 .site-side {
   grid-area: side;
   min-width: 0;
-  padding-top: 12px;
+  padding-top: 10px;
 }
 
 .side-sticky {
@@ -268,9 +268,9 @@ a:focus {
 
 .portal {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) var(--side);
-  gap: 20px;
-  padding-top: 16px;
+  grid-template-columns: 160px minmax(0, 1fr) var(--side);
+  gap: 12px;
+  padding-top: 10px;
 }
 
 .portal-main,
@@ -288,24 +288,24 @@ h4 {
 }
 
 .site-main h1 {
-  margin: 12px 0 6px;
-  font-size: 24px;
+  margin: 8px 0 4px;
+  font-size: 20px;
 }
 
 .site-main > h1,
 .site-main > h2:first-child {
-  margin: 12px 0 6px;
-  padding-bottom: 6px;
+  margin: 8px 0 4px;
+  padding-bottom: 4px;
   border-bottom: 2px solid var(--text);
-  font-size: 24px;
+  font-size: 20px;
 }
 
 .site-main h2 {
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .site-main h3 {
-  font-size: 16px;
+  font-size: 14px;
 }
 
 .site-main h4 {
@@ -314,7 +314,7 @@ h4 {
 
 .site-main > h2:not(:first-child),
 .doc h2 {
-  margin: 28px 0 8px;
+  margin: 20px 0 6px;
   padding-left: 8px;
   border-left: 4px solid var(--accent);
 }
@@ -322,7 +322,7 @@ h4 {
 .lead,
 .site-main > h1 + p,
 .site-main > h2:first-child + p {
-  margin: 6px 0 16px;
+  margin: 4px 0 10px;
   color: #444;
 }
 
@@ -339,7 +339,7 @@ hr {
 
 /* ---------- Boxes and lists ---------- */
 .box {
-  margin: 0 0 16px;
+  margin: 0 0 10px;
   border: 1px solid var(--line);
   background: var(--paper);
 }
@@ -347,11 +347,12 @@ hr {
 .site-main .box > h2,
 .box > h2 {
   margin: 0;
-  padding: 6px 10px;
+  padding: 4px 8px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: var(--head);
   font-size: 13px;
+  line-height: 1.4;
 }
 
 .box > h2 a:not(.more) {
@@ -367,12 +368,12 @@ hr {
 .box > ul,
 .inline-list {
   margin: 0;
-  padding: 6px 10px;
+  padding: 2px 8px;
   list-style: none;
 }
 
 .box > ul > li {
-  padding: 4px 0;
+  padding: 3px 0;
   border-bottom: 1px dotted var(--dotted);
 }
 
@@ -383,7 +384,7 @@ hr {
 .box-note,
 .box-body {
   margin: 0;
-  padding: 6px 10px 8px;
+  padding: 4px 8px 6px;
 }
 
 .box-note {
@@ -397,24 +398,19 @@ hr {
   gap: 4px 16px;
 }
 
-.dir h3 {
-  margin: 10px 10px 2px;
-  font-size: 13px;
+.dir li {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
 }
 
-.dir h3 a {
-  color: var(--text);
+.dir li a {
+  font-weight: 700;
 }
 
-.dir p {
-  margin: 0 10px 8px;
-  font-size: 12px;
-  line-height: 1.8;
-}
-
-.dir p a {
-  margin-right: 8px;
-  white-space: nowrap;
+.count {
+  color: var(--muted);
+  font-size: 11px;
 }
 
 .news li {
@@ -448,7 +444,9 @@ hr {
 
 .tile {
   display: block;
-  padding: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  line-height: 1.4;
   color: var(--text);
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
@@ -477,13 +475,13 @@ hr {
   display: grid;
   grid-template-columns: minmax(140px, max-content) 1fr;
   margin: 0;
-  padding: 6px 10px;
+  padding: 2px 8px;
 }
 
 .tool-list dt,
 .tool-list dd {
   margin: 0;
-  padding: 5px 0;
+  padding: 3px 0;
   border-bottom: 1px dotted var(--dotted);
 }
 
@@ -527,7 +525,7 @@ th {
 
 .data-table th,
 .data-table td {
-  padding: 4px 10px;
+  padding: 2px 8px;
   border: 0;
   border-bottom: 1px dotted var(--dotted);
 }
@@ -557,8 +555,8 @@ input[type="reset"],
 .btn,
 .page-link {
   display: inline-block;
-  min-height: 30px;
-  padding: 4px 14px;
+  min-height: 28px;
+  padding: 3px 12px;
   color: var(--text);
   border: 1px solid #999;
   border-radius: 0;
@@ -599,8 +597,8 @@ input[type="url"],
 input[type="tel"],
 select,
 textarea {
-  min-height: 32px;
-  padding: 4px 8px;
+  min-height: 28px;
+  padding: 3px 6px;
   color: var(--text);
   border: 1px solid #999;
   border-radius: 0;
@@ -704,7 +702,7 @@ blockquote {
 /* ---------- Ads: reserve height to avoid layout shift (CLS) ---------- */
 .ad-slot {
   clear: both;
-  margin: 20px 0;
+  margin: 12px 0;
   text-align: center;
 }
 
@@ -722,7 +720,7 @@ blockquote {
 
 .site-side .ad-slot,
 .portal-side .ad-slot {
-  margin: 0 0 16px;
+  margin: 0 0 10px;
 }
 
 .ad-side ins {
@@ -735,7 +733,7 @@ blockquote {
 
 /* ---------- Footer ---------- */
 .site-footer {
-  margin-top: 32px;
+  margin-top: 20px;
   border-top: 3px solid var(--accent);
   background: var(--soft);
   font-size: 12px;
@@ -744,9 +742,9 @@ blockquote {
 .footer-cols {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 16px;
-  padding-top: 16px;
-  padding-bottom: 12px;
+  gap: 12px;
+  padding-top: 10px;
+  padding-bottom: 8px;
 }
 
 .footer-cols h2 {
@@ -762,13 +760,13 @@ blockquote {
   margin: 0;
   padding: 0;
   list-style: none;
-  line-height: 1.9;
+  line-height: 1.7;
 }
 
 .footer-copy {
   max-width: none;
   margin: 0;
-  padding: 10px 16px;
+  padding: 6px 16px;
   color: var(--muted);
   border-top: 1px solid var(--line);
   text-align: center;
@@ -897,8 +895,8 @@ blockquote {
 }
 
 .post-body {
-  font-size: 15px;
-  line-height: 1.85;
+  font-size: 14px;
+  line-height: 1.75;
 }
 
 .post-body h2,
@@ -950,4 +948,38 @@ blockquote {
 
 .site-main > .breadcrumb {
   margin-top: 4px;
+}
+
+/* ---------- Overflow guards ---------- */
+.drop-zone,
+.pdf-drop-zone,
+.hwp-drop-zone {
+  position: relative;
+}
+
+.drop-zone input[type="file"],
+.pdf-drop-zone input[type="file"],
+.hwp-drop-zone input[type="file"] {
+  top: 0;
+  left: 0;
+}
+
+.field-row-stacked[style] {
+  width: auto !important;
+  max-width: 100%;
+}
+
+.box h2 {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .global-nav ul {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .global-nav a {
+    padding: 5px 10px;
+  }
 }

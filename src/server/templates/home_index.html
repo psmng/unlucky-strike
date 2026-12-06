@@ -14,12 +14,11 @@
   <aside class="portal-dir" aria-label="카테고리">
     <section class="box dir">
       <h2>카테고리</h2>
-      {% for category in tool_categories %}
-      <h3><a href="{{ category.url }}">{{ category.title }}</a></h3>
-      <p>{% for tool in category.tools %}<a href="{{ tool.url }}">{{ tool.title }}</a>{% endfor %}</p>
-      {% endfor %}
-      <h3><a href="{{ url('project_index') }}">프로젝트</a></h3>
-      <p><a href="{{ url('project_index') }}">AI·비전</a><a href="{{ url('project_detail', 'raspberry-pi-lab') }}">라즈베리파이</a></p>
+      <ul>
+        {% for category in tool_categories %}<li><a href="{{ category.url }}">{{ category.title }}</a> <span class="count">{{ category.tools|length }}</span></li>{% endfor %}
+        <li><a href="{{ url('tools_index') }}">전체 도구</a></li>
+        <li><a href="{{ url('project_index') }}">프로젝트</a></li>
+      </ul>
     </section>
     {% if blog_categories %}
     <section class="box">
