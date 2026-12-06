@@ -1,7 +1,8 @@
-{% load static %}
-<!DOCTYPE HTML>
-<html>
+{% load static %}<!DOCTYPE html>
+<html lang="ko">
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- FAVICON -->
   <link rel="shortcut icon" type="image/x-icon" href="{% static 'images/favicon/favicon.ico' %}">
   <link rel="apple-touch-icon" sizes="57x57" href="{% static 'images/favicon/apple-icon-57x57.png' %}">
@@ -22,29 +23,20 @@
   <meta name="msapplication-TileImage" content="{% static 'images/favicon/ms-icon-144x144.png' %}">
   <meta name="theme-color" content="#ffffff">
 
-  <meta charset="utf-8">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
   <title>{% block title %}Unlucky Strike{% endblock title %}</title>
-  
-  <meta name="viewport" content="width=device-width, initial-scale=1">
   {% block meta %}
   {% endblock meta %}
 
-  <!--
-	//////////////////////////////////////////////////////
-	
-	UNLUCKY STRIKE
+  {% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock canonical %}
 
-    Name:       JO HYUK JUN
-
-  //////////////////////////////////////////////////////
-	-->
-
-  <meta property="og:title" content="UNLUCKY STRIKE"/>
-  <meta property="og:image" content="{% static 'images/unluckystrike_logo_og.png' %}"/>
-  <meta property="og:url" content="www.unluckystrike.com" />
-  <meta property="og:site_name" content="UNLUCKY STRIKE" />
-  <meta property="og:description" content="It's long way  to the top if you wanna rock n roll" />
+  <!-- Open Graph: og:title/og:description fall back to <title> and meta description. -->
+  <meta property="og:type" content="{% block og_type %}website{% endblock og_type %}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta property="og:site_name" content="Unlucky Strike">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:image" content="{{ site_url }}{% static 'images/unluckystrike_logo_og.png' %}">
+  <meta name="twitter:card" content="summary">
+  {% block structured_data %}{% endblock structured_data %}
 
   <link rel="stylesheet" href="{% static 'css/style.css' %}">
   {% block page_head %}{% endblock page_head %}
