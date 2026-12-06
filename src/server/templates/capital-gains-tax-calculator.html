@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block title %}양도세 계산기 - 2027 양도소득세, 1주택 비과세, 다주택 중과{% endblock title %}
+{% block meta %}
+<meta name="description" content="집이나 땅을 판 금액과 산 금액, 보유·거주 기간을 넣으면 양도소득세와 지방소득세를 계산합니다. 1세대 1주택 12억 비과세, 장기보유특별공제, 2027년 다주택 중과 완화를 반영했습니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("양도세 계산기", "양도가액, 취득가액, 보유·거주 기간으로 양도소득세와 지방소득세를 계산합니다. 1세대 1주택 비과세, 장기보유특별공제, 다주택 중과를 반영합니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+
+{% block content %}
+<h1>양도세 계산기 (양도소득세)</h1>
+<p>집이나 땅을 판 금액, 산 금액, 보유·거주 기간으로 양도소득세와 지방소득세를 계산합니다. 2026·2027년 양도분 세율을 반영했습니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="양도소득세 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field">파는 자산
+      <select id="cgt-asset">
+        <option value="house">주택 (아파트·빌라·단독)</option>
+        <option value="other">토지·상가·건물 (주택 외)</option>
+      </select>
+    </label>
+    <label class="everyday-field">양도가액 (판 금액, 원)
+      <input id="cgt-sale" type="number" min="1" step="any" value="1500000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field">취득가액 (산 금액, 원)
+      <input id="cgt-cost" type="number" min="0" step="any" value="800000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field">필요경비 (취득세, 중개수수료, 확장·새시 공사비 등)
+      <input id="cgt-expenses" type="number" min="0" step="any" value="30000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field">취득일 (잔금일)
+      <input id="cgt-acquired" type="date" value="2017-03-15">
+    </label>
+    <label class="everyday-field">양도일 (잔금일)
+      <input id="cgt-sold" type="date" value="2027-03-15">
+    </label>
+  </div>
+  <div id="cgt-house-fields" class="everyday-fields">
+    <label class="everyday-check"><input id="cgt-one-house" type="checkbox" checked> 1세대 1주택 (일시적 2주택 포함, 2년 이상 보유·필요하면 2년 거주)</label>
+    <label class="everyday-field">실제 거주 기간 (년)
+      <input id="cgt-live" type="number" min="0" max="60" step="1" value="5" inputmode="numeric">
+    </label>
+  </div>
+  <div id="cgt-multi-fields" class="everyday-fields" hidden>
+    <label class="everyday-field">팔 때 세대가 가진 주택 수
+      <select id="cgt-houses">
+        <option value="2">2주택</option>
+        <option value="3">3주택 이상</option>
+      </select>
+    </label>
+    <label class="everyday-check"><input id="cgt-adjusted" type="checkbox"> 파는 집이 조정대상지역에 있음 (중과 대상)</label>
+  </div>
+
+  <p id="cgt-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>보유 기간</dt><dd id="cgt-hold">-</dd></div>
+    <div><dt>양도차익</dt><dd id="cgt-gain">-</dd></div>
+    <div><dt>과세 대상 양도차익</dt><dd id="cgt-taxable-gain">-</dd></div>
+    <div><dt>장기보유특별공제</dt><dd id="cgt-long-term">-</dd></div>
+    <div><dt>기본공제</dt><dd id="cgt-deduction">-</dd></div>
+    <div><dt>과세표준</dt><dd id="cgt-base">-</dd></div>
+    <div><dt>적용 세율</dt><dd id="cgt-rate">-</dd></div>
+    <div><dt>양도소득세</dt><dd id="cgt-tax">-</dd></div>
+    <div><dt>지방소득세 (10%)</dt><dd id="cgt-local">-</dd></div>
+    <div class="result-strong"><dt>총 납부세액</dt><dd id="cgt-total">-</dd></div>
+  </dl>
+  <p id="cgt-note" class="loan-detail" aria-live="polite"></p>
+</section>
+
+<p class="everyday-note">일반적인 매매를 가정한 추정치입니다. 2027년 양도분의 다주택 중과 완화와 10년 거주 1주택 기본공제 2,500만 원은 2026년 12월 2일 국회를 통과한 개정안 기준이라 공포된 법령과 시행령에서 달라질 수 있습니다. 상속·증여받은 집, 분양권·입주권, 비사업용 토지, 감면 주택, 겸용주택은 반영하지 않습니다. 실제 신고 전에는 홈택스 모의계산이나 세무사와 확인하세요. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">양도소득세 계산 순서</h2>
+  <ol>
+    <li><strong>양도차익</strong> = 양도가액 − 취득가액 − 필요경비</li>
+    <li>1세대 1주택이고 양도가액이 12억 원을 넘으면, 12억 원 초과분 비율만큼만 과세합니다. 과세 양도차익 = 양도차익 × (양도가액 − 12억) ÷ 양도가액</li>
+    <li><strong>장기보유특별공제</strong>: 3년 이상 보유하면 차익의 6~30%(일반), 1세대 1주택에 2년 이상 살았다면 보유 연 4% + 거주 연 4%로 최대 80%를 뺍니다.</li>
+    <li><strong>기본공제</strong> 연 250만 원을 빼면 과세표준입니다.</li>
+    <li>과세표준에 세율을 곱하고, 양도소득세의 10%를 지방소득세로 더 냅니다.</li>
+  </ol>
+
+  <h2>양도소득세 기본세율</h2>
+  <table class="data-table">
+    <thead><tr><th>과세표준</th><th class="num">세율</th><th class="num">누진공제</th></tr></thead>
+    <tbody>
+      <tr><td>1,400만 원 이하</td><td class="num">6%</td><td class="num">-</td></tr>
+      <tr><td>5,000만 원 이하</td><td class="num">15%</td><td class="num">126만 원</td></tr>
+      <tr><td>8,800만 원 이하</td><td class="num">24%</td><td class="num">576만 원</td></tr>
+      <tr><td>1억 5,000만 원 이하</td><td class="num">35%</td><td class="num">1,544만 원</td></tr>
+      <tr><td>3억 원 이하</td><td class="num">38%</td><td class="num">1,994만 원</td></tr>
+      <tr><td>5억 원 이하</td><td class="num">40%</td><td class="num">2,594만 원</td></tr>
+      <tr><td>10억 원 이하</td><td class="num">42%</td><td class="num">3,594만 원</td></tr>
+      <tr><td>10억 원 초과</td><td class="num">45%</td><td class="num">6,594만 원</td></tr>
+    </tbody>
+  </table>
+  <p>보유 기간이 짧으면 기본세율 대신 단기 세율을 씁니다. 주택은 1년 미만 70%, 2년 미만 60%이고, 토지·상가는 1년 미만 50%, 2년 미만 40%입니다.</p>
+
+  <h2>1세대 1주택 고가주택 양도세 예시 (2027년 양도, 10년 보유)</h2>
+  <table class="data-table">
+    <thead><tr><th>양도가액 (취득가액은 절반)</th><th class="num">10년 거주</th><th class="num">2년 거주</th><th class="num">거주 안 함</th></tr></thead>
+    <tbody>
+      <tr><td>15억 원</td><td class="num">33만 원</td><td class="num">1,359만 원</td><td class="num">2,825만 원</td></tr>
+      <tr><td>20억 원</td><td class="num">818만 원</td><td class="num">6,396만 원</td><td class="num">1억 1,116만 원</td></tr>
+      <tr><td>30억 원</td><td class="num">4,285만 원</td><td class="num">1억 7,628만 원</td><td class="num">2억 9,195만 원</td></tr>
+    </tbody>
+  </table>
+  <p>지방소득세를 포함한 금액이며 필요경비는 0원으로 가정했습니다. 10년 거주 금액에는 2027년부터 늘어나는 기본공제 2,500만 원이 반영되어 있습니다. 거주 기간이 세금을 크게 바꾸는데, 2028년부터는 장기보유특별공제가 거주 중심으로 바뀌어 거주하지 않은 집의 공제가 더 줄어듭니다.</p>
+
+  <h2>다주택자 중과: 언제 파느냐에 따라 달라지는 세금</h2>
+  <p>조정대상지역에 있는 집을 2주택 이상 세대가 팔면 기본세율에 가산세율을 더하고 장기보유특별공제를 받지 못합니다. 2026년 5월 10일 중과가 다시 시작됐고, 12월 2일 국회를 통과한 개정안으로 2027~2028년에는 가산세율이 낮아집니다.</p>
+  <table class="data-table">
+    <thead><tr><th>양도 시기</th><th class="num">2주택 가산</th><th class="num">3주택 이상 가산</th><th class="num">예시: 2주택</th><th class="num">예시: 3주택</th></tr></thead>
+    <tbody>
+      <tr><td>2026년 5월 10일 ~ 12월 31일</td><td class="num">+20%p</td><td class="num">+30%p</td><td class="num">1억 6,787만 원</td><td class="num">2억 60만 원</td></tr>
+      <tr><td>2027년</td><td class="num">+5%p</td><td class="num">+10%p</td><td class="num">1억 1,878만 원</td><td class="num">1억 3,515만 원</td></tr>
+      <tr><td>2028년</td><td class="num">+10%p</td><td class="num">+15%p</td><td class="num">1억 3,515만 원</td><td class="num">1억 5,151만 원</td></tr>
+      <tr><td>2029년 이후</td><td class="num">+20%p</td><td class="num">+30%p</td><td class="num">1억 6,787만 원</td><td class="num">2억 60만 원</td></tr>
+    </tbody>
+  </table>
+  <p>예시는 7억 원에 사서 7년 보유한 집을 10억 원에 팔았을 때(차익 3억 원) 지방소득세를 포함한 세액입니다. 같은 집이 비조정지역이면 중과 없이 장기보유특별공제 14%를 받아 8,487만 원입니다. 2026년 5월 10일 이후 판 2년 이상 보유 주택은 2027년 1월 1일 이후에 신고하면 완화된 세율을 적용받는 특례가 개정안에 들어 있습니다.</p>
+  <p>함께 쓰면 좋은 도구: <a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>, <a href="{{ url('brokerage_fee_calculator') }}">부동산 중개수수료 계산기</a>, <a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>, <a href="{{ url('pyeong_calculator') }}">평수 계산기</a></p>
+</section>
+{{ faq([
+  {"q": "1세대 1주택 비과세 조건은?", "a": "세대 전체가 집 한 채만 갖고 2년 이상 보유(취득할 때 조정대상지역이었다면 2년 이상 거주도)한 뒤 팔면 양도가액 12억 원까지 양도세가 없습니다. 12억 원을 넘으면 넘는 비율만큼만 과세하고, 장기보유특별공제를 최대 80%까지 받습니다."},
+  {"q": "필요경비에는 무엇이 들어가나요?", "a": "취득세와 법무사 비용, 살 때와 팔 때의 중개수수료, 새시·확장·보일러 교체처럼 집의 가치를 높인 공사비가 들어갑니다. 도배, 장판, 수리비 같은 단순 유지비는 빠집니다. 영수증이나 계좌 이체 내역 같은 증빙이 있어야 인정받습니다."},
+  {"q": "양도세는 언제 신고하나요?", "a": "잔금을 받은 날이 속한 달의 말일부터 2개월 안에 예정신고·납부해야 합니다. 예를 들어 3월 15일에 잔금을 받았다면 5월 31일까지입니다. 비과세라도 고가주택(12억 초과)은 신고해야 하고, 기한을 넘기면 가산세가 붙습니다."},
+  {"q": "2027년부터 양도세가 어떻게 바뀌나요?", "a": "2026년 12월 2일 국회를 통과한 개정안에 따르면 2027년 양도분부터 조정대상지역 다주택 중과 가산세율이 2주택 5%p, 3주택 이상 10%p로 낮아지고(2028년 10·15%p, 2029년 원래대로), 10년 이상 거주한 1세대 1주택(양도가액 30억 이하)은 기본공제가 2,500만 원으로 늘어납니다. 2028년부터는 장기보유특별공제가 거주기간 중심으로 바뀝니다."},
+  {"q": "일시적 2주택도 비과세가 되나요?", "a": "새 집을 산 뒤 3년 안에 기존 집을 팔면, 기존 집이 비과세 요건(2년 보유 등)을 갖췄을 때 1세대 1주택처럼 비과세를 받습니다. 새 집은 기존 집을 산 날부터 1년 이상 지난 뒤에 사야 합니다. 이 계산기에서는 1세대 1주택에 체크하면 됩니다."}
+]) }}
+<script src="{{ static('projects/js/capital-gains-tax-calculator.js') }}"></script>
+{% endblock %}

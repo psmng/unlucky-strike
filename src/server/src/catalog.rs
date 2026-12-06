@@ -46,7 +46,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "calculators",
         title: "계산기",
-        description: "연봉 실수령액, 실업급여, 연말정산 환급액, 자동차세 연납, 취득세, 중개수수료, 대출 이자, 중도상환수수료, 전월세 전환, 부가세, 퇴직금, 시급·주휴수당, 적금 이자, 만 나이, 평수, 퍼센트, BMI 계산을 바로 할 수 있는 무료 계산기 모음입니다.",
+        description: "연봉 실수령액, 실업급여, 연말정산 환급액, 양도세, 자동차세 연납, 취득세, 중개수수료, 대출 이자, 중도상환수수료, 전월세 전환, 부가세, 퇴직금, 시급·주휴수당, 적금 이자, 만 나이, 평수, 퍼센트, BMI 계산을 바로 할 수 있는 무료 계산기 모음입니다.",
         tools: &[
             popular(tool("date_calculator", "날짜 계산기", "D-day, 근속일수, 만 나이", "디데이 d-day 날짜 일수 근속 만나이 나이 기념일")),
             popular(tool("loan_calculator", "대출 이자 계산기", "월 상환금과 총 이자", "대출 이자 원리금 균등 상환 주택담보 신용대출")),
@@ -101,6 +101,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "취득세 계산기",
                 "아파트·주택 취득세, 다주택 중과",
                 "취득세 아파트 주택 부동산 취등록세 지방교육세 농어촌특별세 생애최초 감면 다주택 중과 오피스텔",
+            )),
+            new(tool(
+                "capital_gains_tax_calculator",
+                "양도세 계산기",
+                "1주택 비과세, 다주택 중과",
+                "양도세 양도소득세 계산기 1세대 1주택 비과세 12억 고가주택 장기보유특별공제 장특공 다주택 중과 조정대상지역 일시적 2주택 2027",
             )),
             new(tool(
                 "car_tax_calculator",
@@ -377,8 +383,9 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("loan_calculator", &["mortgage_rates", "credit_loan_rates", "prepayment_fee_calculator", "interest_rates"]),
     ("prepayment_fee_calculator", &["loan_calculator", "mortgage_rates", "credit_loan_rates"]),
     ("savings_calculator", &["deposit_rates", "savings_rates", "interest_rates"]),
+    ("capital_gains_tax_calculator", &["acquisition_tax_calculator", "brokerage_fee_calculator", "mortgage_rates", "loan_calculator"]),
     ("car_tax_calculator", &["acquisition_tax_calculator", "oil_price", "loan_calculator", "public_holidays"]),
-    ("acquisition_tax_calculator", &["brokerage_fee_calculator", "mortgage_rates", "pyeong_calculator", "loan_calculator"]),
+    ("acquisition_tax_calculator", &["capital_gains_tax_calculator", "brokerage_fee_calculator", "mortgage_rates", "loan_calculator"]),
     ("brokerage_fee_calculator", &["acquisition_tax_calculator", "rent_conversion_calculator", "jeonse_loan_rates"]),
     ("rent_conversion_calculator", &["jeonse_loan_rates", "interest_rates", "brokerage_fee_calculator"]),
     ("pyeong_calculator", &["acquisition_tax_calculator", "brokerage_fee_calculator", "unit_converter"]),
