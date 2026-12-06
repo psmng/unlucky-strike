@@ -116,6 +116,15 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
             priority: "0.5",
         });
     }
+    // One page per 사주 type (일간).
+    for dm in &crate::saju::DAY_MASTERS {
+        entries.push(Entry {
+            loc: format!("{site}{}", routes::reverse("saju_type", &[dm.slug.to_string()]).unwrap()),
+            lastmod: None,
+            changefreq: "monthly",
+            priority: "0.6",
+        });
+    }
     for category in catalog::CATEGORIES {
         entries.push(Entry { loc: format!("{site}{}", category.url()), lastmod: None, changefreq: "weekly", priority: "0.6" });
     }

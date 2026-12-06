@@ -333,6 +333,25 @@ async fn site_end_to_end() {
         assert!(body.contains("관련 도구"), "{path}");
     }
 
+    // 사주 성격 테스트 and per-type pages (fixed content, no data needed).
+    let (status, body, _) = get(&app, "/projects/saju-personality-test/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>사주 성격 테스트</h1>") && body.contains("id=\"saju-data\""));
+    assert!(body.contains("href=\"/projects/saju-personality-test/gap-mok/\"") && body.contains("images/saju/og.png"));
+    assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
+    let (status, body, _) = get(&app, "/projects/saju-personality-test/gap-mok/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("갑목(甲木) 일간 성격") && body.contains("images/saju/gap-mok.png"));
+    assert!(body.contains("href=\"/projects/saju-personality-test/gi-to/\"") && !body.contains("property=\"og:title\""));
+    assert!(body.contains("\"@type\": \"BreadcrumbList\"") && body.contains("사주 성격 테스트"));
+    let (status, body, _) = get(&app, "/projects/saju-personality-test/gap-mok/?m=water").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("생각이 깊은 큰 나무") && body.contains("충전 모드") && body.contains("property=\"og:title\""));
+    assert!(body.contains("rel=\"canonical\" href=\"https://unluckystrike.com/projects/saju-personality-test/gap-mok/\""));
+    let (_, body, _) = get(&app, "/projects/saju-personality-test/gap-mok/?m=bogus").await;
+    assert!(!body.contains("property=\"og:title\""));
+    assert_eq!(get(&app, "/projects/saju-personality-test/nope/").await.0, StatusCode::NOT_FOUND);
+
     // Sitemap, robots, ads.txt.
     let (_, body, _) = get(&app, "/sitemap.xml").await;
     for loc in [
@@ -366,6 +385,8 @@ async fn site_end_to_end() {
         "/projects/unemployment-benefit-calculator/<",
         "/projects/acquisition-tax-calculator/<",
         "/projects/brokerage-fee-calculator/<",
+        "/projects/saju-personality-test/<",
+        "/projects/saju-personality-test/gye-su/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }

@@ -80,6 +80,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("exchange_rate_amount", "projects/exchange-rate/<slug:currency>/<int:amount>/"),
     ("lotto_number_generator", "projects/lotto-number-generator/"),
     ("webcam_test", "projects/webcam-test/"),
+    ("saju_test", "projects/saju-personality-test/"),
+    ("saju_type", "projects/saju-personality-test/<slug:kind>/"),
     ("project_detail", "projects/<project>"),
     ("etf", "projects/etf/"),
     ("etf_detail", "projects/etf/<str:ticker>/"),

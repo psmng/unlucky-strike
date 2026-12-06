@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set name = dm.stem ~ element.name %}
+
+{% block title %}{{ name }} 일간 성격 - {{ dm.nature }} 유형 특징, 궁합, 강점과 약점{% endblock title %}
+{% block meta %}
+<meta name="description" content="사주에서 {{ name }}({{ dm.hanja }}{{ element.hanja }}) 일간은 '{{ dm.title }}' 유형입니다. {{ dm.tagline }}. 성격, 강점과 약점, 일과 연애 스타일, 잘 맞는 궁합을 정리했습니다.">
+{% endblock meta %}
+{% block og_image %}{{ site_url }}{{ static('images/saju/' ~ dm.slug ~ '.png') }}{% endblock og_image %}
+{% block twitter_card %}summary_large_image{% endblock twitter_card %}
+{% block og_extra %}{% if shown %}
+  <meta property="og:title" content="나는 '{{ shown.headline }}' 유형 - 사주 성격 테스트">
+  <meta property="og:description" content="{{ name }} 일간 × {{ shown.element.name }} 기운, {{ shown.relation.name }}. {{ dm.tagline }}. 나는 어떤 유형인지 테스트해 보세요.">
+{% endif %}{% endblock og_extra %}
+{% block structured_data %}{{ webapp_jsonld(name ~ " 일간 성격", dm.tagline, "EntertainmentApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/saju-personality-test.css') }}?v=20261206">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('saju_test') }}">사주 성격 테스트</a> › <span aria-current="page">{{ name }} 일간</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+{% if shown %}
+<section class="saju-shared el-card-{{ dm.element }}" aria-label="공유된 결과">
+  <p class="saju-card-kicker">친구가 공유한 사주 성격 테스트 결과</p>
+  <p class="saju-card-title">{{ shown.headline }}</p>
+  <p class="saju-card-sub">{{ name }} 일간 × 지금은 {{ shown.element.name }} 기운 · <strong>{{ shown.relation.name }}</strong></p>
+  <p>{{ shown.relation.text }}</p>
+  <a class="saju-button saju-primary" href="{{ url('saju_test') }}">나도 테스트하기 (2분)</a>
+</section>
+{% endif %}
+
+<h1>{{ name }}({{ dm.hanja }}{{ element.hanja }}) 일간 성격: {{ dm.title }}</h1>
+
+<div class="saju-card el-card-{{ dm.element }}">
+  <span class="saju-card-mark" aria-hidden="true">{{ dm.hanja }}</span>
+  <p class="saju-card-kicker">{{ "양" if dm.yang else "음" }}의 {{ element.name }}({{ element.hanja }}) · {{ dm.nature }}</p>
+  <p class="saju-card-title">{{ dm.title }}</p>
+  <p class="saju-card-tags">{% for t in dm.tags %}#{{ t }} {% endfor %}</p>
+  <p>{{ dm.tagline }}</p>
+</div>
+
+<section aria-labelledby="saju-summary">
+  <h2 id="saju-summary">{{ name }} 일간은 어떤 사람일까</h2>
+  <p>{{ dm.summary }}</p>
+  <div class="saju-two">
+    <div>
+      <h3>강점</h3>
+      <ul>{% for s in dm.strengths %}<li>{{ s }}</li>{% endfor %}</ul>
+    </div>
+    <div>
+      <h3>약점</h3>
+      <ul>{% for s in dm.weaknesses %}<li>{{ s }}</li>{% endfor %}</ul>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="saju-work">
+  <h2 id="saju-work">일과 연애 스타일</h2>
+  <table class="data-table saju-facts">
+    <tbody>
+      <tr><th scope="row">일하는 방식</th><td>{{ dm.work }}</td></tr>
+      <tr><th scope="row">어울리는 직업</th><td>{{ dm.jobs }}</td></tr>
+      <tr><th scope="row">연애 스타일</th><td>{{ dm.love }}</td></tr>
+      <tr><th scope="row">에너지 충전법</th><td>{{ dm.recharge }}</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section aria-labelledby="saju-match">
+  <h2 id="saju-match">{{ name }} 일간의 궁합</h2>
+  <ul class="saju-matches">
+    {% for m in matches %}
+    <li><a href="{{ url('saju_type', m.slug) }}"><strong>{{ m.kind }}</strong> {{ m.stem }} 일간 · {{ m.nature }} ({{ m.title }})</a><span>{{ m.text }}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="muted">일간끼리 본 기본 궁합입니다. 실제 사람 사이의 궁합은 서로의 노력이 가장 큰 변수예요.</p>
+</section>
+
+{% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
+
+<section aria-labelledby="saju-modes">
+  <h2 id="saju-modes">같은 {{ name }}도 지금 모습에 따라 5가지</h2>
+  <p>사주 성격 테스트는 타고난 일간에 답변으로 드러난 지금의 기운을 더해 결과를 냅니다. {{ name }} 일간이 나올 수 있는 조합은 다음과 같습니다.</p>
+  <table class="data-table">
+    <thead><tr><th>지금의 기운</th><th>결과 유형</th><th>모드</th></tr></thead>
+    <tbody>
+      {% for m in modes %}
+      <tr{% if shown and shown.element.slug == m.element.slug %} class="result-strong"{% endif %}><td><span class="saju-dot el-bg-{{ loop.index0 }}" aria-hidden="true"></span>{{ m.element.name }}({{ m.element.hanja }})</td><td>{{ m.headline }}</td><td>{{ m.relation.name }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section aria-labelledby="saju-element">
+  <h2 id="saju-element">{{ element.name }}({{ element.hanja }}) 기운 한눈에 보기</h2>
+  <dl class="saju-lucky">
+    <div><dt>키워드</dt><dd>{{ element.keyword }}</dd></div>
+    <div><dt>색</dt><dd><span class="saju-swatch" style="background:{{ element.color }}"></span>{{ element.color_name }}</dd></div>
+    <div><dt>방향</dt><dd>{{ element.direction }}</dd></div>
+    <div><dt>숫자</dt><dd>{{ element.numbers }}</dd></div>
+    <div><dt>계절</dt><dd>{{ element.season }}</dd></div>
+  </dl>
+  <p>내 사주에서 부족한 오행과 행운 색은 생년월일을 넣어야 알 수 있습니다.</p>
+  <p><a class="saju-button saju-primary" href="{{ url('saju_test') }}">내 일간과 부족한 오행 알아보기</a></p>
+</section>
+
+<section class="saju-types" aria-labelledby="saju-types-title">
+  <h2 id="saju-types-title">다른 일간 유형 보기</h2>
+  <ul class="saju-type-grid">
+    {% for t in types %}
+    <li><a href="{{ t.url }}" class="saju-type-card el-{{ t.element }}"{% if t.slug == dm.slug %} aria-current="page"{% endif %}><span class="saju-type-stem" aria-hidden="true">{{ t.hanja }}</span><strong>{{ t.stem }}{{ t.element_name }} · {{ t.nature }}</strong><span>{{ t.title }}</span></a></li>
+    {% endfor %}
+  </ul>
+</section>
+
+{{ faq([
+  {"q": "내 일간이 " ~ name ~ "인지 어떻게 알 수 있나요?", "a": "일간은 태어난 날의 천간입니다. 사주 성격 테스트에서 양력 생년월일을 넣으면 만세력으로 일주를 계산해 바로 알려 드립니다. 밤 11시 이후에 태어났다면 날짜 경계 때문에 일간이 다음 날로 바뀔 수 있습니다."},
+  {"q": name ~ " 일간과 잘 맞는 궁합은?", "a": "천간합을 이루는 " ~ matches[0].stem ~ " 일간이 서로 끌리는 찰떡 궁합, 나를 생해 주는 " ~ matches[1].stem ~ " 일간이 편안한 궁합, 나를 다잡아 주는 " ~ matches[2].stem ~ " 일간이 서로 자극이 되는 궁합입니다."},
+  {"q": "사주 성격 결과를 믿어도 되나요?", "a": "전통 명리학의 일간과 오행 개념을 빌려 성향을 재미있게 풀어 쓴 콘텐츠입니다. 과학적인 심리 검사가 아니니 나를 돌아보는 계기 정도로 즐겨 주세요."}
+]) }}
+{% endblock content %}
