@@ -11,3 +11,7 @@ def home_about(request):
 
 def home_contact(request):
     return render(request, 'contact.html')
+
+
+def home_privacy(request):
+    return render(request, 'privacy.html')
