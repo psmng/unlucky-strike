@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}{{ year }} 연봉 실수령액 표 - 연봉별 월급 세후 금액 (2천만~3억){% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ year }}년 4대보험 요율과 간이세액표로 계산한 연봉별 월 실수령액 표입니다. 연봉 1,800만 원부터 3억 원까지 국민연금, 건강보험, 소득세 공제액과 {% if next_year %}{{ next_year }}년 금액도 함께 보여 줍니다.{% else %}세후 월급을 보여 줍니다.{% endif %}">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(year ~ " 연봉 실수령액 표", "연봉별 월 실수령액과 4대보험·소득세 공제액 표", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a> › <span aria-current="page">연봉 실수령액 표</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ year }} 연봉 실수령액 표</h1>
+<p>{{ year }}년 4대보험 요율과 국세청 근로소득 간이세액표로 계산한 연봉별 월 실수령액입니다. 부양가족 없는 1인, 식대 월 20만 원 비과세 기준이며 연봉을 누르면 공제 내역과 부양가족별 금액을 볼 수 있습니다. 조건을 바꾸려면 <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a>를 쓰세요.</p>
+
+<div class="table-scroll">
+<table class="data-table salary-table">
+  <thead>
+    <tr><th>연봉</th><th class="num">{{ year }}년 실수령액</th>{% if next_year %}<th class="num">{{ next_year }}년</th>{% endif %}<th class="num">월 세전</th><th class="num">국민연금</th><th class="num">건강·요양</th><th class="num">고용보험</th><th class="num">소득세·지방세</th></tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><a href="{{ r.url }}">{{ r.label }}원</a></td>
+      <td class="num"><strong>{{ r.pay.net }}</strong></td>
+      {% if next_year %}<td class="num">{{ r.next.net }}</td>{% endif %}
+      <td class="num">{{ r.pay.gross }}</td>
+      <td class="num">{{ r.pay.pension }}</td>
+      <td class="num">{{ r.pay.health }}+{{ r.pay.care }}</td>
+      <td class="num">{{ r.pay.employment }}</td>
+      <td class="num">{{ r.pay.income_tax }}+{{ r.pay.local_tax }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="everyday-note">단위: 원. 실제 월급은 회사의 비과세 항목, 상여금, 원천징수 비율(80·100·120%)에 따라 달라지며 소득세는 다음 해 연말정산에서 확정됩니다.</p>
+
+<section class="tool-guide" aria-labelledby="salary-table-guide">
+  <h2 id="salary-table-guide">표 보는 법</h2>
+  <ul>
+    <li><strong>월 세전</strong>은 연봉 ÷ 12입니다. 퇴직금이 연봉에 포함된 계약은 ÷ 13이라 실수령액이 더 적습니다.</li>
+    <li><strong>국민연금</strong>은 월 소득 659만 원에서 상한이 걸려 연봉 약 8,150만 원부터는 더 늘지 않습니다.</li>
+    <li><strong>소득세</strong>는 누진세라 연봉이 오를수록 공제 비율이 커집니다. 연봉 3,000만 원은 월급의 약 10%, 1억 원은 약 22%가 공제됩니다.</li>
+    {% if next_year %}<li><strong>{{ next_year }}년</strong>에는 국민연금 근로자 부담률이 5%로, 장기요양보험료율이 건강보험료의 13.90%로 올라 같은 연봉이라도 실수령액이 조금 줄어듭니다.</li>{% endif %}
+  </ul>
+  <p>함께 보기: <a href="{{ url('year_end_tax_calculator') }}">연말정산 계산기</a>, <a href="{{ url('severance_calculator') }}">퇴직금 계산기</a>, <a href="{{ url('hourly_wage_calculator') }}">주휴수당 계산기</a></p>
+</section>
+{{ faq([
+  {"q": "연봉 실수령액 표는 어떤 기준인가요?", "a": "공제대상 가족이 본인 1명이고 식대 월 20만 원이 비과세인 직장인 기준입니다. 국민연금, 건강보험, 장기요양보험, 고용보험의 근로자 부담분과 간이세액표의 소득세(100% 원천징수), 지방소득세를 뺐습니다."},
+  {"q": "같은 연봉인데 실제 월급이 표와 다른 이유는요?", "a": "회사마다 비과세 수당(식대, 자가운전보조금 등), 상여금 지급 방식, 부양가족 신고, 원천징수 비율이 달라서입니다. 또 건강보험료는 전년도 보수로 먼저 걷고 4월에 정산하므로 시기에 따라 차이가 납니다."}
+]) }}
+{% endblock %}

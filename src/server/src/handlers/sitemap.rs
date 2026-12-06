@@ -107,6 +107,15 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
             priority: "0.6",
         });
     }
+    // One page per salary ("연봉 4000 실수령액"), computed without data.
+    for manwon in crate::salary::page_amounts() {
+        entries.push(Entry {
+            loc: format!("{site}{}", crate::salary::page_url(manwon)),
+            lastmod: None,
+            changefreq: "monthly",
+            priority: "0.5",
+        });
+    }
     for category in catalog::CATEGORIES {
         entries.push(Entry { loc: format!("{site}{}", category.url()), lastmod: None, changefreq: "weekly", priority: "0.6" });
     }

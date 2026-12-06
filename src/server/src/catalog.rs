@@ -288,6 +288,7 @@ pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'st
     let (url_name, args) = match url_name {
         "exchange_rate_currency" | "exchange_rate_amount" => ("exchange_rate", &[][..]),
         "ipo_detail" => ("ipo", &[][..]),
+        "salary_table" | "salary_amount" => ("salary_calculator", &[][..]),
         "stock_index_detail" => ("stock_index", &[][..]),
         _ => (url_name, args),
     };

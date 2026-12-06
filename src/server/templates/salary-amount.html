@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set p = pay %}
+
+{% block title %}연봉 {{ label }}원 실수령액 - {{ year }}년 월 {{ p.net }}원{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ year }}년 연봉 {{ label }}원의 월 실수령액은 {{ p.net }}원({{ net_approx }})입니다. 국민연금 {{ p.pension }}원, 건강보험 {{ p.health }}원, 소득세 {{ p.income_tax }}원 등 공제 내역과 부양가족별 금액을 표로 정리했습니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("연봉 " ~ label ~ "원 실수령액", "연봉 " ~ label ~ "원의 월 실수령액과 4대보험·소득세 공제 내역", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a> › <a href="{{ url('salary_table') }}">실수령액 표</a> › <span aria-current="page">연봉 {{ label }}</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>연봉 {{ label }}원 실수령액 ({{ year }}년)</h1>
+<p class="salary-headline">월 <strong>{{ p.net }}원</strong> <span class="muted">({{ net_approx }}, 연 {{ p.net_annual }}원)</span></p>
+<p>연봉 {{ annual }}원을 12개월로 나눈 월 세전 {{ p.gross }}원에서 4대보험과 소득세 {{ p.deductions }}원(월급의 {{ p.rate }}%)이 빠집니다. 부양가족 없는 1인, 식대 20만 원 비과세 기준입니다.</p>
+
+<section aria-labelledby="salary-breakdown">
+  <h2 id="salary-breakdown">연봉 {{ label }}원 공제 내역</h2>
+  <table class="data-table">
+    <thead><tr><th>항목</th>{% for y in years %}<th class="num">{{ y.year }}년</th>{% endfor %}</tr></thead>
+    <tbody>
+      <tr><th scope="row">월 급여 (세전)</th>{% for y in years %}<td class="num">{{ y.pay.gross }}원</td>{% endfor %}</tr>
+      <tr><th scope="row">국민연금</th>{% for y in years %}<td class="num">{{ y.pay.pension }}원</td>{% endfor %}</tr>
+      <tr><th scope="row">건강보험</th>{% for y in years %}<td class="num">{{ y.pay.health }}원</td>{% endfor %}</tr>
+      <tr><th scope="row">장기요양보험</th>{% for y in years %}<td class="num">{{ y.pay.care }}원</td>{% endfor %}</tr>
+      <tr><th scope="row">고용보험</th>{% for y in years %}<td class="num">{{ y.pay.employment }}원</td>{% endfor %}</tr>
+      <tr><th scope="row">근로소득세</th>{% for y in years %}<td class="num">{{ y.pay.income_tax }}원</td>{% endfor %}</tr>
+      <tr><th scope="row">지방소득세</th>{% for y in years %}<td class="num">{{ y.pay.local_tax }}원</td>{% endfor %}</tr>
+      <tr><th scope="row">공제액 합계</th>{% for y in years %}<td class="num">{{ y.pay.deductions }}원</td>{% endfor %}</tr>
+      <tr class="result-strong"><th scope="row">월 실수령액</th>{% for y in years %}<td class="num"><strong>{{ y.pay.net }}원</strong></td>{% endfor %}</tr>
+      <tr><th scope="row">연 실수령액 (×12)</th>{% for y in years %}<td class="num">{{ y.pay.net_annual }}원</td>{% endfor %}</tr>
+    </tbody>
+  </table>
+</section>
+
+<section aria-labelledby="salary-family">
+  <h2 id="salary-family">부양가족 수에 따른 실수령액 ({{ year }}년)</h2>
+  <p>부양가족이 많을수록 매달 떼는 소득세가 줄어 실수령액이 늘어납니다. 자녀는 8~20세 기준입니다.</p>
+  <table class="data-table">
+    <thead><tr><th>공제대상 가족</th><th class="num">소득세+지방세</th><th class="num">월 실수령액</th></tr></thead>
+    <tbody>
+    {% for f in families %}
+      <tr><td>{{ f.label }}</td><td class="num">{{ f.pay.income_tax }}원 + {{ f.pay.local_tax }}원</td><td class="num">{{ f.pay.net }}원</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section aria-labelledby="salary-cases">
+  <h2 id="salary-cases">조건이 다를 때</h2>
+  <table class="data-table">
+    <tbody>
+      <tr><th scope="row">퇴직금 포함 연봉 (÷13)</th><td class="num">월 세전 {{ severance.gross }}원 → 실수령액 {{ severance.net }}원</td></tr>
+      <tr><th scope="row">비과세 식대가 없을 때</th><td class="num">실수령액 {{ no_meal.net }}원</td></tr>
+      <tr><th scope="row">시급으로 환산 (월 209시간)</th><td class="num">세전 약 {{ hourly }}원</td></tr>
+    </tbody>
+  </table>
+  <p>상여금, 다른 비과세 수당, 부양가족을 직접 넣으려면 <a href="{{ url('salary_calculator') }}?annual={{ manwon * 10000 }}">연봉 실수령액 계산기</a>에서 계산하세요.</p>
+</section>
+
+<section aria-labelledby="salary-nearby">
+  <h2 id="salary-nearby">비슷한 연봉의 실수령액</h2>
+  <table class="data-table">
+    <thead><tr><th>연봉</th><th class="num">월 세전</th><th class="num">월 실수령액</th></tr></thead>
+    <tbody>
+    {% for r in nearby %}
+      <tr><td><a href="{{ r.url }}">{{ r.label }}원</a></td><td class="num">{{ r.pay.gross }}원</td><td class="num">{{ r.pay.net }}원</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p>{% if prev %}<a href="{{ prev.url }}">← 연봉 {{ prev.label }}원</a>{% endif %}{% if prev and next %} · {% endif %}{% if next %}<a href="{{ next.url }}">연봉 {{ next.label }}원 →</a>{% endif %} · <a href="{{ url('salary_table') }}">연봉별 실수령액 표 전체</a></p>
+</section>
+
+<section class="tool-guide" aria-labelledby="salary-guide">
+  <h2 id="salary-guide">계산 기준</h2>
+  <p>국민연금(2026년 4.75%, 2027년 5%, 기준소득월액 41만~659만 원), 건강보험 3.595%, 장기요양보험(건강보험료의 2026년 13.14%, 2027년 13.90%), 고용보험 0.9%의 근로자 부담분과 국세청 근로소득 간이세액표로 계산한 추정치입니다. 실제 월급은 회사의 비과세 항목, 상여금, 원천징수 비율 선택에 따라 달라지고, 소득세는 다음 해 연말정산에서 확정됩니다. 함께 보기: <a href="{{ url('year_end_tax_calculator') }}">연말정산 계산기</a>, <a href="{{ url('severance_calculator') }}">퇴직금 계산기</a>, <a href="{{ url('unemployment_benefit_calculator') }}">실업급여 계산기</a></p>
+</section>
+{{ faq([
+  {"q": "연봉 " ~ label ~ "원이면 월급 실수령액은 얼마인가요?", "a": year ~ "년 기준, 부양가족 없이 식대 20만 원이 비과세인 경우 월 " ~ p.net ~ "원입니다. 월 세전 " ~ p.gross ~ "원에서 국민연금 " ~ p.pension ~ "원, 건강·장기요양보험 " ~ p.health ~ "원+" ~ p.care ~ "원, 고용보험 " ~ p.employment ~ "원, 소득세와 지방소득세 " ~ p.income_tax ~ "원+" ~ p.local_tax ~ "원이 빠집니다."},
+  {"q": "연봉 " ~ label ~ "원의 연 실수령액은요?", "a": "월 실수령액을 12번 받으면 연 " ~ p.net_annual ~ "원입니다. 연말정산 환급이나 추가 납부는 포함하지 않은 금액입니다."},
+  {"q": "퇴직금 포함 연봉 " ~ label ~ "원이면 얼마인가요?", "a": "퇴직금이 포함된 계약이면 연봉을 13으로 나눈 " ~ severance.gross ~ "원이 월 세전 급여이고, 실수령액은 " ~ severance.net ~ "원입니다. 나머지 13분의 1은 퇴직금으로 적립됩니다."}
+]) }}
+{% endblock %}

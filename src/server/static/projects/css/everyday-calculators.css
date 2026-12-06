@@ -263,3 +263,28 @@
     padding: 14px;
   }
 }
+
+/* Salary table and per-amount pages */
+.salary-headline {
+  margin: 6px 0 10px;
+  font-size: 1.15rem;
+}
+
+.salary-headline strong {
+  color: var(--accent);
+  font-size: 1.6rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.salary-table td,
+.salary-table th {
+  white-space: nowrap;
+}
+
+.everyday-calculator [hidden] {
+  display: none !important;
+}

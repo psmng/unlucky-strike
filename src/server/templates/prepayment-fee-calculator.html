@@ -5,7 +5,7 @@
 <meta name="description" content="대출 실행일, 만기일, 상환일과 수수료율을 넣으면 은행 공식(상환금액 × 수수료율 × 잔존일수 ÷ 대출기간, 최대 3년)으로 중도상환수수료와 면제되는 날짜를 계산합니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("중도상환수수료 계산기", "대출 실행일, 만기일, 상환일과 수수료율을 넣으면 은행 공식(상환금액 × 수수료율 × 잔존일수 ÷ 대출기간, 최대 3년)으로 중도상환수수료와 면제되는 날짜를 계산합니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
 
 {% block content %}
 <h1>중도상환수수료 계산기</h1>
