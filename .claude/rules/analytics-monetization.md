@@ -1,0 +1,23 @@
+---
+paths:
+  - "src/unluckystrike/main/templates/**"
+  - "src/unluckystrike/**/templates/**"
+---
+# 분석과 수익화 규칙
+
+## 현재 상태 (base.html 기준)
+- Google AdSense: `ca-pub-9643916358036281`, 슬롯 `9805113227` 하나. `ads.txt` 있음.
+- Google Tag Manager: `GTM-P82J5MW4`.
+- 구 Universal Analytics(`UA-122725080-3`) gtag 코드가 남아 있음. UA는 2023년에 수집이 종료되었습니다.
+  GA4가 GTM 안에 설정되어 있는지는 **확인 필요**(GTM 콘솔에서만 확인 가능).
+
+## 규칙
+- 광고/분석 ID는 `base.html`에만 둡니다. 페이지마다 복사하지 않습니다.
+- 광고 단위는 사용자가 도구를 쓰는 흐름을 가리지 않는 위치(결과 아래, 설명 사이)에 둡니다. 입력 폼 바로 위/사이에
+  광고를 넣지 않습니다(실수 클릭은 AdSense 정책 위반 위험).
+- 광고 수를 늘리는 변경은 CLS와 체류시간 지표를 함께 확인합니다.
+- 핵심 사용자 행동에는 GTM `dataLayer` 이벤트를 보냅니다. 형식:
+  `window.dataLayer = window.dataLayer || []; dataLayer.push({ event: "tool_use", tool: "<slug>", action: "<calculate|convert|download|share>" });`
+  입력값 자체(개인정보, 금액, 생년월일 등)는 이벤트에 넣지 않습니다.
+- 공유 링크, 결과 복사 버튼처럼 재방문/유입을 만드는 기능에도 이벤트를 붙입니다.
+- 개인정보처리방침 페이지가 현재 없습니다(확인함). AdSense 정책상 필요하므로 `docs/growth-backlog.md` 우선순위 항목입니다.

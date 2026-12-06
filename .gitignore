@@ -139,3 +139,5 @@ secrets.py
 .env.dev.db
 .env.route53
 whole.json
+# Claude Code local settings
+.claude/settings.local.json
