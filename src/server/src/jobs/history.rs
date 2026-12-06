@@ -1,9 +1,10 @@
 //! Long-run history job for the 경제 출생증명서 pages: monthly won/dollar
 //! rate, consumer prices, KOSPI, base rate, deposit rate (Bank of Korea ECOS)
 //! and WTI (FRED, EIA public domain) back to the 1960s, stored as `lh_<key>`
-//! observations. Monthly series sit on the first day of the month, annual
-//! ones on January 1. The first run backfills everything; later runs refresh
-//! the last two years (ECOS revises recent CPI and rate figures).
+//! observations, plus daily KOSPI closes since 1995 for 징크스 연구소.
+//! Monthly series sit on the first day of the month, annual ones on January
+//! 1. The first run backfills everything; later runs refresh the last two
+//! years (ECOS revises recent CPI and rate figures).
 
 use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
@@ -18,6 +19,7 @@ const FRED_API_URL: &str = "https://api.stlouisfed.org/fred/series/observations"
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cycle {
+    Daily,
     Monthly,
     Annual,
 }
@@ -89,6 +91,13 @@ pub static HISTORY_SERIES: &[HistorySeries] = &[
         first: d(1996, 1),
     },
     HistorySeries {
+        key: "kospi_d",
+        name: "KOSPI 일별 종가",
+        source: Source::Ecos("802Y001", "0001000"),
+        cycle: Cycle::Daily,
+        first: d(1995, 1),
+    },
+    HistorySeries {
         key: "wti", name: "WTI 원유(월평균)", source: Source::Fred("MCOILWTICO"), cycle: Cycle::Monthly, first: d(1986, 1)
     },
 ];
@@ -109,6 +118,7 @@ pub fn fetch_start(latest: Option<NaiveDate>, first: NaiveDate) -> NaiveDate {
 
 fn period(date: NaiveDate, cycle: Cycle) -> String {
     match cycle {
+        Cycle::Daily => date.format("%Y%m%d").to_string(),
         Cycle::Monthly => date.format("%Y%m").to_string(),
         Cycle::Annual => date.format("%Y").to_string(),
     }
@@ -131,26 +141,39 @@ pub fn normalize_periods(payload: &mut serde_json::Map<String, Value>) {
     }
 }
 
-async fn sync_series(
-    db: &PgPool,
+/// Request windows: daily series in four-year pieces (about 1,000 rows each).
+pub fn windows(start: NaiveDate, end: NaiveDate, cycle: Cycle) -> Vec<(NaiveDate, NaiveDate)> {
+    if cycle != Cycle::Daily {
+        return vec![(start, end)];
+    }
+    let mut out = Vec::new();
+    let mut from = start;
+    while from <= end {
+        let to = (from + chrono::Duration::days(4 * 365)).min(end);
+        out.push((from, to));
+        from = to + chrono::Duration::days(1);
+    }
+    out
+}
+
+async fn fetch(
     http: &reqwest::Client,
     ecos_key: &str,
     fred_key: &str,
     series: &HistorySeries,
+    start: NaiveDate,
     today: NaiveDate,
-) -> anyhow::Result<usize> {
-    let latest: Option<(NaiveDate,)> =
-        sqlx::query_as("SELECT max(observed_on) FROM projects_macroobservation WHERE metric = $1 HAVING max(observed_on) IS NOT NULL")
-            .bind(series.metric())
-            .fetch_optional(db)
-            .await?;
-    let start = fetch_start(latest.map(|r| r.0), series.first);
-    let points = match series.source {
+) -> anyhow::Result<Vec<super::macro_data::Point>> {
+    Ok(match series.source {
         Source::Ecos(stat, item) => {
             if ecos_key.is_empty() {
                 anyhow::bail!("ECOS_API_KEY is not configured");
             }
-            let cycle = if series.cycle == Cycle::Monthly { "M" } else { "A" };
+            let cycle = match series.cycle {
+                Cycle::Daily => "D",
+                Cycle::Monthly => "M",
+                Cycle::Annual => "A",
+            };
             let url = format!(
                 "{ECOS_API_URL}/{ecos_key}/json/kr/1/2000/{stat}/{cycle}/{}/{}/{item}",
                 period(start, series.cycle),
@@ -175,7 +198,27 @@ async fn sync_series(
             ];
             parse_fred(&get_json(http, FRED_API_URL, &params, "FRED").await.map_err(anyhow::Error::msg)?).map_err(anyhow::Error::msg)?
         }
-    };
+    })
+}
+
+async fn sync_series(
+    db: &PgPool,
+    http: &reqwest::Client,
+    ecos_key: &str,
+    fred_key: &str,
+    series: &HistorySeries,
+    today: NaiveDate,
+) -> anyhow::Result<usize> {
+    let latest: Option<(NaiveDate,)> =
+        sqlx::query_as("SELECT max(observed_on) FROM projects_macroobservation WHERE metric = $1 HAVING max(observed_on) IS NOT NULL")
+            .bind(series.metric())
+            .fetch_optional(db)
+            .await?;
+    let start = fetch_start(latest.map(|r| r.0), series.first);
+    let mut points = Vec::new();
+    for (from, to) in windows(start, today, series.cycle) {
+        points.extend(fetch(http, ecos_key, fred_key, series, from, to).await?);
+    }
     if points.is_empty() {
         return Ok(0);
     }
@@ -231,6 +274,16 @@ mod tests {
         assert_eq!(fetch_start(None, first), first);
         assert_eq!(fetch_start(Some(d(2026, 11)), first), d(2024, 1));
         assert_eq!(fetch_start(Some(d(1965, 3)), first), first);
+    }
+
+    #[test]
+    fn splits_daily_backfill() {
+        let w = windows(d(1995, 1), NaiveDate::from_ymd_opt(2026, 12, 6).unwrap(), Cycle::Daily);
+        assert_eq!(w.len(), 8);
+        assert_eq!(w[0].0, d(1995, 1));
+        assert_eq!(w.last().unwrap().1, NaiveDate::from_ymd_opt(2026, 12, 6).unwrap());
+        assert!(w.windows(2).all(|p| p[1].0 == p[0].1 + chrono::Duration::days(1)));
+        assert_eq!(windows(d(1995, 1), d(2026, 1), Cycle::Monthly).len(), 1);
     }
 
     #[test]

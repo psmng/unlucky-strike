@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}징크스 연구소 - 13일의 금요일·산타 랠리·월요일 효과, 코스피 데이터로 검증{% endblock title %}
+{% block meta %}
+<meta name="description" content="13일의 금요일, 월요일 효과, 1월 효과, 산타 랠리, 5월에 팔고 떠나라 같은 증시 징크스를 1995년부터의 코스피 데이터로 검증해 근거 있음·미신·정반대로 판정합니다. 내 생일의 증시 운도 확인해 보세요.">
+{% if not has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("징크스 연구소", "증시 징크스를 코스피 데이터로 검증하는 무료 도구", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/jinx-lab.css') }}?v=20261206">{% endblock page_head %}
+
+{% block content %}
+<h1>징크스 연구소 <small class="muted">증시 미신, 데이터로 판정합니다</small></h1>
+<p>"13일의 금요일엔 주가가 떨어진다", "산타 랠리는 온다" 같은 증시 징크스를 {{ first_year or 1995 }}년부터 쌓인 코스피 데이터로 하나씩 검증했습니다. 데이터는 매일 새로 쌓이고, 판정도 그에 따라 바뀝니다.</p>
+
+{% if has_data %}
+<p class="jx-score" role="status">징크스 {{ results|length }}개 판정: <span class="jx-v jx-v-fact">근거 있음 {{ counts.fact }}</span> <span class="jx-v jx-v-lean">약한 경향 {{ counts.lean }}</span> <span class="jx-v jx-v-myth">미신 {{ counts.myth }}</span> <span class="jx-v jx-v-reverse">정반대 {{ counts.reverse }}</span>{% if counts.unknown %} <span class="jx-v jx-v-unknown">판정 보류 {{ counts.unknown }}</span>{% endif %}</p>
+
+<div class="jx-grid">
+  {% for r in results %}
+  <article class="jx-card jx-card-{{ r.verdict.key }}">
+    <p class="jx-card-verdict"><span class="jx-v jx-v-{{ r.verdict.key }}">{{ r.verdict.label }}</span></p>
+    <h2 class="jx-card-title"><a href="{{ r.url }}">{{ r.title }}</a></h2>
+    <p class="jx-claim">“{{ r.claim }}”</p>
+    <p class="jx-card-stat"><span>{{ r.group_label }}</span> <strong class="jx-{{ 'up' if r.group.mean > 0 else 'down' }}">{{ r.group.mean_text }}</strong> <span class="muted">vs {{ r.rest_label }} {{ r.rest.mean_text }}</span></p>
+    <p class="jx-card-n muted">{{ r.unit }} 평균 · 표본 {{ r.group.n }}번</p>
+  </article>
+  {% endfor %}
+</div>
+
+<section class="box jx-today" aria-labelledby="jx-today-title">
+  <h2 id="jx-today-title">오늘 {{ today.label }}의 증시 운 <span class="more"><a href="{{ today.url }}">자세히</a></span></h2>
+  {% if today.stat.n %}
+  <p class="jx-today-main"><strong>{{ today.luck }}</strong> · 지난 {{ today.stat.n }}번 중 <strong>{{ today.up_count }}번 상승</strong>, 평균 {{ today.stat.mean_text }}{% if today.rank %} · {{ today.ranked }}일 중 {{ today.rank }}위{% endif %}</p>
+  {% else %}
+  <p class="jx-today-main">오늘 날짜는 휴장일이 많아 기록이 적습니다.</p>
+  {% endif %}
+  {% if today.tags %}<p class="muted">오늘 해당하는 징크스: {% for t in today.tags %}<a href="{{ url('jinx_detail', t[0]) }}">{{ t[1] }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+</section>
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 코스피 일별 데이터가 없습니다. 다음 수집(매일 03시) 뒤에 판정이 표시됩니다.{% else %}데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<form class="jx-form" method="get" action="{{ url('jinx_lab') }}" aria-label="날짜 선택">
+  <span class="jx-form-title">내 생일의 증시 운 보기</span>
+  <label for="jx-m">월</label>
+  <select id="jx-m" name="m">{% for m in months %}<option value="{{ m }}"{% if m == today_month %} selected{% endif %}>{{ m }}월</option>{% endfor %}</select>
+  <label for="jx-d">일</label>
+  <select id="jx-d" name="d">{% for d in days %}<option value="{{ d }}"{% if d == today_day %} selected{% endif %}>{{ d }}일</option>{% endfor %}</select>
+  <button type="submit" class="jx-button jx-primary">확인</button>
+</form>
+
+{% if has_data and lucky %}
+<div class="jx-two">
+  <section class="box" aria-labelledby="jx-lucky">
+    <h2 id="jx-lucky">운수 좋은 날 TOP 5</h2>
+    <table class="data-table">
+      <thead><tr><th scope="col">날짜</th><th scope="col" class="num">평균</th><th scope="col" class="num">오른 비율</th></tr></thead>
+      <tbody>{% for d in lucky %}<tr><td><a href="{{ d.url }}">{{ d.label }}</a></td><td class="num jx-up">{{ d.mean }}</td><td class="num">{{ d.up }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  <section class="box" aria-labelledby="jx-unlucky">
+    <h2 id="jx-unlucky">언럭키 데이 TOP 5</h2>
+    <table class="data-table">
+      <thead><tr><th scope="col">날짜</th><th scope="col" class="num">평균</th><th scope="col" class="num">오른 비율</th></tr></thead>
+      <tbody>{% for d in unlucky %}<tr><td><a href="{{ d.url }}">{{ d.label }}</a></td><td class="num jx-down">{{ d.mean }}</td><td class="num">{{ d.up }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+</div>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>어떻게 판정하나요</h2>
+  <p>징크스에 해당하는 날(또는 달, 해)의 코스피 등락률을 나머지와 비교합니다. 평균의 차이가 날마다 흔들리는 폭에 비해 얼마나 큰지를 나타내는 <strong>t 값</strong>(웰치 t 검정)을 구해 아래처럼 판정합니다.</p>
+  <ul>
+    <li><strong>근거 있음</strong>: 징크스와 같은 방향이고 t 값이 2 이상. 우연으로 보기 어려운 차이입니다.</li>
+    <li><strong>약한 경향</strong>: 같은 방향이지만 t 값이 1~2. 우연일 수도 있습니다.</li>
+    <li><strong>미신</strong>: 평소와 의미 있는 차이가 없습니다.</li>
+    <li><strong>정반대</strong>: 징크스와 반대 방향으로 t 값이 2 이상입니다.</li>
+  </ul>
+  <p>여러 징크스를 한꺼번에 시험하면 우연히 '근거 있음'이 하나쯤 나올 수 있고, 과거에 그랬다고 앞으로도 그렇다는 보장은 없습니다. 재미로 보는 통계이며 투자 권유가 아닙니다.</p>
+  <p class="box-note">출처: 한국은행 경제통계시스템(ECOS) 주식시장(일) 코스피 종가, 주식거래 및 주가지수(연말 종가).{% if fetched_at %} 마지막 수집 {{ fetched_at }}{% if last_date %}(데이터 {{ last_date }}까지){% endif %}.{% endif %}</p>
+  <p>관련: <a href="{{ url('stock_index') }}">오늘 코스피·코스닥</a>, <a href="{{ url('birth_economy') }}">경제 출생증명서</a>, <a href="{{ url('saju_test') }}">사주 성격 테스트</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "13일의 금요일에 정말 주가가 떨어지나요?", "a": ("코스피 " ~ f13.group.n ~ "번의 13일의 금요일 평균 등락률은 " ~ f13.group.mean_text ~ "로, 나머지 거래일 평균 " ~ f13.rest.mean_text ~ "와 비교한 판정은 '" ~ f13.verdict.label ~ "'입니다. 역대 13일의 금요일 목록은 13일의 금요일 페이지에서 볼 수 있습니다.") if has_data and f13 else "데이터가 쌓이면 13일의 금요일 페이지에서 판정을 볼 수 있습니다."},
+  {"q": "산타 랠리는 무엇인가요?", "a": "한 해의 마지막 5거래일과 새해 첫 2거래일, 모두 7거래일 동안 주가가 오른다는 현상입니다. 1972년 미국 '주식 투자자 연감'에서 처음 정의했습니다."},
+  {"q": "판정은 바뀌나요?", "a": "매일 새 코스피 종가가 쌓이므로 숫자와 판정이 조금씩 바뀔 수 있습니다. 특히 표본이 적은 13일의 금요일, 산타 랠리, 띠의 해는 몇 번의 결과로도 달라집니다."},
+  {"q": "이 통계로 투자해도 되나요?", "a": "권하지 않습니다. 과거 평균의 작은 차이는 수수료와 세금보다 작은 경우가 많고, 알려진 패턴은 시장에서 금방 사라지곤 합니다. 재미와 상식으로만 봐 주세요."}
+]) }}
+{% endblock content %}

@@ -61,6 +61,9 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'lh_kospi_y', make_date(y, 1, 1), CASE WHEN y = 2008 THEN 900 ELSE 100 + (y - 1976) * 40 END, now()
          FROM generate_series(1976, extract(year FROM current_date)::int - 1) y",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT 'lh_kospi_d', d::date, 1000 + (d::date - '1995-01-03'::date) * 0.1 + ((extract(doy FROM d)::int * 7919) % 13) * 3.0, now()
+         FROM generate_series('1995-01-03'::date, current_date - 1, interval '1 day') d WHERE extract(isodow FROM d) < 6",
         "INSERT INTO projects_finproduct (kind, group_code, company_code, product_code, company, name, disclosed_month, base, options, fetched_at)
          VALUES ('deposit', '020000', '0010001', 'D1', '우리은행', 'WON플러스예금', '202611',
                  '{\"join_way\": \"인터넷,스마트폰\", \"spcl_cnd\": \"해당사항 없음\", \"join_deny\": \"1\", \"max_limit\": null}',
@@ -384,6 +387,41 @@ async fn site_end_to_end() {
     assert_eq!(get(&app, "/projects/birth-economy/1964/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/birth-economy/3000/").await.0, StatusCode::NOT_FOUND);
 
+    // 징크스 연구소: verdict board, a jinx, calendar days, the date form.
+    let (status, body, _) = get(&app, "/projects/jinx-lab/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>징크스 연구소") && body.contains("href=\"/projects/jinx-lab/santa-rally/\""));
+    assert!(body.contains("운수 좋은 날 TOP 5") && !body.contains("noindex"));
+    assert!(body.contains("href=\"/tools/originals/\""), "재미·발견 category in breadcrumb");
+    for slug in [
+        "friday-13th",
+        "monday-effect",
+        "unlucky-four",
+        "october-crash",
+        "january-effect",
+        "sell-in-may",
+        "santa-rally",
+        "turn-of-month",
+        "zodiac-year",
+    ] {
+        let (status, body, _) = get(&app, &format!("/projects/jinx-lab/{slug}/")).await;
+        assert_eq!(status, StatusCode::OK, "{slug}");
+        assert!(body.contains("class=\"jx-stamp\"") && body.contains("비교 결과"), "{slug}");
+    }
+    let (status, body, _) = get(&app, "/projects/jinx-lab/day/12-06/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("12월 6일의 코스피") && body.contains("날짜 순위") && body.contains("href=\"/projects/jinx-lab/day/12-07/\""));
+    let (_, location) = {
+        let (s, _, l) = get(&app, "/projects/jinx-lab/?m=3&d=4").await;
+        (s, l)
+    };
+    assert_eq!(location.as_deref(), Some("/projects/jinx-lab/day/03-04/"));
+    assert_eq!(get(&app, "/projects/jinx-lab/day/02-30/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/jinx-lab/nope/").await.0, StatusCode::NOT_FOUND);
+    let (status, body, _) = get(&app, "/tools/originals/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("경제 출생증명서") && body.contains("징크스 연구소") && body.contains("사주 성격 테스트"));
+
     // Sitemap, robots, ads.txt.
     let (_, body, _) = get(&app, "/sitemap.xml").await;
     for loc in [
@@ -422,6 +460,12 @@ async fn site_end_to_end() {
         "/projects/birth-economy/<",
         "/projects/birth-economy/1965/<",
         "/projects/birth-economy/1997/<",
+        "/projects/jinx-lab/<",
+        "/projects/jinx-lab/friday-13th/<",
+        "/projects/jinx-lab/zodiac-year/<",
+        "/projects/jinx-lab/day/12-06/<",
+        "/projects/jinx-lab/day/02-29/<",
+        "/tools/originals/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }

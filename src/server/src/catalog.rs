@@ -140,7 +140,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "finance",
         title: "금융",
-        description: "경제 출생증명서, 오늘 환율과 환율 계산기, 공시, 공모주 청약 일정, 배당·ETF, 금리, 예금·적금·대출 금리 비교, 코스피·국제유가 등 금융 정보를 한곳에서 확인합니다. 투자 권유가 아닙니다.",
+        description: "오늘 환율과 환율 계산기, 공시, 공모주 청약 일정, 배당·ETF, 금리, 예금·적금·대출 금리 비교, 코스피·국제유가 등 금융 정보를 한곳에서 확인합니다. 투자 권유가 아닙니다.",
         tools: &[
             popular(tool(
                 "exchange_rate",
@@ -148,12 +148,6 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "달러·엔화·유로 오늘 환율",
                 "환율 달러 엔화 유로 위안 베트남 환전 계산기 매매기준율 원달러 오늘환율",
             )),
-            popular(new(tool(
-                "birth_economy",
-                "경제 출생증명서",
-                "태어난 날 환율·물가·코스피",
-                "경제 출생증명서 태어난 날 생년월일 생일 환율 물가 코스피 화폐가치 계산기 그때 돈 가치 년생 띠 imf 외환위기 언럭키",
-            ))),
             new(tool(
                 "deposit_rates",
                 "예금 금리 비교",
@@ -208,16 +202,35 @@ pub static CATEGORIES: &[ToolCategory] = &[
         ],
     },
     ToolCategory {
-        slug: "games",
-        title: "게임·모임",
-        description: "사주 성격 테스트, 사다리타기, 팀 나누기, 룰렛, 정산 같은 모임 도구, 로또 번호 생성기와 2048, 지뢰찾기, 솔리테어 퍼즐 게임입니다.",
+        slug: "originals",
+        title: "재미·발견",
+        description: "언럭키 스트라이크가 직접 만든 데이터 놀이터입니다. 태어난 날의 경제를 보여 주는 경제 출생증명서, 증시 징크스를 데이터로 검증하는 징크스 연구소, 사주 성격 테스트처럼 다른 곳에 없는 재미있는 발견을 모았습니다.",
         tools: &[
+            popular(new(tool(
+                "birth_economy",
+                "경제 출생증명서",
+                "태어난 날 환율·물가·코스피",
+                "경제 출생증명서 태어난 날 생년월일 생일 환율 물가 코스피 화폐가치 계산기 그때 돈 가치 년생 띠 imf 외환위기 언럭키",
+            ))),
+            popular(new(tool(
+                "jinx_lab",
+                "징크스 연구소",
+                "13일의 금요일·산타 랠리 진짜일까",
+                "징크스 연구소 13일의 금요일 월요일 효과 1월 효과 산타랠리 셀인메이 10월 폭락 숫자 4 띠 생일 주가 코스피 미신 검증 언럭키",
+            ))),
             popular(tool(
                 "saju_test",
                 "사주 성격 테스트",
                 "생년월일·10문항으로 보는 내 유형",
                 "사주 성격 테스트 심리테스트 성향 일간 오행 만세력 사주팔자 무료사주 궁합 일주 mbti",
             )),
+        ],
+    },
+    ToolCategory {
+        slug: "games",
+        title: "게임·모임",
+        description: "사다리타기, 팀 나누기, 룰렛, 정산 같은 모임 도구, 로또 번호 생성기와 2048, 지뢰찾기, 솔리테어 퍼즐 게임입니다.",
+        tools: &[
             popular(tool(
                 "gathering_tools",
                 "모임 한판",
@@ -316,6 +329,7 @@ pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'st
         "saju_type" => ("saju_test", &[][..]),
         "stock_index_detail" => ("stock_index", &[][..]),
         "birth_economy_year" => ("birth_economy", &[][..]),
+        "jinx_detail" | "jinx_day" => ("jinx_lab", &[][..]),
         _ => (url_name, args),
     };
     for category in CATEGORIES {

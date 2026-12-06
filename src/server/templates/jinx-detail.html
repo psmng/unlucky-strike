@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}{{ r.title }} 진짜일까? 코스피 데이터 판정: {{ r.verdict.label }} - 징크스 연구소{% endblock title %}
+{% block meta %}
+<meta name="description" content="“{{ r.claim }}” 증시 징크스를 {{ first_year or 1995 }}년부터의 코스피로 검증했습니다. {{ r.summary or '데이터가 쌓이면 판정이 표시됩니다.' }}">
+{% if not has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(r.title ~ " 검증", r.claim ~ " - 코스피 데이터 판정", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/jinx-lab.css') }}?v=20261206">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('jinx_lab') }}">징크스 연구소</a> › <span aria-current="page">{{ r.title }}</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ r.title }}, 진짜일까? <small class="muted">코스피 데이터 판정</small></h1>
+<p class="jx-claim jx-claim-big">“{{ r.claim }}”</p>
+
+{% if has_data %}
+<section class="jx-verdict jx-verdict-{{ r.verdict.key }}" aria-label="판정">
+  <p class="jx-verdict-label"><span class="jx-stamp">{{ r.verdict.label }}</span></p>
+  <p>{{ r.verdict.text }}</p>
+  <p class="jx-verdict-summary">{{ r.summary }}</p>
+</section>
+
+<section class="box" aria-labelledby="jx-numbers">
+  <h2 id="jx-numbers">비교 결과 <span class="more">{{ r.unit }}</span></h2>
+  <table class="data-table">
+    <thead><tr><th scope="col">구분</th><th scope="col" class="num">표본</th><th scope="col" class="num">평균</th><th scope="col" class="num">오른 비율</th></tr></thead>
+    <tbody>
+      <tr class="jx-mark"><th scope="row">{{ r.group_label }}</th><td class="num">{{ r.group.n }}</td><td class="num">{{ r.group.mean_text }}</td><td class="num">{{ r.group.up_text }}</td></tr>
+      <tr><th scope="row">{{ r.rest_label }}</th><td class="num">{{ r.rest.n }}</td><td class="num">{{ r.rest.mean_text }}</td><td class="num">{{ r.rest.up_text }}</td></tr>
+    </tbody>
+  </table>
+  <p class="box-note">t 값 {{ r.t_text }} (웰치 t 검정, 징크스 방향으로 2 이상이면 '근거 있음'). 데이터 {{ first_year }}년~{{ last_date }}.</p>
+</section>
+
+<div class="jx-share" role="group" aria-label="공유">
+  <button type="button" class="jx-button jx-primary" id="jx-copy" data-text="{{ r.title }} 진짜일까? 코스피 데이터 판정: {{ r.verdict.label }}">결과 링크 복사</button>
+  <output id="jx-status" aria-live="polite"></output>
+</div>
+
+<section class="box" aria-labelledby="jx-table">
+  <h2 id="jx-table">{{ r.table.caption }}</h2>
+  <div class="jx-scroll">
+  <table class="data-table">
+    <thead><tr>{% for h in r.table.headers %}<th scope="col"{% if not loop.first %} class="num"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for row in r.table.rows %}<tr{% if loop.index0 in r.table.mark %} class="jx-mark"{% endif %}>{% for c in row %}{% if loop.first %}<th scope="row">{{ c }}</th>{% else %}<td class="num{% if c is startingwith('+') %} jx-up{% elif c is startingwith('-') and c != '-' %} jx-down{% endif %}">{{ c }}</td>{% endif %}{% endfor %}</tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 코스피 일별 데이터가 없습니다. 다음 수집(매일 03시) 뒤에 판정이 표시됩니다.{% else %}데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>이 징크스는 어디서 왔나</h2>
+  <p>{{ r.origin }}</p>
+  <h2>어떻게 검증했나</h2>
+  <p>{{ r.method }} 등락률은 전 거래일(또는 전 기간) 종가 대비 변화율이며 배당은 포함하지 않습니다. 과거 통계일 뿐 투자 권유가 아닙니다.</p>
+  <p class="box-note">출처: 한국은행 경제통계시스템(ECOS) 코스피 종가.{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %}</p>
+</section>
+
+<section class="box" aria-labelledby="jx-others">
+  <h2 id="jx-others">다른 징크스 판정</h2>
+  <ul>{% for o in others %}<li><a href="{{ o.url }}">{{ o.title }}</a> <span class="jx-v jx-v-{{ o.verdict.key }}">{{ o.verdict.label }}</span></li>{% endfor %}</ul>
+</section>
+
+{{ faq([
+  {"q": r.title_topic ~ " 사실인가요?", "a": (r.summary ~ " 그래서 판정은 '" ~ r.verdict.label ~ "'입니다. " ~ r.verdict.text) if has_data else "데이터가 쌓이면 판정이 표시됩니다."},
+  {"q": "판정 기준은 무엇인가요?", "a": "징크스에 해당하는 기간과 나머지의 평균 등락률 차이를 웰치 t 검정으로 비교합니다. 징크스 방향으로 t 값이 2 이상이면 근거 있음, 1~2면 약한 경향, 반대 방향으로 2 이상이면 정반대, 그 밖에는 미신으로 판정합니다."}
+]) }}
+<script src="{{ static('projects/js/jinx-lab.js') }}?v=20261206"></script>
+{% endblock content %}

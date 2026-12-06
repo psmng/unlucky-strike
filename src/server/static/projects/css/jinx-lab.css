@@ -1,0 +1,97 @@
+/* 징크스 연구소: verdict badges and cards, verdict stamp, day luck card, year chips. */
+.jx-up { color: var(--up); }
+.jx-down { color: var(--down); }
+
+.jx-v {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.jx-v-fact { color: var(--accent); background: #fbeaea; }
+.jx-v-lean { color: #8a5a00; background: #fbf3e0; }
+.jx-v-myth { color: #555; background: var(--soft); }
+.jx-v-reverse { color: var(--down); background: #e8eef8; }
+.jx-v-unknown { color: var(--muted); background: var(--paper); }
+
+.jx-score { margin: 12px 0; line-height: 2; }
+
+.jx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.jx-card { display: flex; flex-direction: column; padding: 10px 12px; border: 1px solid var(--line); border-top: 3px solid var(--line); background: var(--paper); }
+.jx-card-fact { border-top-color: var(--accent); }
+.jx-card-lean { border-top-color: #c58f1a; }
+.jx-card-reverse { border-top-color: var(--down); }
+.jx-card p { margin: 0 0 4px; }
+.jx-card-title { margin: 2px 0 4px; padding: 0; border: 0; background: none; font-size: 17px; }
+.jx-card-title a { color: var(--text); text-decoration: none; }
+.jx-card-title a:hover, .jx-card-title a:focus-visible { color: var(--accent); text-decoration: underline; }
+.jx-claim { color: var(--muted); font-size: 13px; }
+.jx-claim-big { margin: 0 0 12px; font-size: 17px; font-style: italic; }
+.jx-card-stat { margin-top: auto !important; font-variant-numeric: tabular-nums; }
+.jx-card-stat strong { font-size: 16px; }
+.jx-card-n { font-size: 12px; }
+
+.jx-today-main { margin: 8px; font-size: 15px; }
+.jx-today p.muted { margin: 0 8px 8px; }
+
+.jx-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-top: 3px solid var(--accent); background: var(--soft); }
+.jx-form-title { flex-basis: 100%; font-weight: 700; }
+.jx-form select { min-height: 40px; padding: 4px 6px; border: 1px solid var(--dark-line); font: inherit; background: var(--paper); }
+
+.jx-button { display: inline-block; min-height: 40px; padding: 9px 14px; border: 1px solid var(--dark-line); background: var(--paper); color: var(--text); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+.jx-primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+.jx-primary:hover, .jx-primary:focus-visible { background: var(--accent-dark); }
+
+.jx-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+
+/* Verdict stamp on the detail page. */
+.jx-verdict { margin: 0 0 14px; padding: 14px 16px; border: 1px solid var(--line); border-left: 6px solid var(--line); background: var(--soft); }
+.jx-verdict p { margin: 0 0 6px; }
+.jx-verdict-label { margin-bottom: 10px !important; }
+.jx-stamp { display: inline-block; padding: 4px 14px; border: 3px double currentColor; font-size: 24px; font-weight: 700; letter-spacing: 2px; transform: rotate(-3deg); }
+.jx-verdict-fact { border-left-color: var(--accent); }
+.jx-verdict-fact .jx-stamp { color: var(--accent); }
+.jx-verdict-lean { border-left-color: #c58f1a; }
+.jx-verdict-lean .jx-stamp { color: #8a5a00; }
+.jx-verdict-myth .jx-stamp, .jx-verdict-unknown .jx-stamp { color: #555; }
+.jx-verdict-reverse { border-left-color: var(--down); }
+.jx-verdict-reverse .jx-stamp { color: var(--down); }
+.jx-verdict-summary { font-variant-numeric: tabular-nums; }
+.jx-mark th, .jx-mark td { background: #fbf3e0; font-weight: 700; }
+.jx-scroll { overflow-x: auto; }
+.jx-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.jx-share output { color: var(--muted); font-size: 13px; }
+
+/* Day page. */
+.jx-luck { margin: 12px 0 10px; padding: 14px 16px; border: 1px solid var(--line); border-top: 4px solid var(--accent); background: var(--paper); }
+.jx-luck-bad { border-top-color: var(--down); }
+.jx-luck p { margin: 0; }
+.jx-luck-kicker { color: var(--muted); font-size: 13px; }
+.jx-luck-title { margin: 2px 0 10px !important; font-size: 24px; font-weight: 700; }
+.jx-luck-good .jx-luck-title { color: var(--accent); }
+.jx-luck-bad .jx-luck-title { color: var(--down); }
+.jx-luck-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; margin: 0; }
+.jx-luck-list div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px dotted var(--line); }
+.jx-luck-list dt { color: var(--muted); }
+.jx-luck-list dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.jx-years { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px; padding: 8px; }
+.jx-year { padding: 4px 6px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; font-size: 13px; }
+.jx-year-up { border-left: 4px solid var(--up); color: var(--up); }
+.jx-year-down { border-left: 4px solid var(--down); color: var(--down); }
+.jx-year b { color: var(--text); }
+.jx-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px; padding: 8px; }
+.jx-days a { padding: 4px 0; border: 1px solid var(--line); text-align: center; }
+.jx-days a[aria-current] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.jx-pager { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 12px; font-weight: 700; }
+
+@media (max-width: 760px) {
+  .jx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .jx-grid, .jx-two, .jx-luck-list { grid-template-columns: minmax(0, 1fr); }
+}
+.jx-form label { display: inline; margin: 0; font-weight: 400; }
+.jx-form select { width: auto; }

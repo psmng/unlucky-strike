@@ -5,6 +5,7 @@ pub mod finance;
 pub mod gallery;
 pub mod home;
 pub mod ipo;
+pub mod jinx;
 pub mod markets;
 pub mod products;
 pub mod projects;
@@ -61,6 +62,9 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "saju_type" => saju::kind(app, req).await,
         "birth_economy" => birth::index(app, req).await,
         "birth_economy_year" => birth::year(app, req).await,
+        "jinx_lab" => jinx::index(app, req).await,
+        "jinx_detail" => jinx::detail(app, req).await,
+        "jinx_day" => jinx::day(app, req).await,
         "interest_rates" => rates::page(app, req).await,
         "ipo" => ipo::index(app, req).await,
         "ipo_detail" => ipo::detail(app, req).await,
