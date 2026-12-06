@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}평수 계산기 - 제곱미터(㎡) 평 변환, 아파트 평형, 전용률{% endblock title %}
+{% block meta %}
+<meta name="description" content="제곱미터(㎡)를 평으로, 평을 ㎡로 바로 바꾸는 평수 계산기입니다. 전용면적 59㎡·84㎡가 몇 평형인지, 공급면적과 전용률까지 아파트 면적을 한 번에 확인하세요.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("평수 계산기", "제곱미터(㎡)를 평으로, 평을 ㎡로 바로 바꾸는 평수 계산기입니다. 전용면적 59㎡·84㎡가 몇 평형인지, 공급면적과 전용률까지 아파트 면적을 한 번에 확인하세요.", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>평수 계산기</h1>
+<p>㎡와 평을 서로 바꾸고, 전용면적과 공급면적으로 아파트 평형과 전용률을 계산합니다. 1평은 약 3.3058㎡입니다.</p>
+
+<section class="everyday-grid" aria-label="평수 변환">
+  <article class="everyday-calculator">
+    <h3>㎡ → 평</h3>
+    <p>제곱미터 면적을 평으로 바꿉니다.</p>
+    <div class="everyday-fields">
+      <label class="everyday-field" for="py-m2">면적 (㎡)
+        <input id="py-m2" type="number" min="0" step="any" value="84" inputmode="decimal">
+      </label>
+    </div>
+    <output id="py-m2-result" class="everyday-result" aria-live="polite"></output>
+  </article>
+  <article class="everyday-calculator">
+    <h3>평 → ㎡</h3>
+    <p>평 면적을 제곱미터로 바꿉니다.</p>
+    <div class="everyday-fields">
+      <label class="everyday-field" for="py-pyeong">면적 (평)
+        <input id="py-pyeong" type="number" min="0" step="any" value="34" inputmode="decimal">
+      </label>
+    </div>
+    <output id="py-pyeong-result" class="everyday-result" aria-live="polite"></output>
+  </article>
+  <article class="everyday-calculator">
+    <h3>평형과 전용률</h3>
+    <p>분양 공고의 전용면적과 공급면적을 넣습니다.</p>
+    <div class="everyday-fields">
+      <label class="everyday-field" for="py-exclusive">전용면적 (㎡)
+        <input id="py-exclusive" type="number" min="0" step="any" value="84.97" inputmode="decimal">
+      </label>
+      <label class="everyday-field" for="py-supply">공급면적 (㎡)
+        <input id="py-supply" type="number" min="0" step="any" value="112.4" inputmode="decimal">
+      </label>
+    </div>
+    <output id="py-type-result" class="everyday-result" aria-live="polite"></output>
+  </article>
+</section>
+
+<p class="everyday-note">1평 = 400/121㎡(약 3.305785㎡)로 계산합니다. 길이·무게·온도 등 다른 단위는 <a href="{{ url('unit_converter') }}">단위 변환기</a>에서 바꿀 수 있습니다. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">평수 계산법</h2>
+  <p><strong>평 = ㎡ × 0.3025</strong>, <strong>㎡ = 평 × 3.3058</strong>입니다. 1평은 사방 6자(약 1.818m)인 정사각형의 넓이로, 400/121㎡입니다.
+  2007년부터 법정 단위는 ㎡라 분양 공고와 등기부에는 ㎡만 적지만, 거래 현장에서는 여전히 평으로 많이 말합니다.</p>
+
+  <h2>전용면적, 공급면적, 평형</h2>
+  <ul>
+    <li><strong>전용면적</strong>: 현관문 안쪽, 가족이 단독으로 쓰는 공간(방, 거실, 주방, 화장실). 발코니(서비스 면적)는 들어가지 않습니다.</li>
+    <li><strong>공급면적</strong>: 전용면적 + 주거 공용면적(계단, 복도, 엘리베이터 홀).</li>
+    <li><strong>평형</strong>: 흔히 "34평형"이라고 할 때는 공급면적을 평으로 바꾼 값입니다.</li>
+    <li><strong>전용률</strong>: 전용면적 ÷ 공급면적 × 100. 아파트는 보통 75~80%, 오피스텔은 50% 안팎입니다.</li>
+  </ul>
+
+  <h2>아파트 전용면적별 평수</h2>
+  <table class="data-table">
+    <thead><tr><th>전용면적</th><th>전용 평수</th><th>통상 평형 (공급면적 기준)</th></tr></thead>
+    <tbody>
+      <tr><td>59㎡</td><td>17.85평</td><td>24~25평형</td></tr>
+      <tr><td>74㎡</td><td>22.39평</td><td>29~30평형</td></tr>
+      <tr><td>84㎡</td><td>25.41평</td><td>33~34평형</td></tr>
+      <tr><td>101㎡</td><td>30.55평</td><td>39~40평형</td></tr>
+      <tr><td>114㎡</td><td>34.48평</td><td>43~45평형</td></tr>
+    </tbody>
+  </table>
+  <p>평형은 단지마다 공용면적이 달라 같은 전용 84㎡라도 32~35평형까지 차이가 납니다. 정확한 값은 분양 공고나 건축물대장의 공급면적으로 위 계산기에서 확인하세요.</p>
+
+  <h2>평 ↔ ㎡ 환산표</h2>
+  <table class="data-table">
+    <thead><tr><th>평</th><th>㎡</th></tr></thead>
+    <tbody>
+      <tr><td>10평</td><td>33.06㎡</td></tr>
+      <tr><td>15평</td><td>49.59㎡</td></tr>
+      <tr><td>18평</td><td>59.50㎡</td></tr>
+      <tr><td>20평</td><td>66.12㎡</td></tr>
+      <tr><td>24평</td><td>79.34㎡</td></tr>
+      <tr><td>25평</td><td>82.64㎡</td></tr>
+      <tr><td>30평</td><td>99.17㎡</td></tr>
+      <tr><td>32평</td><td>105.79㎡</td></tr>
+      <tr><td>34평</td><td>112.40㎡</td></tr>
+      <tr><td>40평</td><td>132.23㎡</td></tr>
+      <tr><td>45평</td><td>148.76㎡</td></tr>
+      <tr><td>50평</td><td>165.29㎡</td></tr>
+      <tr><td>60평</td><td>198.35㎡</td></tr>
+    </tbody>
+  </table>
+</section>
+{{ faq([
+  {"q": "1평은 몇 제곱미터인가요?", "a": "1평은 400/121㎡, 약 3.3058㎡입니다. 반대로 1㎡는 약 0.3025평입니다. ㎡를 평으로 바꿀 때는 0.3025를 곱하거나 3.3058로 나누면 됩니다."},
+  {"q": "84㎡는 몇 평인가요?", "a": "전용면적 84㎡는 약 25.4평입니다. 다만 흔히 말하는 '34평형'은 공용면적을 더한 공급면적(약 110~115㎡)을 평으로 바꾼 값입니다."},
+  {"q": "59㎡는 몇 평형인가요?", "a": "전용 59㎡는 약 17.8평이고, 공급면적 기준으로는 보통 24~25평형으로 부릅니다."},
+  {"q": "평수를 계산할 때 발코니도 포함되나요?", "a": "아니요. 발코니는 서비스 면적이라 전용면적과 공급면적 어디에도 들어가지 않습니다. 그래서 발코니를 확장한 집은 실제 쓰는 면적이 전용면적보다 넓습니다."},
+  {"q": "전용률은 어떻게 계산하나요?", "a": "전용면적을 공급면적으로 나눈 뒤 100을 곱합니다. 전용 84.97㎡, 공급 112.4㎡이면 전용률은 약 75.6%입니다. 오피스텔은 공급면적 대신 계약면적(전용 + 공용 전체)으로 계산하는 경우가 많습니다."}
+]) }}
+<script src="{{ static('projects/js/pyeong-calculator.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}중도상환수수료 계산기 - 대출 조기상환 수수료와 면제 시점{% endblock title %}
+{% block meta %}
+<meta name="description" content="대출 실행일, 만기일, 상환일과 수수료율을 넣으면 은행 공식(상환금액 × 수수료율 × 잔존일수 ÷ 대출기간, 최대 3년)으로 중도상환수수료와 면제되는 날짜를 계산합니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("중도상환수수료 계산기", "대출 실행일, 만기일, 상환일과 수수료율을 넣으면 은행 공식(상환금액 × 수수료율 × 잔존일수 ÷ 대출기간, 최대 3년)으로 중도상환수수료와 면제되는 날짜를 계산합니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>중도상환수수료 계산기</h1>
+<p>대출을 만기 전에 갚을 때 내는 중도상환수수료를 은행 계산식으로 계산하고, 수수료가 사라지는 날짜를 알려 줍니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="중도상환수수료 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field" for="pf-start">대출 실행일
+      <input id="pf-start" type="date" value="2025-06-01">
+    </label>
+    <label class="everyday-field" for="pf-end">대출 만기일
+      <input id="pf-end" type="date" value="2055-06-01">
+    </label>
+    <label class="everyday-field" for="pf-date">상환 예정일
+      <input id="pf-date" type="date">
+    </label>
+    <label class="everyday-field" for="pf-amount">중도상환 금액 (원)
+      <input id="pf-amount" type="number" min="0" step="1" value="100000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="pf-rate">수수료율 (%)
+      <input id="pf-rate" type="number" min="0" max="5" step="0.01" value="0.75" inputmode="decimal">
+    </label>
+    <label class="everyday-field" for="pf-original">최초 대출금 (원, 담보대출 10% 면제용)
+      <input id="pf-original" type="number" min="0" step="1" value="0" inputmode="numeric">
+    </label>
+  </div>
+  <p id="pf-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>수수료 계산 기간</dt><dd id="pf-period">-</dd></div>
+    <div><dt>잔존 일수</dt><dd id="pf-remaining">-</dd></div>
+    <div><dt>수수료 부과 대상 금액</dt><dd id="pf-base">-</dd></div>
+    <div class="result-strong"><dt>예상 중도상환수수료</dt><dd id="pf-fee">-</dd></div>
+    <div><dt>수수료 면제일</dt><dd id="pf-free">-</dd></div>
+  </dl>
+</section>
+
+<p class="everyday-note">일반적인 은행 계산식으로 만든 추정치입니다. 실제 수수료율, 면제 한도, 기간 산정은 대출 약정서와 은행 앱의 중도상환 조회에서 확인하세요. 상환 금액별 월 상환액은 <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>에서 계산할 수 있습니다. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">중도상환수수료 계산식</h2>
+  <p><strong>중도상환수수료 = 중도상환 금액 × 수수료율 × 잔존일수 ÷ 대출기간</strong></p>
+  <ul>
+    <li><strong>대출기간</strong>: 대출 실행일부터 만기일까지의 일수. 3년을 넘으면 3년으로 봅니다.</li>
+    <li><strong>잔존일수</strong>: 상환일부터 대출기간 끝(실행일 + 3년 또는 만기일)까지 남은 일수.</li>
+    <li>그래서 대출 후 시간이 지날수록 수수료가 줄고, <strong>3년이 지나면 0원</strong>이 됩니다.</li>
+    <li>주택담보대출 등 부동산담보대출은 보통 <strong>해마다 최초 대출금의 10%까지</strong> 수수료 없이 갚을 수 있습니다(쓰지 않은 한도는 이월되지 않음).</li>
+  </ul>
+
+  <h2>2025년 1월 수수료 개편</h2>
+  <p>금융위원회 지침에 따라 2025년 1월 13일 이후 새로 받은 대출부터는 은행이 자금 운용 손실, 행정 비용 같은 실제 비용만 수수료에 반영합니다. 그 결과 수수료율이 크게 내려갔습니다.
+  예를 들어 KB국민은행은 2026년 1월 1일 이후 실행한 대출에 주택담보대출 변동금리 0.55%, 고정금리 0.75%, 신용대출 변동 0.11%, 고정 0.18%를 적용합니다(2026년 7월 은행 안내 기준).
+  2025년 1월 12일 이전 대출은 계약 당시 수수료율(주택담보 1.2~1.4% 안팎)이 그대로 적용됩니다.</p>
+  <table class="data-table">
+    <thead><tr><th>예시 (1억 원, 고정 0.75%, 30년 만기)</th><th>수수료</th></tr></thead>
+    <tbody>
+      <tr><td>실행 후 6개월에 상환</td><td>약 625,000원</td></tr>
+      <tr><td>실행 후 1년에 상환</td><td>약 500,000원</td></tr>
+      <tr><td>실행 후 2년에 상환</td><td>약 250,000원</td></tr>
+      <tr><td>실행 후 3년 이후 상환</td><td>0원</td></tr>
+    </tbody>
+  </table>
+
+  <h2>갚는 게 이득일까</h2>
+  <p>남은 기간 아끼는 이자가 수수료보다 크면 지금 갚는 편이 유리합니다. 금리 4%인 대출 1억 원을 1년 일찍 갚으면 1년에 약 400만 원의 이자를 아끼는 반면, 위 예시의 수수료는 50만 원이므로 대부분 바로 갚는 편이 낫습니다. 다만 비상자금은 남겨 두세요.</p>
+</section>
+{{ faq([
+  {"q": "중도상환수수료는 어떻게 계산하나요?", "a": "중도상환 금액 × 수수료율 × 잔존일수 ÷ 대출기간입니다. 대출기간이 3년을 넘으면 3년으로 보므로, 실행 후 3년이 지나면 수수료가 없습니다."},
+  {"q": "중도상환수수료가 면제되는 경우는?", "a": "대출 실행 후 3년이 지난 경우, 부동산담보대출에서 매년 최초 대출금의 10% 이내로 갚는 경우, 그리고 일부 정책대출(예: 버팀목 전세자금대출)처럼 상품 자체가 면제인 경우입니다. 은행마다 조건이 다르니 약정서를 확인하세요."},
+  {"q": "2025년 이전에 받은 대출도 수수료가 내려가나요?", "a": "아니요. 인하된 수수료율은 2025년 1월 13일 이후 새로 체결한 대출에 적용됩니다. 그 전에 받은 대출은 계약 당시 수수료율이 만기까지 유지됩니다. 다른 은행 대출로 갈아타면 새 수수료율을 적용받을 수 있습니다."},
+  {"q": "수수료율은 어디서 확인하나요?", "a": "대출 약정서, 은행 앱의 대출 상세 또는 중도상환 조회 화면, 은행연합회 소비자포털의 중도상환수수료 비교공시에서 확인할 수 있습니다."},
+  {"q": "일부만 갚아도 수수료가 붙나요?", "a": "네. 일부 상환도 갚는 금액만큼 수수료가 붙습니다. 담보대출의 연 10% 면제 한도 안이라면 수수료가 없으므로, 최초 대출금을 입력하면 면제 금액을 뺀 수수료를 계산합니다."}
+]) }}
+<script src="{{ static('projects/js/prepayment-fee-calculator.js') }}"></script>
+{% endblock %}

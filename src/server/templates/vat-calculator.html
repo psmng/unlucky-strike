@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}부가세 계산기 - 부가세 포함·별도, 공급가액, 간이과세자 납부세액{% endblock title %}
+{% block meta %}
+<meta name="description" content="공급가액에서 부가세 10%와 합계를, 부가세 포함 금액에서 공급가액을 바로 계산합니다. 일반과세자와 간이과세자(업종별 부가가치율) 부가세 납부세액도 계산하는 무료 부가세 계산기입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("부가세 계산기", "공급가액에서 부가세 10%와 합계를, 부가세 포함 금액에서 공급가액을 바로 계산합니다. 일반과세자와 간이과세자(업종별 부가가치율) 부가세 납부세액도 계산하는 무료 부가세 계산기입니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>부가세 계산기</h1>
+<p>부가세 별도 금액(공급가액)과 부가세 포함 금액(합계) 사이를 바로 변환하고, 사업자 유형별 부가세 납부세액을 추정합니다.</p>
+
+<section class="everyday-grid" aria-label="부가세 변환">
+  <article class="everyday-calculator">
+    <h3>공급가액 → 부가세 포함</h3>
+    <p>부가세 별도 금액에 10%를 더합니다.</p>
+    <div class="everyday-fields">
+      <label class="everyday-field" for="vat-supply">공급가액 (원)
+        <input id="vat-supply" type="number" min="0" step="1" value="100000" inputmode="numeric">
+      </label>
+    </div>
+    <output id="vat-supply-result" class="everyday-result" aria-live="polite"></output>
+  </article>
+  <article class="everyday-calculator">
+    <h3>합계 → 공급가액·부가세</h3>
+    <p>부가세 포함 금액을 1.1로 나눠 공급가액과 부가세로 나눕니다.</p>
+    <div class="everyday-fields">
+      <label class="everyday-field" for="vat-total">합계 금액 (원)
+        <input id="vat-total" type="number" min="0" step="1" value="110000" inputmode="numeric">
+      </label>
+    </div>
+    <output id="vat-total-result" class="everyday-result" aria-live="polite"></output>
+  </article>
+  <article class="everyday-calculator">
+    <h3>일반과세자 납부세액</h3>
+    <p>매출세액에서 매입세액을 뺍니다. 금액은 부가세 별도(공급가액) 기준입니다.</p>
+    <div class="everyday-fields">
+      <label class="everyday-field" for="vat-sales">매출 공급가액
+        <input id="vat-sales" type="number" min="0" step="1" value="30000000" inputmode="numeric">
+      </label>
+      <label class="everyday-field" for="vat-purchase">매입 공급가액
+        <input id="vat-purchase" type="number" min="0" step="1" value="12000000" inputmode="numeric">
+      </label>
+    </div>
+    <output id="vat-general-result" class="everyday-result" aria-live="polite"></output>
+  </article>
+</section>
+
+<section class="everyday-calculator wide-calculator" aria-label="간이과세자 부가세 납부세액">
+  <h3>간이과세자 납부세액</h3>
+  <div class="everyday-fields">
+    <label class="everyday-field" for="simple-industry">업종
+      <select id="simple-industry">
+        <option value="15">소매업, 음식점업, 재생용 재료수집·판매업 (15%)</option>
+        <option value="20">제조업, 농업·임업·어업, 소화물 전문 운송업 (20%)</option>
+        <option value="25">숙박업 (25%)</option>
+        <option value="30" selected>건설업, 운수·창고업, 정보통신업, 그 밖의 서비스업 (30%)</option>
+        <option value="40">금융·보험, 전문·과학·기술서비스, 사업시설관리·임대서비스, 부동산 관련 서비스, 부동산임대업 (40%)</option>
+      </select>
+    </label>
+    <label class="everyday-field" for="simple-sales">1년 매출 (부가세 포함, 원)
+      <input id="simple-sales" type="number" min="0" step="1" value="60000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="simple-purchase">1년 세금계산서·카드 매입 (부가세 포함, 원)
+      <input id="simple-purchase" type="number" min="0" step="1" value="20000000" inputmode="numeric">
+    </label>
+  </div>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>납부세액 (매출 × 부가가치율 × 10%)</dt><dd id="simple-gross">-</dd></div>
+    <div><dt>매입세금계산서 등 수취 세액공제 (매입 × 0.5%)</dt><dd id="simple-credit">-</dd></div>
+    <div class="result-strong"><dt>예상 납부할 부가세</dt><dd id="simple-net">-</dd></div>
+  </dl>
+  <p id="simple-note" class="loan-detail"></p>
+</section>
+
+<p class="everyday-note">부가가치세법 기준 추정치이며 신용카드매출전표 발행세액공제, 의제매입세액공제, 가산세 등은 반영하지 않았습니다. 실제 신고는 홈택스나 세무 대리인을 통해 확인하세요. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">부가세 계산 공식</h2>
+  <table class="data-table">
+    <thead><tr><th>구하는 값</th><th>공식</th><th>예시</th></tr></thead>
+    <tbody>
+      <tr><td>부가세</td><td>공급가액 × 10%</td><td>100,000원 → 10,000원</td></tr>
+      <tr><td>합계(부가세 포함)</td><td>공급가액 × 1.1</td><td>100,000원 → 110,000원</td></tr>
+      <tr><td>공급가액</td><td>합계 ÷ 1.1</td><td>55,000원 → 50,000원</td></tr>
+      <tr><td>합계에 든 부가세</td><td>합계 − 공급가액 (≈ 합계 ÷ 11)</td><td>55,000원 → 5,000원</td></tr>
+    </tbody>
+  </table>
+  <p>세금계산서에서는 공급가액과 세액을 원 단위로 적고, 1원 미만은 버리는 것이 일반적입니다. 합계에서 거꾸로 나눌 때는 공급가액을 반올림하고 나머지를 세액으로 두어 합계가 정확히 맞도록 계산했습니다.</p>
+
+  <h2>일반과세자와 간이과세자</h2>
+  <table class="data-table">
+    <thead><tr><th>구분</th><th>일반과세자</th><th>간이과세자</th></tr></thead>
+    <tbody>
+      <tr><td>대상</td><td>간이과세자가 아닌 개인사업자, 모든 법인</td><td>직전 연도 매출(공급대가)이 1억 400만 원 미만인 개인사업자 (부동산임대업·과세유흥장소는 4,800만 원 미만)</td></tr>
+      <tr><td>납부세액</td><td>매출세액 − 매입세액</td><td>매출 × 업종별 부가가치율 × 10% − 매입 × 0.5%</td></tr>
+      <tr><td>신고</td><td>1년 2번 (1월, 7월)</td><td>1년 1번 (1월)</td></tr>
+      <tr><td>납부 면제</td><td>없음</td><td>해당 연도 매출 4,800만 원 미만이면 납부의무 면제</td></tr>
+      <tr><td>환급</td><td>매입세액이 더 크면 환급</td><td>환급 없음</td></tr>
+    </tbody>
+  </table>
+  <p>간이과세 기준금액은 2024년 7월 1일부터 8,000만 원에서 1억 400만 원으로 올랐습니다. 업종별 부가가치율은 부가가치세법 시행령 제111조를 따릅니다.</p>
+</section>
+{{ faq([
+  {"q": "부가세 포함 금액에서 부가세만 빼려면 어떻게 하나요?", "a": "합계 금액을 1.1로 나누면 공급가액이고, 합계에서 공급가액을 빼면 부가세입니다. 예를 들어 110,000원은 공급가액 100,000원, 부가세 10,000원입니다. 위 계산기의 '합계 → 공급가액·부가세' 칸에 넣으면 바로 나옵니다."},
+  {"q": "부가세 10%를 합계 × 10%로 계산하면 안 되나요?", "a": "안 됩니다. 부가세는 공급가액의 10%이므로 합계에 10%를 곱하면 실제보다 크게 나옵니다. 합계에 든 부가세는 합계의 약 1/11(9.09%)입니다."},
+  {"q": "간이과세자 부가세는 어떻게 계산하나요?", "a": "매출(부가세 포함) × 업종별 부가가치율 × 10%에서, 세금계산서나 신용카드로 받은 매입금액의 0.5%를 뺍니다. 음식점(부가가치율 15%) 매출 6,000만 원, 매입 2,000만 원이면 900,000원 − 100,000원 = 800,000원입니다."},
+  {"q": "간이과세자 납부 면제 기준은 얼마인가요?", "a": "해당 과세기간(1년)의 매출이 4,800만 원 미만이면 부가세 납부의무가 면제됩니다. 신고는 해야 합니다."},
+  {"q": "부가세 신고 기간은 언제인가요?", "a": "일반과세자 개인사업자는 1기(1~6월)를 7월 25일까지, 2기(7~12월)를 다음 해 1월 25일까지 신고합니다. 간이과세자는 1년치를 다음 해 1월 25일까지 신고합니다. 법인은 분기마다 신고합니다."}
+]) }}
+<script src="{{ static('projects/js/vat-calculator.js') }}"></script>
+{% endblock %}

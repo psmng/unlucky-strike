@@ -120,6 +120,10 @@ async fn site_end_to_end() {
         "/projects/regex-tester/",
         "/projects/lotto-number-generator/",
         "/projects/webcam-test/",
+        "/projects/age-calculator/",
+        "/projects/vat-calculator/",
+        "/projects/pyeong-calculator/",
+        "/projects/prepayment-fee-calculator/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");
@@ -149,6 +153,7 @@ async fn site_end_to_end() {
         "/projects/salary-calculator/<",
         "/projects/lotto-number-generator/<",
         "/projects/webcam-test/<",
+        "/projects/vat-calculator/<",
         "/projects/etf/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");

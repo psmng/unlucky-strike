@@ -46,7 +46,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "calculators",
         title: "계산기",
-        description: "연봉 실수령액, 대출 이자, 퇴직금, 주휴수당, 적금 이자, 날짜, 퍼센트, BMI 계산과 단위 변환을 바로 할 수 있는 무료 계산기 모음입니다.",
+        description: "연봉 실수령액, 대출 이자, 중도상환수수료, 부가세, 퇴직금, 주휴수당, 적금 이자, 만 나이, 평수, 퍼센트, BMI 계산을 바로 할 수 있는 무료 계산기 모음입니다.",
         tools: &[
             popular(tool("date_calculator", "날짜 계산기", "D-day, 근속일수, 만 나이", "디데이 d-day 날짜 일수 근속 만나이 나이 기념일")),
             popular(tool("loan_calculator", "대출 이자 계산기", "월 상환금과 총 이자", "대출 이자 원리금 균등 상환 주택담보 신용대출")),
@@ -66,6 +66,30 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "주휴수당 최저임금 최저시급 시급 알바 월급 주급 2027",
             )),
             new(tool("severance_calculator", "퇴직금 계산기", "평균임금과 퇴직금", "퇴직금 평균임금 재직일수 퇴직 계산")),
+            new(tool(
+                "age_calculator",
+                "만 나이 계산기",
+                "만 나이, 연 나이, 띠",
+                "만나이 만 나이 나이 계산 연나이 띠 생일 국민연금 수령 나이",
+            )),
+            new(tool(
+                "vat_calculator",
+                "부가세 계산기",
+                "공급가액, 간이과세 납부세액",
+                "부가세 부가가치세 공급가액 vat 간이과세자 일반과세자 10%",
+            )),
+            new(tool(
+                "pyeong_calculator",
+                "평수 계산기",
+                "㎡ 평 변환, 아파트 평형",
+                "평수 평 제곱미터 ㎡ 면적 아파트 평형 전용면적 공급면적 전용률",
+            )),
+            new(tool(
+                "prepayment_fee_calculator",
+                "중도상환수수료 계산기",
+                "대출 조기상환 수수료",
+                "중도상환수수료 중도상환 조기상환 대출 수수료 면제 3년",
+            )),
             new(tool("savings_calculator", "적금 이자 계산기", "예금·적금 세후 이자", "적금 예금 이자 단리 복리 월복리 이자소득세 만기")),
         ],
     },
