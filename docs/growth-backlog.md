@@ -4,7 +4,7 @@
 운영 서버에서 확인해야 하는 추정입니다. 처리하면 이 파일에서 지우거나 체크합니다.
 
 ## P0: 트래픽/수익을 직접 막고 있는 것
-- [ ] **robots.txt가 구글, 네이버(Yeti), 다음을 제외한 모든 크롤러를 차단** (확인함, `main/templates/robots.txt`).
+- [ ] **robots.txt가 구글, 네이버(Yeti), 다음을 제외한 모든 크롤러를 차단** (확인함, `src/server/templates/robots.txt`).
       Bing(Bingbot)과 그 결과를 쓰는 서비스, AdSense 외 광고 크롤러 등이 막혀 있습니다. 의도된 것인지 Jo 확인 후
       `User-Agent: *` 허용 + 민감 경로만 Disallow로 바꾸는 것을 권장.
 - [ ] **개인정보처리방침 페이지 없음** (확인함). AdSense와 GA 사용 시 필요. `home` 앱에 `/privacy/` 추가 + 푸터 링크.
@@ -27,12 +27,12 @@
 
 ## P1: 성능
 - [x] Nginx에 gzip, 정적 파일 `Cache-Control`/`expires` 설정 없음 (확인함, `src/nginx/nginx.conf`).
-- [ ] 정적 파일 캐시 무효화(파일명 해시) 없음. 지금은 CSS/JS 1일, 이미지 30일 캐시. `ManifestStaticFilesStorage` 도입 검토(캐시 헤더와 함께).
+- [ ] 정적 파일 캐시 무효화(파일명 해시) 없음. 지금은 CSS/JS 1일, 이미지 30일 캐시. `static()` 함수에 `?v=<파일 해시>` 붙이기 검토(캐시 헤더와 함께).
 - [ ] 모바일 Lighthouse 기준선 측정 (확인 필요).
 
 ## P2: 안정성/보안
-- [ ] CI 테스트 워크플로 없음. `master` 머지 시 바로 배포되므로 PR에서 `manage.py test`를 돌리는 GitHub Actions 추가 권장.
-- [ ] 배포 스크립트가 `migrate`를 실행하지 않음 (확인함, `.github/workflows/deploy.yml`).
-- [ ] `DEBUG` 기본값 1, `SECRET_KEY` 기본값 `dev` (확인함). 운영 `.env.prod`에서 덮어쓰는지 확인 필요. 기본값을 안전하게 바꾸는 것 권장.
+- [x] CI 테스트 워크플로 없음. → `.github/workflows/ci.yml` (fmt, cargo test + Postgres 통합 테스트, 템플릿 확인) 추가(Rust 전환, 2026-12-06).
+- [x] 배포 스크립트가 `migrate`를 실행하지 않음. → Rust 전환 후 배포가 `unluckystrike migrate`를 자동 실행, 배포 전 pg_dump 백업.
+- [ ] `SECRET_KEY` 기본값 `dev` (Rust 서버는 운영에서 설정 안 되어 있으면 경고 로그). 운영 `.env.prod`에 있는지 확인 필요. `DEBUG` 기본값은 0으로 바뀜.
 - [ ] `docker-compose.dev.yml`에 DB 비밀번호가 평문 커밋됨 (확인함). 운영과 같은 값이면 교체 필요.
-- [ ] Django가 `static()`으로 static/media URL도 등록 (확인함). 운영은 Nginx가 먼저 처리하므로 영향은 작지만 `DEBUG`일 때만 추가하는 게 일반적.
+- [x] 앱이 static/media를 직접 서빙. → Rust 서버는 `DEBUG`(또는 `SERVE_FILES=1`)일 때만 서빙, 운영은 Nginx.

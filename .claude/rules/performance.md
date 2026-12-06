@@ -1,7 +1,7 @@
 ---
 paths:
-  - "src/unluckystrike/**/templates/**"
-  - "src/unluckystrike/**/static/**"
+  - "src/server/templates/**"
+  - "src/server/static/**"
   - "src/nginx/**"
 ---
 # 성능 규칙

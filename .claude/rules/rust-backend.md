@@ -1,0 +1,27 @@
+---
+paths:
+  - "src/server/src/**"
+  - "src/server/migrations/**"
+  - "src/server/tests/**"
+---
+# Rust 백엔드 규칙
+
+- 라우트는 `src/routes.rs`의 `ROUTES` 한 곳에서 관리합니다. 이름은 snake_case(`date_calculator`), 경로는 kebab-case 끝 슬래시
+  (`projects/date-calculator/`). 순서대로 매칭하므로 `projects/<project>` 캐치올보다 **위에** 고정 경로를 넣습니다.
+  끝 슬래시가 빠진 요청은 Django의 APPEND_SLASH처럼 301로 보냅니다.
+- 핸들러 연결은 `src/handlers/mod.rs`의 이름 매칭. 템플릿만 그리는 도구 페이지는 `handlers/projects.rs`의 `static_template`에 추가.
+- `projects/`로 시작하고 인자가 없는 경로는 사이트맵에 자동 포함됩니다(`project_sitemap_routes`). 색인되면 안 되는 페이지는 `projects/api/` 아래에.
+- 템플릿에는 `app::render(&state, &req, "<file>.html", ctx).await`로 그리고, 공통 값(canonical, 메뉴, 사용자, csrf)은 `base_context`가 채웁니다.
+- DB: sqlx 런타임 쿼리(`sqlx::query`, `query_as`)에 `$1` 바인딩만 씁니다. 문자열에 값을 이어 붙이지 않습니다.
+  목록은 JOIN이나 `ANY($1)` 한 번으로 묶어 N+1을 피합니다(라즈베리파이라 쿼리 비용이 큽니다).
+- 스키마 변경은 `migrations/NNNN_<what>.sql` 새 파일로. 배포가 `unluckystrike migrate`를 자동 실행합니다. 적용된 파일은 고치지 않습니다.
+- POST 폼은 `req.form()`(CSRF 확인 포함)을 씁니다. 관리 기능은 `handlers/admin.rs`의 리소스 정의에 필드를 추가합니다.
+- 외부 API: `jobs::http_client()`(타임아웃 설정됨)를 쓰고, 실패는 화면 상태로 바꿉니다. 가짜 데이터로 대체하지 않습니다.
+- 비밀값은 `config.rs`에서 환경변수로 읽고 코드·로그·에러 메시지에 출력하지 않습니다. 새 변수는 PR 본문에 이름만 적습니다.
+- 주기 작업은 `jobs/`에 함수로 만들고 `jobs/scheduler.rs`에 등록, `main.rs`에 수동 실행 명령도 둡니다.
+- 패닉 대신 `anyhow::Result`/`AppError`로 돌려 500 페이지가 나오게 합니다.
+
+## 테스트
+- 순수 로직(파서, 날짜, 라우트)은 모듈 안 `#[cfg(test)]` 단위 테스트. 외부 네트워크 호출 금지(응답 JSON 문자열로 파서만 검증).
+- 페이지/폼은 `tests/site.rs` 통합 테스트(`TEST_DATABASE_URL` 필요, 없으면 건너뜀)에 경로와 확인 내용을 추가합니다.
+- 실행: `cd src/server && cargo fmt && cargo test` (+ `cargo run -- check-templates`).

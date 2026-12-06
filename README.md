@@ -1,506 +1,190 @@
 # Unlucky Strike
 
-Unlucky Strike is a Django-based technology blog and personal project
-showcase. It combines long-form blog posts, image galleries, project pages,
-ETF/dividend data, and static informational pages in one server-rendered web
-application.
+Unlucky Strike (https://unluckystrike.com) is a technology blog, photo gallery
+and collection of free web tools (calculators, converters, games, an
+ETF/dividend and macro finance dashboard). It is one server-rendered Rust web
+service backed by PostgreSQL. It replaced the original Django application in
+December 2026 with the same URLs, pages and database tables.
 
 ## Contents
 
 - [Features](#features)
 - [Architecture](#architecture)
-- [Technology stack](#technology-stack)
 - [Repository structure](#repository-structure)
-- [Development setup](#development-setup)
+- [Development](#development)
 - [Production deployment](#production-deployment)
 - [Configuration](#configuration)
+- [Finance data jobs](#finance-data-jobs)
 - [Operations](#operations)
-- [Testing and maintenance](#testing-and-maintenance)
 - [Security notes](#security-notes)
 
 ## Features
 
-- **Home**: Static pages such as About and Contact.
-- **Blog**: Categorized posts, rich-text editing, file uploads, comments, and
-  draft/published states.
-- **Gallery**: Galleries, ordered photos, tags, likes, and comments.
-- **Projects**: Project pages and ETF, dividend, and currency data.
-- **Finance dashboard**: Recent DART disclosures through OpenDART when an API
-  key is configured; other market feeds require their own providers.
-- **Administration**: Django Admin for managing users and application data.
-- **SEO and API documentation**: Sitemap, `robots.txt`, `ads.txt`, Swagger UI,
-  and ReDoc.
-- **Observability**: Grafana is available in the development Compose stack.
-- **Production delivery**: Docker Compose, Nginx, Gunicorn, PostgreSQL, and
-  Let's Encrypt certificates issued through the AWS Route 53 DNS challenge.
+- **Home**: home portal, About, Contact, Privacy, `/tools/` catalog and site search.
+- **Blog**: categorized posts, rich-text content, file attachments, comments
+  (with CSRF and a honeypot), draft/published states.
+- **Gallery**: galleries, ordered photos, tags, likes, comments and a JSON photo API.
+- **Projects**: client-side tools (date, loan, character counter, games,
+  webcam test, ...), ETF/dividend pages, system monitoring.
+- **Finance dashboard**: OpenDART disclosures and IPO calendar, ETF dividend
+  dates, Bank of Korea ECOS and FRED macro series with Discord threshold alerts.
+- **Administration**: `/admin/` for posts, categories, comments, galleries,
+  photos, tags, ETFs, dividends, currencies and macro alert rules, with a
+  TinyMCE editor (served locally from `static/vendor/tinymce`). Existing
+  Django user accounts and password hashes keep working.
+- **SEO**: canonical URLs, `lang="ko"`, JSON-LD (WebApplication, BlogPosting,
+  BreadcrumbList, WebSite), `sitemap.xml`, `robots.txt`, `ads.txt`.
 
 ## Architecture
 
-### Logical architecture
-
-```mermaid
-flowchart LR
-    Browser[Browser] -->|HTTPS| Nginx[Nginx reverse proxy]
-    Nginx -->|Dynamic requests| Gunicorn[Gunicorn]
-    Gunicorn --> Django[Django WSGI application]
-    Django --> Apps[home / blog / gallery / projects]
-    Apps --> Database[(PostgreSQL)]
-    Django --> Static[Static files volume]
-    Django --> Media[Media files volume]
-    Nginx --> Static
-    Nginx --> Media
-    Certbot[Certbot + Route 53 DNS challenge] -->|Renew certificate and HUP| Nginx
-    Grafana[Grafana] -.->|Development monitoring| Nginx
+```text
+Browser ──HTTPS──> Nginx ──/static, /media──> files on disk
+                     │
+                     └──proxy──> unluckystrike serve (axum) ──> PostgreSQL
+                                                              
+unluckystrike scheduler ──daily 18:00 UTC──> OpenDART / ECOS / FRED ──> PostgreSQL, Discord
 ```
 
-### Runtime flow
-
-1. Nginx terminates TLS and redirects HTTP traffic to HTTPS.
-2. Nginx serves `/static/` and `/media/` directly from shared Docker volumes.
-3. Other requests are proxied to the `web` container on port `8000`.
-4. Gunicorn loads `main.wsgi:application` and runs the Django application.
-5. Django dispatches requests from `main.urls` to the `home`, `blog`,
-   `gallery`, or `projects` application.
-6. Django reads and writes application data through the configured database
-   backend. Production Compose uses PostgreSQL; local fallback settings use
-   SQLite when no database environment variables are supplied.
-7. Certbot renews certificates every 12 hours. After a successful renewal it
-   sends `SIGHUP` to Nginx so the new certificate is loaded without restarting
-   the proxy.
-
-The application is a server-rendered Django monolith. The domain apps own
-their models, views, templates, URL configuration, migrations, and tests;
-`main` provides shared settings, root routing, WSGI/ASGI entry points,
-context processors, and sitemap configuration.
-
-## Technology stack
-
-| Layer | Technology |
-| --- | --- |
-| Application | Python, Django, Django REST Framework |
-| Content editing and media | django-ckeditor, Pillow |
-| Data and integrations | PostgreSQL, SQLite fallback, Requests, yfinance |
-| Application server | Gunicorn |
-| Reverse proxy and TLS | Nginx, Certbot, AWS Route 53 DNS challenge |
-| Containers | Docker and Docker Compose |
-| Monitoring | Grafana (development Compose profile) |
-| Frontend | Django templates, CSS, Bootstrap-compatible styling |
+- Rust 2024, axum 0.8, minijinja templates (Jinja syntax), sqlx (PostgreSQL),
+  reqwest with rustls, tokio.
+- One binary with subcommands: `serve`, `migrate`, `scheduler`,
+  `sync-finance-calendar`, `sync-macro-data`, `create-user`, `set-password`,
+  `check-templates`.
+- Production runs on a Raspberry Pi (ARM32v7). GitHub Actions cross-compiles a
+  static `armv7-unknown-linux-musleabihf` binary, so the Pi never compiles Rust.
 
 ## Repository structure
 
 ```text
-.
-├── images/                       # Project screenshots and branding
-├── src/
-│   ├── Dockerfile                # ARM32v7 Python application image
-│   ├── docker-compose.dev.yml    # Local web, PostgreSQL, and Grafana stack
-│   ├── docker-compose.yml        # Production web, PostgreSQL, Nginx, Certbot
-│   ├── nginx/                    # Nginx image and reverse-proxy configuration
-│   ├── certbot/                  # Certbot image with Route 53 plugin
-│   ├── requirements.txt          # Python dependencies
-│   ├── backup.sh                 # Blog fixture export
-│   ├── download.sh               # Local dependency installation helper
-│   └── unluckystrike/
-│       ├── manage.py              # Django management entry point
-│       ├── main/                  # Project settings, root URLs, WSGI/ASGI
-│       ├── home/                  # Static pages
-│       ├── blog/                  # Blog domain
-│       ├── gallery/                # Gallery and photo domain
-│       ├── projects/               # Project and financial-data domain
-│       ├── config/                 # Legacy uWSGI/Nginx service configuration
-│       └── .static/, .media/       # Collected static and uploaded media files
-└── data/                          # Local certificate and persistent data mounts
+src/
+  docker-compose.yml        production stack (web, scheduler, db, nginx, certbot)
+  docker-compose.dev.yml    local stack
+  nginx/                    Nginx image and configuration
+  certbot/                  Certbot image with the Route 53 DNS plugin
+  backup.sh                 pg_dump before every deploy (src/backups/)
+  sh/                       log and vmstat helper scripts
+  unluckystrike/            ignored environment files (.env.prod, .env.prod.db, .env.route53)
+  server/
+    Cargo.toml
+    Dockerfile              production runtime image (prebuilt binary)
+    Dockerfile.dev          builds from source
+    migrations/             sqlx migrations (baseline = schema created by Django)
+    src/                    routes, handlers, templates environment, jobs, admin
+    templates/              page templates (admin/ for the admin pages)
+    static/                 CSS, images, per-tool JS/CSS, vendored TinyMCE
+    tests/site.rs           end-to-end test against PostgreSQL
 ```
 
-## Development setup
+## Development
 
-### Prerequisites
-
-- Docker and Docker Compose
-- Git
-- An ARM32v7-compatible Docker runtime for the repository's default
-  application image, or a locally adjusted Dockerfile for another platform
-
-### Run the development stack
-
-From the repository root:
+Prerequisites: Rust (stable) and a PostgreSQL database.
 
 ```sh
-cd src
-docker compose -f docker-compose.dev.yml up --build
+cd src/server
+export DATABASE_URL=postgres://user:password@localhost/unluckystrike
+cargo run -- migrate
+NEW_PASSWORD='choose-a-long-one' cargo run -- create-user admin
+DEBUG=1 cargo run -- serve          # http://localhost:8000, also serves /static and /media
 ```
 
-The services are available at:
-
-- Django: <http://localhost:8000>
-- PostgreSQL: `localhost:5432`
-- Grafana: <http://localhost:3000>
-
-The development Compose file mounts the source tree into the `web` container.
-Restart the `web` service after changes if the running Gunicorn process does
-not reload them automatically.
-Stop the stack with `Ctrl-C`, or run `docker compose -f docker-compose.dev.yml
-down`. Add `-v` only when intentionally deleting local database and Grafana
-volumes.
-
-The development database also uses PostgreSQL 19 and a separate
-`dev_postgres_data_v19` volume. Existing PostgreSQL 14 development data remains
-in its old volume and is not copied automatically; use the dump/restore steps
-below with `docker-compose.dev.yml` and the development volume name if that data
-needs to be retained.
-
-### Run Django commands
+Tests:
 
 ```sh
-cd src
-docker compose -f docker-compose.dev.yml exec web \
-  python ./unluckystrike/manage.py migrate
-docker compose -f docker-compose.dev.yml exec web \
-  python ./unluckystrike/manage.py createsuperuser
-docker compose -f docker-compose.dev.yml exec web \
-  python ./unluckystrike/manage.py collectstatic --noinput
+cargo fmt --check
+cargo test                                         # unit tests
+TEST_DATABASE_URL=postgres://user@localhost/us_test cargo test   # + end-to-end (resets that DB's public schema)
+cargo run -- check-templates
 ```
 
-Open the admin site at <http://localhost:8000/admin/>.
+With Docker: `cd src && docker compose -f docker-compose.dev.yml up --build`.
 
 ## Production deployment
 
-The production stack is defined in `src/docker-compose.yml` and consists of:
+Merging a `develop` → `master` pull request runs
+`.github/workflows/deploy.yml`:
 
-- `web`: Django served by Gunicorn on internal port `8000`
-- `db`: PostgreSQL 19 with a version-specific named persistent volume
-- `nginx`: public ports `80` and `443`, TLS termination, and static/media
-  delivery
-- `certbot`: certificate renewal using the Route 53 DNS plugin
-- `scheduler`: daily finance-data synchronization jobs
+1. Cross-compile the ARMv7 binary in GitHub Actions.
+2. On the Pi: `git pull`, then `backup.sh` (gzip'd `pg_dump` in `src/backups/`, last 14 kept).
+3. Copy the binary to `src/server/bin/unluckystrike`.
+4. `docker-compose build web nginx`, `docker-compose run --rm --no-deps web migrate`,
+   `docker-compose up -d --remove-orphans`.
 
-### Configure environment files
+`.github/workflows/ci.yml` runs formatting, unit and end-to-end tests and the
+template check on every pull request.
 
-Create the files referenced by the production Compose file. They are
-environment-specific and must not be committed:
+### Environment files
 
-- `src/unluckystrike/.env.prod`
-- `src/unluckystrike/.env.prod.db`
-- `src/unluckystrike/.env.route53`
+Create these ignored files on the server (never commit them):
 
-At minimum, configure a strong `SECRET_KEY`, `DEBUG=0`, the production
-`DJANGO_ALLOWED_HOSTS`, database connection variables, and the Route 53
-credentials required by the DNS plugin. Restrict the IAM policy to the
-necessary hosted zone operations (`ListHostedZones`, `GetChange`, and
-`ChangeResourceRecordSets`).
+- `src/unluckystrike/.env.prod` (web and scheduler)
+- `src/unluckystrike/.env.prod.db` (PostgreSQL container)
+- `src/unluckystrike/.env.route53` (Certbot; see `.env.route53.example`)
 
-### Upgrade an existing PostgreSQL 14 database
-
-PostgreSQL major versions cannot reuse the previous version's data directory.
-The Compose configuration creates a separate
-`postgres_data_v19_migration` volume and mounts it at `/var/lib/postgresql`, as
-required by the PostgreSQL 18+ image.
-The existing PostgreSQL 14 volume is left untouched for backup/rollback.
-
-Build the new Django image, stop writers, and back up the existing database
-before starting PostgreSQL 19:
-
-```sh
-cd src
-docker-compose -f docker-compose.yml pull db
-docker-compose -f docker-compose.yml build web scheduler
-docker-compose -f docker-compose.yml stop web scheduler
-BACKUP="$HOME/unlucky-strike-postgres14.dump"
-docker-compose -f docker-compose.yml exec -T db \
-  sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$BACKUP"
-test -s "$BACKUP"
-```
-
-Start the new database and wait until its logs report that it is ready to accept
-connections:
-
-```sh
-docker-compose -f docker-compose.yml up -d db
-docker-compose -f docker-compose.yml logs -f --tail=100 db
-```
-
-After it is ready, press `Ctrl+C` to stop following logs and restore the dump,
-apply Django migrations, and start the application services:
-
-```sh
-BACKUP="$HOME/unlucky-strike-postgres14.dump"
-docker-compose -f docker-compose.yml exec -T db \
-  sh -c 'pg_restore --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  < "$BACKUP"
-docker-compose -f docker-compose.yml run --rm --no-deps web \
-  python ./unluckystrike/manage.py migrate
-docker-compose -f docker-compose.yml up -d web scheduler nginx
-```
-
-Keep the backup and old volume until the restored application is verified.
-Do not run `docker-compose down -v` during this migration; it can remove
-persistent database volumes.
-
-### Issue the first certificate and start the stack
-
-Before Nginx starts, issue the initial certificate. Replace the example email
-and domain values with the values configured in `src/nginx/nginx.conf`.
+### Issue the first certificate
 
 ```sh
 cd src
 cp unluckystrike/.env.route53.example unluckystrike/.env.route53
 docker compose build certbot
-docker compose run --rm --no-deps certbot certonly \
-  --dns-route53 \
-  --email admin@example.com \
-  --agree-tos \
-  --no-eff-email \
-  --non-interactive \
-  -d unluckystrike.com \
-  -d www.unluckystrike.com
+docker compose run --rm --no-deps certbot certonly --dns-route53 \
+  --email admin@example.com --agree-tos --no-eff-email --non-interactive \
+  -d unluckystrike.com -d www.unluckystrike.com
 docker compose up -d --build
-```
-
-The certificate files are stored under `data/certbot/conf`. The Nginx
-configuration must use the same domain names as the certificate.
-
-To validate renewal without replacing the live certificate:
-
-```sh
-docker compose run --rm --no-deps certbot renew --dry-run
 ```
 
 ## Configuration
 
-`src/unluckystrike/main/settings.py` reads the following important variables:
-
 | Variable | Purpose |
 | --- | --- |
-| `SECRET_KEY` | Django cryptographic signing key |
-| `DEBUG` | Enables/disables Django debug mode |
-| `DJANGO_ALLOWED_HOSTS` | Space-separated allowed host names |
-| `SQL_ENGINE` | Django database backend |
-| `SQL_DATABASE` | Database name or SQLite file path |
-| `SQL_USER` / `SQL_PASSWORD` | Database credentials |
-| `SQL_HOST` / `SQL_PORT` | Database network location |
-| `DART_API_KEY` | OpenDART API key used to retrieve recent disclosures |
-| `ECOS_API_KEY` | Bank of Korea ECOS API key for USD/KRW and base-rate data |
-| `FRED_API_KEY` | FRED API key for daily EIA oil and natural-gas series |
-| `DISCORD_WEBHOOK_URL` | Private Discord webhook URL for threshold alerts |
+| `DATABASE_URL` | PostgreSQL URL; if unset it is built from the variables below |
+| `SQL_DATABASE` / `SQL_USER` / `SQL_PASSWORD` / `SQL_HOST` / `SQL_PORT` | Database connection (same names as the Django settings) |
+| `SECRET_KEY` | Signs login cookies; set a long random value in production |
+| `DEBUG` | `1` for development (also serves static/media); default `0` |
+| `SITE_URL` | Canonical origin, default `https://unluckystrike.com` |
+| `BIND` | Listen address, default `0.0.0.0:8000` |
+| `DART_API_KEY` | OpenDART disclosures and IPO calendar |
+| `ECOS_API_KEY` | Bank of Korea ECOS (USD/KRW, base rate) |
+| `FRED_API_KEY` | FRED (WTI, Brent, Henry Hub) |
+| `DISCORD_WEBHOOK_URL` | Private webhook for macro threshold alerts |
 
-Static files are collected into `.static` and uploaded files are stored in
-`.media`. In production, both directories are shared between the `web` and
-`nginx` containers through named volumes.
+Old Django-only variables (`SQL_ENGINE`, `DJANGO_ALLOWED_HOSTS`) are ignored.
 
-### Enable real DART disclosure data
+## Finance data jobs
 
-1. Register for an OpenDART account and issue an API key from the
-   [OpenDART portal](https://opendart.fss.or.kr/). The
-   [disclosure search API](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001)
-   requires this key.
-2. Add the key to the ignored environment file used by the web container:
-   `src/unluckystrike/.env.dev` for development or
-   `src/unluckystrike/.env.prod` for production:
-
-   ```dotenv
-   DART_API_KEY=your_40_character_key
-   ```
-
-   Never commit the key or paste it into source code. For a local process
-   outside Docker, export `DART_API_KEY` in its environment instead.
-3. Recreate the web container so it receives the new environment, then open
-   `/projects/finance/`:
-
-   ```sh
-   cd src
-   docker compose -f docker-compose.dev.yml up -d --force-recreate web
-   ```
-
-   For production, run `docker compose up -d --force-recreate web` from `src`.
-   Restart a local non-Docker Django process after exporting the variable.
-
-The dashboard queries the last seven calendar days, shows up to ten results
-ordered newest-first, and caches successful responses for ten minutes. Each
-record links to its original DART filing. If the key is missing or OpenDART
-returns an error, the page reports that state rather than showing fabricated
-data.
-
-This connection covers recent disclosures, and the calendar's IPO subscription
-schedule is collected separately from OpenDART's equity-securities report API.
-DART keyword/company alert delivery, AI summaries, delayed quotes, and
-exchange-rate/rate/commodity feeds still need separate implementations. Do not
-describe those sections as live until their provider feeds are connected and
-validated.
-
-### Enable the finance calendar
-
-The finance calendar combines upcoming subscription dates from OpenDART's
-[equity-securities report API](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS006&apiId=2020054)
-with record and payment dates already registered for ETFs. The provider reports
-subscription, payment, and allotment-related dates; it does not supply a
-confirmed exchange listing date. Dates are shown with their original DART
-filing or ETF record as the source.
-
-After setting `DART_API_KEY` as described above, apply migrations and run the
-calendar sync at least once:
+The `scheduler` service runs `sync-finance-calendar` and `sync-macro-data`
+daily at 03:00 KST (18:00 UTC) and retries a failed job hourly. Run one by hand:
 
 ```sh
 cd src
-docker compose -f docker-compose.dev.yml exec -T web \
-  python ./unluckystrike/manage.py migrate
-docker compose -f docker-compose.dev.yml exec -T web \
-  python ./unluckystrike/manage.py sync_finance_calendar
-```
-
-For production, run the equivalent command from `src`.
-
-```sh
-docker compose exec -T web \
-  python ./unluckystrike/manage.py sync_finance_calendar
-```
-
-Failed provider requests leave the last successful calendar data unchanged and
-are reported by the command.
-
-### Register daily finance cron jobs
-
-The production Compose stack runs these commands in a dedicated `scheduler`
-container daily at 03:00 Korea time (18:00 UTC). A failed command is retried
-hourly until it succeeds; concurrent runs of the same command are prevented.
-The scheduler uses the same production environment file as `web`.
-
-Rebuild and start both services:
-
-```sh
-docker compose up -d --build web scheduler
-```
-
-Follow scheduler output with:
-
-```sh
+docker compose run --rm --no-deps web sync-finance-calendar
+docker compose run --rm --no-deps web sync-macro-data
 docker compose logs -f --tail=100 scheduler
 ```
 
-Keep `DART_API_KEY`, `ECOS_API_KEY`, and `FRED_API_KEY` configured for the jobs.
-`DISCORD_WEBHOOK_URL` is also required when a macro alert rule is crossed.
-
-### Enable macro monitoring and Discord alerts
-
-The daily monitor uses the Bank of Korea ECOS for USD/KRW and the Bank of
-Korea base rate, plus FRED series sourced from the U.S. Energy Information
-Administration for WTI, Brent, and Henry Hub natural gas. These are published
-observations, not intraday quotes. FRED links and source attribution are shown
-with the values; verify provider terms before redistributing data.
-
-1. Register for an API key from the [Bank of Korea ECOS portal](https://ecos.bok.or.kr/)
-   and a [FRED API key](https://fred.stlouisfed.org/docs/api/api_key.html).
-2. In your Discord server, create a channel webhook under **Edit Channel >
-   Integrations > Webhooks** and copy its URL.
-3. Add the values to the ignored environment file used by the web container:
-   `src/unluckystrike/.env.dev` or `src/unluckystrike/.env.prod`:
-
-   ```dotenv
-   ECOS_API_KEY=your_ecos_key
-   FRED_API_KEY=your_fred_key
-   DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
-   ```
-
-   Never commit these credentials. Recreate the web container after changing
-   its environment file.
-4. Apply the database migration and run one collection manually:
-
-   ```sh
-   cd src
-   docker compose -f docker-compose.dev.yml exec -T web \
-     python ./unluckystrike/manage.py migrate
-   docker compose -f docker-compose.dev.yml exec -T web \
-     python ./unluckystrike/manage.py sync_macro_data
-   ```
-
-5. In Django Admin, create `Macro alert rule` entries. Select a metric,
-   `초과 돌파` or `미만 하락`, and a threshold in that metric's displayed
-   unit. The job alerts only when consecutive observations cross the
-   threshold; rerunning the job for the same observation will not send it
-   twice. Delivery history is available in Admin.
-6. The `sync_macro_data` cron runs daily. Its command reports missing keys,
-   provider failures, and Discord delivery failures instead of substituting
-   sample values.
-
-If the dashboard reports an OpenDART error code, verify that the web process
-received the key without printing the secret:
-
-```sh
-docker compose -f docker-compose.dev.yml exec -T web \
-  python -c 'import os; print(bool(os.environ.get("DART_API_KEY")))'
-```
-
-`False` means the key is not in that running container's environment. Update
-the correct Compose `env_file` and recreate the container; a simple restart
-does not reload changed environment variables. If it is `True`, use the
-displayed OpenDART response code to check key validity, access restrictions,
-and request limits in the official API guide.
+Missing keys, provider failures and Discord delivery failures are reported
+instead of being replaced with sample values. Create macro alert rules in
+`/admin/` (metric, `초과 돌파` or `미만 하락`, threshold). An alert is sent
+once per crossing observation; delivery history is visible in the admin.
 
 ## Operations
-
-### Back up blog data
-
-Run the included helper from `src` while the production stack is running:
-
-```sh
-cd src
-sh backup.sh
-```
-
-This exports the `blog` application data to `src/db_backup.json`. Treat the
-result as application data and protect it accordingly.
-
-### Logs and service status
 
 ```sh
 cd src
 docker compose ps
-docker compose logs -f web
-docker compose logs -f nginx
+docker compose logs -f --tail=100 web
+docker compose run --rm --no-deps web set-password <username>   # reads the new password from stdin
 ```
 
-`sh sh/compose-logs.sh` archives the previous 24 hours of Compose logs into
-the sibling `logs` directory and removes archives older than seven days. It
-requires the Docker Compose v2 plugin (`docker compose`).
-
-Use `docker compose exec web python ./unluckystrike/manage.py check
---deploy` before a production release to identify deployment configuration
-issues.
-
-## Testing and maintenance
-
-Run the Django test suite in the development container:
-
-```sh
-cd src
-docker compose -f docker-compose.dev.yml exec web \
-  python ./unluckystrike/manage.py test
-```
-
-Apply migrations after model changes:
-
-```sh
-docker compose -f docker-compose.dev.yml exec web \
-  python ./unluckystrike/manage.py makemigrations
-docker compose -f docker-compose.dev.yml exec web \
-  python ./unluckystrike/manage.py migrate
-```
-
-Do not delete existing migrations or the database as part of normal
-development. The `src/unluckystrike/init.sh` script is a destructive
-re-initialization helper and should only be used when intentionally rebuilding
-a local database.
+Database dumps from each deploy are in `src/backups/`.
 
 ## Security notes
 
-- Never commit production environment files, private keys, database
-  credentials, or Route 53 credentials.
-- Keep `DEBUG=0` in production and set an explicit allow-list of hosts.
-- The Certbot container mounts `/var/run/docker.sock` so it can signal Nginx.
-  Docker socket access is equivalent to broad control over the Docker host;
-  run this deployment only on a trusted host.
-- Use a least-privilege IAM policy scoped to the required Route 53 hosted zone.
-- Protect PostgreSQL and Grafana from public exposure with firewall rules.
-- Review uploaded media and backup files as sensitive application data.
+- Never commit environment files, private keys, database or Route 53 credentials.
+- Set `SECRET_KEY` in production; the server logs a warning if it is missing.
+- The Certbot container mounts `/var/run/docker.sock` to signal Nginx, which
+  is equivalent to broad Docker host control. Run only on a trusted host.
+- Keep PostgreSQL and Grafana off the public internet.
+- Treat uploaded media and database dumps as sensitive data.
 
 ## License
 
