@@ -46,7 +46,7 @@ unluckystrike scheduler ──daily 18:00 UTC──> OpenDART / ECOS / FRED ─�
 ```
 
 - Rust 2024, axum 0.8, minijinja templates (Jinja syntax), sqlx (PostgreSQL),
-  reqwest with rustls, tokio.
+  reqwest with native-tls (vendored OpenSSL), tokio.
 - One binary with subcommands: `serve`, `migrate`, `scheduler`,
   `sync-finance-calendar`, `sync-macro-data`, `create-user`, `set-password`,
   `check-templates`.

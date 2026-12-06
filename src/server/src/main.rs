@@ -1,6 +1,6 @@
 use std::io::{BufRead, Write};
 
-use unluckystrike::{MIGRATOR, auth, config::Config, connect, init_tls, jobs, router, state};
+use unluckystrike::{MIGRATOR, auth, config::Config, connect, jobs, router, state};
 
 const USAGE: &str = "usage: unluckystrike <command>
 
@@ -32,7 +32,6 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn,tower_http=warn".into()))
         .init();
-    init_tls();
     let config = Config::from_env();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().map(String::as_str).unwrap_or("serve");

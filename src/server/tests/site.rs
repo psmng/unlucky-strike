@@ -43,7 +43,6 @@ async fn get(app: &axum::Router, path: &str) -> (StatusCode, String, Option<Stri
 
 #[tokio::test]
 async fn site_end_to_end() {
-    unluckystrike::init_tls();
     let Some(app) = app().await else {
         eprintln!("TEST_DATABASE_URL not set; skipping");
         return;
