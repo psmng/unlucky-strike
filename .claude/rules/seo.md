@@ -1,8 +1,9 @@
 ---
 paths:
-  - "src/unluckystrike/**/templates/**"
-  - "src/unluckystrike/main/sitemaps.py"
-  - "src/unluckystrike/**/urls.py"
+  - "src/server/templates/**"
+  - "src/server/src/handlers/sitemap.rs"
+  - "src/server/src/routes.rs"
+  - "src/server/src/catalog.rs"
 ---
 # SEO 규칙
 
@@ -15,7 +16,7 @@ paths:
 - [ ] 도구 아래에 짧은 설명/사용법/FAQ 텍스트(얇은 콘텐츠 방지, 롱테일 검색어 확보)
 - [ ] 관련 도구로 가는 내부 링크 2~3개
 - [ ] 사이트맵에 포함되는지 확인(`/sitemap.xml`)
-- [ ] `main/catalog.py`에 도구 등록(메뉴, /tools/, breadcrumb JSON-LD, 관련 도구 링크 자동 생성)
+- [ ] `src/server/src/catalog.rs`에 도구 등록(메뉴, /tools/, breadcrumb JSON-LD, 관련 도구 링크 자동 생성)
 - [ ] `project_index.html`에 카드 추가, `data-search`에 한국어/영어 동의어 키워드
 
 ## URL
@@ -27,4 +28,4 @@ paths:
 - 현재 사이트 전역의 알려진 SEO 문제는 `docs/growth-backlog.md` 참고.
 
 ## 확인 방법
-- `python manage.py test` 의 사이트맵 테스트, 그리고 배포 후 Google Search Console / 네이버 서치어드바이저 (계정 연결 여부는 확인 필요).
+- `cargo test`(통합 테스트가 `/projects/` 고정 경로의 200과 사이트맵 포함을 확인), 그리고 배포 후 Google Search Console / 네이버 서치어드바이저 (계정 연결 여부는 확인 필요).

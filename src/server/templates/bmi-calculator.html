@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}BMI 계산기 - 체질량지수·비만도 계산{% endblock title %}
+{% block meta %}
+<meta name="description" content="키와 몸무게로 BMI 체질량지수를 계산하고 국내 성인 기준 구간을 확인하세요.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("BMI 계산기", "키와 몸무게로 BMI 체질량지수를 계산하고 국내 성인 기준 구간을 확인하세요.", "HealthApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
+
+{% block content %}
+<h1>BMI 계산기</h1>
+<p>키와 몸무게로 체질량지수(BMI)를 계산하고 성인 기준 구간을 확인합니다.</p>
+
+<section class="everyday-calculator bmi-calculator" aria-label="BMI 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field">키 (cm)
+      <input id="bmi-height" type="number" min="50" max="250" step="any" value="170" inputmode="decimal">
+    </label>
+    <label class="everyday-field">몸무게 (kg)
+      <input id="bmi-weight" type="number" min="10" max="400" step="any" value="65" inputmode="decimal">
+    </label>
+  </div>
+
+  <output id="bmi-result" class="everyday-result bmi-result" aria-live="polite"></output>
+  <p id="bmi-range" class="bmi-range"></p>
+</section>
+
+<p class="everyday-note">대한비만학회 성인 BMI 구간을 참고한 정보이며 의료 진단이 아닙니다. 어린이·청소년, 임신 중인 경우에는 성인 기준을 적용할 수 없습니다.</p>
+<script src="{{ static('projects/js/bmi-calculator.js') }}"></script>
+{% endblock %}

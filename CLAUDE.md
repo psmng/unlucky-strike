@@ -1,71 +1,81 @@
 # CLAUDE.md
 
 Unlucky Strike(https://unluckystrike.com)는 블로그, 갤러리, 그리고 무료 웹 도구(계산기, 변환기, 게임, 금융 대시보드)를
-제공하는 서버 렌더링 Django 모놀리스입니다. 목표는 **도구 페이지로 검색 트래픽을 모으고 AdSense로 수익화**하는 것입니다.
+제공하는 서버 렌더링 Rust 웹 서비스입니다(2026-12 Django에서 전환, URL·화면·DB 테이블은 그대로).
+목표는 **도구 페이지로 검색 트래픽을 모으고 AdSense로 수익화**하는 것입니다.
 모든 변경은 "트래픽(SEO/성능)이나 수익(광고/체류)에 도움이 되는가, 최소한 해치지 않는가"를 기준으로 판단합니다.
 
 ## 스택
 
-- Python 3.12(Docker, ARM32v7 라즈베리파이), Django 6.1, DRF + drf-yasg, django-ckeditor, Pillow
-- DB: 운영/개발 Compose는 PostgreSQL 19, 환경변수가 없으면 SQLite로 폴백
-- 프론트: Django 템플릿 + 페이지별 바닐라 JS(IIFE, `"use strict"`) + 페이지별 CSS. 번들러, npm, 프레임워크 없음
-- 운영: Docker Compose(web, db, nginx, certbot, scheduler) / Gunicorn / Nginx가 `/static/`, `/media/` 직접 서빙
-- 외부 연동: OpenDART, 한국은행 ECOS, FRED, Discord 웹훅, Google AdSense, GTM
+- Rust(edition 2024) 단일 바이너리 `unluckystrike`: axum 0.8, minijinja(Jinja/Django 호환 템플릿), sqlx(PostgreSQL),
+  reqwest(rustls), tokio
+- 운영: 라즈베리파이(ARM32v7). GitHub Actions가 `armv7-unknown-linux-musleabihf`로 크로스 빌드해 서버에 복사.
+  Docker Compose(web, scheduler, db, nginx, certbot). Nginx가 `/static/`, `/media/`를 직접 서빙
+- DB: PostgreSQL 19. 테이블 이름과 스키마는 Django 시절과 같음(`auth_user`, `blog_post`, `projects_etf` ...)
+- 프론트: 서버 템플릿 + 페이지별 바닐라 JS(IIFE, `"use strict"`) + 페이지별 CSS. 번들러, npm, 프레임워크 없음
+- 관리자: `/admin/` (자체 구현, Django 계정/비밀번호 해시 그대로 사용), 본문 편집기 TinyMCE(`static/vendor/tinymce`, 로컬 서빙)
+- 외부 연동: OpenDART, 한국은행 ECOS, FRED, Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM
 
 ## 구조
 
 ```
 src/
-  docker-compose.yml / docker-compose.dev.yml / Dockerfile / nginx/ / certbot/
-  cron.d/unlucky-strike        # scheduler 컨테이너 cron (매일 18:00 UTC = 03:00 KST)
-  unluckystrike/               # Django 프로젝트 루트 (manage.py 위치)
-    main/      settings, root urls, sitemaps.py, context_processors, base.html, robots.txt, ads.txt
-    home/      About, Contact 등 정적 페이지
-    blog/      Post/Category, CKEditor, 댓글
-    gallery/   갤러리, 사진, 태그, 좋아요
-    projects/  도구 페이지, ETF/배당, 금융 대시보드, 매크로 알림, management commands
+  docker-compose.yml / docker-compose.dev.yml / nginx/ / certbot/ / backup.sh
+  unluckystrike/.env.*         # 운영/개발 환경변수 파일(gitignore됨, 읽거나 출력 금지)
+  server/                      # Rust 프로젝트 (cargo 명령은 여기서)
+    src/main.rs                # CLI: serve, migrate, scheduler, sync-*, create-user, set-password, check-templates
+    src/routes.rs              # 모든 URL (Django urls.py와 같은 순서/이름), resolve/reverse
+    src/catalog.rs             # 도구 목록: 메뉴, /tools/, 홈, breadcrumb, 관련 도구, 푸터, 사이트 검색
+    src/app.rs                 # 요청 처리, 공통 컨텍스트(canonical 등), CSRF, 응답 헬퍼
+    src/templates.rs           # 템플릿 환경, url()/static()/JSON-LD 함수, date 등 필터
+    src/handlers/              # home, blog, gallery, projects, finance, sitemap, admin
+    src/jobs/                  # OpenDART/ECOS/FRED 동기화, Discord 알림, 매일 18:00 UTC 스케줄러
+    migrations/                # sqlx 마이그레이션 (배포 때 자동 실행)
+    templates/                 # 모든 템플릿 (한 폴더, admin/ 하위만 예외)
+    static/                    # css, images, projects/{css,js}/<slug>.*, vendor/tinymce
+    tests/site.rs              # Postgres로 전체 사이트를 도는 통합 테스트
 ```
 
-- 템플릿은 앱별 `templates/` 바로 아래에 둡니다(앱 이름 하위 폴더 없음). 파일명이 전역으로 겹치지 않게 주의하세요.
-- 도구 페이지 정적 파일은 `projects/static/projects/{css,js}/<slug>.{css,js}` 규칙을 따릅니다.
+- 도구 페이지 정적 파일은 `static/projects/{css,js}/<slug>.{css,js}` 규칙을 따릅니다.
 
 ## 자주 쓰는 명령
 
-로컬(도커 없이, SQLite 폴백). `src/unluckystrike`에서 실행:
+`src/server`에서 실행:
 
 ```sh
-pip install "Django>=6.1,<6.2" django-ckeditor djangorestframework requests drf-yasg pillow
-python manage.py test                 # 전체 테스트 (약 1초)
-python manage.py test projects        # 앱 단위
-python manage.py makemigrations --check --dry-run   # 누락된 마이그레이션 확인
-python manage.py check
+cargo test                                   # 단위 테스트 (DB 불필요)
+TEST_DATABASE_URL=postgres://user@localhost/us_test cargo test   # 통합 테스트 포함 (그 DB의 public 스키마를 지우고 다시 만듦)
+cargo fmt --check
+cargo run -- check-templates                 # 모든 템플릿 문법 확인
+DATABASE_URL=postgres://... DEBUG=1 cargo run -- serve       # 로컬 실행 (DEBUG면 /static, /media도 직접 서빙)
+cargo zigbuild --release --target armv7-unknown-linux-musleabihf   # 라즈베리파이용 빌드 (zig + cargo-zigbuild)
 ```
 
-도커 개발 스택(`src`에서): `docker compose -f docker-compose.dev.yml up --build`,
-명령은 `docker compose -f docker-compose.dev.yml exec web python ./unluckystrike/manage.py <cmd>`.
+DB 연결은 `DATABASE_URL`, 없으면 Django 때와 같은 `SQL_USER/SQL_PASSWORD/SQL_HOST/SQL_PORT/SQL_DATABASE`로 만듭니다.
+도커 개발 스택(`src`에서): `docker compose -f docker-compose.dev.yml up --build`.
 
 ## 브랜치와 배포 (중요)
 
 - 작업은 `develop`(또는 기능 브랜치 → `develop`)에서 하고, `develop` → `master` PR을 머지하면
-  `.github/workflows/deploy.yml`이 **라즈베리파이 운영 서버에 바로 배포**합니다(git pull, backup.sh, collectstatic, restart).
-- 그래서 `master` 머지는 곧 운영 반영입니다. 머지 전에 테스트와 `makemigrations --check`를 통과시키세요.
-- 배포 스크립트는 `migrate`를 실행하지 않습니다. 모델을 바꾼 PR은 본문에 "운영에서 migrate 필요"를 명시하세요.
-- CI 테스트 워크플로는 아직 없습니다. 로컬 테스트가 유일한 안전망입니다.
+  `.github/workflows/deploy.yml`이 **라즈베리파이 운영 서버에 바로 배포**합니다
+  (ARM 크로스 빌드 → git pull, `backup.sh`로 pg_dump → 바이너리 복사 → 이미지 빌드 → `migrate` → `up -d`).
+- 그래서 `master` 머지는 곧 운영 반영입니다. `.github/workflows/ci.yml`(fmt, 테스트, 템플릿 확인)이 PR마다 돕니다.
+- 마이그레이션은 배포가 자동 실행합니다. 스키마를 바꾸는 PR은 본문에 무엇이 바뀌는지와 되돌리는 방법을 적습니다.
 
 ## 작업 규칙
 
 - 사용자 대면 문구는 한국어, 코드/식별자/커밋 메시지는 영어.
 - 새 기능에는 테스트를 추가합니다. 최소한 URL이 200을 반환하는지와 사이트맵 포함 여부를 확인합니다
-  (`projects/tests.py`의 기존 패턴 참고).
+  (`tests/site.rs`, `/projects/` 고정 경로는 자동으로 200·사이트맵 확인됨).
 - 외부 API 키가 없거나 실패하면 가짜 데이터로 채우지 말고 그 상태를 화면에 표시합니다(기존 DART/ECOS 코드 원칙).
 - 금융 데이터에는 출처와 "투자 권유 아님" 고지를 유지합니다.
 - 비밀값은 `.env.*`(gitignore됨)에만 둡니다. `.env*` 파일을 읽거나 출력하지 마세요.
-- 하지 말 것: 기존 마이그레이션 삭제, `docker compose down -v`, `src/unluckystrike/init.sh` 실행, `master` 직접 푸시.
+- 하지 말 것: 이미 적용된 `migrations/*.sql` 수정·삭제(새 파일로 추가), `docker compose down -v`, `master` 직접 푸시.
 
 세부 규칙은 `.claude/rules/`에 있으며 관련 파일을 다룰 때 자동으로 적용됩니다.
 
 - `git-workflow.md` 커밋/PR 규칙
-- `django-backend.md` 모델, 뷰, URL, 테스트
+- `rust-backend.md` 라우트, 핸들러, DB, 외부 API, 테스트
 - `frontend-templates.md` 템플릿, JS, CSS, 접근성
 - `seo.md` 메타 태그, 사이트맵, robots, 구조화 데이터
 - `performance.md` Core Web Vitals, 정적 파일, 라즈베리파이 자원

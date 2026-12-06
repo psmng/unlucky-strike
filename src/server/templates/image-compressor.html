@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block title %}이미지 압축 - 사진 용량 줄이기 (JPG·PNG·WebP){% endblock title %}
+{% block meta %}
+<meta name="description" content="JPG, PNG, WebP 사진 용량을 품질을 조절하며 줄여 보세요. 이미지는 서버로 업로드되지 않고 브라우저에서 바로 압축됩니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("이미지 압축", "JPG, PNG, WebP 사진 용량을 품질을 조절하며 줄여 보세요. 이미지는 서버로 업로드되지 않고 브라우저에서 바로 압축됩니다.", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/image-compressor.css') }}">{% endblock page_head %}
+
+{% block content %}
+<h1>이미지 압축</h1>
+<p>이미지는 서버로 업로드되지 않고 브라우저에서 바로 처리됩니다.</p>
+
+<div class="image-tool">
+  <div class="image-controls">
+    <label class="drop-zone" id="drop-zone" for="image-files">
+      <strong>이미지 선택 또는 여기에 끌어놓기</strong>
+      <span>JPEG, PNG, WebP 지원 · 여러 파일 가능</span>
+      <input id="image-files" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+    </label>
+
+    <fieldset>
+      <legend>크기 조정</legend>
+      <label>방식
+        <select id="resize-mode">
+          <option value="original">원본 크기</option>
+          <option value="percent">배율</option>
+          <option value="width">가로 너비 기준</option>
+          <option value="height">세로 높이 기준</option>
+          <option value="exact">정확한 크기</option>
+        </select>
+      </label>
+      <label id="percent-field" hidden>배율 (%)
+        <input id="resize-percent" type="number" value="80" min="1" max="300">
+      </label>
+      <label id="width-field" hidden>너비 (px)
+        <input id="resize-width" type="number" value="1920" min="1" max="12000">
+      </label>
+      <label id="height-field" hidden>높이 (px)
+        <input id="resize-height" type="number" value="1080" min="1" max="12000">
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>변환</legend>
+      <div class="control-grid">
+        <label>확장자
+          <select id="output-format">
+            <option value="image/jpeg">JPG</option>
+            <option value="image/png">PNG</option>
+            <option value="image/webp">WebP</option>
+          </select>
+        </label>
+        <label>품질
+          <input id="quality" type="range" min="10" max="100" value="82">
+          <output id="quality-output">82%</output>
+        </label>
+        <label>회전
+          <select id="rotation">
+            <option value="0">없음</option>
+            <option value="90">시계 방향 90°</option>
+            <option value="180">180°</option>
+            <option value="270">반시계 방향 90°</option>
+          </select>
+        </label>
+        <label>뒤집기
+          <select id="flip">
+            <option value="none">없음</option>
+            <option value="horizontal">좌우 반전</option>
+            <option value="vertical">상하 반전</option>
+            <option value="both">좌우·상하 반전</option>
+          </select>
+        </label>
+      </div>
+      <label>JPEG 배경색
+        <input id="background-color" type="color" value="#ffffff">
+      </label>
+    </fieldset>
+
+    <button type="button" id="process-images" disabled>모든 이미지 변환</button>
+  </div>
+
+  <div id="image-results" class="image-results" aria-live="polite"></div>
+</div>
+
+<script src="{{ static('projects/js/image-compressor.js') }}"></script>
+{% endblock %}

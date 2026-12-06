@@ -1,7 +1,6 @@
 ---
 paths:
-  - "src/unluckystrike/main/templates/**"
-  - "src/unluckystrike/**/templates/**"
+  - "src/server/templates/**"
 ---
 # 분석과 수익화 규칙
 

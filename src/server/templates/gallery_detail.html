@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}{{ gallery.title }} - 갤러리 | Unlucky Strike{% endblock title %}
+{% block meta %}<meta name="description" content="{{ gallery.description|default('Unlucky Strike 갤러리 앨범 ' ~ gallery.title) }}">{% endblock meta %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('gallery:gallery_index') }}">갤러리</a> › <span aria-current="page">{{ gallery.title }}</span></nav>
+<h1>{{ gallery.title }}</h1>
+{% if gallery.description %}<p class="lead">{{ gallery.description }}</p>{% endif %}
+{% include "_photo_grid.html" %}
+{% endblock content %}

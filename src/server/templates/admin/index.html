@@ -1,0 +1,17 @@
+{% extends "admin/base.html" %}
+{% block title %}대시보드{% endblock title %}
+{% block content %}
+<h1>관리</h1>
+<div class="adm-grid">
+  {% for group in groups %}
+  <section class="adm-card">
+    <h2>{{ group.title }}</h2>
+    <ul class="adm-links">
+      {% for item in group['items'] %}
+      <li><a href="{{ url('admin:list', item.slug) }}">{{ item.title }}</a>{% if not item.read_only %} <a class="adm-add" href="{{ url('admin:add', item.slug) }}">+ 추가</a>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+{% endblock content %}

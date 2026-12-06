@@ -1,0 +1,328 @@
+//! Request plumbing: shared state, the per-request context, rendering with
+//! the base template context, errors, and the single dispatcher that maps the
+//! Django-style route table to handlers.
+
+use minijinja::value::Serde;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use axum::body::Body;
+use axum::extract::{FromRequest, Multipart, State};
+use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use minijinja::Environment;
+use minijinja::value::Value;
+use serde::Serialize;
+use sqlx::PgPool;
+
+use crate::auth::{self, User};
+use crate::catalog;
+use crate::config::Config;
+use crate::handlers;
+use crate::routes::{self, Resolved};
+
+pub struct AppState {
+    pub config: Config,
+    pub db: PgPool,
+    pub env: Environment<'static>,
+    pub http: reqwest::Client,
+    pub dart_cache: Mutex<Option<handlers::finance::DartCacheEntry>>,
+}
+
+pub type Shared = Arc<AppState>;
+
+pub const MAX_UPLOAD_BYTES: usize = 128 * 1024 * 1024;
+const MAX_FORM_BYTES: usize = 16 * 1024 * 1024;
+
+pub struct Req {
+    pub method: Method,
+    /// Raw (percent-encoded) path.
+    pub raw_path: String,
+    /// Decoded path, like Django's request.path.
+    pub path: String,
+    pub raw_query: Option<String>,
+    pub query: Vec<(String, String)>,
+    pub headers: HeaderMap,
+    pub route: Resolved,
+    pub user: Option<User>,
+    pub csrf_token: String,
+    pub new_csrf: bool,
+    pub body: Mutex<Option<Body>>,
+}
+
+impl Req {
+    /// Last value for a query key, like Django's QueryDict.get().
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.query.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+    }
+
+    pub fn is_ajax(&self) -> bool {
+        self.headers.get("x-requested-with").and_then(|v| v.to_str().ok()) == Some("XMLHttpRequest")
+    }
+
+    pub fn is_post(&self) -> bool {
+        self.method == Method::POST
+    }
+
+    pub fn full_path(&self) -> String {
+        match &self.raw_query {
+            Some(q) if !q.is_empty() => format!("{}?{}", self.raw_path, q),
+            _ => self.raw_path.clone(),
+        }
+    }
+
+    /// Whether the client reached us over HTTPS (Nginx sets the header).
+    pub fn secure(&self, _config: &Config) -> bool {
+        ["x-forwarded-proto", "x-forwarded-protocol"].iter().any(|h| self.headers.get(*h).and_then(|v| v.to_str().ok()) == Some("https"))
+    }
+
+    /// Parse an urlencoded form body and check its CSRF token.
+    pub async fn form(&mut self) -> Result<Vec<(String, String)>, AppError> {
+        let body = self.body.lock().unwrap().take().unwrap_or_default();
+        let bytes = axum::body::to_bytes(body, MAX_FORM_BYTES).await.map_err(|_| AppError::BadRequest("form too large".into()))?;
+        let form: Vec<(String, String)> = serde_urlencoded::from_bytes(&bytes).unwrap_or_default();
+        let token = form.iter().find(|(k, _)| k == "csrfmiddlewaretoken").map(|(_, v)| v.as_str());
+        self.check_csrf(token)?;
+        Ok(form)
+    }
+
+    /// Multipart body (uploads). The caller checks CSRF with the form field.
+    pub async fn multipart(&mut self) -> Result<Multipart, AppError> {
+        let body = self.body.lock().unwrap().take().unwrap_or_default();
+        let mut request = Request::builder().method(Method::POST);
+        if let Some(ct) = self.headers.get(header::CONTENT_TYPE) {
+            request = request.header(header::CONTENT_TYPE, ct);
+        }
+        let request = request.body(body).map_err(|_| AppError::BadRequest("bad request".into()))?;
+        Multipart::from_request(request, &()).await.map_err(|_| AppError::BadRequest("multipart body required".into()))
+    }
+
+    /// Django-compatible CSRF check: form field `csrfmiddlewaretoken` or
+    /// header `X-CSRFToken` must equal the `csrftoken` cookie.
+    pub fn check_csrf(&self, form_token: Option<&str>) -> Result<(), AppError> {
+        let header_token = self.headers.get("x-csrftoken").and_then(|v| v.to_str().ok());
+        let submitted = form_token.or(header_token).unwrap_or("");
+        if !self.new_csrf && auth::csrf_matches(&self.csrf_token, submitted) {
+            Ok(())
+        } else {
+            Err(AppError::Forbidden("CSRF 검증에 실패했습니다. 페이지를 새로고침한 뒤 다시 시도하세요.".into()))
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum AppError {
+    NotFound,
+    BadRequest(String),
+    Forbidden(String),
+    Internal(anyhow::Error),
+}
+
+impl<E: Into<anyhow::Error>> From<E> for AppError {
+    fn from(error: E) -> Self {
+        AppError::Internal(error.into())
+    }
+}
+
+pub type HandlerResult = Result<Response, AppError>;
+
+pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
+    for value in headers.get_all(header::COOKIE) {
+        let Ok(value) = value.to_str() else { continue };
+        for pair in value.split(';') {
+            if let Some((k, v)) = pair.trim().split_once('=') {
+                if k == name {
+                    return Some(v.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Context shared by every page (Django context processors).
+async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
+    let mut ctx = BTreeMap::new();
+    let site_url = app.config.site_url.clone();
+    let mut canonical = format!("{site_url}{}", req.path);
+    if let Some(page) = req.get("page") {
+        if !page.is_empty() && page.chars().all(|c| c.is_ascii_digit()) && page.parse::<u64>().map(|p| p > 1).unwrap_or(true) {
+            canonical.push_str("?page=");
+            canonical.push_str(page);
+        }
+    }
+    ctx.insert("site_url".into(), Value::from(site_url));
+    ctx.insert("canonical_url".into(), Value::from(canonical));
+    ctx.insert(
+        "request".into(),
+        Value::from(Serde(serde_json::json!({
+            "path": req.path,
+            "resolver_match": {"url_name": req.route.url_name(), "namespace": req.route.namespace()},
+        }))),
+    );
+
+    let categories: Vec<catalog::CategoryView> = catalog::CATEGORIES.iter().map(|c| c.view()).collect();
+    ctx.insert("tool_categories".into(), Value::from(Serde(&categories)));
+    let found = catalog::find_tool(req.route.url_name(), &req.route.args);
+    let mut current_category = found.map(|(_, c)| c);
+    if current_category.is_none() && req.route.name == "tools_category" {
+        current_category = catalog::category_by_slug(req.route.param("category"));
+    }
+    if let Some((tool, category)) = found {
+        ctx.insert("current_tool".into(), Value::from(Serde(tool.view())));
+        ctx.insert("related_tools".into(), Value::from(Serde(catalog::related_tools(tool, category, 5))));
+    }
+    if let Some(category) = current_category {
+        ctx.insert("current_category".into(), Value::from(Serde(category.view())));
+    }
+
+    let blog_categories: Vec<(i64, String)> =
+        sqlx::query_as("SELECT id::int8, name FROM blog_category ORDER BY id").fetch_all(&app.db).await.unwrap_or_default();
+    let blog_categories: Vec<_> = blog_categories.into_iter().map(|(id, name)| serde_json::json!({"id": id, "name": name})).collect();
+    ctx.insert("blog_categories".into(), Value::from(Serde(blog_categories)));
+
+    let user = match &req.user {
+        Some(u) => serde_json::json!({"is_authenticated": true, "username": u.username, "is_staff": u.is_staff, "id": u.id}),
+        None => serde_json::json!({"is_authenticated": false}),
+    };
+    ctx.insert("user".into(), Value::from(Serde(user)));
+    ctx.insert("csrf_token".into(), Value::from(req.csrf_token.clone()));
+    ctx
+}
+
+pub async fn render_with_status<T: Serialize>(app: &AppState, req: &Req, status: StatusCode, template: &str, page: T) -> HandlerResult {
+    let mut ctx = base_context(app, req).await;
+    if let serde_json::Value::Object(map) = serde_json::to_value(page)? {
+        for (k, v) in map {
+            ctx.insert(k, Value::from(Serde(v)));
+        }
+    }
+    let tmpl = app.env.get_template(template)?;
+    let html = tmpl.render(Value::from(ctx))?;
+    let mut response = (status, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response();
+    if req.new_csrf {
+        if let Ok(v) = HeaderValue::from_str(&auth::csrf_cookie(&req.csrf_token, req.secure(&app.config))) {
+            response.headers_mut().append(header::SET_COOKIE, v);
+        }
+    }
+    Ok(response)
+}
+
+pub async fn render<T: Serialize>(app: &AppState, req: &Req, template: &str, page: T) -> HandlerResult {
+    render_with_status(app, req, StatusCode::OK, template, page).await
+}
+
+pub fn redirect(location: &str, permanent: bool) -> Response {
+    let status = if permanent { StatusCode::MOVED_PERMANENTLY } else { StatusCode::FOUND };
+    (status, [(header::LOCATION, location.to_string())]).into_response()
+}
+
+pub fn json<T: Serialize>(value: &T) -> Response {
+    ([(header::CONTENT_TYPE, "application/json")], crate::util::python_json(&serde_json::to_value(value).unwrap_or_default()))
+        .into_response()
+}
+
+pub fn text(content_type: &'static str, body: String) -> Response {
+    ([(header::CONTENT_TYPE, content_type)], body).into_response()
+}
+
+async fn error_response(app: &AppState, req: &Req, error: AppError) -> Response {
+    match error {
+        AppError::NotFound => render_with_status(app, req, StatusCode::NOT_FOUND, "404.html", serde_json::json!({}))
+            .await
+            .unwrap_or_else(|_| (StatusCode::NOT_FOUND, "Not Found").into_response()),
+        AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg).into_response(),
+        AppError::Forbidden(msg) => (StatusCode::FORBIDDEN, [(header::CONTENT_TYPE, "text/plain; charset=utf-8")], msg).into_response(),
+        AppError::Internal(err) => {
+            tracing::error!(path = %req.path, "internal error: {err:#}");
+            let body = if app.config.debug { format!("Server Error\n\n{err:#}") } else { "Server Error (500)".to_string() };
+            (StatusCode::INTERNAL_SERVER_ERROR, [(header::CONTENT_TYPE, "text/plain; charset=utf-8")], body).into_response()
+        }
+    }
+}
+
+fn security_headers(headers: &mut HeaderMap) {
+    headers.insert("x-frame-options", HeaderValue::from_static("DENY"));
+    headers.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    headers.insert("referrer-policy", HeaderValue::from_static("same-origin"));
+    headers.insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
+}
+
+pub async fn dispatch(State(app): State<Shared>, request: Request<Body>) -> Response {
+    let (parts, body) = request.into_parts();
+    let raw_path = parts.uri.path().to_string();
+    let path = percent_encoding::percent_decode_str(&raw_path).decode_utf8_lossy().into_owned();
+    let raw_query = parts.uri.query().map(String::from);
+    let query: Vec<(String, String)> = raw_query.as_deref().map(|q| serde_urlencoded::from_str(q).unwrap_or_default()).unwrap_or_default();
+
+    let Some(route) = routes::resolve(&path) else {
+        // Django APPEND_SLASH: redirect /x to /x/ when that exists.
+        if !path.ends_with('/') && routes::resolve(&format!("{path}/")).is_some() {
+            let mut location = format!("{raw_path}/");
+            if let Some(q) = &raw_query {
+                location.push('?');
+                location.push_str(q);
+            }
+            let mut response = redirect(&location, true);
+            security_headers(response.headers_mut());
+            return response;
+        }
+        let req = Req {
+            method: parts.method,
+            raw_path,
+            path,
+            raw_query,
+            query,
+            headers: parts.headers,
+            route: Resolved::default(),
+            user: None,
+            csrf_token: String::new(),
+            new_csrf: false,
+            body: Mutex::new(None),
+        };
+        let mut response = error_response(&app, &req, AppError::NotFound).await;
+        security_headers(response.headers_mut());
+        return response;
+    };
+
+    let user = match cookie_value(&parts.headers, auth::SESSION_COOKIE) {
+        Some(v) => auth::user_from_session(&app.db, &app.config.secret_key, &v).await,
+        None => None,
+    };
+    let (csrf_token, new_csrf) = match cookie_value(&parts.headers, auth::CSRF_COOKIE) {
+        Some(t) if t.len() >= 32 && t.chars().all(|c| c.is_ascii_alphanumeric()) => (t, false),
+        _ => (auth::random_token(32), true),
+    };
+    let req = Req {
+        method: parts.method,
+        raw_path,
+        path,
+        raw_query,
+        query,
+        headers: parts.headers,
+        route,
+        user,
+        csrf_token,
+        new_csrf,
+        body: Mutex::new(Some(body)),
+    };
+    let snapshot = Req {
+        method: req.method.clone(),
+        raw_path: req.raw_path.clone(),
+        path: req.path.clone(),
+        raw_query: req.raw_query.clone(),
+        query: req.query.clone(),
+        headers: req.headers.clone(),
+        route: req.route.clone(),
+        user: req.user.clone(),
+        csrf_token: req.csrf_token.clone(),
+        new_csrf: req.new_csrf,
+        body: Mutex::new(None),
+    };
+    let mut response = match handlers::route(&app, req).await {
+        Ok(r) => r,
+        Err(e) => error_response(&app, &snapshot, e).await,
+    };
+    security_headers(response.headers_mut());
+    response
+}

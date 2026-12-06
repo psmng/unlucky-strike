@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="{{ static('images/favicon/favicon.ico') }}" sizes="32x32">
+  <link rel="icon" type="image/svg+xml" href="{{ static('images/logo.svg') }}">
+  <link rel="apple-touch-icon" href="{{ static('images/favicon/apple-icon-180x180.png') }}">
+  <link rel="manifest" href="{{ static('images/favicon/manifest.json') }}">
+  <meta name="theme-color" content="#a4161a">
+
+  <title>{% block title %}Unlucky Strike{% endblock title %}</title>
+  {% block meta %}
+  {% endblock meta %}
+
+  {% block canonical %}<link rel="canonical" href="{{ canonical_url }}">{% endblock canonical %}
+
+  <!-- Open Graph: og:title/og:description fall back to <title> and meta description. -->
+  <meta property="og:type" content="{% block og_type %}website{% endblock og_type %}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta property="og:site_name" content="Unlucky Strike">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:image" content="{{ site_url }}{{ static('images/unluckystrike_logo_og.png') }}">
+  <meta name="twitter:card" content="summary">
+  {% block structured_data %}{% endblock structured_data %}
+  {% if current_tool %}{{ breadcrumb_jsonld(current_category, current_tool) }}{% elif current_category %}{{ breadcrumb_jsonld(current_category) }}{% endif %}
+
+  <link rel="stylesheet" href="{{ static('css/style.css') }}?v=20261206">
+  {% block page_head %}{% endblock page_head %}
+
+  <!-- Google Analytics 4 (gtag.js). Do not add the same ID as a GTM tag: it would double count. -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q1ZMP076V4"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-Q1ZMP076V4');
+  </script>
+
+  <!-- Google AdSense-->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9643916358036281"
+  crossorigin="anonymous"></script>
+
+</head>
+
+<body>
+  <!-- Google Tag Manager (noscript) -->
+  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-P82J5MW4"
+  height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+  <!-- End Google Tag Manager (noscript) -->
+  <a class="skip-link" href="#content">본문 바로가기</a>
+
+  <div class="util-bar">
+    <div class="wrap">
+      <span class="util-note">설치·가입 없이 바로 쓰는 무료 웹 도구</span>
+      <nav aria-label="보조 메뉴">
+        <a href="{{ url('blog_index') }}">블로그</a>
+        <a href="{{ url('home_about') }}">소개</a>
+        <a href="{{ url('home_contact') }}">문의</a>
+        <a href="{{ url('tools_index') }}">전체 도구</a>
+      </nav>
+    </div>
+  </div>
+
+  <header class="masthead">
+    <div class="wrap">
+      <a class="brand" href="{{ url('home_index') }}" aria-label="Unlucky Strike 홈">
+        <img src="{{ static('images/logo.svg') }}" width="52" height="52" alt="">
+        <span class="brand-name">Unlucky Strike</span>
+      </a>
+      <form class="site-search" role="search" action="{{ url('site_search') }}" method="get">
+        <label for="site-search-q" class="sr-only">도구나 글 검색</label>
+        <input id="site-search-q" type="search" name="q" value="{{ search_query|default('') }}" placeholder="도구나 글 검색 (예: 대출 이자, 글자수)" autocomplete="off">
+        <button type="submit">검색</button>
+      </form>
+    </div>
+  </header>
+
+  {% with url_name=request.resolver_match.url_name %}
+  <nav class="global-nav" aria-label="주 메뉴">
+    <div class="wrap">
+      <ul>
+        <li><a href="{{ url('home_index') }}"{% if url_name == 'home_index' %} aria-current="page"{% endif %}>홈</a></li>
+        {% for category in tool_categories %}
+        <li><a href="{{ category.url }}"{% if current_category.slug == category.slug %} aria-current="page"{% endif %}>{{ category.title }}</a></li>
+        {% endfor %}
+        <li><a href="{{ url('blog_index') }}"{% if url_name == 'blog_index' or url_name == 'blog_detail' or url_name == 'blog_category' %} aria-current="page"{% endif %}>블로그</a></li>
+        <li><a href="{{ url('gallery:gallery_index') }}"{% if request.resolver_match.namespace == 'gallery' %} aria-current="page"{% endif %}>갤러리</a></li>
+        <li><a href="{{ url('project_index') }}"{% if url_name == 'project_index' %} aria-current="page"{% endif %}>프로젝트</a></li>
+      </ul>
+    </div>
+  </nav>
+  {% endwith %}
+
+  {% block layout %}
+  <div class="wrap page{% block page_class %}{% endblock page_class %}">
+    {% block breadcrumb %}
+    {% if current_tool or current_category %}
+    <nav class="breadcrumb" aria-label="현재 위치">
+      <a href="{{ url('home_index') }}">홈</a> ›
+      {% if current_tool %}<a href="{{ current_category.url }}">{{ current_category.title }}</a> › <span aria-current="page">{{ current_tool.title }}</span>
+      {% else %}<span aria-current="page">{{ current_category.title }}</span>{% endif %}
+    </nav>
+    {% endif %}
+    {% endblock breadcrumb %}
+
+    <main id="content" class="site-main">
+      {% block content %}
+      {% endblock %}
+      {% block content_ad %}
+      {% with ad_class="ad-content" %}{% include "ad_unit.html" %}{% endwith %}
+      {% endblock content_ad %}
+    </main>
+
+    {% block sidebar %}
+    <aside class="site-side" aria-label="사이드바">
+      {% with ad_class="ad-side" %}{% include "ad_unit.html" %}{% endwith %}
+      {% if related_tools %}
+      <section class="box">
+        <h2>관련 도구</h2>
+        <ul>
+          {% for tool in related_tools %}<li><a href="{{ tool.url }}">{{ tool.title }}</a></li>{% endfor %}
+        </ul>
+      </section>
+      {% else %}
+      <section class="box">
+        <h2>많이 쓰는 도구</h2>
+        <ul>
+          {% for category in tool_categories %}{% for tool in category.tools %}{% if tool.popular %}<li><a href="{{ tool.url }}">{{ tool.title }}</a></li>{% endif %}{% endfor %}{% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% block sidebar_extra %}
+      {% if blog_categories %}
+      <section class="box">
+        <h2>블로그 분류</h2>
+        <ul>
+          {% for category in blog_categories %}<li><a href="{{ url('blog_category', category.name) }}">{{ category.name }}</a></li>{% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% endblock sidebar_extra %}
+      <div class="side-sticky">
+        {% with ad_class="ad-side-tall" %}{% include "ad_unit.html" %}{% endwith %}
+      </div>
+    </aside>
+    {% endblock sidebar %}
+  </div>
+  {% endblock layout %}
+
+  <footer class="site-footer">
+    <div class="wrap footer-cols">
+      {% for category in tool_categories %}
+      <section>
+        <h2><a href="{{ category.url }}">{{ category.title }}</a></h2>
+        <ul>
+          {% for tool in category.tools[:5] %}<li><a href="{{ tool.url }}">{{ tool.title }}</a></li>{% endfor %}
+        </ul>
+      </section>
+      {% endfor %}
+      <section>
+        <h2>사이트</h2>
+        <ul>
+          <li><a href="{{ url('blog_index') }}">블로그</a></li>
+          <li><a href="{{ url('gallery:gallery_index') }}">갤러리</a></li>
+          <li><a href="{{ url('project_index') }}">프로젝트</a></li>
+          <li><a href="{{ url('home_about') }}">소개</a></li>
+          <li><a href="{{ url('home_contact') }}">문의</a></li>
+          <li><a href="{{ url('home_privacy') }}">개인정보처리방침</a></li>
+        </ul>
+      </section>
+    </div>
+    <p class="footer-copy">© Unlucky Strike · 금융 정보는 참고용이며 투자 권유가 아닙니다. · <a href="https://github.com/JoHyukJun/unlucky-strike">GitHub</a></p>
+  </footer>
+
+  <script>
+    (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+    })(window,document,'script','dataLayer','GTM-P82J5MW4');
+  </script>
+</body>
+
+</html>

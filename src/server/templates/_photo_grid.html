@@ -1,0 +1,22 @@
+{# Shared thumbnail grid and pager for gallery album and tag pages. #}
+<div class="photo-grid">
+  {% for post in post_list %}
+  <a class="photo-grid-item" href="{{ url('gallery:post_detail', post.pk) }}">
+    {% if post.thumbnail %}<img src="{{ post.thumbnail.url }}" alt="{{ post.caption|default('사진') }}" loading="lazy">{% else %}<span class="muted">사진 없음</span>{% endif %}
+  </a>
+  {% else %}
+  <p class="muted">아직 사진이 없습니다.</p>
+  {% endfor %}
+</div>
+{% if posts.has_other_pages %}
+<nav class="pager" aria-label="페이지">
+  {% if posts.has_previous %}<a class="page-link" href="?page={{ posts.previous_page_number }}" rel="prev">‹ 이전</a>{% endif %}
+  <span class="page-link is-current" aria-current="page">{{ posts.number }} / {{ posts.num_pages }}</span>
+  {% if posts.has_next %}<a class="page-link" href="?page={{ posts.next_page_number }}" rel="next">다음 ›</a>{% endif %}
+</nav>
+{% endif %}
+<style>
+.photo-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:4px; margin:12px 0; }
+.photo-grid-item { display:flex; align-items:center; justify-content:center; aspect-ratio:1; background:#eee; overflow:hidden; }
+.photo-grid-item img { width:100%; height:100%; object-fit:cover; }
+</style>

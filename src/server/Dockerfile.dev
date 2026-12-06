@@ -1,0 +1,24 @@
+# Local development image: builds the binary from source for the host
+# architecture. Production uses server/Dockerfile with a prebuilt binary.
+FROM rust:1-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY src ./src
+COPY migrations ./migrations
+RUN cargo build --release
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /src/target/release/unluckystrike /usr/local/bin/unluckystrike
+ENV TEMPLATE_DIR=/app/templates \
+    STATIC_DIR=/app/static \
+    MEDIA_DIR=/app/media \
+    BIND=0.0.0.0:8000 \
+    DEBUG=1 \
+    RUST_LOG=info
+EXPOSE 8000
+ENTRYPOINT ["unluckystrike"]
+CMD ["serve"]

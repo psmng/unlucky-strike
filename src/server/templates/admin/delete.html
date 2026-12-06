@@ -1,0 +1,13 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ resource.title }} 삭제{% endblock title %}
+{% block content %}
+<h1>{{ resource.title }} 삭제</h1>
+<section class="adm-card">
+  <p>"{{ label }}" 항목을 삭제할까요? 연결된 댓글·사진 연결 등도 함께 지워지며 되돌릴 수 없습니다.</p>
+  <form method="post">
+    {{ csrf_input() }}
+    <button type="submit" class="adm-danger">삭제</button>
+    <a href="{{ url('admin:change', resource.slug, pk) }}">취소</a>
+  </form>
+</section>
+{% endblock content %}
