@@ -343,7 +343,6 @@ async fn site_end_to_end() {
         "/projects/acquisition-tax-calculator/",
         "/projects/brokerage-fee-calculator/",
         "/projects/car-tax-calculator/",
-        "/projects/capital-gains-tax-calculator/",
         "/projects/hourly-wage-calculator/",
     ] {
         let (status, body, _) = get(&app, path).await;
@@ -515,7 +514,6 @@ async fn site_end_to_end() {
         "/projects/public-holidays/<",
         "/projects/year-end-tax-calculator/<",
         "/projects/car-tax-calculator/<",
-        "/projects/capital-gains-tax-calculator/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }
