@@ -1,4 +1,4 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 
@@ -36,3 +36,44 @@ class SiteBasicsTests(TestCase):
 
         self.assertNotIn('class="adsbygoogle"', head)
         self.assertIn('class="adsbygoogle"', body)
+
+
+class SeoMetaTests(TestCase):
+    @override_settings(ALLOWED_HOSTS=["www.unluckystrike.com"])
+    def test_pages_are_korean_with_absolute_canonical_and_og_url(self):
+        url = reverse("date_calculator")
+        html = self.client.get(url + "?utm_source=x", HTTP_HOST="www.unluckystrike.com").content.decode()
+
+        self.assertIn('<html lang="ko">', html)
+        self.assertIn(f'<link rel="canonical" href="https://unluckystrike.com{url}">', html)
+        self.assertIn(f'<meta property="og:url" content="https://unluckystrike.com{url}">', html)
+        self.assertIn('content="https://unluckystrike.com/static/images/unluckystrike_logo_og.png"', html)
+
+    def test_canonical_keeps_pagination_only(self):
+        about = reverse("home_about")
+        response = self.client.get(about + "?page=2&sort=x")
+        self.assertContains(response, f'rel="canonical" href="https://unluckystrike.com{about}?page=2"')
+
+    def test_legacy_universal_analytics_removed(self):
+        html = self.client.get(reverse("home_index")).content.decode()
+
+        self.assertNotIn("UA-122725080-3", html)
+        self.assertIn("GTM-P82J5MW4", html)
+
+    def test_home_has_website_jsonld_and_links_to_tools(self):
+        response = self.client.get(reverse("home_index"))
+
+        self.assertContains(response, '"@type": "WebSite"')
+        for name in ("date_calculator", "image_compressor", "pdf_tools", "puzzle_arcade"):
+            self.assertContains(response, f'href="{reverse(name)}"')
+
+    def test_tool_pages_have_description_and_webapplication_jsonld(self):
+        for name in (
+            "date_calculator", "character_counter", "image_compressor", "pdf_tools",
+            "hwp_converter", "regex_tester", "game_2048", "puzzle_arcade",
+        ):
+            with self.subTest(name=name):
+                response = self.client.get(reverse(name))
+                self.assertContains(response, '<meta name="description"')
+                self.assertContains(response, '"@type": "WebApplication"')
+                self.assertContains(response, '"price": "0"')

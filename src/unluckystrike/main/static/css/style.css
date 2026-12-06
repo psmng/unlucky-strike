@@ -457,3 +457,8 @@ blockquote {
     font-size: 1.4rem;
   }
 }
+
+.home-tools {
+  margin: 32px;
+  max-width: 720px;
+}
