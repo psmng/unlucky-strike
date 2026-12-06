@@ -46,7 +46,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "calculators",
         title: "계산기",
-        description: "연봉 실수령액, 연말정산 환급액, 대출 이자, 중도상환수수료, 전월세 전환, 부가세, 퇴직금, 주휴수당, 적금 이자, 만 나이, 평수, 퍼센트, BMI 계산을 바로 할 수 있는 무료 계산기 모음입니다.",
+        description: "연봉 실수령액, 실업급여, 연말정산 환급액, 취득세, 중개수수료, 대출 이자, 중도상환수수료, 전월세 전환, 부가세, 퇴직금, 주휴수당, 적금 이자, 만 나이, 평수, 퍼센트, BMI 계산을 바로 할 수 있는 무료 계산기 모음입니다.",
         tools: &[
             popular(tool("date_calculator", "날짜 계산기", "D-day, 근속일수, 만 나이", "디데이 d-day 날짜 일수 근속 만나이 나이 기념일")),
             popular(tool("loan_calculator", "대출 이자 계산기", "월 상환금과 총 이자", "대출 이자 원리금 균등 상환 주택담보 신용대출")),
@@ -95,6 +95,18 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "중도상환수수료 계산기",
                 "대출 조기상환 수수료",
                 "중도상환수수료 중도상환 조기상환 대출 수수료 면제 3년",
+            )),
+            new(tool(
+                "acquisition_tax_calculator",
+                "취득세 계산기",
+                "아파트·주택 취득세, 다주택 중과",
+                "취득세 아파트 주택 부동산 취등록세 지방교육세 농어촌특별세 생애최초 감면 다주택 중과 오피스텔",
+            )),
+            new(tool(
+                "brokerage_fee_calculator",
+                "부동산 중개수수료 계산기",
+                "복비, 매매·전세·월세 요율",
+                "중개수수료 복비 중개보수 부동산 수수료 요율표 매매 전세 월세 오피스텔",
             )),
             new(tool("savings_calculator", "적금 이자 계산기", "예금·적금 세후 이자", "적금 예금 이자 단리 복리 월복리 이자소득세 만기")),
         ],
