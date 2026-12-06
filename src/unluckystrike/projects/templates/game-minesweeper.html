@@ -1,6 +1,10 @@
 {% extends "base.html" %}
-{% load static %}
-{% block title %}지뢰찾기 - Puzzle Arcade{% endblock title %}
+{% load static seo_tags %}
+{% block title %}지뢰찾기 - 무료 온라인 지뢰찾기 게임{% endblock title %}
+{% block meta %}
+<meta name="description" content="윈도우 고전 게임 지뢰찾기를 설치 없이 브라우저에서 무료로 즐기세요. 숫자 힌트로 지뢰를 피해 모든 칸을 열어 보세요.">
+{% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "지뢰찾기" "윈도우 고전 게임 지뢰찾기를 설치 없이 브라우저에서 무료로 즐기세요. 숫자 힌트로 지뢰를 피해 모든 칸을 열어 보세요." "GameApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/puzzle-arcade.css' %}">{% endblock page_head %}
 {% block content %}
 <p><a href="{% url 'puzzle_arcade' %}">← Puzzle Arcade</a></p>

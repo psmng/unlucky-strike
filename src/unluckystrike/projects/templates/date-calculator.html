@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static seo_tags %}
 
 {% block title %}날짜 계산기 - D-day, 근속일수, 만 나이{% endblock title %}
 {% block meta %}
-<meta name="description" content="D-day, 근속일수와 만 나이를 간편하게 계산하는 날짜 계산기">
+<meta name="description" content="D-day, 두 날짜 사이 일수, 근속일수와 만 나이를 바로 계산하는 무료 날짜 계산기입니다. 기념일과 전역일, 시험 D-day 확인에 활용하세요.">
 {% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "날짜 계산기" "D-day, 두 날짜 사이 일수, 근속일수와 만 나이를 바로 계산하는 무료 날짜 계산기입니다. 기념일과 전역일, 시험 D-day 확인에 활용하세요." "UtilitiesApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/date-calculator.css' %}">{% endblock page_head %}
 
 {% block content %}

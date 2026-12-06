@@ -1,7 +1,11 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static seo_tags %}
 
-{% block title %}PDF Tools - 병합·분할·페이지 순서 변경{% endblock title %}
+{% block title %}PDF 합치기·나누기 - 무료 PDF 병합·분할 도구{% endblock title %}
+{% block meta %}
+<meta name="description" content="PDF 파일 합치기, 페이지 나누기, 순서 변경을 무료로. 파일은 서버로 업로드되지 않고 브라우저에서 처리되어 안전합니다.">
+{% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "PDF Tools" "PDF 파일 합치기, 페이지 나누기, 순서 변경을 무료로. 파일은 서버로 업로드되지 않고 브라우저에서 처리되어 안전합니다." "UtilitiesApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/pdf-tools.css' %}">{% endblock page_head %}
 
 {% block content %}
