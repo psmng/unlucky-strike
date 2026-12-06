@@ -1,14 +1,16 @@
-﻿{% extends "base.html" %}
-{% load static %}
+{% extends "base.html" %}
+{% load static seo_tags %}
+
+{% block title %}Unlucky Strike - 무료 계산기·변환기·PDF 도구·퍼즐 게임{% endblock title %}
 
 {% block meta %}
-  <meta name="description" content="LET THERE BE ROCK" />
-  <meta name="keywords" content="Blog" />
+  <meta name="description" content="날짜·대출·퍼센트·BMI 계산기, 단위 변환기, 글자수 세기, 이미지 압축, PDF 합치기와 퍼즐 게임까지. 설치 없이 바로 쓰는 무료 웹 도구 모음입니다." />
   <meta name="author" content="JO HYUK JUN" />
   <meta name="naver-site-verification" content="f4381216d9e18517d425756fffae5a98e3f5c326" />
 
 
 {% endblock meta %}
+{% block structured_data %}{% website_jsonld %}{% endblock structured_data %}
 
 {% block content %}
 
@@ -32,5 +34,36 @@
     </section>
   </div>
 </div>
+
+<section class="home-tools" aria-labelledby="home-tools-title">
+  <h2 id="home-tools-title">무료 웹 도구</h2>
+  <p>설치나 회원가입 없이 브라우저에서 바로 쓰는 계산기, 변환기, 문서 도구와 퍼즐 게임입니다.</p>
+  <h3>계산기</h3>
+  <ul>
+    <li><a href="{% url 'date_calculator' %}">날짜 계산기</a> · D-day, 근속일수, 만 나이</li>
+    <li><a href="{% url 'loan_calculator' %}">대출 이자 계산기</a> · 월 상환금과 총 이자</li>
+    <li><a href="{% url 'percentage_calculator' %}">할인율·퍼센트 계산기</a></li>
+    <li><a href="{% url 'bmi_calculator' %}">BMI 계산기</a></li>
+    <li><a href="{% url 'unit_converter' %}">단위 변환기</a> · 평수, 길이, 무게, 온도</li>
+  </ul>
+  <h3>문서·이미지 도구</h3>
+  <ul>
+    <li><a href="{% url 'character_counter' %}">글자수 세기</a> · 자소서 글자수 계산</li>
+    <li><a href="{% url 'image_compressor' %}">이미지 압축</a> · 사진 용량 줄이기</li>
+    <li><a href="{% url 'pdf_tools' %}">PDF 합치기·나누기</a></li>
+    <li><a href="{% url 'hwp_converter' %}">HWPX 변환기</a></li>
+    <li><a href="{% url 'regex_tester' %}">정규식 테스터</a></li>
+  </ul>
+  <h3>모임·게임</h3>
+  <ul>
+    <li><a href="{% url 'gathering_tools' %}">모임 한판</a> · 사다리타기, 팀 나누기, 룰렛, 정산</li>
+    <li><a href="{% url 'puzzle_arcade' %}">Puzzle Arcade</a> · 2048, 지뢰찾기, 카드 짝맞추기, 솔리테어</li>
+  </ul>
+  <h3>금융</h3>
+  <ul>
+    <li><a href="{% url 'finance_dashboard' %}">금융 정보 허브</a> · 공시, 배당·IPO 일정, 환율·금리</li>
+  </ul>
+  <p><a href="{% url 'project_index' %}">전체 프로젝트 보기</a></p>
+</section>
 
 {% endblock %}

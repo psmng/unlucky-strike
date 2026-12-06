@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static seo_tags %}
 
 {% block title %}금융 정보 허브 - Unlucky Strike{% endblock title %}
 
 {% block meta %}
 <meta name="description" content="공시, 배당·IPO 일정, 지연 시세와 환율·금리·원자재 정보를 모아보는 금융 정보 허브입니다.">
 {% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "금융 정보 허브" "공시, 배당·IPO 일정, 지연 시세와 환율·금리·원자재 정보를 모아보는 금융 정보 허브입니다." "FinanceApplication" %}{% endblock structured_data %}
 
 {% block page_head %}
 <link rel="stylesheet" href="{% static 'projects/css/finance-dashboard.css' %}">

@@ -29,6 +29,9 @@ ECOS_API_KEY = os.environ.get('ECOS_API_KEY', '').strip()
 FRED_API_KEY = os.environ.get('FRED_API_KEY', '').strip()
 DISCORD_WEBHOOK_URL = os.environ.get('DISCORD_WEBHOOK_URL', '').strip()
 
+# Canonical origin for canonical/og:url/JSON-LD links (no trailing slash).
+SITE_URL = os.environ.get('SITE_URL', 'https://unluckystrike.com').rstrip('/')
+
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = int(os.environ.get('DEBUG', 1))
 
@@ -91,6 +94,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'main.context_processors.blog_categories',
+                'main.context_processors.seo',
             ],
         },
     },
@@ -137,7 +141,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/3.1/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'ko'
 
 TIME_ZONE = 'Asia/Seoul'
 

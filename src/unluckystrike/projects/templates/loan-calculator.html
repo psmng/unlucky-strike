@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static seo_tags %}
 
 {% block title %}대출 이자 계산기 - 월 상환금·총 이자 계산{% endblock title %}
 {% block meta %}
 <meta name="description" content="대출 원금, 연이율과 상환 기간을 입력해 원리금균등상환 월 납입금과 총 이자를 계산하세요.">
 {% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "대출 이자 계산기" "대출 원금, 연이율과 상환 기간을 입력해 원리금균등상환 월 납입금과 총 이자를 계산하세요." "FinanceApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/everyday-calculators.css' %}">{% endblock page_head %}
 
 {% block content %}

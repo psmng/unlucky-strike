@@ -1,7 +1,11 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static seo_tags %}
 
 {% block title %}글자수 세기 - 자소서 글자수 계산기{% endblock title %}
+{% block meta %}
+<meta name="description" content="자소서, 이력서, 보고서 글자수를 공백 포함·제외, 바이트 기준으로 실시간 계산하는 무료 글자수 세기 도구입니다. 입력한 글은 서버로 전송되지 않습니다.">
+{% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "글자수 세기" "자소서, 이력서, 보고서 글자수를 공백 포함·제외, 바이트 기준으로 실시간 계산하는 무료 글자수 세기 도구입니다. 입력한 글은 서버로 전송되지 않습니다." "UtilitiesApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/character-counter.css' %}">{% endblock page_head %}
 
 {% block content %}

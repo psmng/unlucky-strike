@@ -1,6 +1,11 @@
 {% extends "base.html" %}
+{% load seo_tags %}
 
-{% block title%}로또 번호 생성기 - Unlucky Strike{% endblock title %}
+{% block title %}로또 번호 생성기 - 무료 로또 번호 추천{% endblock title %}
+{% block meta %}
+<meta name="description" content="1부터 45까지 중복 없는 로또 6/45 번호 6개를 무작위로 뽑아 주는 무료 로또 번호 생성기입니다.">
+{% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "로또 번호 생성기" "1부터 45까지 중복 없는 로또 6/45 번호 6개를 무작위로 뽑아 주는 무료 로또 번호 생성기입니다." "UtilitiesApplication" %}{% endblock structured_data %}
 
 {% block content %}
 

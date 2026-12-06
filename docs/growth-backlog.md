@@ -10,22 +10,24 @@
 - [ ] **개인정보처리방침 페이지 없음** (확인함). AdSense와 GA 사용 시 필요. `home` 앱에 `/privacy/` 추가 + 푸터 링크.
 - [ ] **AdSense `<ins>` 광고 단위가 `<head>` 안에 있음** (확인함, `base.html`). `<head>` 안의 `<ins>`는 유효하지 않은
       HTML이라 광고가 정상 노출되지 않을 가능성이 큼. 본문 영역으로 옮기고, 페이지 유형별 광고 위치를 설계.
-- [ ] **Universal Analytics(`UA-122725080-3`) 코드 잔존** (확인함). UA는 수집 종료. GA4가 GTM에 연결되어 있는지
+- [x] **Universal Analytics(`UA-122725080-3`) 코드 잔존** (확인함). UA는 수집 종료. GA4가 GTM에 연결되어 있는지
       확인 필요, 없으면 GA4 속성을 만들어 GTM으로 연결하고 UA gtag 코드는 제거.
+      → UA 코드 제거함(2026-12-06). 공개 GTM 컨테이너에서 GA4 태그(`G-`)를 찾지 못함. GA4 연결은 Jo 확인 필요.
 
 ## P1: SEO 기본기
-- [ ] `<html lang="ko">` 없음, `LANGUAGE_CODE = 'en-us'` (확인함). 콘텐츠가 한국어이므로 `ko`로.
-- [ ] `<link rel="canonical">` 없음 (확인함). `request.build_absolute_uri`로 전역 추가. `/about` 처럼 끝 슬래시 없는 경로 혼재 주의.
-- [ ] Open Graph가 전 페이지 동일(`og:title` 고정, `og:url`이 스킴 없는 `www.unluckystrike.com`) (확인함).
+- [x] `<html lang="ko">` 없음, `LANGUAGE_CODE = 'en-us'` (확인함). 콘텐츠가 한국어이므로 `ko`로.
+- [x] `<link rel="canonical">` 없음 (확인함). `request.build_absolute_uri`로 전역 추가. `/about` 처럼 끝 슬래시 없는 경로 혼재 주의.
+- [x] Open Graph가 전 페이지 동일(`og:title` 고정, `og:url`이 스킴 없는 `www.unluckystrike.com`) (확인함).
       `og:title`/`og:description`을 `title`/`meta` 블록에서 받도록 바꾸고 `og:url`은 절대 URL로.
-- [ ] 구조화 데이터(JSON-LD) 없음 (확인함). 도구 페이지 `WebApplication`, 블로그 `BlogPosting`.
+      → 고정 og:title/description 제거(`<title>`/meta description으로 폴백), og:url·og:image 절대 URL. 페이지별 og:title은 추후.
+- [x] 구조화 데이터(JSON-LD) 없음 (확인함). 도구 페이지 `WebApplication`, 블로그 `BlogPosting`.
 - [ ] 도구 페이지 본문 설명이 짧음. 사용법/FAQ 섹션으로 롱테일 검색어 확보.
 - [ ] 네비게이션의 GitHub 링크가 `JoHyukJun/unlucky-strike`를 가리킴 (확인함). 현재 저장소는 `psmng/unlucky-strike`. 의도 확인 필요.
 - [ ] Google Search Console, 네이버 서치어드바이저 등록과 사이트맵 제출 여부 (확인 필요).
 
 ## P1: 성능
-- [ ] Nginx에 gzip, 정적 파일 `Cache-Control`/`expires` 설정 없음 (확인함, `src/nginx/nginx.conf`).
-- [ ] 정적 파일 캐시 무효화(파일명 해시) 없음. `ManifestStaticFilesStorage` 도입 검토(캐시 헤더와 함께).
+- [x] Nginx에 gzip, 정적 파일 `Cache-Control`/`expires` 설정 없음 (확인함, `src/nginx/nginx.conf`).
+- [ ] 정적 파일 캐시 무효화(파일명 해시) 없음. 지금은 CSS/JS 1일, 이미지 30일 캐시. `ManifestStaticFilesStorage` 도입 검토(캐시 헤더와 함께).
 - [ ] 모바일 Lighthouse 기준선 측정 (확인 필요).
 
 ## P2: 안정성/보안

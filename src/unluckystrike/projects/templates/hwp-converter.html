@@ -1,7 +1,11 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static seo_tags %}
 
-{% block title %}HWP Converter - 한글 문서 변환기{% endblock title %}
+{% block title %}HWPX 변환기 - 한글 문서를 텍스트·HTML·Markdown으로{% endblock title %}
+{% block meta %}
+<meta name="description" content="한글 HWPX 문서를 텍스트, HTML, Markdown으로 무료 변환합니다. 한글 프로그램 없이 브라우저에서 바로 내용을 확인하고 복사하세요.">
+{% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "HWP Converter" "한글 HWPX 문서를 텍스트, HTML, Markdown으로 무료 변환합니다. 한글 프로그램 없이 브라우저에서 바로 내용을 확인하고 복사하세요." "UtilitiesApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/hwp-converter.css' %}">{% endblock page_head %}
 
 {% block content %}

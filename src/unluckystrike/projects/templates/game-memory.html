@@ -1,6 +1,10 @@
 {% extends "base.html" %}
-{% load static %}
-{% block title %}카드 짝맞추기 - Puzzle Arcade{% endblock title %}
+{% load static seo_tags %}
+{% block title %}카드 짝맞추기 - 무료 기억력 게임{% endblock title %}
+{% block meta %}
+<meta name="description" content="뒤집힌 카드의 짝을 찾는 기억력 게임을 무료로 즐기세요. 적은 시도로 모든 짝을 맞춰 최고 기록에 도전해 보세요.">
+{% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "카드 짝맞추기" "뒤집힌 카드의 짝을 찾는 기억력 게임을 무료로 즐기세요. 적은 시도로 모든 짝을 맞춰 최고 기록에 도전해 보세요." "GameApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/puzzle-arcade.css' %}">{% endblock page_head %}
 {% block content %}
 <p><a href="{% url 'puzzle_arcade' %}">← Puzzle Arcade</a></p>

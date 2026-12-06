@@ -1,7 +1,11 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static seo_tags %}
 
-{% block title %}Image Compressor - Unlucky Strike{% endblock title %}
+{% block title %}이미지 압축 - 사진 용량 줄이기 (JPG·PNG·WebP){% endblock title %}
+{% block meta %}
+<meta name="description" content="JPG, PNG, WebP 사진 용량을 품질을 조절하며 줄여 보세요. 이미지는 서버로 업로드되지 않고 브라우저에서 바로 압축됩니다.">
+{% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "이미지 압축" "JPG, PNG, WebP 사진 용량을 품질을 조절하며 줄여 보세요. 이미지는 서버로 업로드되지 않고 브라우저에서 바로 압축됩니다." "UtilitiesApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/image-compressor.css' %}">{% endblock page_head %}
 
 {% block content %}

@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static seo_tags %}
 
 {% block title %}BMI 계산기 - 체질량지수·비만도 계산{% endblock title %}
 {% block meta %}
 <meta name="description" content="키와 몸무게로 BMI 체질량지수를 계산하고 국내 성인 기준 구간을 확인하세요.">
 {% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "BMI 계산기" "키와 몸무게로 BMI 체질량지수를 계산하고 국내 성인 기준 구간을 확인하세요." "HealthApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/everyday-calculators.css' %}">{% endblock page_head %}
 
 {% block content %}

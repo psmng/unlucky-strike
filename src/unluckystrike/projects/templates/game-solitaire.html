@@ -1,6 +1,10 @@
 {% extends "base.html" %}
-{% load static %}
-{% block title %}솔리테어 - Puzzle Arcade{% endblock title %}
+{% load static seo_tags %}
+{% block title %}솔리테어 - 무료 온라인 카드 게임{% endblock title %}
+{% block meta %}
+<meta name="description" content="클래식 클론다이크 솔리테어 카드 게임을 설치 없이 브라우저에서 무료로 즐기세요.">
+{% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "솔리테어" "클래식 클론다이크 솔리테어 카드 게임을 설치 없이 브라우저에서 무료로 즐기세요." "GameApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/puzzle-arcade.css' %}">{% endblock page_head %}
 {% block content %}
 <p><a href="{% url 'puzzle_arcade' %}">← Puzzle Arcade</a></p>

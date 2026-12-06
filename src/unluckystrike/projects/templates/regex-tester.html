@@ -1,7 +1,11 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static seo_tags %}
 
 {% block title %}Regex Tester - JavaScript 정규식 테스터{% endblock title %}
+{% block meta %}
+<meta name="description" content="JavaScript 정규식(RegExp)을 실시간으로 테스트하고 매칭 결과, 캡처 그룹, 치환 결과를 확인하는 무료 정규표현식 테스터입니다.">
+{% endblock meta %}
+{% block structured_data %}{% webapp_jsonld "Regex Tester" "JavaScript 정규식(RegExp)을 실시간으로 테스트하고 매칭 결과, 캡처 그룹, 치환 결과를 확인하는 무료 정규표현식 테스터입니다." "DeveloperApplication" %}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{% static 'projects/css/regex-tester.css' %}">{% endblock page_head %}
 
 {% block content %}

@@ -8,8 +8,9 @@ paths:
 ## 현재 상태 (base.html 기준)
 - Google AdSense: `ca-pub-9643916358036281`, 슬롯 `9805113227` 하나. `ads.txt` 있음.
 - Google Tag Manager: `GTM-P82J5MW4`.
-- 구 Universal Analytics(`UA-122725080-3`) gtag 코드가 남아 있음. UA는 2023년에 수집이 종료되었습니다.
-  GA4가 GTM 안에 설정되어 있는지는 **확인 필요**(GTM 콘솔에서만 확인 가능).
+- 구 Universal Analytics(`UA-122725080-3`) gtag 코드는 2026-12-06 제거했습니다(UA는 수집 종료).
+  GA4가 GTM 안에 설정되어 있는지는 **확인 필요**(공개 컨테이너에서는 `G-` 태그를 찾지 못함, GTM 콘솔에서 확인).
+  GA4 태그는 `base.html`에 gtag로 직접 넣지 말고 GTM에서 추가합니다.
 
 ## 규칙
 - 광고/분석 ID는 `base.html`에만 둡니다. 페이지마다 복사하지 않습니다.
