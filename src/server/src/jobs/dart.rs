@@ -44,8 +44,12 @@ pub async fn recent_disclosures(http: &reqwest::Client, api_key: &str, today: Na
         ("page_no", "1".to_string()),
         ("page_count", "10".to_string()),
     ];
-    let response = http.get(DART_API_URL).query(&params).send().await.map_err(|_| DartError::new("OpenDART could not be reached."))?;
+    let response = http.get(DART_API_URL).query(&params).send().await.map_err(|e| {
+        tracing::warn!("OpenDART request error: {}", super::describe_error(e));
+        DartError::new("OpenDART could not be reached.")
+    })?;
     if !response.status().is_success() {
+        tracing::warn!("OpenDART returned HTTP {}", response.status().as_u16());
         return Err(DartError::new("OpenDART could not be reached."));
     }
     let payload: serde_json::Value = response.json().await.map_err(|_| DartError::new("OpenDART returned invalid JSON."))?;

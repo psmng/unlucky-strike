@@ -40,9 +40,3 @@ pub fn router(state: app::Shared) -> Router {
     }
     router.fallback(app::dispatch).layer(DefaultBodyLimit::max(app::MAX_UPLOAD_BYTES)).layer(TraceLayer::new_for_http()).with_state(state)
 }
-
-/// Install the ring crypto provider for rustls (outgoing HTTPS).
-#[allow(deprecated)]
-pub fn init_tls() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
