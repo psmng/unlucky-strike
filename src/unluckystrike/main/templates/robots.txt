@@ -1,9 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /admin/
-Disallow: /ckeditor/
-Disallow: /swagger
-Disallow: /redoc
-Disallow: /projects/api/
-
-Sitemap: https://unluckystrike.com/sitemap.xml

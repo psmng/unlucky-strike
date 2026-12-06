@@ -1,5 +1,0 @@
-SHELL=/bin/sh
-PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-
-0 18 * * * root /usr/local/bin/python /usr/src/app/unluckystrike/projects/cron_runner.py sync_finance_calendar >> /proc/1/fd/1 2>&1
-0 18 * * * root /usr/local/bin/python /usr/src/app/unluckystrike/projects/cron_runner.py sync_macro_data >> /proc/1/fd/1 2>&1
