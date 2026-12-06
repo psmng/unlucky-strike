@@ -8,6 +8,7 @@ pub mod markets;
 pub mod products;
 pub mod projects;
 pub mod rates;
+pub mod saju;
 pub mod salary;
 pub mod sitemap;
 
@@ -55,6 +56,8 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "exchange_rate_amount" => finance::exchange_rate_amount(app, req).await,
         "salary_table" => salary::table(app, req).await,
         "salary_amount" => salary::amount(app, req).await,
+        "saju_test" => saju::index(app, req).await,
+        "saju_type" => saju::kind(app, req).await,
         "interest_rates" => rates::page(app, req).await,
         "ipo" => ipo::index(app, req).await,
         "ipo_detail" => ipo::detail(app, req).await,

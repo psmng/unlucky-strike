@@ -204,8 +204,14 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "games",
         title: "게임·모임",
-        description: "사다리타기, 팀 나누기, 룰렛, 정산 같은 모임 도구, 로또 번호 생성기와 2048, 지뢰찾기, 솔리테어 퍼즐 게임입니다.",
+        description: "사주 성격 테스트, 사다리타기, 팀 나누기, 룰렛, 정산 같은 모임 도구, 로또 번호 생성기와 2048, 지뢰찾기, 솔리테어 퍼즐 게임입니다.",
         tools: &[
+            popular(tool(
+                "saju_test",
+                "사주 성격 테스트",
+                "생년월일·10문항으로 보는 내 유형",
+                "사주 성격 테스트 심리테스트 성향 일간 오행 만세력 사주팔자 무료사주 궁합 일주 mbti",
+            )),
             popular(tool(
                 "gathering_tools",
                 "모임 한판",
@@ -301,6 +307,7 @@ pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'st
         "exchange_rate_currency" | "exchange_rate_amount" => ("exchange_rate", &[][..]),
         "ipo_detail" => ("ipo", &[][..]),
         "salary_table" | "salary_amount" => ("salary_calculator", &[][..]),
+        "saju_type" => ("saju_test", &[][..]),
         "stock_index_detail" => ("stock_index", &[][..]),
         _ => (url_name, args),
     };

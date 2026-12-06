@@ -1,0 +1,168 @@
+/* 사주 성격 테스트: test steps, result card, pillars table, element colors. */
+.el-0 { --el: #2e7d32; --el-tint: #eaf4ea; }
+.el-1 { --el: #c62828; --el-tint: #fbeaea; }
+.el-2 { --el: #a1791d; --el-tint: #f8f1de; }
+.el-3 { --el: #546e7a; --el-tint: #eef1f3; }
+.el-4 { --el: #1a3d7c; --el-tint: #e8edf6; }
+.el-bg-0 { background: #2e7d32; }
+.el-bg-1 { background: #c62828; }
+.el-bg-2 { background: #a1791d; }
+.el-bg-3 { background: #546e7a; }
+.el-bg-4 { background: #1a3d7c; }
+.el-card-0 { --el: #2e7d32; --el-tint: #eaf4ea; }
+.el-card-1 { --el: #c62828; --el-tint: #fbeaea; }
+.el-card-2 { --el: #a1791d; --el-tint: #f8f1de; }
+.el-card-3 { --el: #546e7a; --el-tint: #eef1f3; }
+.el-card-4 { --el: #1a3d7c; --el-tint: #e8edf6; }
+
+.saju-app {
+  margin: 12px 0 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  background: var(--soft);
+}
+.saju-how { margin: 0 0 14px; padding-left: 20px; }
+.saju-how li { margin: 3px 0; }
+
+.saju-button {
+  display: inline-block;
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 1px solid #999;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+}
+.saju-button:hover, .saju-button:focus { text-decoration: none; border-color: var(--accent); }
+.saju-primary { background: var(--accent); border-color: var(--accent-dark); color: #fff; }
+.saju-primary:hover, .saju-primary:focus { background: var(--accent-dark); color: #fff; }
+a.saju-primary:visited { color: #fff; }
+.saju-link-button { border: 0; background: none; color: var(--link); font: inherit; cursor: pointer; padding: 8px 0; }
+
+.saju-progress { height: 6px; background: #ddd; }
+.saju-progress span { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+.saju-count { margin: 8px 0 0; color: var(--muted); font-weight: 700; }
+.saju-question { margin: 4px 0 12px; font-size: 18px; line-height: 1.4; outline: none; }
+.saju-options { display: grid; gap: 6px; }
+.saju-option {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.saju-option:hover, .saju-option:focus { border-color: var(--accent); background: #fff8f8; }
+.saju-option.is-picked { border-color: var(--accent); font-weight: 700; }
+
+.saju-step h2:focus { outline: none; }
+.saju-fields { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.saju-fields label { display: flex; flex-direction: column; gap: 3px; font-weight: 700; flex: 1 1 90px; }
+.saju-fields select { min-height: 36px; padding: 4px 6px; border: 1px solid #999; background: #fff; font: inherit; }
+.saju-check { display: block; margin: 8px 0; }
+.saju-advanced { margin: 6px 0 10px; }
+.saju-advanced summary { cursor: pointer; color: var(--link); }
+.saju-error { color: var(--accent); font-weight: 700; min-height: 1em; margin: 4px 0; }
+.saju-privacy { margin-top: 8px; }
+
+/* Result card */
+.saju-card, .saju-shared {
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 14px;
+  padding: 16px;
+  border: 1px solid var(--el, var(--line));
+  border-left: 6px solid var(--el, var(--accent));
+  background: var(--el-tint, #fff);
+}
+.saju-card p, .saju-shared p { position: relative; margin: 4px 0; }
+.saju-card-mark {
+  position: absolute;
+  right: 10px;
+  top: -6px;
+  font-size: 110px;
+  line-height: 1;
+  color: var(--el);
+  opacity: .12;
+  font-family: serif;
+}
+.saju-card-kicker { color: var(--muted); font-weight: 700; font-size: 12px; }
+.saju-card-title { font-size: 26px; font-weight: 800; color: var(--el, var(--text)); line-height: 1.25; }
+.saju-card-sub { font-size: 14px; }
+.saju-card-tags { color: var(--el); font-weight: 700; }
+.saju-shared .saju-button { margin-top: 8px; }
+
+#saju-output h3, .saju-two h3 { margin: 18px 0 6px; font-size: 15px; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+.saju-table-wrap { overflow-x: auto; }
+.saju-pillars { display: table; width: 100%; max-width: 440px; border-collapse: collapse; table-layout: fixed; background: #fff; }
+.saju-pillars td { border: 1px solid var(--line); padding: 6px 2px; text-align: center; vertical-align: top; }
+.saju-pillar-label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.saju-char {
+  display: block;
+  margin: 3px auto;
+  padding: 4px 0;
+  max-width: 72px;
+  background: var(--el-tint);
+  color: var(--el);
+  border: 1px solid var(--el);
+  font: 700 26px/1.1 serif;
+}
+.saju-char small { display: block; font: 11px/1.3 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+.saju-empty { color: #bbb; font-size: 24px; }
+
+.saju-bars-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.saju-bars h4 { margin: 0 0 4px; font-size: 13px; }
+.saju-bar-row { display: grid; grid-template-columns: 44px 1fr 20px; gap: 6px; align-items: center; margin: 3px 0; }
+.saju-bar-track { height: 12px; background: #e6e6e6; }
+.saju-bar-fill { display: block; height: 100%; }
+.saju-bar-num { text-align: right; font-weight: 700; }
+
+.saju-lucky { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0; margin: 6px 0; border: 1px solid var(--line); border-width: 1px 0 0 1px; }
+.saju-lucky div { padding: 6px 8px; border: 1px solid var(--line); border-width: 0 1px 1px 0; background: #fff; }
+.saju-lucky dt { color: var(--muted); font-size: 12px; }
+.saju-lucky dd { margin: 0; font-weight: 700; }
+.saju-swatch, .saju-dot { display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -1px; border: 1px solid rgba(0, 0, 0, .2); }
+
+.saju-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.saju-two ul { margin: 0; padding-left: 18px; }
+.saju-matches { list-style: none; margin: 6px 0; padding: 0; }
+.saju-matches li { padding: 6px 0; border-bottom: 1px dotted var(--dotted); }
+.saju-matches a { display: block; }
+.saju-matches span { color: var(--muted); }
+.saju-share { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; align-items: center; }
+
+/* Type grid */
+.saju-type-grid { list-style: none; margin: 8px 0 14px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
+.saju-type-card {
+  position: relative;
+  display: block;
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--el);
+  background: var(--el-tint);
+  color: var(--text);
+  overflow: hidden;
+}
+.saju-type-card:visited { color: var(--text); }
+.saju-type-card strong { display: block; color: var(--el); }
+.saju-type-card span:last-child { font-size: 12px; }
+.saju-type-card[aria-current] { outline: 2px solid var(--el); }
+.saju-type-stem { position: absolute; right: 6px; top: 2px; font: 700 36px/1 serif; color: var(--el); opacity: .18; }
+.saju-facts th { width: 110px; white-space: nowrap; }
+
+@media (max-width: 560px) {
+  .saju-app { padding: 12px; }
+  .saju-bars-wrap, .saju-two { grid-template-columns: 1fr; }
+  .saju-card-title { font-size: 22px; }
+  .saju-char { font-size: 22px; }
+  .saju-share .saju-button { flex: 1 1 45%; }
+}
+.saju-app [hidden] { display: none !important; }
+#saju-output { display: block; }
