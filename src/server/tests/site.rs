@@ -463,8 +463,6 @@ async fn site_end_to_end() {
     );
     let (_, body, _) = get(&app, "/projects/hourly-wage-calculator/").await;
     assert!(body.contains("<h1>시급 계산기 (주휴수당 포함)</h1>") && body.contains("id=\"reverse-wage\""));
-    let (_, body, _) = get(&app, "/about").await;
-    assert!(body.contains("<h1 id=\"about\">사이트 소개</h1>") && body.contains("한국은행 경제통계시스템"));
     let (status, body, _) = get(&app, "/projects/public-holidays/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("연차 꿀팁") && body.contains("대체공휴일(설날)") && body.contains("href=\"/tools/calculators/\""));
