@@ -78,6 +78,19 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
             }
         }
     }
+    // One page per stored IPO (kept after the subscription ends).
+    let ipos: Vec<(String, DateTime<Utc>)> =
+        sqlx::query_as("SELECT corp_code, max(updated_at) FROM projects_ipoevent GROUP BY corp_code ORDER BY corp_code")
+            .fetch_all(&app.db)
+            .await?;
+    for (corp_code, updated) in &ipos {
+        entries.push(Entry {
+            loc: format!("{site}{}", routes::reverse("ipo_detail", &[corp_code.clone()]).unwrap()),
+            lastmod: day(&Some(*updated)),
+            changefreq: "weekly",
+            priority: "0.6",
+        });
+    }
     for category in catalog::CATEGORIES {
         entries.push(Entry { loc: format!("{site}{}", category.url()), lastmod: None, changefreq: "weekly", priority: "0.6" });
     }

@@ -40,6 +40,8 @@ pub struct IpoSchedule {
     pub payment_date: Option<NaiveDate>,
     pub announcement_date: Option<NaiveDate>,
     pub allotment_date: Option<NaiveDate>,
+    /// Offer details from the same filing (see `parse_details`).
+    pub details: Value,
 }
 
 type R<T> = Result<T, String>;
@@ -75,7 +77,8 @@ pub async fn fetch_ipo_schedules(http: &reqwest::Client, api_key: &str, end_date
         }
         check_status(&payload)?;
         for record in general_records(&payload)? {
-            if let Some(schedule) = parse_schedule(record, end_date)? {
+            if let Some(mut schedule) = parse_schedule(record, end_date)? {
+                schedule.details = parse_details(&payload, &schedule.receipt_no);
                 if !schedules.contains_key(&schedule.receipt_no) {
                     order.push(schedule.receipt_no.clone());
                 }
@@ -181,7 +184,51 @@ pub fn parse_schedule(record: &Value, today: NaiveDate) -> R<Option<IpoSchedule>
         payment_date: parse_date_range(record.get("pymd"), "pymd")?.map(|d| d.0),
         announcement_date: parse_date_range(record.get("sband"), "sband")?.map(|d| d.0),
         allotment_date: parse_date_range(record.get("asand"), "asand")?.map(|d| d.0),
+        details: Value::Object(Map::new()),
     }))
+}
+
+/// Group rows of one filing, each as {our key: trimmed text} for the fields named.
+fn group_rows(payload: &Map<String, Value>, title: &str, receipt_no: &str, fields: &[(&str, &str)]) -> Vec<Value> {
+    let Some(groups) = payload.get("group").and_then(|g| g.as_array()) else { return Vec::new() };
+    let Some(rows) = groups
+        .iter()
+        .find(|g| g.get("title").and_then(|t| t.as_str()) == Some(title))
+        .and_then(|g| g.get("list"))
+        .and_then(|l| l.as_array())
+    else {
+        return Vec::new();
+    };
+    rows.iter()
+        .filter(|r| r.get("rcept_no").and_then(|v| v.as_str()) == Some(receipt_no))
+        .map(|r| {
+            let mut out = Map::new();
+            for (key, field) in fields {
+                let text = r.get(*field).and_then(|v| v.as_str()).map(str::trim).unwrap_or("");
+                out.insert(key.to_string(), Value::String(text.chars().take(200).collect()));
+            }
+            Value::Object(out)
+        })
+        .collect()
+}
+
+/// Offer details of one filing from the estkRs groups: securities (price,
+/// shares, total), underwriters, use of funds and selling shareholders.
+pub fn parse_details(payload: &Map<String, Value>, receipt_no: &str) -> Value {
+    let market = group_rows(payload, "일반사항", receipt_no, &[("corp_cls", "corp_cls")]);
+    serde_json::json!({
+        "corp_cls": market.first().and_then(|m| m.get("corp_cls")).cloned().unwrap_or(Value::String(String::new())),
+        "securities": group_rows(payload, "증권의종류", receipt_no, &[
+            ("kind", "stksen"), ("count", "stkcnt"), ("face_value", "fv"), ("price", "slprc"), ("total", "slta"), ("method", "slmthn"),
+        ]),
+        "underwriters": group_rows(payload, "인수인정보", receipt_no, &[
+            ("role", "actsen"), ("name", "actnmn"), ("count", "udtcnt"), ("amount", "udtamt"), ("fee", "udtprc"), ("method", "udtmth"),
+        ]),
+        "fund_usage": group_rows(payload, "자금의사용목적", receipt_no, &[("purpose", "se"), ("amount", "amt")]),
+        "sellers": group_rows(payload, "매출인에관한사항", receipt_no, &[
+            ("holder", "hdr"), ("relation", "rl_cmp"), ("before", "bfsl_hdstk"), ("sold", "slstk"), ("after", "atsl_hdstk"),
+        ]),
+    })
 }
 
 fn short(value: &str) -> String {
@@ -216,16 +263,29 @@ pub fn parse_date_range(value: Option<&Value>, field: &str) -> R<Option<(NaiveDa
     }
 }
 
-/// sync_finance_calendar: replace stored IPO events only after a fully
-/// successful fetch.
+/// sync_finance_calendar: upsert the offerings found in the last 90 days of
+/// filings. Offerings whose subscription has ended stay stored (each has its
+/// own page); an amended filing replaces the company's earlier one.
 pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<usize> {
     let schedules = fetch_ipo_schedules(http, api_key, crate::util::today_kst()).await.map_err(anyhow::Error::msg)?;
     let mut tx = db.begin().await?;
-    sqlx::query("DELETE FROM projects_ipoevent").execute(&mut *tx).await?;
     for s in &schedules {
+        // Amendments (정정) get a newer receipt number for the same offering.
+        sqlx::query("DELETE FROM projects_ipoevent WHERE corp_code = $1 AND receipt_no < $2 AND subscription_end >= $3")
+            .bind(&s.corp_code)
+            .bind(&s.receipt_no)
+            .bind(s.subscription_start - chrono::Duration::days(120))
+            .execute(&mut *tx)
+            .await?;
+        let corp_cls = s.details.get("corp_cls").and_then(|v| v.as_str()).unwrap_or("").chars().take(1).collect::<String>();
         sqlx::query(
             "INSERT INTO projects_ipoevent (receipt_no, corp_code, company_name, subscription_start, subscription_end,
-             payment_date, announcement_date, allotment_date, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8, now())",
+             payment_date, announcement_date, allotment_date, updated_at, corp_cls, details)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8, now(), $9, $10::jsonb)
+             ON CONFLICT (receipt_no) DO UPDATE SET company_name = EXCLUDED.company_name,
+               subscription_start = EXCLUDED.subscription_start, subscription_end = EXCLUDED.subscription_end,
+               payment_date = EXCLUDED.payment_date, announcement_date = EXCLUDED.announcement_date,
+               allotment_date = EXCLUDED.allotment_date, updated_at = now(), corp_cls = EXCLUDED.corp_cls, details = EXCLUDED.details",
         )
         .bind(&s.receipt_no)
         .bind(&s.corp_code)
@@ -235,6 +295,8 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
         .bind(s.payment_date)
         .bind(s.announcement_date)
         .bind(s.allotment_date)
+        .bind(corp_cls)
+        .bind(s.details.to_string())
         .execute(&mut *tx)
         .await?;
     }
@@ -269,6 +331,24 @@ mod tests {
         assert!(parse_date_range(Some(&json!("미정")), "sbd").is_err());
         // Digits glued to a longer number are not a date.
         assert!(parse_date_range(Some(&json!("120261211")), "sbd").is_err());
+    }
+
+    #[test]
+    fn reads_offer_details_of_one_filing() {
+        let payload = json!({"status": "000", "group": [
+            {"title": "일반사항", "list": [{"rcept_no": "20261201000001", "corp_cls": "E"}]},
+            {"title": "증권의종류", "list": [
+                {"rcept_no": "20261201000001", "stksen": "기명식보통주", "stkcnt": "1,000,000", "fv": "500", "slprc": "15,000", "slta": "15,000,000,000", "slmthn": "일반공모"},
+                {"rcept_no": "20261101000009", "stksen": "old", "stkcnt": "1", "fv": "1", "slprc": "1", "slta": "1", "slmthn": "x"}
+            ]},
+            {"title": "인수인정보", "list": [{"rcept_no": "20261201000001", "actsen": "대표", "actnmn": " 한국투자증권 ", "stksen": "기명식보통주", "udtcnt": "700,000", "udtamt": "10,500,000,000", "udtprc": "0.8%", "udtmth": "총액인수"}]}
+        ]});
+        let d = parse_details(payload.as_object().unwrap(), "20261201000001");
+        assert_eq!(d["corp_cls"], "E");
+        assert_eq!(d["securities"].as_array().unwrap().len(), 1);
+        assert_eq!(d["securities"][0]["price"], "15,000");
+        assert_eq!(d["underwriters"][0]["name"], "한국투자증권");
+        assert!(d["fund_usage"].as_array().unwrap().is_empty());
     }
 
     #[test]

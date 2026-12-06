@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set i = ipo %}
+
+{% block title %}{{ i.name }} 공모주 청약 일정{% if i.price %} · 공모가 {{ i.price }}원{% endif %}{% if i.lead %} · {{ i.lead }}{% endif %}{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ i.name }} 공모주 청약은 {{ i.start }}{% if i.end != i.start %}~{{ i.end }}{% endif %}입니다.{% if i.price %} 공모가 {{ i.price }}원,{% endif %}{% if i.lead %} 대표 주관사 {{ i.lead }},{% endif %}{% if i.payment %} 납입일 {{ i.payment }}.{% endif %} 증권신고서 기준 공모 규모, 인수 증권사, 자금 사용 목적과 청약 증거금 계산기를 정리했습니다.">
+{% endblock meta %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261208">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('ipo') }}">공모주 청약 일정</a> › <span aria-current="page">{{ i.name }}</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ i.name }} 공모주 <small class="muted">{{ i.market }}</small></h1>
+<p class="ipo-status ipo-{{ i.state }}"><strong>{{ i.state_label }}{% if i.days %} · D-{{ i.days }}{% endif %}</strong> · 청약 {{ i.start }}{% if i.end != i.start %} ~ {{ i.end }}{% endif %}{% if i.price %} · 공모가 {{ i.price }}원{% endif %}</p>
+
+<div class="fh-grid">
+  <section class="box" aria-labelledby="ipo-schedule">
+    <h2 id="ipo-schedule">청약 일정</h2>
+    <table class="data-table">
+      <tbody>
+        {% if i.announcement %}<tr><th scope="row">청약공고일</th><td class="num">{{ i.announcement }}</td></tr>{% endif %}
+        <tr><th scope="row">청약일</th><td class="num"><strong>{{ i.start }}{% if i.end != i.start %} ~ {{ i.end }}{% endif %}</strong></td></tr>
+        {% if i.allotment %}<tr><th scope="row">배정공고일</th><td class="num">{{ i.allotment }}</td></tr>{% endif %}
+        {% if i.payment %}<tr><th scope="row">납입일 (환불일)</th><td class="num">{{ i.payment }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+    <p class="box-note">상장일은 증권신고서에 없으며 거래소 공시로 확인하세요.</p>
+  </section>
+
+  <section class="box" aria-labelledby="ipo-offer">
+    <h2 id="ipo-offer">공모 개요</h2>
+    {% if i.securities %}
+    <table class="data-table">
+      <tbody>
+        {% for s in i.securities %}
+        <tr><th scope="row">증권 종류</th><td class="num">{{ s.kind }}</td></tr>
+        <tr><th scope="row">공모가 (모집가액)</th><td class="num"><strong>{{ s.price }}원</strong></td></tr>
+        <tr><th scope="row">공모 주식 수</th><td class="num">{{ s.count }}주</td></tr>
+        <tr><th scope="row">공모 총액</th><td class="num">{{ s.total }}원</td></tr>
+        <tr><th scope="row">액면가</th><td class="num">{{ s.face_value }}원</td></tr>
+        {% if s.method %}<tr><th scope="row">모집 방법</th><td class="num">{{ s.method }}</td></tr>{% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="box-body muted">증권신고서에 공모 개요가 아직 없습니다. 원문을 확인하세요.</p>
+    {% endif %}
+  </section>
+</div>
+
+{% if i.price_value %}
+<section class="box fx-converter" id="ipo-calc" aria-labelledby="ipo-calc-title" data-price="{{ i.price_value }}">
+  <h2 id="ipo-calc-title">청약 증거금 계산기</h2>
+  <div class="ipo-calc">
+    <label for="ipo-shares">청약 주수 <input id="ipo-shares" type="number" min="1" step="1" value="10" inputmode="numeric"></label>
+    <label for="ipo-margin">증거금률 % <input id="ipo-margin" type="number" min="0" max="100" step="5" value="50" inputmode="numeric"></label>
+    <p class="ipo-result" id="ipo-result" aria-live="polite"></p>
+  </div>
+  <p class="box-note">증거금 = 청약 주수 × 공모가 × 증거금률. 일반청약자 증거금률은 보통 50%이며 최소 청약 주수와 청약 한도는 주관사마다 다르니 청약 공고를 확인하세요.</p>
+</section>
+{% endif %}
+
+{% if i.underwriters %}
+<section class="box" aria-labelledby="ipo-uw">
+  <h2 id="ipo-uw">인수인 (청약 가능한 증권사)</h2>
+  <table class="data-table">
+    <thead><tr><th scope="col">구분</th><th scope="col">증권사</th><th scope="col" class="num">인수 주식 수</th><th scope="col" class="num fx-hide-sm">인수 금액(원)</th><th scope="col" class="fx-hide-sm">인수 방법</th></tr></thead>
+    <tbody>{% for u in i.underwriters %}<tr><td>{{ u.role }}</td><th scope="row">{{ u.name }}</th><td class="num">{{ u.count }}</td><td class="num fx-hide-sm">{{ u.amount }}</td><td class="fx-hide-sm">{{ u.method }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="box-note">공모주는 인수(주관) 증권사 계좌로 청약합니다. 증권사별 배정 물량이 다르면 경쟁률도 달라집니다.</p>
+</section>
+{% endif %}
+
+{% if i.fund_usage or i.sellers %}
+<div class="fh-grid">
+  {% if i.fund_usage %}
+  <section class="box" aria-labelledby="ipo-fund">
+    <h2 id="ipo-fund">자금 사용 목적</h2>
+    <table class="data-table"><tbody>{% for f in i.fund_usage %}<tr><th scope="row">{{ f.purpose }}</th><td class="num">{{ f.amount }}원</td></tr>{% endfor %}</tbody></table>
+  </section>
+  {% endif %}
+  {% if i.sellers %}
+  <section class="box" aria-labelledby="ipo-sellers">
+    <h2 id="ipo-sellers">구주 매출</h2>
+    <table class="data-table"><thead><tr><th scope="col">보유자</th><th scope="col" class="num">매출 주식 수</th></tr></thead>
+    <tbody>{% for s in i.sellers %}<tr><th scope="row">{{ s.holder }} <small class="muted">{{ s.relation }}</small></th><td class="num">{{ s.sold }}</td></tr>{% endfor %}</tbody></table>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+
+<p>출처: <a href="{{ i.dart_url }}" target="_blank" rel="noopener noreferrer">금융감독원 DART 증권신고서 원문</a> · 수집 {{ i.updated }}. 이 정보는 참고용이며 투자 권유가 아닙니다.</p>
+
+{% if others %}
+<section class="box" aria-labelledby="ipo-others">
+  <h2 id="ipo-others">다른 공모주 일정 <a class="more" href="{{ url('ipo') }}">전체 일정 ›</a></h2>
+  <ul>{% for o in others %}<li><a href="{{ o.url }}">{{ o.name }}</a> <span class="muted">청약 {{ o.start[5:] }}{% if o.end != o.start %}~{{ o.end[5:] }}{% endif %}{% if o.price %} · {{ o.price }}원{% endif %}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>{{ i.name }} 청약 전 확인할 것</h2>
+  <ul>
+    <li><strong>확정 공모가</strong>: 수요예측 뒤 정정신고서로 공모가가 확정됩니다. 위 공모가가 희망 범위 기준일 수 있으니 주관사 공지를 확인하세요.</li>
+    <li><strong>증권사 계좌</strong>: 인수인 표의 증권사 계좌로만 청약할 수 있고, 증권사마다 최소 청약 주수와 청약 한도, 우대 조건이 다릅니다.</li>
+    <li><strong>환불일</strong>: 배정받지 못한 증거금은 납입일{% if i.payment %}({{ i.payment }}){% endif %}에 돌려받습니다.</li>
+    <li><strong>위험 요소</strong>: 투자설명서의 위험 요소와 구주 매출, 의무보유 확약 비율을 함께 보세요.</li>
+  </ul>
+</section>
+
+{{ faq([
+  {"q": i.name ~ " 공모주 청약일은 언제인가요?", "a": i.name ~ " 청약은 " ~ i.start ~ (" ~ " ~ i.end if i.end != i.start else "") ~ "입니다." ~ (" 납입(환불)일은 " ~ i.payment ~ "입니다." if i.payment else "") ~ " 일정은 정정신고서로 바뀔 수 있으니 주관사 공지를 함께 확인하세요."},
+  {"q": i.name ~ " 공모주는 어느 증권사에서 청약하나요?", "a": ("증권신고서의 인수인은 " ~ (i.underwriters|map(attribute="name")|unique|join(", ")) ~ "입니다. 이 증권사 계좌로 청약할 수 있습니다.") if i.underwriters else "증권신고서에 인수인 정보가 아직 없습니다. DART 원문을 확인하세요."},
+  {"q": "청약 증거금은 얼마가 필요한가요?", "a": "일반적으로 청약 주수 × 공모가 × 50%입니다." ~ (" 공모가 " ~ i.price ~ "원에 10주를 청약하면 증거금은 약 " ~ i.margin_10 ~ "원입니다." if i.price_value else "") ~ " 증거금률과 최소 청약 주수는 주관사 공고를 따릅니다."}
+]) }}
+<script src="{{ static('projects/js/ipo.js') }}?v=20261208"></script>
+{% endblock content %}

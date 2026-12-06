@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}공모주 청약 일정 - 이번 주 공모주, 공모가·주관사·납입일 한눈에{% endblock title %}
+{% block meta %}
+<meta name="description" content="이번 주와 다음 달 공모주 청약 일정을 공모가, 주관 증권사, 청약·납입·배정공고일과 함께 표로 정리했습니다. 금융감독원 OpenDART 증권신고서를 매일 수집합니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("공모주 청약 일정", "공모주 청약 일정과 공모가, 주관사, 납입일을 정리한 표", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>공모주 청약 일정</h1>
+<p>청약 예정·진행 중인 공모주와 최근 청약을 마친 종목입니다. 종목 이름을 누르면 공모가, 주관사, 자금 사용 목적과 청약 증거금 계산기를 볼 수 있습니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+
+<section class="box" aria-labelledby="ipo-upcoming">
+  <h2 id="ipo-upcoming">청약 예정 · 진행 중 <span class="more">{{ upcoming|length }}건</span></h2>
+  {% if upcoming %}
+  <table class="data-table fh-calendar">
+    <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="fx-hide-sm">주관사</th><th scope="col" class="fx-hide-sm">납입일</th><th scope="col">상태</th></tr></thead>
+    <tbody>
+      {% for i in upcoming %}
+      <tr>
+        <td class="num">{{ i.start[5:] }}{% if i.end != i.start %}~{{ i.end[5:] }}{% endif %}</td>
+        <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th>
+        <td class="num">{{ i.price or "-" }}</td>
+        <td class="fx-hide-sm">{{ i.lead or "-" }}</td>
+        <td class="fx-hide-sm num">{{ i.payment[5:] if i.payment else "-" }}</td>
+        <td class="ipo-{{ i.state }}">{{ i.state_label }}{% if i.days %} D-{{ i.days }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="box-body muted">{% if synced_at %}지금 청약 예정인 공모주가 없습니다.{% else %}공모주 일정 데이터를 준비하고 있습니다.{% endif %}</p>
+  {% endif %}
+  <p class="box-note">공모가는 증권신고서 기준입니다. 수요예측 뒤 정정신고서로 확정 공모가가 바뀌면 다음 수집 때 반영됩니다.</p>
+</section>
+
+{% if past %}
+<section class="box" aria-labelledby="ipo-past">
+  <h2 id="ipo-past">최근 청약을 마친 공모주</h2>
+  <table class="data-table fh-calendar">
+    <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="fx-hide-sm">주관사</th></tr></thead>
+    <tbody>
+      {% for i in past %}
+      <tr><td class="num">{{ i.start }}</td><th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th><td class="num">{{ i.price or "-" }}</td><td class="fx-hide-sm">{{ i.lead or "-" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>공모주 청약 순서</h2>
+  <ol>
+    <li><strong>청약공고·증권신고서 확인</strong>: 공모가, 주관 증권사, 청약 한도와 증거금률을 확인합니다.</li>
+    <li><strong>주관사 계좌 준비</strong>: 공모주는 주관(인수) 증권사 계좌로만 청약할 수 있습니다. 계좌 개설 직후에는 청약이 제한되는 증권사도 있습니다.</li>
+    <li><strong>청약</strong>: 청약 기간 안에 청약 주수만큼의 증거금(보통 청약금액의 50%)을 넣고 신청합니다.</li>
+    <li><strong>배정공고·환불</strong>: 배정 결과가 나오면 남은 증거금은 납입일에 돌려받습니다.</li>
+  </ol>
+  <p>관련 도구: <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a>, <a href="{{ url('percentage_calculator') }}">퍼센트 계산기</a>(수익률), <a href="{{ url('exchange_rate') }}">오늘 환율</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "공모주 일정은 어디서 가져오나요?", "a": "금융감독원 OpenDART에 제출된 지분증권 증권신고서에서 청약일, 납입일, 청약공고일, 배정공고일, 공모가와 인수인 정보를 읽어 옵니다. 매일 새벽 3시에 수집합니다."},
+  {"q": "표의 공모가가 확정 공모가인가요?", "a": "증권신고서에 적힌 모집(매출)가액입니다. 수요예측 전에는 희망 공모가 기준일 수 있고, 확정되면 정정신고서가 제출되어 다음 수집 때 바뀝니다. 청약 전에는 반드시 주관사 공지와 투자설명서를 확인하세요."},
+  {"q": "공모주 청약은 투자 권유인가요?", "a": "아닙니다. 이 페이지는 공시 정보를 모아 보여 주는 참고 자료입니다. 공모주도 상장 후 공모가 아래로 떨어질 수 있으니 투자설명서의 위험 요소를 확인하세요."}
+]) }}
+{% endblock content %}
