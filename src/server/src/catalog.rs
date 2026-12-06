@@ -108,6 +108,24 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "복비, 매매·전세·월세 요율",
                 "중개수수료 복비 중개보수 부동산 수수료 요율표 매매 전세 월세 오피스텔",
             )),
+            new(tool(
+                "year_end_tax_calculator",
+                "연말정산 계산기",
+                "13월의 월급 환급액 미리 보기",
+                "연말정산 환급 환급액 계산기 13월의 월급 소득공제 세액공제 신용카드 의료비 교육비 월세 연금저축 irp 간소화",
+            )),
+            new(tool(
+                "rent_conversion_calculator",
+                "전월세 전환율 계산기",
+                "전세↔월세 전환율, 법정 상한",
+                "전월세 전환율 전세 월세 전환 보증금 월세 계산 법정 상한 기준금리 반전세",
+            )),
+            new(tool(
+                "public_holidays",
+                "2027 공휴일·연휴 달력",
+                "대체공휴일, 연차 꿀팁",
+                "공휴일 2027 2027년 공휴일 연휴 대체공휴일 연차 꿀팁 달력 2027달력 설날 추석 빨간날 황금연휴 징검다리",
+            )),
             new(tool("savings_calculator", "적금 이자 계산기", "예금·적금 세후 이자", "적금 예금 이자 단리 복리 월복리 이자소득세 만기")),
         ],
     },
@@ -342,16 +360,58 @@ pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'st
     None
 }
 
-/// Other tools in the same category first, then popular tools elsewhere.
+/// Hand-picked next steps for a tool, across categories: what a visitor of
+/// that page most likely wants next. Listed before same-category tools.
+pub static SEE_ALSO: &[(&str, &[&str])] = &[
+    ("salary_calculator", &["year_end_tax_calculator", "severance_calculator", "unemployment_benefit_calculator", "savings_rates"]),
+    ("year_end_tax_calculator", &["salary_calculator", "savings_calculator", "deposit_rates", "severance_calculator"]),
+    ("hourly_wage_calculator", &["salary_calculator", "severance_calculator", "unemployment_benefit_calculator"]),
+    ("severance_calculator", &["unemployment_benefit_calculator", "salary_calculator", "deposit_rates"]),
+    ("unemployment_benefit_calculator", &["severance_calculator", "salary_calculator", "age_calculator"]),
+    ("loan_calculator", &["mortgage_rates", "credit_loan_rates", "prepayment_fee_calculator", "interest_rates"]),
+    ("prepayment_fee_calculator", &["loan_calculator", "mortgage_rates", "credit_loan_rates"]),
+    ("savings_calculator", &["deposit_rates", "savings_rates", "interest_rates"]),
+    ("acquisition_tax_calculator", &["brokerage_fee_calculator", "mortgage_rates", "pyeong_calculator", "loan_calculator"]),
+    ("brokerage_fee_calculator", &["acquisition_tax_calculator", "rent_conversion_calculator", "jeonse_loan_rates"]),
+    ("rent_conversion_calculator", &["jeonse_loan_rates", "interest_rates", "brokerage_fee_calculator"]),
+    ("pyeong_calculator", &["acquisition_tax_calculator", "brokerage_fee_calculator", "unit_converter"]),
+    ("age_calculator", &["saju_test", "birth_economy", "date_calculator"]),
+    ("date_calculator", &["public_holidays", "age_calculator", "jinx_lab", "birth_economy"]),
+    ("public_holidays", &["year_end_tax_calculator", "salary_calculator", "hourly_wage_calculator", "date_calculator"]),
+    ("lotto_number_generator", &["jinx_lab", "saju_test", "percentage_calculator"]),
+    ("exchange_rate", &["birth_economy", "stock_index", "interest_rates", "oil_price"]),
+    ("stock_index", &["jinx_lab", "birth_economy", "exchange_rate", "ipo"]),
+    ("interest_rates", &["deposit_rates", "mortgage_rates", "loan_calculator", "birth_economy"]),
+    ("deposit_rates", &["savings_rates", "savings_calculator", "interest_rates"]),
+    ("savings_rates", &["deposit_rates", "savings_calculator", "interest_rates"]),
+    ("mortgage_rates", &["loan_calculator", "acquisition_tax_calculator", "prepayment_fee_calculator"]),
+    ("jeonse_loan_rates", &["rent_conversion_calculator", "brokerage_fee_calculator", "loan_calculator"]),
+    ("credit_loan_rates", &["loan_calculator", "prepayment_fee_calculator", "interest_rates"]),
+    ("ipo", &["stock_index", "jinx_lab", "finance_dashboard"]),
+    ("oil_price", &["exchange_rate", "birth_economy", "stock_index"]),
+    ("birth_economy", &["jinx_lab", "saju_test", "exchange_rate", "stock_index", "age_calculator"]),
+    ("jinx_lab", &["birth_economy", "saju_test", "stock_index", "lotto_number_generator"]),
+    ("saju_test", &["birth_economy", "jinx_lab", "age_calculator", "lotto_number_generator"]),
+];
+
+/// Curated next steps first, then other tools in the same category, then
+/// popular tools elsewhere.
 pub fn related_tools(tool: &Tool, category: &ToolCategory, limit: usize) -> Vec<ToolView> {
     let same = |a: &Tool, b: &Tool| a.url_name == b.url_name && a.arg == b.arg;
-    let mut related: Vec<&Tool> = category.tools.iter().filter(|t| !same(t, tool)).collect();
-    for t in all_tools().filter(|t| t.popular) {
+    let curated = SEE_ALSO.iter().find(|(name, _)| *name == tool.url_name && tool.arg.is_none()).map(|(_, l)| *l).unwrap_or(&[]);
+    let mut related: Vec<&Tool> = curated.iter().filter_map(|name| all_tools().find(|t| t.url_name == *name && t.arg.is_none())).collect();
+    let rest = category.tools.iter().chain(all_tools().filter(|t| t.popular));
+    for t in rest {
         if !same(t, tool) && !related.iter().any(|r| same(r, t)) {
             related.push(t);
         }
     }
     related.into_iter().take(limit).map(Tool::view).collect()
+}
+
+/// A few tools from another category, for the "다른 곳에 없는" sidebar box.
+pub fn originals() -> Vec<ToolView> {
+    category_by_slug("originals").map(|c| c.tools.iter().map(Tool::view).collect()).unwrap_or_default()
 }
 
 pub fn search_tools(query: &str) -> Vec<(ToolView, &'static str)> {
@@ -382,6 +442,24 @@ mod tests {
         }
         assert_eq!(find_tool("webcam_test", &[]).unwrap().0.title, "웹캠 테스트");
         assert!(find_tool("blog_detail", &["1".into()]).is_none());
+    }
+
+    #[test]
+    fn see_also_names_exist_and_lead_related() {
+        for (name, list) in SEE_ALSO {
+            assert!(find_tool(name, &[]).is_some(), "{name}");
+            for n in *list {
+                assert!(find_tool(n, &[]).is_some(), "{n}");
+                assert_ne!(n, name);
+            }
+        }
+        let (t, c) = find_tool("salary_calculator", &[]).unwrap();
+        let r = related_tools(t, c, 6);
+        assert_eq!(r[0].title, "연말정산 계산기");
+        assert_eq!(r.len(), 6);
+        let (t, c) = find_tool("year_end_tax_calculator", &[]).unwrap();
+        assert_eq!(c.slug, "calculators");
+        assert!(related_tools(t, c, 6).iter().all(|v| v.title != t.title));
     }
 
     #[test]

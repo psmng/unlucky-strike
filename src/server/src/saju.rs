@@ -413,3 +413,154 @@ mod tests {
         }
     }
 }
+
+/// 십신 of the year's heavenly stem seen from a day master, for the
+/// "새해 운세" section of each type page.
+#[derive(Serialize)]
+pub struct YearGod {
+    pub name: &'static str,
+    pub hanja: &'static str,
+    pub title: &'static str,
+    pub text: &'static str,
+    pub tip: &'static str,
+}
+
+/// In order 비견, 겁재, 식신, 상관, 편재, 정재, 편관, 정관, 편인, 정인.
+const YEAR_GODS: [YearGod; 10] = [
+    YearGod {
+        name: "비견",
+        hanja: "比肩",
+        title: "나와 닮은 사람들이 모이는 해",
+        text: "올해의 기운이 내 일간과 똑같은 글자라 자신감과 독립심이 커집니다. 뜻이 맞는 동료나 친구가 늘고, 혼자 밀어붙이던 일을 함께할 사람이 생기기 쉽습니다. 대신 고집이 세져 부딪힐 일도 늘어납니다.",
+        tip: "동업·공동 투자는 몫과 역할을 글로 정해 두세요.",
+    },
+    YearGod {
+        name: "겁재",
+        hanja: "劫財",
+        title: "경쟁 속에서 판이 커지는 해",
+        text: "나와 같은 오행이지만 음양이 다른 기운이 들어와 경쟁심과 추진력이 강해집니다. 승부를 거는 일에서 성과가 나기 쉬운 반면, 돈이 들어오는 만큼 빠져나가기도 쉬운 흐름입니다.",
+        tip: "보증과 충동 지출을 조심하고 목돈은 묶어 두세요.",
+    },
+    YearGod {
+        name: "식신",
+        hanja: "食神",
+        title: "재능이 결과물로 나오는 해",
+        text: "내가 낳는 기운이 들어와 표현력과 손재주가 살아납니다. 꾸준히 만들던 것이 작품이나 실적으로 나오고, 먹고 즐기는 복도 따라옵니다. 여유가 생기는 만큼 느슨해지지 않도록 리듬을 지키면 좋습니다.",
+        tip: "미뤄 둔 취미나 부업을 하나 시작해 보세요.",
+    },
+    YearGod {
+        name: "상관",
+        hanja: "傷官",
+        title: "틀을 깨고 말이 힘을 얻는 해",
+        text: "내가 낳는 기운이 음양을 달리해 들어와 아이디어와 말솜씨가 날카로워집니다. 기존 방식을 바꾸자는 제안, 이직이나 새 프로젝트에서 존재감이 커집니다. 다만 윗사람이나 규칙과 부딪히기 쉬운 해입니다.",
+        tip: "할 말은 하되, 문서와 SNS에서는 한 번 더 고르세요.",
+    },
+    YearGod {
+        name: "편재",
+        hanja: "偏財",
+        title: "큰돈과 기회가 움직이는 해",
+        text: "내가 다스리는 기운이 들어와 활동 범위가 넓어지고 돈의 흐름이 커집니다. 사람을 많이 만나고 새 시장에 나설수록 기회가 오지만, 크게 벌 수 있는 만큼 크게 잃을 수도 있는 기운입니다.",
+        tip: "수익을 낸 뒤에는 일부를 반드시 안전 자산으로 옮기세요.",
+    },
+    YearGod {
+        name: "정재",
+        hanja: "正財",
+        title: "차곡차곡 쌓이는 해",
+        text: "내가 다스리는 기운이 음양을 달리해 들어와 성실한 만큼 보상이 돌아옵니다. 월급, 적금처럼 꾸준한 돈이 모이기 좋고, 생활과 관계도 안정을 찾습니다. 한 방보다 습관이 빛나는 해입니다.",
+        tip: "자동이체 적금이나 연금저축으로 새는 돈을 막아 두세요.",
+    },
+    YearGod {
+        name: "편관",
+        hanja: "偏官",
+        title: "시험대에 올라 단단해지는 해",
+        text: "나를 누르는 기운이 같은 음양으로 들어와 책임과 압박이 커집니다. 어려운 일이 맡겨지지만, 버텨 내면 실력과 자리가 함께 올라갑니다. 무리하기 쉬우니 몸 관리가 운의 절반입니다.",
+        tip: "건강검진을 미루지 말고, 큰 결정은 하루 묵혀서 하세요.",
+    },
+    YearGod {
+        name: "정관",
+        hanja: "正官",
+        title: "인정받고 자리가 잡히는 해",
+        text: "나를 다스리는 기운이 음양을 달리해 들어와 질서와 명예가 따릅니다. 승진, 합격, 계약처럼 공식적인 인정이 오기 좋고, 연애는 결혼처럼 관계가 정리되는 방향으로 흐르기 쉽습니다.",
+        tip: "규칙과 약속을 지키는 것이 그대로 점수가 됩니다.",
+    },
+    YearGod {
+        name: "편인",
+        hanja: "偏印",
+        title: "생각이 깊어지고 방향을 바꾸는 해",
+        text: "나를 낳는 기운이 같은 음양으로 들어와 직관과 탐구심이 커집니다. 새 분야 공부, 자격증, 전공 전환처럼 방향을 트는 일에 좋은 흐름입니다. 혼자 생각이 많아져 실행이 늦어질 수 있습니다.",
+        tip: "배운 것을 짧게라도 기록하고 남에게 설명해 보세요.",
+    },
+    YearGod {
+        name: "정인",
+        hanja: "正印",
+        title: "도움과 배움이 들어오는 해",
+        text: "나를 낳는 기운이 음양을 달리해 들어와 윗사람과 주변의 도움을 받기 쉽습니다. 공부, 시험, 문서 일에 운이 따르고 집이나 계약 같은 문서 운도 좋습니다. 받는 만큼 기대는 마음이 커지지 않게 균형을 잡으세요.",
+        tip: "멘토를 찾고, 중요한 계약은 올해 안에 문서로 정리하세요.",
+    },
+];
+
+/// Heavenly stem index (0 = 갑) of a year: 2027 → 3 (정).
+pub fn year_stem(year: i32) -> usize {
+    (year - 4).rem_euclid(10) as usize
+}
+
+/// 십신 of `stem` (0..10) seen from day master `dm` (0..10).
+pub fn ten_god(dm: usize, stem: usize) -> &'static YearGod {
+    let (de, se) = (dm / 2, stem / 2);
+    let same_polarity = dm % 2 == stem % 2;
+    // 0 same, 1 I generate, 2 I control, 3 controls me, 4 generates me.
+    let rel = (se + 5 - de) % 5;
+    &YEAR_GODS[rel * 2 + usize::from(!same_polarity)]
+}
+
+/// 60갑자 name of a year: 2027 → ("정미", "丁未").
+pub fn year_ganji(year: i32) -> (String, String) {
+    const STEMS: [(&str, &str); 10] = [
+        ("갑", "甲"),
+        ("을", "乙"),
+        ("병", "丙"),
+        ("정", "丁"),
+        ("무", "戊"),
+        ("기", "己"),
+        ("경", "庚"),
+        ("신", "辛"),
+        ("임", "壬"),
+        ("계", "癸"),
+    ];
+    const BRANCHES: [(&str, &str); 12] = [
+        ("자", "子"),
+        ("축", "丑"),
+        ("인", "寅"),
+        ("묘", "卯"),
+        ("진", "辰"),
+        ("사", "巳"),
+        ("오", "午"),
+        ("미", "未"),
+        ("신", "申"),
+        ("유", "酉"),
+        ("술", "戌"),
+        ("해", "亥"),
+    ];
+    let s = STEMS[year_stem(year)];
+    let b = BRANCHES[(year - 4).rem_euclid(12) as usize];
+    (format!("{}{}", s.0, b.0), format!("{}{}", s.1, b.1))
+}
+
+#[cfg(test)]
+mod year_tests {
+    use super::*;
+
+    #[test]
+    fn ten_gods_for_2027() {
+        assert_eq!(year_ganji(2027), ("정미".to_string(), "丁未".to_string()));
+        assert_eq!(year_ganji(2026).0, "병오");
+        let s = year_stem(2027);
+        let names: Vec<&str> = (0..10).map(|dm| ten_god(dm, s).name).collect();
+        assert_eq!(names, ["상관", "식신", "겁재", "비견", "정인", "편인", "정관", "편관", "정재", "편재"]);
+        // Every 십신 appears once over the ten day masters.
+        let mut sorted = names.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), 10);
+    }
+}

@@ -138,11 +138,16 @@ pub fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
     None
 }
 
+fn reverse_or_root(name: &str) -> String {
+    crate::routes::reverse(name, &[]).unwrap_or_else(|| "/".into())
+}
+
 /// Context shared by every page (Django context processors).
 async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
     let mut ctx = BTreeMap::new();
     let site_url = app.config.site_url.clone();
-    let mut canonical = format!("{site_url}{}", req.path);
+    // Same percent-encoding as the sitemap and reverse() (Korean blog categories).
+    let mut canonical = format!("{site_url}{}", crate::routes::encode_path(&req.path));
     if let Some(page) = req.get("page") {
         if !page.is_empty() && page.chars().all(|c| c.is_ascii_digit()) && page.parse::<u64>().map(|p| p > 1).unwrap_or(true) {
             canonical.push_str("?page=");
@@ -169,7 +174,23 @@ async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
     }
     if let Some((tool, category)) = found {
         ctx.insert("current_tool".into(), Value::from(Serde(tool.view())));
-        ctx.insert("related_tools".into(), Value::from(Serde(catalog::related_tools(tool, category, 5))));
+        ctx.insert("related_tools".into(), Value::from(Serde(catalog::related_tools(tool, category, 6))));
+    }
+    // Seasonal strip under the menu (December to February): 연말정산 and new-year pages.
+    let month = chrono::Datelike::month(&crate::util::today_kst());
+    if matches!(month, 12 | 1 | 2) {
+        let year = crate::holidays::featured_year(crate::util::today_kst());
+        let mut links = vec![serde_json::json!({"title": "연말정산 계산기", "url": reverse_or_root("year_end_tax_calculator")})];
+        if month != 2 {
+            links.push(serde_json::json!({"title": format!("{year} 공휴일·연차 꿀팁"), "url": reverse_or_root("public_holidays")}));
+            links.push(serde_json::json!({"title": "연봉 실수령액 표", "url": reverse_or_root("salary_table")}));
+        }
+        let label = if month == 12 { "새해 준비" } else { "연말정산 시즌" };
+        ctx.insert("season".into(), Value::from(Serde(serde_json::json!({"label": label, "links": links}))));
+    }
+    // Originals box for everyone outside that category (pages per visit).
+    if current_category.map(|c| c.slug) != Some("originals") {
+        ctx.insert("originals".into(), Value::from(Serde(catalog::originals())));
     }
     if let Some(category) = current_category {
         ctx.insert("current_category".into(), Value::from(Serde(category.view())));

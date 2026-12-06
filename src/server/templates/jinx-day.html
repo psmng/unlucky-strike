@@ -52,6 +52,21 @@
 </section>
 {% endif %}
 
+<section class="box next-steps" aria-labelledby="jx-born">
+  <h2 id="jx-born">{{ r.label }}생이라면</h2>
+  <form class="next-form" method="get" action="{{ url('birth_economy') }}" aria-label="경제 출생증명서 발급">
+    <input type="hidden" name="m" value="{{ r.month }}"><input type="hidden" name="dd" value="{{ r.day }}">
+    <label for="jx-born-year">태어난 해</label>
+    <input id="jx-born-year" name="y" type="number" inputmode="numeric" min="1965" max="{{ current_year }}" placeholder="예: 1990" required>
+    <button type="submit" class="jx-button jx-primary">경제 출생증명서 발급</button>
+  </form>
+  <p class="muted">태어난 달 1달러가 몇 원이었는지, 그때 1만원이 지금 얼마인지, 살면서 겪은 경제 위기까지 한 장으로 보여 드립니다.</p>
+  <ul class="next-list">
+    <li><a href="{{ url('saju_test') }}"><strong>사주 성격 테스트</strong></a><span>생년월일과 10문항으로 보는 내 성격 유형</span></li>
+    <li><a href="{{ url('lotto_number_generator') }}"><strong>로또 번호 생성기</strong></a><span>생일 숫자 {{ r.month }}, {{ r.day }}를 넣어 번호 뽑기</span></li>
+  </ul>
+</section>
+
 <nav class="be-pager jx-pager" aria-label="다른 날짜">
   <a href="{{ prev_url }}">← {{ r.prev_label }}</a>
   <a href="{{ url('jinx_lab') }}">징크스 연구소</a>
