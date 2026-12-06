@@ -43,3 +43,5 @@ jobs:
         run: cargo test --locked
       - name: Templates compile
         run: cargo run --locked --quiet -- check-templates
+      - name: Saju calendar check
+        run: node scripts/saju/check_manse.js
