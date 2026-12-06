@@ -7,9 +7,10 @@ const USAGE: &str = "usage: unluckystrike <command>
 commands:
   serve                     run the web server (default)
   migrate                   apply database migrations
-  scheduler                 run the daily data jobs at 03:00 KST
+  scheduler                 run the data jobs (03:00 KST daily, rates also 10:00 and 16:00)
   sync-finance-calendar     fetch OpenDART IPO schedules now
   sync-macro-data           fetch ECOS/FRED observations and send alerts now
+  sync-exchange-rates       fetch ECOS daily exchange rates now (backfills 2 years)
   create-user <username>    create an admin user (password from stdin)
   set-password <username>   change a user's password (password from stdin)
   check-templates           load every template (used in tests/CI)";
@@ -57,7 +58,7 @@ async fn main() -> anyhow::Result<()> {
             let db = connect(&config).await?;
             jobs::scheduler::run_forever(db, config).await?;
         }
-        "sync-finance-calendar" | "sync-macro-data" => {
+        "sync-finance-calendar" | "sync-macro-data" | "sync-exchange-rates" => {
             let db = connect(&config).await?;
             let job = command.replace('-', "_");
             jobs::scheduler::run_job(&job, &db, &jobs::http_client(), &config).await?;

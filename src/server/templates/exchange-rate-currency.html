@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set c = currency %}
+{% set s = summary %}
+
+{% block title %}{{ c.label }} 환율 오늘{% if s %} {{ c.unit_label }} {{ s.rate }}원{% endif %} - {{ c.country }} 환율 계산기·1년 차트{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if s %}{{ s.date }} 기준 {{ c.name }}({{ c.code }}) 환율은 {{ c.unit_label }}당 {{ s.rate }}원{% if s.change %}, 전일 대비 {{ s.change.diff }}원({{ s.change.pct }}){% endif %}입니다. {% endif %}{{ c.label }} 환율 계산기, 1개월·3개월·1년 차트, 52주 최고·최저와 금액별 원화 환산표를 제공합니다.">
+{% if not s %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(c.label ~ " 환율 계산기", c.name ~ "(" ~ c.code ~ ") 원화 환율과 환율 계산기, 1년 차트", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261206">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('exchange_rate') }}">환율</a> › <span aria-current="page">{{ c.label }} 환율</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ c.label }} 환율 <small class="muted">{{ c.code }} · {{ c.name }}</small></h1>
+{% if s %}
+<div class="fx-headline">
+  <p class="fx-now"><span class="fx-unit">{{ c.unit_label }} =</span> <strong>{{ s.rate }}</strong>원
+    {% if s.change %}<span class="fx-{{ s.change.dir }}">{% if s.change.dir == "up" %}▲{% elif s.change.dir == "down" %}▼{% endif %} {{ s.change.diff }} ({{ s.change.pct }})</span>{% endif %}</p>
+  <p class="muted">기준일 {{ s.date }} · 매매기준율 · 한국은행 ECOS{% if c.unit != 1 %} · {{ c.unit }}{{ c.code }} 단위 고시{% endif %}</p>
+</div>
+
+<section class="box fx-converter" id="fx-converter" aria-labelledby="fx-converter-title">
+  <h2 id="fx-converter-title">{{ c.label }} 환율 계산기</h2>
+  <div class="fx-calc">
+    <label for="fx-amount">금액
+      <input id="fx-amount" type="number" min="0" step="any" value="{{ 1000 if c.unit == 100 else 100 }}" inputmode="decimal">
+    </label>
+    <label for="fx-from">통화
+      <select id="fx-from">
+        {% for q in converter %}<option value="{{ q.slug }}"{% if q.slug == c.slug %} selected{% endif %}>{{ q.code }} {{ q.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="button" id="fx-swap" aria-label="원화와 외화 방향 바꾸기">↔ 원화</button>
+    <p class="fx-result" id="fx-result" aria-live="polite"></p>
+  </div>
+  <p class="box-note">매매기준율로 환산한 값입니다. 은행에서 현찰로 바꿀 때는 환전 수수료가 더해집니다.</p>
+  <script type="application/json" id="fx-data">{{ converter|tojson }}</script>
+</section>
+
+{% if s.charts %}
+<section class="box fx-chart" aria-labelledby="fx-chart-title">
+  <h2 id="fx-chart-title">{{ c.label }} 환율 차트 <span class="fx-tabs" role="group" aria-label="기간">{% for ch in s.charts %}<button type="button" data-chart="{{ ch.key }}"{% if loop.last %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ ch.label }}</button>{% endfor %}</span></h2>
+  {% for ch in s.charts %}
+  <figure class="fx-figure" data-chart-panel="{{ ch.key }}"{% if not loop.last %} hidden{% endif %}>
+    <div class="fx-plot">
+      <span class="fx-axis fx-axis-hi">{{ ch.high }}</span>
+      <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="{{ c.label }} 환율 {{ ch.label }} 추이: {{ ch.start }} ~ {{ ch.end }}, 최고 {{ ch.high }}원, 최저 {{ ch.low }}원">
+        <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
+        <polyline class="fx-{{ ch.change.dir }}" points="{{ ch.points }}"/>
+      </svg>
+      <span class="fx-axis fx-axis-lo">{{ ch.low }}</span>
+    </div>
+    <figcaption><span>{{ ch.start }}</span> <span class="fx-{{ ch.change.dir }}">{{ ch.label }} {{ ch.change.diff }}원 ({{ ch.change.pct }})</span> <span>{{ ch.end }}</span></figcaption>
+  </figure>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div class="fx-cols">
+  <section class="box" aria-labelledby="fx-period-title">
+    <h2 id="fx-period-title">기간별 변동</h2>
+    <table class="data-table">
+      <tbody>
+        {% if s.change %}<tr><th scope="row">전일 대비</th><td class="num fx-{{ s.change.dir }}">{{ s.change.diff }}</td><td class="num fx-{{ s.change.dir }}">{{ s.change.pct }}</td></tr>{% endif %}
+        {% for p in s.periods %}<tr><th scope="row">{{ p.label }} 전 <small class="muted">{{ p.since }}</small></th><td class="num fx-{{ p.change.dir }}">{{ p.change.diff }}</td><td class="num fx-{{ p.change.dir }}">{{ p.change.pct }}</td></tr>{% endfor %}
+        <tr><th scope="row">52주 최고 <small class="muted">{{ s.high.date }}</small></th><td class="num" colspan="2">{{ s.high.rate }}</td></tr>
+        <tr><th scope="row">52주 최저 <small class="muted">{{ s.low.date }}</small></th><td class="num" colspan="2">{{ s.low.rate }}</td></tr>
+        <tr><th scope="row">52주 평균</th><td class="num" colspan="2">{{ s.average }}</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="box" aria-labelledby="fx-amount-title">
+    <h2 id="fx-amount-title">금액별 환산 ({{ s.date[5:] }} 기준)</h2>
+    <div class="fx-amounts">
+      <table class="data-table">
+        <tbody>{% for r in to_won %}<tr><th scope="row">{{ r.from }}</th><td class="num">{{ r.to }}</td></tr>{% endfor %}</tbody>
+      </table>
+      <table class="data-table">
+        <tbody>{% for r in from_won %}<tr><th scope="row">{{ r.from }}</th><td class="num">{{ r.to }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="box" aria-labelledby="fx-recent-title">
+  <h2 id="fx-recent-title">최근 {{ s.recent|length }}영업일 {{ c.label }} 환율</h2>
+  <table class="data-table fx-recent">
+    <thead><tr><th scope="col">날짜</th><th scope="col" class="num">매매기준율 ({{ c.unit_label }})</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num">등락률</th></tr></thead>
+    <tbody>
+      {% for r in s.recent %}<tr><td>{{ r.date }}</td><td class="num">{{ r.rate }}</td>{% if r.change %}<td class="num fx-{{ r.change.dir }}">{{ r.change.diff }}</td><td class="num fx-{{ r.change.dir }}">{{ r.change.pct }}</td>{% else %}<td class="num">-</td><td class="num">-</td>{% endif %}</tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="box-note">출처: <a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 ECOS</a> 주요국 통화의 대원화 환율(일별). 실시간 시세가 아니며 투자 권유가 아닙니다.</p>
+</section>
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ c.label }} 환율 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}환율 데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+{% if others %}
+<section class="box" aria-labelledby="fx-others-title">
+  <h2 id="fx-others-title">다른 통화 환율 <a class="more" href="{{ url('exchange_rate') }}">전체 환율표 ›</a></h2>
+  <ul class="inline-list fx-others">
+    {% for q in others %}<li><a href="{{ q.currency.url }}">{{ q.currency.label }}</a> <span class="num">{{ q.rate }}</span>{% if q.change %} <small class="fx-{{ q.change.dir }}">{{ q.change.pct }}</small>{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>{{ c.label }} 환율 계산 방법</h2>
+  {% if c.unit == 1 %}
+  <p>{{ c.name }}는 1{{ c.code }} 기준으로 고시합니다. 원화 금액 = {{ c.code }} 금액 × 환율, {{ c.code }} 금액 = 원화 금액 ÷ 환율입니다.{% if s %} 오늘 환율 {{ s.rate }}원이면 100{{ c.code }}는 약 {{ hundred_won }}원입니다.{% endif %}</p>
+  {% else %}
+  <p>{{ c.name }}는 {{ c.unit }}{{ c.code }} 기준으로 고시합니다. 1{{ c.code }}의 원화 값은 고시 환율 ÷ {{ c.unit }}입니다.{% if s %} 오늘 {{ c.unit_label }}가 {{ s.rate }}원이면 1{{ c.code }}는 약 {{ (s.value / c.unit)|round(4) }}원입니다.{% endif %}</p>
+  {% endif %}
+  <p>여행 경비를 바꿀 때는 은행 앱의 환율 우대와 환전 수수료를 함께 비교하세요. 큰 금액은 여러 번에 나눠 환전하면 평균 환율을 맞출 수 있습니다.</p>
+  <p>관련 도구: <a href="{{ url('exchange_rate') }}">전체 환율표</a>, <a href="{{ url('percentage_calculator') }}">퍼센트 계산기</a>(변동률), <a href="{{ url('savings_calculator') }}">적금 이자 계산기</a>, <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "오늘 " ~ c.label ~ " 환율은 얼마인가요?", "a": (s.date ~ " 기준 " ~ c.name ~ " 매매기준율은 " ~ c.unit_label ~ "당 " ~ s.rate ~ "원입니다. 한국은행이 영업일마다 발표하는 값이며 실시간 시세와 차이가 있을 수 있습니다.") if s else "아직 수집된 데이터가 없습니다."},
+  {"q": "은행에서 " ~ c.label ~ " 환전을 하면 이 환율로 바꿀 수 있나요?", "a": "아닙니다. 매매기준율은 기준값이고, 현찰을 살 때는 은행 환전 수수료(스프레드)가 더해져 더 비싸고 팔 때는 더 싸게 쳐줍니다. 환율 우대를 받으면 차이가 줄어듭니다."},
+  {"q": c.label ~ " 환율은 언제 갱신되나요?", "a": "한국은행 ECOS의 일별 환율을 매일 10시, 16시, 새벽 3시에 가져옵니다. 주말과 공휴일에는 새 값이 없어 직전 영업일 값이 표시됩니다."}
+]) }}
+<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261206"></script>
+{% endblock content %}

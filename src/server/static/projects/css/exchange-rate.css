@@ -1,0 +1,60 @@
+/* Exchange rate hub and per-currency pages: dense tables, inline SVG charts. */
+.fx-up { color: var(--up); }
+.fx-down { color: var(--down); }
+.fx-flat { color: var(--muted); }
+
+.fx-table th[scope="row"] { font-weight: 400; white-space: nowrap; }
+.fx-table th[scope="row"] a { font-weight: 700; }
+
+.fx-spark { display: block; width: 100px; height: 20px; }
+.fx-spark polyline,
+.fx-plot polyline { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+.fx-headline { margin: 0 0 10px; padding: 6px 10px; border: 1px solid var(--line); background: var(--soft); }
+.fx-headline p { margin: 0; }
+.fx-now { font-size: 15px; }
+.fx-now strong { font-size: 28px; font-variant-numeric: tabular-nums; }
+.fx-now .fx-up,
+.fx-now .fx-down,
+.fx-now .fx-flat { margin-left: 6px; font-weight: 700; }
+
+.fx-calc { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 8px; }
+.fx-calc label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; }
+.fx-calc input,
+.fx-calc select { min-height: 32px; padding: 4px 6px; border: 1px solid #888; border-radius: 0; background: #fff; font: 14px Arial, sans-serif; }
+.fx-calc input { width: 150px; }
+.fx-calc button { min-height: 32px; padding: 0 10px; }
+.fx-result { flex: 1 1 260px; margin: 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.fx-tabs { float: right; font-weight: 400; }
+.fx-tabs button { padding: 0 6px; border: 1px solid var(--line); background: var(--paper); font-size: 12px; cursor: pointer; }
+.fx-tabs button[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: #fff; }
+
+.fx-figure { margin: 0; padding: 8px 8px 4px; }
+.fx-plot { position: relative; padding-right: 64px; }
+.fx-plot svg { display: block; width: 100%; height: 200px; overflow: visible; }
+.fx-plot line { stroke: var(--dotted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fx-axis { position: absolute; right: 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fx-axis-hi { top: -6px; }
+.fx-axis-lo { bottom: -6px; }
+.fx-figure figcaption { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+.fx-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 0 10px; }
+.fx-amounts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.fx-amounts table + table { border-left: 1px solid var(--line); }
+.fx-amounts th { font-weight: 400; white-space: nowrap; }
+.fx-recent td { white-space: nowrap; }
+
+.fx-others li { white-space: nowrap; }
+.fx-others .num { font-variant-numeric: tabular-nums; }
+.fx-empty { padding: 10px; border: 1px solid var(--line); background: var(--soft); }
+
+@media (max-width: 720px) {
+  .fx-hide-sm { display: none; }
+  .fx-cols { grid-template-columns: minmax(0, 1fr); }
+  .fx-amounts { grid-template-columns: minmax(0, 1fr); }
+  .fx-amounts table + table { border-left: 0; border-top: 1px solid var(--line); }
+  .fx-recent th, .fx-recent td { padding: 2px 4px; }
+  .fx-calc input { width: 120px; }
+  .fx-tabs { float: none; display: block; margin-top: 2px; }
+}

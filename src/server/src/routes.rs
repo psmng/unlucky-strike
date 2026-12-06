@@ -59,6 +59,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("prepayment_fee_calculator", "projects/prepayment-fee-calculator/"),
     ("year_end_tax_calculator", "projects/year-end-tax-calculator/"),
     ("rent_conversion_calculator", "projects/rent-conversion-calculator/"),
+    ("exchange_rate", "projects/exchange-rate/"),
+    ("exchange_rate_currency", "projects/exchange-rate/<slug:currency>/"),
     ("lotto_number_generator", "projects/lotto-number-generator/"),
     ("webcam_test", "projects/webcam-test/"),
     ("project_detail", "projects/<project>"),

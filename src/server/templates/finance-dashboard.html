@@ -28,7 +28,8 @@
       <a href="#disclosures">공시</a>
       <a href="#calendar">일정</a>
       <a href="#quotes">관심종목</a>
-      <a href="#macro">환율·금리·원자재</a>
+      <a href="{{ url('exchange_rate') }}">오늘 환율·환율 계산기</a>
+      <a href="#macro">금리·원자재</a>
       <a href="#dividends">배당 · ETF</a>
     </nav>
   </header>
@@ -150,7 +151,7 @@
           {% for item in macro_metrics %}
             <li>
               <div>
-                <strong>{{ item.name }}</strong>
+                <strong>{% if item.code == "usd_krw" %}<a href="{{ url('exchange_rate') }}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</strong>
                 {% if item.observation %}
                   <span>{{ item.observation.value|floatformat(2) }} {{ item.unit }} · 관측 {{ item.observation.observed_on|date("Y-m-d") }} · 수집 {{ item.observation.fetched_at|date("Y-m-d H:i") }}</span>
                 {% else %}
