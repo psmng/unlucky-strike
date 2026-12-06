@@ -380,3 +380,39 @@
 .box-note .ir-then { color: #777; }
 .ir-ticks { display: flex; justify-content: space-between; padding-right: 64px; text-align: center; }
 .ir-ticks b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Market pages (stock index, oil). */
+.mk-cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; }
+.mk-card .fx-now { margin: 6px 8px 2px; }
+.mk-card > p { margin: 4px 8px; }
+.mk-card th[scope="row"] { font-weight: 400; white-space: nowrap; }
+.mk-spark { display: block; width: calc(100% - 16px); height: 36px; margin: 0 8px 6px; }
+.mk-spark polyline { fill: none; stroke: var(--muted); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.mk-spark polyline.fx-up { stroke: var(--up); }
+.mk-spark polyline.fx-down { stroke: var(--down); }
+.mk-scroll { overflow-x: auto; }
+.mk-days td { white-space: nowrap; }
+
+/* Deposit, savings and loan comparison. */
+.pr-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 8px; }
+.pr-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; }
+.pr-form input,
+.pr-form select { min-height: 32px; padding: 4px 6px; border: 1px solid #888; border-radius: 0; background: #fff; font: 14px Arial, sans-serif; }
+.pr-form input { width: 150px; }
+.pr-table td { vertical-align: top; }
+.pr-table td.num { white-space: nowrap; }
+.pr-rank { color: var(--muted); }
+.pr-way { font-size: 12px; color: var(--muted); }
+.pr-details summary { cursor: pointer; color: var(--link, #1a0dab); }
+.pr-details dl { margin: 4px 0 2px; font-size: 12px; }
+.pr-details dt { margin-top: 4px; font-weight: 700; }
+.pr-details dd { margin: 0; white-space: pre-line; color: #333; }
+.pr-tabs { margin: 0 0 8px; }
+.ln-credit th, .ln-credit td.num { white-space: nowrap; font-size: 12px; padding-left: 4px; padding-right: 4px; }
+.ln-credit td:first-child { min-width: 10em; }
+.ln-avg { font-weight: 700; }
+
+@media (max-width: 720px) {
+  .mk-cards { grid-template-columns: minmax(0, 1fr); }
+  .pr-form input { width: 120px; }
+}

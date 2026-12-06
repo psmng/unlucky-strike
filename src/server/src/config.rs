@@ -23,6 +23,8 @@ pub struct Config {
     pub dart_api_key: String,
     pub ecos_api_key: String,
     pub fred_api_key: String,
+    /// 금융감독원 '금융상품 한눈에' open API key.
+    pub finlife_api_key: String,
     pub discord_webhook_url: String,
     pub vmstat_log: PathBuf,
     /// AdSense ad unit (data-ad-slot) per placement, see [`AD_PLACEMENTS`].
@@ -98,6 +100,7 @@ impl Config {
             dart_api_key: var("DART_API_KEY"),
             ecos_api_key: var("ECOS_API_KEY"),
             fred_api_key: var("FRED_API_KEY"),
+            finlife_api_key: var("FINLIFE_API_KEY"),
             discord_webhook_url: var("DISCORD_WEBHOOK_URL"),
             vmstat_log: PathBuf::from(var_or("VMSTAT_LOG", "/JLOG/vmstat.log")),
             ad_slots: ad_slots_from(var),

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set t = page.title %}
+{% set credit = page.kind == "credit" %}
+{% set top = products[0] if products else none %}
+
+{% block title %}{{ t }} 금리 비교{% if month %} {{ month }}{% endif %} - 은행별 {% if credit %}신용점수별 {% endif %}금리 낮은 순{% if top and not credit %} 최저 연 {{ top.min }}{% endif %}{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if top %}{% if credit %}{{ top.company }} {{ top.name }}의 평균 금리가 가장 낮습니다. {% else %}{{ t }} 최저 금리는 {{ top.company }} 연 {{ top.min }}입니다. {% endif %}{% endif %}은행 {{ count }}개 {{ t }} 상품의 {% if credit %}신용점수 구간별 금리{% else %}최저·최고 금리와 전월 평균 금리, 고정·변동 금리{% endif %}를 비교합니다. 금융감독원 금융상품 한눈에 공시 기준.">
+{% if not products %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(t ~ " 금리 비교", "은행별 " ~ t ~ " 금리 비교", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+{% endblock page_head %}
+
+{% block content %}
+<h1>{{ t }} 금리 비교 <small class="muted">은행</small></h1>
+<p>금융감독원 '금융상품 한눈에'에 공시된 은행 {{ t }} 상품 {{ count }}개를 {% if credit %}평균 금리{% else %}최저 금리{% endif %}가 낮은 순으로 정리했습니다.{% if month %} <strong>{{ month }} 공시</strong>{% endif %}{% if fetched_at %} · 마지막 수집 {{ fetched_at }}{% endif %}</p>
+<ul class="inline-list pr-tabs">
+  <li aria-current="page"><strong>{{ t }}</strong></li>
+  {% for o in others %}<li><a href="{{ o.url }}">{{ o.title }}</a></li>{% endfor %}
+</ul>
+
+{% if products %}
+<section class="box" aria-labelledby="ln-list-title">
+  <h2 id="ln-list-title">{{ t }} 금리 <span class="more">연 %</span></h2>
+  <div class="mk-scroll">
+  {% if credit %}
+  <table class="data-table pr-table ln-credit">
+    <thead><tr><th scope="col">은행 · 상품</th>{% for b in bands %}<th scope="col" class="num{% if not loop.last and loop.index > 3 %} fx-hide-sm{% endif %}">{{ b }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for p in products %}
+      <tr><td><strong>{{ p.company }}</strong><br><small>{{ p.name }}{% if p.product_type %} · {{ p.product_type }}{% endif %}</small></td>
+        {% for v in p.bands %}<td class="num{% if not loop.last and loop.index > 3 %} fx-hide-sm{% endif %}{% if loop.last %} ln-avg{% endif %}">{{ v or "-" }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <table class="data-table pr-table">
+    <thead><tr><th scope="col">은행 · 상품</th><th scope="col" class="num">최저</th><th scope="col" class="num">최고</th><th scope="col" class="num">전월 평균</th></tr></thead>
+    <tbody>
+      {% for p in products %}
+      <tr><td><strong>{{ p.company }}</strong>
+          <details class="pr-details"><summary>{{ p.name }}</summary>
+            <dl>
+              <dt>금리 유형별</dt><dd>{% for o in p.options %}{{ o.label }}: {{ o.min or "-" }} ~ {{ o.max or "-" }}{% if o.avg %} <small class="muted">평균 {{ o.avg }}</small>{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>
+              {% if p.limit %}<dt>대출 한도</dt><dd>{{ p.limit }}</dd>{% endif %}
+              {% if p.fee %}<dt>중도상환 수수료</dt><dd>{{ p.fee }}</dd>{% endif %}
+              {% if p.overdue %}<dt>연체 이자율</dt><dd>{{ p.overdue }}</dd>{% endif %}
+              {% if p.expense %}<dt>부대 비용</dt><dd>{{ p.expense }}</dd>{% endif %}
+              {% if p.join_way %}<dt>가입 방법</dt><dd>{{ p.join_way }}</dd>{% endif %}
+            </dl>
+          </details></td>
+        <td class="num"><strong>{{ p.min }}</strong></td><td class="num">{{ p.max or "-" }}</td><td class="num">{{ p.avg or "-" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  </div>
+  <p class="box-note">출처: <a href="https://finlife.fss.or.kr/" target="_blank" rel="noopener noreferrer">금융감독원 금융상품 한눈에</a>. {% if credit %}신용점수는 {{ products[0].cb or "CB사" }} 기준 구간이며, 대출금리 = 기준금리 + 가산금리 − 우대금리입니다.{% else %}전월 평균은 지난달 실제로 취급된 대출의 평균 금리입니다.{% endif %} 실제 금리는 소득·신용·담보에 따라 달라지니 대출 전 해당 은행에서 확인하세요. 대출 권유가 아닙니다.</p>
+</section>
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ t }} 상품이 없습니다. 다음 수집(매일 새벽 3시) 뒤에 표시됩니다.{% else %}상품 금리를 가져오려면 금융감독원 금융상품 한눈에 인증키(<code>FINLIFE_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>{{ t }} 금리 비교할 때 볼 것</h2>
+  {% if credit %}
+  <p>신용대출 금리는 신용점수에 따라 크게 달라집니다. 표에서 내 점수 구간의 금리를 보고, 급여 이체·주거래 우대를 받으면 더 낮아질 수 있습니다. 마이너스통장(한도대출)은 쓴 금액에만 이자가 붙지만 금리가 일반 신용대출보다 조금 높은 편입니다.</p>
+  {% else %}
+  <p><strong>최저 금리</strong>는 우대 조건을 모두 채운 신용 좋은 고객 기준이고, <strong>전월 평균</strong>이 실제로 많이 받는 금리에 가깝습니다. 고정금리는 금리가 오를 때 유리하고, 변동금리는 처음 금리가 낮지만 시장금리(COFIX 등)에 따라 바뀝니다.</p>
+  <p>갈아타기를 고민한다면 <a href="{{ url('prepayment_fee_calculator') }}">중도상환수수료 계산기</a>로 수수료를 먼저 계산하고, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>로 월 상환액을 비교해 보세요.</p>
+  {% endif %}
+  <p>관련 정보: <a href="{{ url('interest_rates') }}">오늘 금리(기준금리·주담대 평균 추이)</a>, <a href="{{ url('deposit_rates') }}">예금 금리 비교</a>, <a href="{{ url('savings_rates') }}">적금 금리 비교</a>, <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a>.</p>
+</section>
+
+{{ faq([
+  {"q": t ~ " 금리가 가장 낮은 은행은 어디인가요?", "a": ((month ~ " 공시 기준 평균 금리가 가장 낮은 상품은 " ~ top.company ~ " " ~ top.name ~ "입니다.") if credit else (month ~ " 공시 기준 최저 금리는 " ~ top.company ~ " " ~ top.name ~ " 연 " ~ top.min ~ "입니다. 최저 금리는 우대 조건을 모두 채운 경우입니다.")) if top else "아직 수집된 상품이 없습니다."},
+  {"q": "공시 금리와 실제 대출 금리가 다른 이유는 무엇인가요?", "a": "공시 금리는 은행이 정한 범위와 지난달 평균입니다. 실제 금리는 신용점수, 소득, 담보, 우대 조건과 대출 시점의 시장금리에 따라 정해집니다."},
+  {"q": "금리 정보는 언제 갱신되나요?", "a": "금융감독원 금융상품 한눈에 공시를 매일 새벽 3시에 가져옵니다. 은행이 공시를 바꾸면 다음 날 반영됩니다."}
+]) }}
+{% endblock content %}

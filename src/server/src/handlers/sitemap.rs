@@ -78,6 +78,22 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
             }
         }
     }
+    // Stock index pages that have data.
+    let indices: Vec<(String, chrono::NaiveDate)> = sqlx::query_as(
+        "SELECT metric, max(observed_on) FROM projects_macroobservation WHERE metric IN ('mk_kospi', 'mk_kosdaq') GROUP BY metric",
+    )
+    .fetch_all(&app.db)
+    .await?;
+    for ix in crate::handlers::markets::INDICES {
+        if let Some((_, latest)) = indices.iter().find(|(m, _)| m == ix.metric) {
+            entries.push(Entry {
+                loc: format!("{site}{}", routes::reverse("stock_index_detail", &[ix.slug.to_string()]).unwrap()),
+                lastmod: Some(latest.to_string()),
+                changefreq: "daily",
+                priority: "0.7",
+            });
+        }
+    }
     // One page per stored IPO (kept after the subscription ends).
     let ipos: Vec<(String, DateTime<Utc>)> =
         sqlx::query_as("SELECT corp_code, max(updated_at) FROM projects_ipoevent GROUP BY corp_code ORDER BY corp_code")

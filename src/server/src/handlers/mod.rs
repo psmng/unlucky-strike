@@ -4,6 +4,8 @@ pub mod finance;
 pub mod gallery;
 pub mod home;
 pub mod ipo;
+pub mod markets;
+pub mod products;
 pub mod projects;
 pub mod rates;
 pub mod sitemap;
@@ -53,6 +55,14 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "interest_rates" => rates::page(app, req).await,
         "ipo" => ipo::index(app, req).await,
         "ipo_detail" => ipo::detail(app, req).await,
+        "stock_index" => markets::stock_index(app, req).await,
+        "stock_index_detail" => markets::stock_index_detail(app, req).await,
+        "oil_price" => markets::oil_price(app, req).await,
+        "deposit_rates" => products::savings(app, req, &products::DEPOSIT).await,
+        "savings_rates" => products::savings(app, req, &products::SAVING).await,
+        "mortgage_rates" => products::loans(app, req, &products::MORTGAGE).await,
+        "jeonse_loan_rates" => products::loans(app, req, &products::RENT).await,
+        "credit_loan_rates" => products::loans(app, req, &products::CREDIT).await,
         "etf" => finance::etf_list(app, req).await,
         "etf_detail" => finance::etf_detail(app, req).await,
         "system_monitoring" => projects::system_monitoring(app, req).await,

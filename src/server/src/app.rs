@@ -25,8 +25,6 @@ pub struct AppState {
     pub config: Config,
     pub db: PgPool,
     pub env: Environment<'static>,
-    pub http: reqwest::Client,
-    pub dart_cache: Mutex<Option<handlers::finance::DartCacheEntry>>,
 }
 
 pub type Shared = Arc<AppState>;

@@ -14,7 +14,7 @@ Unlucky Strike(https://unluckystrike.com)는 블로그, 갤러리, 그리고 무
 - DB: PostgreSQL 19. 테이블 이름과 스키마는 Django 시절과 같음(`auth_user`, `blog_post`, `projects_etf` ...)
 - 프론트: 서버 템플릿 + 페이지별 바닐라 JS(IIFE, `"use strict"`) + 페이지별 CSS. 번들러, npm, 프레임워크 없음
 - 관리자: `/admin/` (자체 구현, Django 계정/비밀번호 해시 그대로 사용), 본문 편집기 TinyMCE(`static/vendor/tinymce`, 로컬 서빙)
-- 외부 연동: OpenDART, 한국은행 ECOS, FRED, Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM
+- 외부 연동: OpenDART, 한국은행 ECOS, FRED, 금융감독원 금융상품 한눈에(finlife), Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM
 
 ## 구조
 
@@ -29,7 +29,7 @@ src/
     src/app.rs                 # 요청 처리, 공통 컨텍스트(canonical 등), CSRF, 응답 헬퍼
     src/templates.rs           # 템플릿 환경, url()/static()/JSON-LD 함수, date 등 필터
     src/handlers/              # home, blog, gallery, projects, finance, sitemap, admin
-    src/jobs/                  # OpenDART/ECOS/FRED 동기화, Discord 알림, 매일 18:00 UTC 스케줄러
+    src/jobs/                  # OpenDART/ECOS/FRED/finlife 동기화, Discord 알림, 스케줄러(scheduler.rs의 SCHEDULE)
     migrations/                # sqlx 마이그레이션 (배포 때 자동 실행)
     templates/                 # 모든 템플릿 (한 폴더, admin/ 하위만 예외)
     static/                    # css, images, projects/{css,js}/<slug>.*, vendor/tinymce

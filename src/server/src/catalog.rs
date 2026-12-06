@@ -122,7 +122,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "finance",
         title: "금융",
-        description: "오늘 환율과 환율 계산기, 공시, 공모주 청약 일정, 배당·ETF, 금리 등 금융 정보를 한곳에서 확인합니다. 투자 권유가 아닙니다.",
+        description: "오늘 환율과 환율 계산기, 공시, 공모주 청약 일정, 배당·ETF, 금리, 예금·적금·대출 금리 비교, 코스피·국제유가 등 금융 정보를 한곳에서 확인합니다. 투자 권유가 아닙니다.",
         tools: &[
             popular(tool(
                 "exchange_rate",
@@ -130,6 +130,38 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "달러·엔화·유로 오늘 환율",
                 "환율 달러 엔화 유로 위안 베트남 환전 계산기 매매기준율 원달러 오늘환율",
             )),
+            new(tool(
+                "deposit_rates",
+                "예금 금리 비교",
+                "은행·저축은행 정기예금 금리 순위",
+                "예금 금리 비교 정기예금 금리 높은 은행 저축은행 예금 이자 계산 특판",
+            )),
+            new(tool(
+                "savings_rates",
+                "적금 금리 비교",
+                "적금 금리 높은 순, 세후 이자",
+                "적금 금리 비교 적금 추천 적금 이자 높은 은행 자유적립식 정액적립식",
+            )),
+            new(tool(
+                "mortgage_rates",
+                "주담대 금리 비교",
+                "은행별 주택담보대출 금리",
+                "주택담보대출 금리 비교 주담대 금리 아파트 담보대출 고정금리 변동금리",
+            )),
+            new(tool("jeonse_loan_rates", "전세대출 금리 비교", "은행별 전세자금대출 금리", "전세자금대출 금리 비교 전세대출 금리 은행별")),
+            new(tool(
+                "credit_loan_rates",
+                "신용대출 금리 비교",
+                "신용점수별 은행 신용대출 금리",
+                "신용대출 금리 비교 신용점수별 대출 금리 마이너스통장 은행",
+            )),
+            new(tool(
+                "stock_index",
+                "코스피·코스닥 지수",
+                "오늘 종가, 외국인 순매수",
+                "코스피 코스닥 지수 종가 주가지수 외국인 순매수 거래대금 증시",
+            )),
+            new(tool("oil_price", "국제유가", "WTI·브렌트유, 리터당 원화", "국제유가 유가 wti 브렌트유 원유 가격 배럴")),
             new(tool(
                 "interest_rates",
                 "오늘 금리",
@@ -250,6 +282,7 @@ pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'st
     let (url_name, args) = match url_name {
         "exchange_rate_currency" | "exchange_rate_amount" => ("exchange_rate", &[][..]),
         "ipo_detail" => ("ipo", &[][..]),
+        "stock_index_detail" => ("stock_index", &[][..]),
         _ => (url_name, args),
     };
     for category in CATEGORIES {

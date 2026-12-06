@@ -46,6 +46,27 @@ async fn app() -> Option<axum::Router> {
          SELECT 'fx_usd', d::date, 1400 + (d::date - current_date) / 10.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_jpy', d::date, 900.5, now() FROM generate_series(current_date - 2, current_date, interval '1 day') d",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT m, d::date, v + (d::date - current_date) * s, now()
+         FROM (VALUES ('mk_kospi', 2500.0, 1.0), ('mk_kosdaq', 800.0, -0.5), ('mk_kospi_value', 123456.0, 0.0),
+                      ('mk_kospi_foreign', 1234.0, 0.0), ('mk_kosdaq_foreign', -567.0, 0.0),
+                      ('wti_oil', 70.0, 0.01), ('brent_oil', 74.0, 0.01)) AS t(m, v, s),
+              generate_series(current_date - 399, current_date, interval '1 day') d",
+        "INSERT INTO projects_finproduct (kind, group_code, company_code, product_code, company, name, disclosed_month, base, options, fetched_at)
+         VALUES ('deposit', '020000', '0010001', 'D1', '우리은행', 'WON플러스예금', '202611',
+                 '{\"join_way\": \"인터넷,스마트폰\", \"spcl_cnd\": \"해당사항 없음\", \"join_deny\": \"1\", \"max_limit\": null}',
+                 '[{\"save_trm\": \"12\", \"intr_rate\": 2.8, \"intr_rate2\": 3.1, \"intr_rate_type\": \"S\", \"intr_rate_type_nm\": \"단리\"},
+                   {\"save_trm\": \"6\", \"intr_rate\": 2.5, \"intr_rate2\": 2.6, \"intr_rate_type\": \"S\", \"intr_rate_type_nm\": \"단리\"}]', now()),
+                ('deposit', '030300', '0030001', 'D2', '테스트저축은행', '회전정기예금', '202611', '{}',
+                 '[{\"save_trm\": \"12\", \"intr_rate\": 3.3, \"intr_rate2\": 3.5, \"intr_rate_type\": \"M\", \"intr_rate_type_nm\": \"복리\"}]', now()),
+                ('saving', '020000', '0010001', 'S1', '우리은행', '우리 적금', '202611', '{}',
+                 '[{\"save_trm\": \"12\", \"intr_rate\": 3.0, \"intr_rate2\": 3.0, \"intr_rate_type\": \"S\", \"intr_rate_type_nm\": \"단리\", \"rsrv_type_nm\": \"정액적립식\"}]', now()),
+                ('mortgage', '020000', '0010001', 'M1', '우리은행', '우리아파트론', '202611', '{\"erly_rpay_fee\": \"1.2%\"}',
+                 '[{\"mrtg_type_nm\": \"아파트\", \"rpay_type_nm\": \"분할상환방식\", \"lend_rate_type_nm\": \"고정금리\", \"lend_rate_min\": 3.71, \"lend_rate_max\": 5.11, \"lend_rate_avg\": 4.2}]', now()),
+                ('credit', '020000', '0010001', 'C1', '우리은행', '우리 신용대출', '202611', '{\"crdt_prdt_type_nm\": \"일반신용대출\", \"cb_name\": \"KCB\"}',
+                 '[{\"crdt_lend_rate_type\": \"A\", \"crdt_grad_1\": 4.5, \"crdt_grad_avg\": 5.9}]', now())",
+        "INSERT INTO projects_disclosure (receipt_no, corp_code, corp_cls, company_name, report_name, receipt_date, fetched_at)
+         VALUES ('20261205000123', '00126380', 'Y', '삼성전자', '주요사항보고서', current_date, now())",
     ] {
         sqlx::query(stmt).execute(&db).await.expect("seed");
     }
@@ -152,6 +173,14 @@ async fn site_end_to_end() {
         "/projects/ipo/01234567/",
         "/projects/finance/",
         "/projects/interest-rates/",
+        "/projects/stock-index/",
+        "/projects/stock-index/kospi/",
+        "/projects/oil-price/",
+        "/projects/deposit-rates/",
+        "/projects/savings-rates/",
+        "/projects/mortgage-rates/",
+        "/projects/jeonse-loan-rates/",
+        "/projects/credit-loan-rates/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");
@@ -201,6 +230,52 @@ async fn site_end_to_end() {
     assert_eq!(get(&app, "/projects/ipo/abc/").await.0, StatusCode::NOT_FOUND);
     let (_, body, _) = get(&app, "/projects/finance/").await;
     assert!(body.contains("href=\"/projects/ipo/01234567/\">테스트바이오</a>"));
+
+    // Stock indices: hub cards, per-index page, unknown index.
+    let (status, body, _) = get(&app, "/projects/stock-index/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>코스피·코스닥 지수 오늘 2,500.00"));
+    assert!(body.contains("href=\"/projects/stock-index/kospi/\"") && body.contains("12조 3,456억원") && body.contains("+1,234억"));
+    assert!(body.contains("-567억") && !body.contains("noindex"));
+    let (status, body, _) = get(&app, "/projects/stock-index/kosdaq/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>코스닥 지수 오늘 800.00 (-0.06%)") && body.contains("data-chart-panel=\"1y\""));
+    assert!(body.contains("코스피·코스닥</a> › <span aria-current=\"page\">코스닥</span>"));
+    assert_eq!(get(&app, "/projects/stock-index/nikkei/").await.0, StatusCode::NOT_FOUND);
+
+    // Oil: both series with won per liter at the stored dollar rate.
+    let (status, body, _) = get(&app, "/projects/oil-price/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>국제유가 오늘 WTI 70.00달러"));
+    assert!(body.contains("98,000원") && body.contains("616.4원") && body.contains("id=\"oil-chart-brent\""));
+    assert!(body.contains("<td class=\"num\">4.00</td>"));
+
+    // Deposit and loan comparisons.
+    let (status, body, _) = get(&app, "/projects/deposit-rates/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("최고 연 3.50%") && body.contains("테스트저축은행") && body.contains("WON플러스예금"));
+    // 1,000만원 12개월: 3.1% 단리 세후 262,260원, 3.5% 월복리 세후 300,896원.
+    assert!(body.contains("262,260원") && body.contains("300,896원") && body.contains("id=\"pr-calc\""));
+    assert!(body.find("테스트저축은행").unwrap() < body.find("WON플러스예금").unwrap(), "sorted by 12-month rate");
+    let (_, body, _) = get(&app, "/projects/savings-rates/").await;
+    // 월 50만원 12개월 3% 단리: 97,500원, 세후 82,485원.
+    assert!(body.contains("82,485원") && body.contains("정액적립식"));
+    let (_, body, _) = get(&app, "/projects/mortgage-rates/").await;
+    assert!(body.contains("최저 연 3.71%") && body.contains("아파트 · 분할상환방식 · 고정금리") && body.contains("1.2%"));
+    let (_, body, _) = get(&app, "/projects/credit-loan-rates/").await;
+    assert!(body.contains("900점 초과") && body.contains("4.50%") && body.contains("5.90%"));
+    let (_, body, _) = get(&app, "/projects/jeonse-loan-rates/").await;
+    assert!(body.contains("<meta name=\"robots\" content=\"noindex\">") && body.contains("fx-empty"));
+
+    // Dashboard and home read stored quotes and disclosures.
+    let (_, body, _) = get(&app, "/projects/finance/").await;
+    assert!(body.contains("href=\"/projects/stock-index/kospi/\">코스피</a>") && body.contains("주요사항보고서"));
+    assert!(body.contains("href=\"/projects/deposit-rates/\"") && body.contains("href=\"/projects/oil-price/\">WTI 원유</a>"));
+    let (_, body, _) = get(&app, "/").await;
+    assert!(
+        body.contains("href=\"/projects/exchange-rate/usd/\">달러 환율</a>")
+            && body.contains("href=\"/projects/stock-index/kospi/\">코스피</a>")
+    );
 
     // Exchange rates: hub table, per-currency page, empty and unknown currencies.
     let (_, body, _) = get(&app, "/projects/exchange-rate/").await;
@@ -256,6 +331,12 @@ async fn site_end_to_end() {
         "/projects/ipo/<",
         "/projects/ipo/01234567/<",
         "/projects/ipo/07654321/<",
+        "/projects/stock-index/<",
+        "/projects/stock-index/kospi/<",
+        "/projects/stock-index/kosdaq/<",
+        "/projects/oil-price/<",
+        "/projects/deposit-rates/<",
+        "/projects/credit-loan-rates/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }

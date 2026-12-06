@@ -1,7 +1,8 @@
 //! The `scheduler` process: runs the daily data jobs at 18:00 UTC
-//! (03:00 KST), like the old cron entries, and the exchange rate job also at
+//! (03:00 KST), like the old cron entries, OpenDART disclosures hourly in
+//! Korean business hours, and the exchange rate job also at
 //! 01:00 and 07:00 UTC (10:00 and 16:00 KST) so rate pages show the day's
-//! rate (interest rates too). A failed job is retried every hour until it succeeds.
+//! rate (interest rates and market indices too). A failed job is retried every hour until it succeeds.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,10 +14,43 @@ use crate::config::Config;
 
 const RETRY_DELAY: Duration = Duration::from_secs(60 * 60);
 
-/// UTC hours the scheduler wakes at, and the jobs it runs then.
-const DAILY: &[&str] = &["sync_finance_calendar", "sync_macro_data", "sync_exchange_rates", "sync_interest_rates"];
-const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates"];
-const SCHEDULE: &[(u32, &[&str])] = &[(1, INTRADAY), (7, INTRADAY), (18, DAILY)];
+/// UTC hours the scheduler wakes at, and the jobs it runs then. Disclosures
+/// run hourly from 07:00 to 20:00 KST (22:00-11:00 UTC).
+const DAILY: &[&str] = &[
+    "sync_finance_calendar",
+    "sync_macro_data",
+    "sync_exchange_rates",
+    "sync_interest_rates",
+    "sync_market_data",
+    "sync_financial_products",
+];
+const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures"];
+const DISCLOSURES: &[&str] = &["sync_disclosures"];
+const SCHEDULE: &[(u32, &[&str])] = &[
+    (0, DISCLOSURES),
+    (1, INTRADAY),
+    (2, DISCLOSURES),
+    (3, DISCLOSURES),
+    (4, DISCLOSURES),
+    (5, DISCLOSURES),
+    (6, DISCLOSURES),
+    (7, INTRADAY),
+    (8, DISCLOSURES),
+    (9, DISCLOSURES),
+    (10, DISCLOSURES),
+    (11, DISCLOSURES),
+    (18, DAILY),
+    (22, DISCLOSURES),
+    (23, DISCLOSURES),
+];
+
+/// Every job name in the schedule, once.
+fn all_jobs() -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = SCHEDULE.iter().flat_map(|(_, jobs)| jobs.iter().copied()).collect();
+    names.sort_unstable();
+    names.dedup();
+    names
+}
 
 pub fn next_run_after(now: DateTime<Utc>) -> DateTime<Utc> {
     let day = now.date_naive();
@@ -41,6 +75,11 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
         }
         "sync_exchange_rates" => super::fx::sync(db, http, &config.ecos_api_key).await,
         "sync_interest_rates" => super::rates::sync(db, http, &config.ecos_api_key).await,
+        "sync_market_data" => {
+            super::markets::sync(db, http, &super::markets::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key }).await
+        }
+        "sync_financial_products" => super::finlife::sync(db, http, &config.finlife_api_key).await,
+        "sync_disclosures" => super::dart::sync(db, http, &config.dart_api_key).await,
         "sync_macro_data" => {
             let keys =
                 super::macro_data::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key, discord: &config.discord_webhook_url };
@@ -74,7 +113,7 @@ async fn run_with_retry(name: &'static str, db: sqlx::PgPool, http: reqwest::Cli
 
 pub async fn run_forever(db: sqlx::PgPool, config: Config) -> anyhow::Result<()> {
     let http = super::http_client();
-    let locks: Vec<(&'static str, Arc<Mutex<()>>)> = DAILY.iter().map(|n| (*n, Arc::new(Mutex::new(())))).collect();
+    let locks: Vec<(&'static str, Arc<Mutex<()>>)> = all_jobs().into_iter().map(|n| (n, Arc::new(Mutex::new(())))).collect();
     loop {
         let now = Utc::now();
         let next = next_run_after(now);
@@ -100,11 +139,14 @@ mod tests {
     #[test]
     fn schedules_next_run() {
         let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
-        assert_eq!(next_run_after(t("2026-12-06T06:00:00Z")), t("2026-12-06T07:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T07:00:00Z")), t("2026-12-06T18:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-07T01:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T19:30:00Z")), t("2026-12-07T01:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 4);
-        assert_eq!(jobs_at(1), ["sync_exchange_rates", "sync_interest_rates"]);
+        assert_eq!(next_run_after(t("2026-12-06T06:30:00Z")), t("2026-12-06T07:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T18:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T22:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
+        assert_eq!(jobs_at(18).len(), 6);
+        assert_eq!(jobs_at(1), ["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures"]);
+        assert_eq!(jobs_at(5), ["sync_disclosures"]);
+        assert!(jobs_at(15).is_empty());
+        assert_eq!(all_jobs().len(), 7);
     }
 }

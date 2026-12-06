@@ -1015,3 +1015,7 @@ blockquote {
     padding: 5px 10px;
   }
 }
+
+/* Up/down colors for quotes outside the finance pages (home widget). */
+.fx-up { color: var(--up); }
+.fx-down { color: var(--down); }

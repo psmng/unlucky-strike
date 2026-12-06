@@ -12,7 +12,7 @@ pub mod sysinfo;
 pub mod templates;
 pub mod util;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -29,7 +29,7 @@ pub async fn connect(config: &config::Config) -> anyhow::Result<PgPool> {
 
 pub fn state(config: config::Config, db: PgPool) -> app::Shared {
     let env = templates::build_env(&config);
-    Arc::new(app::AppState { http: jobs::http_client(), env, db, config, dart_cache: Mutex::new(None) })
+    Arc::new(app::AppState { env, db, config })
 }
 
 pub fn router(state: app::Shared) -> Router {

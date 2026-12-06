@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_series_chart.html" import series_chart, period_table %}
+{% set ix = index %}
+{% set s = card.summary if card else none %}
+
+{% block title %}{{ ix.name }} 지수 오늘{% if s %} {{ s.rate }}{% if s.change %} ({{ s.change.pct }}){% endif %}{% endif %} - {{ ix.name }} 종가·차트·외국인 순매수{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if s %}{{ s.date }} {{ ix.name }}({{ ix.code }}) 종가는 {{ s.rate }}{% if s.change %}, 전일 대비 {{ s.change.diff }}({{ s.change.pct }}){% endif %}입니다. {% endif %}{{ ix.name }} 지수 1개월·3개월·1년 차트, 52주 최고·최저, 최근 20거래일 종가와 거래대금, 외국인 순매수를 확인하세요.">
+{% if not s %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(ix.name ~ " 지수", ix.name ~ " 지수 종가, 차트, 외국인 순매수", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('stock_index') }}">코스피·코스닥</a> › <span aria-current="page">{{ ix.name }}</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ ix.name }} 지수 <small class="muted">{{ ix.code }} · {{ ix.market }}</small></h1>
+{% if s %}
+<div class="fx-headline">
+  <p class="fx-now"><strong>{{ s.rate }}</strong>
+    {% if s.change %}<span class="fx-{{ s.change.dir }}">{% if s.change.dir == "up" %}▲{% elif s.change.dir == "down" %}▼{% endif %} {{ s.change.diff }} ({{ s.change.pct }})</span>{% endif %}</p>
+  <p class="muted">{{ s.date }} 종가 · 기준 {{ ix.base }}{% if card.value %} · 거래대금 {{ card.value }}원{% endif %}{% if card.foreign %} · 외국인 <span class="fx-{{ card.foreign.dir }}">{{ card.foreign.text }}원</span>{% endif %}</p>
+</div>
+
+{{ series_chart(s, ix.name ~ " 지수 차트", "", "mk-chart") }}
+
+<div class="fx-cols">
+  {{ period_table(s, "mk-period") }}
+  <section class="box" aria-labelledby="mk-flow">
+    <h2 id="mk-flow">수급 요약</h2>
+    <table class="data-table">
+      <tbody>
+        {% if card.foreign %}<tr><th scope="row">외국인 순매수 ({{ s.date[5:] }})</th><td class="num fx-{{ card.foreign.dir }}">{{ card.foreign.text }}원</td></tr>{% endif %}
+        {% if card.foreign_5d %}<tr><th scope="row">외국인 최근 5거래일 누적</th><td class="num fx-{{ card.foreign_5d.dir }}">{{ card.foreign_5d.text }}원</td></tr>{% endif %}
+        {% if card.value %}<tr><th scope="row">거래대금 ({{ s.date[5:] }})</th><td class="num">{{ card.value }}원</td></tr>{% endif %}
+      </tbody>
+    </table>
+    <p class="box-note">외국인 순매수는 매수 금액 − 매도 금액입니다. ▲는 순매수, ▼는 순매도입니다.</p>
+  </section>
+</div>
+
+<section class="box" aria-labelledby="mk-recent">
+  <h2 id="mk-recent">최근 {{ recent|length }}거래일 {{ ix.name }}</h2>
+  <div class="mk-scroll">
+  <table class="data-table fx-recent">
+    <thead><tr><th scope="col">날짜</th><th scope="col" class="num">종가</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num">등락률</th><th scope="col" class="num fx-hide-sm">거래대금</th><th scope="col" class="num">외국인 순매수</th></tr></thead>
+    <tbody>
+      {% for r in recent %}<tr><td>{{ r.date }}</td><td class="num">{{ r.close }}</td>{% if r.change %}<td class="num fx-{{ r.change.dir }}">{{ r.change.diff }}</td><td class="num fx-{{ r.change.dir }}">{{ r.change.pct }}</td>{% else %}<td class="num">-</td><td class="num">-</td>{% endif %}<td class="num fx-hide-sm">{{ r.value or "-" }}</td><td class="num fx-{{ r.foreign_dir }}">{{ r.foreign or "-" }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">출처: <a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 ECOS</a> 주식시장(일), 금액 단위 원.{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 실시간 시세가 아니며 투자 권유가 아닙니다.</p>
+</section>
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ ix.name }} 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}지수 데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<section class="box" aria-labelledby="mk-others">
+  <h2 id="mk-others">다른 지수·시장 정보</h2>
+  <ul class="inline-list">
+    {% for o in others %}<li><a href="{{ o.url }}">{{ o.name }} 지수</a></li>{% endfor %}
+    <li><a href="{{ url('stock_index') }}">코스피·코스닥 한눈에</a></li>
+    <li><a href="{{ url('exchange_rate_currency', 'usd') }}">달러 환율</a></li>
+    <li><a href="{{ url('oil_price') }}">국제유가</a></li>
+    <li><a href="{{ url('interest_rates') }}">오늘 금리</a></li>
+  </ul>
+</section>
+
+<section class="tool-guide">
+  <h2>{{ ix.name }} 지수란</h2>
+  <p>{{ ix.name }} 지수는 {{ ix.market }}에 상장된 종목의 시가총액을 기준 시점({{ ix.base }})과 비교한 값입니다. 하루 등락률은 전 거래일 종가와 비교한 변화이고, 52주 최고·최저는 최근 1년 사이 종가 기준입니다.</p>
+  <p>지수 흐름은 외국인 수급, 환율, 금리와 함께 보면 이해하기 쉽습니다. 외국인 순매수가 이어지면 원화 강세(환율 하락)와 함께 지수가 오르는 경우가 많고, 금리가 오르면 성장주 비중이 큰 코스닥이 더 크게 흔들리기도 합니다.</p>
+</section>
+
+{{ faq([
+  {"q": "오늘 " ~ ix.name ~ " 지수는 얼마인가요?", "a": (s.date ~ " " ~ ix.name ~ " 종가는 " ~ s.rate ~ ((", 전일 대비 " ~ s.change.diff ~ "(" ~ s.change.pct ~ ")입니다.") if s.change else "입니다.")) if s else "아직 수집된 데이터가 없습니다."},
+  {"q": ix.name ~ " 52주 최고치는 언제였나요?", "a": ("최근 1년 종가 기준 최고는 " ~ s.high.date ~ "의 " ~ s.high.rate ~ ", 최저는 " ~ s.low.date ~ "의 " ~ s.low.rate ~ "입니다.") if s else "아직 수집된 데이터가 없습니다."},
+  {"q": "지수는 언제 갱신되나요?", "a": "한국은행 ECOS의 일별 주식시장 통계를 매일 10시, 16시, 새벽 3시에 가져옵니다. 장 마감 뒤 확정된 종가라 장중 실시간 시세와 다를 수 있습니다."}
+]) }}
+<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261210"></script>
+{% endblock content %}
