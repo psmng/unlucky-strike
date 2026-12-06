@@ -22,6 +22,8 @@ pub struct Disclosure {
     pub company_name: String,
     pub report_name: String,
     pub receipt_date: String,
+    /// 유가, 코스닥, 코넥스 or 기타 (OpenDART corp_cls).
+    pub market: String,
     pub url: String,
 }
 
@@ -42,7 +44,7 @@ pub async fn recent_disclosures(http: &reqwest::Client, api_key: &str, today: Na
         ("sort", "date".to_string()),
         ("sort_mth", "desc".to_string()),
         ("page_no", "1".to_string()),
-        ("page_count", "10".to_string()),
+        ("page_count", "20".to_string()),
     ];
     let response = http.get(DART_API_URL).query(&params).send().await.map_err(|e| {
         tracing::warn!("OpenDART request error: {}", super::describe_error(e));
@@ -90,6 +92,13 @@ fn format_disclosure(item: &serde_json::Value) -> Result<Disclosure, DartError> 
         company_name: company.trim().to_string(),
         report_name: report.trim().to_string(),
         receipt_date: date.format("%Y-%m-%d").to_string(),
+        market: match get("corp_cls") {
+            "Y" => "유가",
+            "K" => "코스닥",
+            "N" => "코넥스",
+            _ => "기타",
+        }
+        .to_string(),
         url: format!("https://dart.fss.or.kr/dsaf001/main.do?rcpNo={receipt_no}"),
     })
 }
@@ -102,11 +111,12 @@ mod tests {
     #[test]
     fn parses_records_and_errors() {
         let feed = parse_disclosures(&json!({"status": "000", "list": [
-            {"rcept_no": "20261205000123", "rcept_dt": "20261205", "corp_name": " 삼성전자 ", "report_nm": "주요사항보고서"}
+            {"rcept_no": "20261205000123", "rcept_dt": "20261205", "corp_name": " 삼성전자 ", "report_nm": "주요사항보고서", "corp_cls": "Y"}
         ]}))
         .unwrap();
         assert_eq!(feed.disclosures[0].company_name, "삼성전자");
         assert_eq!(feed.disclosures[0].receipt_date, "2026-12-05");
+        assert_eq!(feed.disclosures[0].market, "유가");
         assert!(parse_disclosures(&json!({"status": "013"})).unwrap().disclosures.is_empty());
         let err = parse_disclosures(&json!({"status": "020"})).unwrap_err();
         assert_eq!(err.status_code.as_deref(), Some("020"));

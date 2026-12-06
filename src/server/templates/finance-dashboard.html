@@ -1,186 +1,145 @@
 {% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
 
-{% block title %}금융 정보 허브 - Unlucky Strike{% endblock title %}
-
+{% block title %}금융 정보 허브 - 오늘 환율, 공모주 청약 일정, 최신 공시, 금리·유가{% endblock title %}
 {% block meta %}
-<meta name="description" content="공시, 배당·IPO 일정, 지연 시세와 환율·금리·원자재 정보를 모아보는 금융 정보 허브입니다.">
+<meta name="description" content="오늘 달러·엔화·유로 환율, 앞으로 90일 공모주 청약·배당 일정, OpenDART 최신 공시, 한국은행 기준금리와 WTI·브렌트 유가를 한 화면에서 확인합니다. 한국은행 ECOS, FRED, OpenDART 자료이며 투자 권유가 아닙니다.">
 {% endblock meta %}
-{% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "공시, 배당·IPO 일정, 지연 시세와 환율·금리·원자재 정보를 모아보는 금융 정보 허브입니다.", "FinanceApplication") }}{% endblock structured_data %}
-
+{% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "오늘 환율, 공모주 청약 일정, 최신 공시, 기준금리와 유가를 한 화면에서 확인하는 금융 정보 허브", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261207">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">
 {% endblock page_head %}
 
 {% block content %}
-<div class="finance-page">
-  <header class="finance-hero">
-    <p class="finance-eyebrow">MARKET INFORMATION · EARLY ACCESS</p>
-    <h1>금융 정보 허브</h1>
-    <p class="finance-intro">공시부터 배당, 시장 일정과 주요 지표까지. 확인 가능한 출처를 바탕으로 차근차근 확장합니다.</p>
-    {% if disclosure_state == "ready" or disclosure_state == "empty" %}
-      <p class="finance-data-note"><strong>OpenDART 공시 데이터 연결됨</strong> — 최근 7일 공시를 표시합니다. 일정은 아래에서 OpenDART 공모주 청약 일정과 등록된 ETF 배당 데이터를 확인하세요. 환율·금리·원자재는 마지막 수집값과 관측일을 표시합니다.</p>
-    {% elif disclosure_state == "error" %}
-      <p class="finance-data-note"><strong>OpenDART 조회 오류</strong> — {{ disclosure_error }} 거시지표 수집 상태는 아래에서 확인하세요.</p>
+<h1>금융 정보 허브</h1>
+<p>환율, 공모주·배당 일정, 최신 공시, 금리와 원자재 가격을 한 화면에 모았습니다. 공식 기관 자료를 매일 수집하며, 실시간 시세가 아닙니다. <small class="muted">기준 {{ today }}</small></p>
+
+<div class="fh-grid">
+  <section class="box" aria-labelledby="fh-fx">
+    <h2 id="fh-fx">주요 환율 <a class="more" href="{{ url('exchange_rate') }}">22개 통화 전체 ›</a></h2>
+    {% if fx_quotes %}
+    <table class="data-table fx-table">
+      <thead><tr><th scope="col">통화</th><th scope="col" class="num">매매기준율</th><th scope="col" class="num">전일 대비</th><th scope="col" class="fx-hide-sm">1개월</th></tr></thead>
+      <tbody>
+        {% for q in fx_quotes %}
+        <tr>
+          <th scope="row"><a href="{{ q.currency.url }}">{{ q.currency.label }}</a> <small class="muted">{{ q.currency.unit_label }}</small></th>
+          <td class="num"><strong>{{ q.rate }}</strong></td>
+          {% if q.change %}<td class="num fx-{{ q.change.dir }}">{{ q.change.pct }}</td>{% else %}<td class="num">-</td>{% endif %}
+          <td class="fx-hide-sm">{% if q.sparkline %}<svg class="fx-spark fx-{{ q.change.dir if q.change else 'flat' }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ q.sparkline }}"/></svg>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="box-note">한국은행 ECOS · 기준일 {{ fx_quotes[0].date }} · <a href="{{ url('exchange_rate') }}#fx-converter">환율 계산기</a></p>
     {% else %}
-      <p class="finance-data-note"><strong>OpenDART API 키 설정 필요</strong> — 공시 데이터를 보려면 <a href="https://opendart.fss.or.kr/" target="_blank" rel="noopener noreferrer">OpenDART에서 인증키를 발급</a>하고 <code>DART_API_KEY</code>를 설정하세요. 거시지표는 ECOS·FRED 키 설정 후 수집 명령을 실행해야 표시됩니다.</p>
+    <p class="box-body muted">아직 수집된 환율 데이터가 없습니다.</p>
     {% endif %}
-    <nav class="finance-shortcuts" aria-label="금융 정보 메뉴">
-      <a href="#disclosures">공시</a>
-      <a href="#calendar">일정</a>
-      <a href="#quotes">관심종목</a>
-      <a href="{{ url('exchange_rate') }}">오늘 환율·환율 계산기</a>
-      <a href="#macro">금리·원자재</a>
-      <a href="#dividends">배당 · ETF</a>
-    </nav>
-  </header>
-
-  <section class="finance-section" aria-labelledby="finance-overview">
-    <div class="finance-section-heading">
-      <div>
-        <p class="finance-eyebrow">IN THIS HUB</p>
-        <h2 id="finance-overview">관심 정보 한눈에 보기</h2>
-      </div>
-      <span class="finance-status"><span aria-hidden="true"></span> 서비스 구성 안내</span>
-    </div>
-
-    <div class="finance-grid">
-      <article class="finance-card" id="disclosures">
-        <span class="finance-card-index">01 · DISCLOSURES</span>
-        <h3>DART 최신 공시</h3>
-        <p>OpenDART 공시검색 API에서 최근 7일 접수된 공시를 조회합니다. 종목·키워드 필터와 푸시 알림은 아직 연결되지 않았습니다.</p>
-        {% if disclosure_state == "ready" or disclosure_state == "empty" %}
-          <p class="finance-disclosure-meta">조회 기준일 {{ today|date("Y-m-d") }} · 조회 시각 {{ disclosure_retrieved_at }} · <a href="https://opendart.fss.or.kr/" target="_blank" rel="noopener noreferrer">OpenDART 출처</a></p>
-          {% if disclosures %}
-            <ul class="finance-disclosure-list">
-              {% for disclosure in disclosures %}
-                <li>
-                  <a href="{{ disclosure.url }}" target="_blank" rel="noopener noreferrer">{{ disclosure.report_name }}</a>
-                  <span>{{ disclosure.company_name }} · {{ disclosure.receipt_date }}</span>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <p class="finance-disclosure-empty">조회 기간에 접수된 공시가 없습니다.</p>
-          {% endif %}
-        {% elif disclosure_state == "error" %}
-          <p class="finance-disclosure-error" role="status">{{ disclosure_error }}</p>
-        {% else %}
-          <p class="finance-disclosure-empty">실데이터를 보려면 OpenDART 인증키 설정이 필요합니다.</p>
-        {% endif %}
-        <ul>
-          <li>공시 원문 링크와 접수일 표시</li>
-          <li>키워드·종목 필터와 카카오톡·텔레그램 알림은 추후 연동</li>
-        </ul>
-        <span class="finance-card-state">
-          {% if disclosure_state == "ready" %}OpenDART 연결 · 최신 공시{% elif disclosure_state == "empty" %}OpenDART 연결 · 조회 결과 없음{% elif disclosure_state == "error" %}OpenDART 조회 실패{% else %}DART_API_KEY 설정 필요{% endif %}
-        </span>
-      </article>
-
-      <article class="finance-card">
-        <span class="finance-card-index">02 · AI BRIEF</span>
-        <h3>공시 핵심 요약</h3>
-        <p>긴 공시를 세 줄로 요약하는 기능을 계획하고 있습니다. 원문과 함께 제공하고, 요약 오류 가능성을 안내합니다.</p>
-        <ul>
-          <li>핵심 내용과 주요 일정 정리</li>
-          <li>항상 원문 대조가 가능한 구성</li>
-        </ul>
-        <span class="finance-card-state">요약 엔진 연결 준비 중</span>
-      </article>
-
-      <article class="finance-card" id="calendar">
-        <span class="finance-card-index">03 · CALENDAR</span>
-        <h3>배당 · 공모주 · IPO 일정</h3>
-        <p>OpenDART 증권신고서와 등록된 ETF 배당 데이터를 기준으로 앞으로 90일의 청약·배당 일정을 표시합니다.</p>
-        {% if calendar_synced_at %}<p class="finance-calendar-meta">OpenDART 마지막 수집 {{ calendar_synced_at }}</p>{% endif %}
-        {% if calendar_events %}
-          <ul class="finance-calendar-list">
-            {% for event in calendar_events %}
-              <li>
-                <time datetime="{{ event.date|date('Y-m-d') }}">{{ event.date|date("Y-m-d") }}</time>
-                <div>
-                  <strong>{{ event.kind }} · {{ event.title }}</strong>
-                  {% if event.period_start %}
-                    <span>청약 기간 {{ event.period_start|date("Y-m-d") }}{% if event.period_end != event.period_start %} ~ {{ event.period_end|date("Y-m-d") }}{% endif %}</span>
-                    {% if event.payment_date %}<span>납입일 {{ event.payment_date|date("Y-m-d") }}</span>{% endif %}
-                    {% if event.announcement_date %}<span>청약공고일 {{ event.announcement_date|date("Y-m-d") }}</span>{% endif %}
-                    {% if event.allotment_date %}<span>배정공고일 {{ event.allotment_date|date("Y-m-d") }}</span>{% endif %}
-                  {% else %}
-                    <span>{{ event.amount }} {{ event.currency }}</span>
-                  {% endif %}
-                  <a href="{{ event.source_url }}" target="_blank" rel="noopener noreferrer">{{ event.source_name }} 출처</a>
-                </div>
-              </li>
-            {% endfor %}
-          </ul>
-        {% else %}
-          <p class="finance-disclosure-empty">
-            {% if calendar_state == "not_configured" %}
-              OpenDART API 키 설정 후 공모주 일정을 수집할 수 있습니다. 배당 일정은 등록된 ETF 데이터가 있을 때 표시됩니다.
-            {% elif calendar_state == "not_collected" %}
-              아직 수집된 공모주 일정이 없습니다. 배포 환경에서 <code>sync_finance_calendar</code>를 실행하세요.
-            {% else %}
-              앞으로 90일 내 등록된 일정이 없습니다.
-            {% endif %}
-          </p>
-        {% endif %}
-        <ul>
-          <li>일정별 날짜와 공식 출처 표시</li>
-          <li>일정은 매일 수집하며, 관심 일정 알림은 추후 제공</li>
-        </ul>
-        <span class="finance-card-state">
-          {% if calendar_state == "not_configured" %}DART_API_KEY 설정 필요{% elif calendar_state == "ready" %}OpenDART · 등록 배당 데이터{% else %}일일 수집 · sync_finance_calendar 실행 필요{% endif %}
-        </span>
-      </article>
-
-      <article class="finance-card" id="quotes">
-        <span class="finance-card-index">04 · WATCHLIST</span>
-        <h3>관심종목 대시보드</h3>
-        <p>정식 시세 계약 전에는 15~20분 지연 시세를 기준으로 관심종목 정보를 구성할 계획입니다. 제공 시점과 지연 여부를 명확히 표시합니다.</p>
-        <ul>
-          <li>관심종목과 가격 흐름 확인</li>
-          <li>알림 기준과 시세 시각 표시</li>
-        </ul>
-        <span class="finance-card-state">시세 제공처 검토 중</span>
-      </article>
-
-      <article class="finance-card" id="macro">
-        <span class="finance-card-index">05 · MACRO</span>
-        <h3>환율 · 금리 · 원자재</h3>
-        <p>한국은행 ECOS와 FRED/EIA에서 수집한 일별 관측값입니다. 장중 실시간 시세가 아니며, 제공처의 발표 시차가 적용됩니다.</p>
-        <ul class="finance-macro-list">
-          {% for item in macro_metrics %}
-            <li>
-              <div>
-                <strong>{% if item.code == "usd_krw" %}<a href="{{ url('exchange_rate') }}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</strong>
-                {% if item.observation %}
-                  <span>{{ item.observation.value|floatformat(2) }} {{ item.unit }} · 관측 {{ item.observation.observed_on|date("Y-m-d") }} · 수집 {{ item.observation.fetched_at|date("Y-m-d H:i") }}</span>
-                {% else %}
-                  <span>수집된 데이터 없음</span>
-                {% endif %}
-              </div>
-              <a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">{{ item.provider }}</a>
-            </li>
-          {% endfor %}
-        </ul>
-        <span class="finance-card-state">일일 수집 · 임계값 규칙과 Discord 알림은 관리자 설정</span>
-      </article>
-
-      <article class="finance-card finance-card-available" id="dividends">
-        <span class="finance-card-index">06 · DIVIDENDS</span>
-        <h3>배당 · ETF 정보</h3>
-        <p>기존 ETF 관련 정보는 이 배당 메뉴에서 확인할 수 있습니다. 등록된 ETF와 배당 지급 이력을 조회하고 차트로 살펴보세요.</p>
-        <ul>
-          <li>ETF 목록과 종목별 배당 이력</li>
-          <li>배당 내역은 등록된 데이터 기준</li>
-        </ul>
-        <a class="finance-card-link" href="{{ url('etf') }}">ETF 배당 정보 보기 <span aria-hidden="true">→</span></a>
-      </article>
-    </div>
   </section>
 
-  <aside class="finance-disclaimer" aria-label="투자 유의사항">
-    <h2>투자 유의사항</h2>
-    <p>이 서비스의 정보는 일반적인 정보 제공 목적이며, 투자 권유나 금융투자상품의 매매 추천이 아닙니다. 데이터의 지연·오류·누락 또는 AI 요약의 부정확성이 있을 수 있으므로 중요한 판단은 반드시 공식 원문과 신뢰할 수 있는 자료로 확인하세요. <strong>투자 판단과 그에 따른 책임은 본인에게 있습니다.</strong></p>
-  </aside>
+  <section class="box" aria-labelledby="fh-macro">
+    <h2 id="fh-macro">금리 · 원자재</h2>
+    <table class="data-table">
+      <thead><tr><th scope="col">지표</th><th scope="col" class="num">값</th><th scope="col" class="num">변동</th><th scope="col" class="num">기준일</th></tr></thead>
+      <tbody>
+        {% for m in macro_metrics %}
+        <tr>
+          <th scope="row"><a href="{{ m.source_url }}" target="_blank" rel="noopener noreferrer">{{ m.name }}</a></th>
+          {% if m.value %}
+          <td class="num"><strong>{{ m.value }}</strong> <small class="muted">{{ m.unit }}</small></td>
+          {% if m.change %}<td class="num fx-{{ m.change.dir }}">{{ m.change.diff }}</td>{% else %}<td class="num">-</td>{% endif %}
+          <td class="num">{{ m.date[5:] }}</td>
+          {% else %}
+          <td class="num muted" colspan="3">수집된 데이터 없음</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="box-note">한국은행 ECOS, FRED(EIA) 일별 관측값. 발표 시차가 있습니다.</p>
+  </section>
 </div>
+
+<section class="box" id="calendar" aria-labelledby="fh-calendar">
+  <h2 id="fh-calendar">공모주 청약 · 배당 일정 <span class="more">앞으로 90일{% if calendar_synced_at %} · 수집 {{ calendar_synced_at }}{% endif %}</span></h2>
+  {% if calendar_events %}
+  <table class="data-table fh-calendar">
+    <thead><tr><th scope="col">날짜</th><th scope="col">구분</th><th scope="col">종목</th><th scope="col" class="fx-hide-sm">세부 일정</th><th scope="col">출처</th></tr></thead>
+    <tbody>
+      {% for e in calendar_events %}
+      <tr>
+        <td class="num"><time datetime="{{ e.date }}">{{ e.date[5:] }}</time></td>
+        <td>{{ e.kind }}</td>
+        <th scope="row">{{ e.title }}</th>
+        <td class="fx-hide-sm">{% if e.period_start %}청약 {{ e.period_start[5:] }}{% if e.period_end != e.period_start %}~{{ e.period_end[5:] }}{% endif %}{% if e.payment_date %} · 납입 {{ e.payment_date[5:] }}{% endif %}{% if e.allotment_date %} · 배정공고 {{ e.allotment_date[5:] }}{% endif %}{% else %}{{ e.amount }} {{ e.currency }}{% endif %}</td>
+        <td><a href="{{ e.source_url }}"{% if e.source_url[:4] == "http" %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ "공시" if e.period_start else "배당" }}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="box-body muted">{% if calendar_state == "ready" %}앞으로 90일 안에 등록된 청약·배당 일정이 없습니다.{% else %}일정 데이터를 준비하고 있습니다.{% endif %}</p>
+  {% endif %}
+  <p class="box-note">공모주: OpenDART 증권신고서(매일 03시 수집). 배당: 등록된 <a href="{{ url('etf') }}">ETF 배당 데이터</a>.</p>
+</section>
+
+<section class="box" id="disclosures" aria-labelledby="fh-dart">
+  <h2 id="fh-dart">최신 공시 <span class="more">{% if disclosure_retrieved_at %}조회 {{ disclosure_retrieved_at[11:16] }} · {% endif %}OpenDART 최근 7일</span></h2>
+  {% if disclosures %}
+  <table class="data-table fh-dart">
+    <thead><tr><th scope="col">접수일</th><th scope="col">회사</th><th scope="col" class="fx-hide-sm">시장</th><th scope="col">보고서</th></tr></thead>
+    <tbody>
+      {% for d in disclosures %}
+      <tr>
+        <td class="num">{{ d.receipt_date[5:] }}</td>
+        <th scope="row">{{ d.company_name }}</th>
+        <td class="fx-hide-sm muted">{{ d.market }}</td>
+        <td><a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.report_name }}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="box-body muted" role="status">{% if disclosure_state == "empty" %}조회 기간에 접수된 공시가 없습니다.{% elif disclosure_state == "error" %}{{ disclosure_error }}{% else %}공시 데이터를 준비하고 있습니다.{% endif %}</p>
+  {% endif %}
+  <p class="box-note">공시 원문은 금융감독원 전자공시시스템(DART)으로 연결됩니다. 10분마다 새로 조회합니다.</p>
+</section>
+
+<section class="box" aria-labelledby="fh-tools">
+  <h2 id="fh-tools">금융 계산기</h2>
+  <ul class="inline-list fh-tools">
+    <li><a href="{{ url('exchange_rate') }}">환율 계산기</a></li>
+    <li><a href="{{ url('loan_calculator') }}">대출 이자 계산기</a></li>
+    <li><a href="{{ url('prepayment_fee_calculator') }}">중도상환수수료 계산기</a></li>
+    <li><a href="{{ url('savings_calculator') }}">적금 이자 계산기</a></li>
+    <li><a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a></li>
+    <li><a href="{{ url('year_end_tax_calculator') }}">연말정산 계산기</a></li>
+    <li><a href="{{ url('rent_conversion_calculator') }}">전월세 전환율 계산기</a></li>
+    <li><a href="{{ url('severance_calculator') }}">퇴직금 계산기</a></li>
+    <li><a href="{{ url('vat_calculator') }}">부가세 계산기</a></li>
+    <li><a href="{{ url('percentage_calculator') }}">퍼센트 계산기</a></li>
+  </ul>
+</section>
+
+<section class="tool-guide">
+  <h2>데이터 출처와 갱신 시각</h2>
+  <ul>
+    <li><strong>환율</strong>: 한국은행 ECOS 주요국 통화의 대원화 환율(매매기준율), 매일 10시·16시·03시 수집.</li>
+    <li><strong>기준금리·원자재</strong>: 한국은행 ECOS, 미국 FRED(EIA) 일별 관측값, 매일 03시 수집.</li>
+    <li><strong>공모주 청약 일정</strong>: OpenDART 증권신고서의 청약·납입·배정공고일, 매일 03시 수집.</li>
+    <li><strong>공시</strong>: OpenDART 공시검색, 최근 7일 접수분을 10분마다 조회.</li>
+  </ul>
+</section>
+
+{{ faq([
+  {"q": "여기 환율이 은행 앱 환율과 다른 이유는?", "a": "이 페이지는 한국은행이 영업일마다 발표하는 매매기준율을 보여 줍니다. 은행 앱은 장중 실시간 환율에 환전 수수료를 더한 현찰 살 때·팔 때 환율을 보여 주므로 차이가 납니다."},
+  {"q": "공모주 청약 일정은 어디서 가져오나요?", "a": "금융감독원 OpenDART에 제출된 증권신고서에서 청약 시작·종료일, 납입일, 배정공고일을 읽어 옵니다. 청약 전 정정신고서로 일정이 바뀔 수 있으니 공시 원문을 함께 확인하세요."},
+  {"q": "이 정보로 투자해도 되나요?", "a": "이 페이지는 공개된 자료를 모아 보여 주는 참고용 정보이며 투자 권유가 아닙니다. 데이터에 지연이나 오류가 있을 수 있으니 중요한 판단은 공식 원문으로 확인하세요."}
+]) }}
+
+<aside class="finance-disclaimer" aria-label="투자 유의사항">
+  <h2>투자 유의사항</h2>
+  <p>이 서비스의 정보는 일반적인 정보 제공 목적이며, 투자 권유나 금융투자상품의 매매 추천이 아닙니다. 데이터의 지연·오류·누락이 있을 수 있으므로 중요한 판단은 반드시 공식 원문으로 확인하세요. <strong>투자 판단과 그에 따른 책임은 본인에게 있습니다.</strong></p>
+</aside>
 {% endblock %}

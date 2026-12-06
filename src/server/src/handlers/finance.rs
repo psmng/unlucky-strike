@@ -51,6 +51,38 @@ pub async fn macro_metrics_with_latest(db: &PgPool) -> anyhow::Result<Vec<serde_
         .collect())
 }
 
+/// Macro metrics (except the won/dollar rate, which the FX quotes cover) with
+/// their latest observation and the change from the one before.
+async fn macro_with_change(db: &PgPool) -> anyhow::Result<Vec<serde_json::Value>> {
+    let rows: Vec<(String, NaiveDate, Decimal, i64)> = sqlx::query_as(
+        "SELECT metric, observed_on, value, rn FROM (
+           SELECT metric, observed_on, value, row_number() OVER (PARTITION BY metric ORDER BY observed_on DESC) AS rn
+           FROM projects_macroobservation WHERE metric = ANY($1)) t
+         WHERE rn <= 2",
+    )
+    .bind(MACRO_METRICS.iter().map(|m| m.code.to_string()).collect::<Vec<_>>())
+    .fetch_all(db)
+    .await?;
+    let num = |d: &Decimal| d.to_string().parse::<f64>().unwrap_or(0.0);
+    Ok(MACRO_METRICS
+        .iter()
+        .filter(|m| m.code != "usd_krw")
+        .map(|m| {
+            let latest = rows.iter().find(|r| r.0 == m.code && r.3 == 1);
+            let previous = rows.iter().find(|r| r.0 == m.code && r.3 == 2);
+            json!({
+                "name": m.name, "unit": m.unit, "provider": m.provider, "source_url": m.source_url,
+                "value": latest.map(|r| fx::fmt_num(num(&r.2), 2)),
+                "date": latest.map(|r| r.1.to_string()),
+                "change": match (latest, previous) {
+                    (Some(l), Some(p)) => Some(fx::change_of(num(&p.2), num(&l.2))),
+                    _ => None,
+                },
+            })
+        })
+        .collect())
+}
+
 async fn recent_disclosures(app: &Shared) -> Result<DartFeed, DartError> {
     let today = today_kst();
     if let Some(entry) = app.dart_cache.lock().unwrap().as_ref() {
@@ -148,7 +180,8 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
         "calendar_events": calendar_events,
         "calendar_synced_at": calendar_synced_at,
         "calendar_state": calendar_state,
-        "macro_metrics": macro_metrics_with_latest(&app.db).await?,
+        "macro_metrics": macro_with_change(&app.db).await?,
+        "fx_quotes": fx_quotes(&app.db).await?.into_iter().take(8).collect::<Vec<_>>(),
         "today": today.to_string(),
     });
     if has_key {

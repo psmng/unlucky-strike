@@ -160,6 +160,11 @@ fn change(from: f64, to: f64) -> Change {
     change_with(from, to, 2)
 }
 
+/// Difference and percent change from `from` to `to` (2 decimals).
+pub fn change_of(from: f64, to: f64) -> Change {
+    change(from, to)
+}
+
 /// Like `change`, with `decimals` places for the difference.
 fn change_with(from: f64, to: f64, decimals: usize) -> Change {
     let diff = to - from;

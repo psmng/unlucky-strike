@@ -151,6 +151,13 @@ async fn site_end_to_end() {
     let (_, body, _) = get(&app, "/blog/?page=1&utm=x").await;
     assert!(body.contains("href=\"https://unluckystrike.com/blog/\""));
 
+    // Finance hub: dense dashboard with FX quotes, no placeholder cards.
+    let (_, body, _) = get(&app, "/projects/finance/").await;
+    assert!(body.contains("id=\"fh-fx\"") && body.contains("href=\"/projects/exchange-rate/usd/\">달러</a>"));
+    assert!(body.contains("한국은행 기준금리") && body.contains("id=\"fh-dart\""));
+    assert!(!body.contains("EARLY ACCESS") && !body.contains("sync_finance_calendar") && !body.contains("AI BRIEF"));
+    assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
+
     // Exchange rates: hub table, per-currency page, empty and unknown currencies.
     let (_, body, _) = get(&app, "/projects/exchange-rate/").await;
     assert!(body.contains("href=\"/projects/exchange-rate/usd/\">달러 환율</a>"));
