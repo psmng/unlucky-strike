@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}로또 번호 생성기 - 로또 번호 추천, 자동번호, 실수령액{% endblock title %}
+{% block meta %}
+<meta name="description" content="로또 6/45 번호를 최대 10게임까지 무작위로 뽑는 무료 로또 번호 생성기입니다. 꼭 넣을 번호와 뺄 번호를 고르고, 당첨금 세금과 실수령액도 계산하세요.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("로또 번호 생성기", "로또 6/45 번호를 최대 10게임까지 무작위로 뽑는 무료 로또 번호 생성기입니다. 꼭 넣을 번호와 뺄 번호를 고르고, 당첨금 세금과 실수령액도 계산하세요.", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/lotto-number-generator.css') }}">
+{% endblock page_head %}
+
+{% block content %}
+<h1>로또 번호 생성기</h1>
+<p>1부터 45까지 중복 없는 번호 6개를 무작위로 뽑습니다. 고정수(꼭 넣을 번호)와 제외수(뺄 번호)를 지정할 수 있습니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="로또 번호 뽑기">
+  <div class="everyday-fields">
+    <label class="everyday-field" for="lotto-games">게임 수
+      <select id="lotto-games">
+        <option value="1">1게임</option>
+        <option value="5" selected>5게임</option>
+        <option value="10">10게임</option>
+      </select>
+    </label>
+    <label class="everyday-field" for="lotto-include">고정수 (최대 5개, 쉼표로 구분)
+      <input id="lotto-include" type="text" inputmode="numeric" placeholder="예: 7, 23" autocomplete="off">
+    </label>
+    <label class="everyday-field" for="lotto-exclude">제외수 (쉼표로 구분)
+      <input id="lotto-exclude" type="text" inputmode="numeric" placeholder="예: 1, 45" autocomplete="off">
+    </label>
+  </div>
+  <div class="lotto-actions">
+    <button type="button" id="lotto-draw" class="everyday-button lotto-primary">번호 뽑기</button>
+    <button type="button" id="lotto-copy" class="everyday-button">결과 복사</button>
+  </div>
+  <p id="lotto-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <ol id="lotto-results" class="lotto-results" aria-live="polite"></ol>
+</section>
+
+<section class="everyday-calculator wide-calculator lotto-tax" aria-label="로또 당첨금 실수령액 계산">
+  <h2>로또 당첨금 실수령액 계산</h2>
+  <div class="everyday-fields">
+    <label class="everyday-field" for="lotto-prize">당첨금 (원)
+      <input id="lotto-prize" type="number" min="0" step="1" value="2000000000" inputmode="numeric">
+    </label>
+  </div>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>세금 (소득세 + 지방소득세)</dt><dd id="lotto-tax">-</dd></div>
+    <div class="result-strong"><dt>실수령액</dt><dd id="lotto-net">-</dd></div>
+  </dl>
+</section>
+
+<p class="everyday-note">번호는 브라우저의 암호학적 난수(crypto.getRandomValues)로 뽑으며 당첨 확률을 높여 주지 않습니다. 세금은 복권 구입비 1,000원을 필요경비로 뺀 원천징수 추정치입니다. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">로또 번호 생성기 사용법</h2>
+  <ol>
+    <li><strong>게임 수</strong>를 고릅니다. 로또는 한 게임에 1,000원이고, 한 장(5게임)을 한 번에 뽑으려면 5게임을 고르세요.</li>
+    <li>꼭 넣고 싶은 번호가 있으면 <strong>고정수</strong>에, 빼고 싶은 번호가 있으면 <strong>제외수</strong>에 쉼표로 구분해 적습니다.</li>
+    <li><strong>번호 뽑기</strong>를 누르면 게임마다 번호 6개가 작은 순서로 나옵니다. <strong>결과 복사</strong>로 메모장이나 메신저에 붙여 넣을 수 있습니다.</li>
+  </ol>
+
+  <h2>로또 6/45 당첨 기준과 확률</h2>
+  <table class="data-table">
+    <thead><tr><th>등수</th><th>당첨 조건</th><th>확률</th><th>당첨금</th></tr></thead>
+    <tbody>
+      <tr><td>1등</td><td>6개 번호 일치</td><td>1 / 8,145,060</td><td>총 당첨금 중 4·5등 금액을 뺀 금액의 75%를 1등끼리 나눔</td></tr>
+      <tr><td>2등</td><td>5개 일치 + 보너스 번호 일치</td><td>1 / 1,357,510</td><td>같은 방식으로 12.5%를 나눔</td></tr>
+      <tr><td>3등</td><td>5개 일치</td><td>1 / 35,724</td><td>같은 방식으로 12.5%를 나눔</td></tr>
+      <tr><td>4등</td><td>4개 일치</td><td>1 / 733</td><td>50,000원 (고정)</td></tr>
+      <tr><td>5등</td><td>3개 일치</td><td>약 1 / 45</td><td>5,000원 (고정)</td></tr>
+    </tbody>
+  </table>
+  <p>확률은 45개 중 6개를 고르는 경우의 수(8,145,060가지)로 계산한 값입니다. 추첨은 매주 토요일 오후 8시 35분경이고, 당첨금은 지급개시일부터 1년 안에 받아야 합니다.</p>
+
+  <h2>로또 당첨금 세금</h2>
+  <table class="data-table">
+    <thead><tr><th>당첨금</th><th>세율 (지방소득세 포함)</th></tr></thead>
+    <tbody>
+      <tr><td>200만 원 이하</td><td>비과세</td></tr>
+      <tr><td>200만 원 초과 ~ 3억 원 이하</td><td>22%</td></tr>
+      <tr><td>3억 원 초과분</td><td>33%</td></tr>
+    </tbody>
+  </table>
+  <p>예를 들어 1등 당첨금이 20억 원이면 3억 원까지는 22%, 나머지 17억 원에는 33%가 적용되어 세금은 약 6억 2,700만 원, 실수령액은 약 13억 7,300만 원입니다. 세율 기준은 <a href="https://www.dhlottery.co.kr/guide/wnrGuide" rel="nofollow noopener" target="_blank">동행복권 당첨금 지급 안내</a>를 따릅니다.</p>
+</section>
+{{ faq([
+  {"q": "로또 번호 생성기를 쓰면 당첨 확률이 올라가나요?", "a": "아니요. 로또는 매 회차 45개 공 중 6개를 무작위로 추첨하므로 어떤 번호 조합이든 1등 확률은 똑같이 8,145,060분의 1입니다. 이 생성기는 번호 고르기를 편하게 해 줄 뿐입니다."},
+  {"q": "자동 번호와 이 생성기는 무엇이 다른가요?", "a": "판매점의 자동 선택처럼 무작위로 뽑는 것은 같습니다. 여기서는 고정수와 제외수를 정하거나 여러 게임을 미리 뽑아 두었다가, 판매점이나 동행복권 사이트에서 수동 선택으로 입력할 수 있습니다."},
+  {"q": "로또 1등 당첨금 세금은 얼마인가요?", "a": "200만 원을 넘으면 3억 원까지는 22%, 3억 원을 넘는 부분은 33%를 원천징수합니다. 1등 20억 원이면 세금은 약 6억 2,700만 원입니다. 위 실수령액 계산기에 금액을 넣으면 바로 확인할 수 있습니다."},
+  {"q": "4등과 5등 당첨금은 얼마인가요?", "a": "4등(4개 일치)은 5만 원, 5등(3개 일치)은 5천 원으로 고정입니다. 둘 다 200만 원 이하라 세금이 없고 복권 판매점에서 바로 받을 수 있습니다."},
+  {"q": "뽑은 번호가 저장되나요?", "a": "아니요. 번호는 브라우저 안에서 만들어지며 서버로 보내거나 저장하지 않습니다. 필요하면 결과 복사 버튼으로 따로 보관하세요."}
+]) }}
+<script src="{{ static('projects/js/lotto-number-generator.js') }}"></script>
+{% endblock %}

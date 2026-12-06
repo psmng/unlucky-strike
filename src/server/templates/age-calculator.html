@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+
+{% block title %}만 나이 계산기 - 만 나이, 연 나이, 띠, 다음 생일{% endblock title %}
+{% block meta %}
+<meta name="description" content="생년월일만 넣으면 만 나이, 연 나이, 세는 나이와 띠, 별자리, 다음 생일까지 남은 날, 초등학교 입학 연도와 국민연금 수령 나이까지 한 번에 계산하는 만 나이 계산기입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("만 나이 계산기", "생년월일만 넣으면 만 나이, 연 나이, 세는 나이와 띠, 별자리, 다음 생일까지 남은 날, 초등학교 입학 연도와 국민연금 수령 나이까지 한 번에 계산하는 만 나이 계산기입니다.", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>만 나이 계산기</h1>
+<p>생년월일을 넣으면 오늘(또는 고른 날짜) 기준 만 나이와 연 나이, 띠, 다음 생일까지 남은 날을 계산합니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="만 나이 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field" for="age-birth">생년월일
+      <input id="age-birth" type="date" value="2000-01-01" min="1900-01-01">
+    </label>
+    <label class="everyday-field" for="age-base">기준일
+      <input id="age-base" type="date">
+    </label>
+  </div>
+  <p id="age-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div class="result-strong"><dt>만 나이</dt><dd id="age-full">-</dd></div>
+    <div><dt>연 나이 (기준 연도 − 출생 연도)</dt><dd id="age-year">-</dd></div>
+    <div><dt>세는 나이 (예전 한국식)</dt><dd id="age-korean">-</dd></div>
+    <div><dt>띠 / 별자리</dt><dd id="age-sign">-</dd></div>
+    <div><dt>다음 생일</dt><dd id="age-next">-</dd></div>
+    <div><dt>태어난 지</dt><dd id="age-days">-</dd></div>
+    <div><dt>초등학교 입학</dt><dd id="age-school">-</dd></div>
+    <div><dt>국민연금 노령연금 수령 시작</dt><dd id="age-pension">-</dd></div>
+  </dl>
+</section>
+
+<p class="everyday-note">계산은 이 브라우저에서만 하며 생년월일은 저장되지 않습니다. 날짜만 필요하면 <a href="{{ url('date_calculator') }}">날짜 계산기</a>에서 D-day와 근속일수를 계산할 수 있습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">만 나이 계산법</h2>
+  <p><strong>만 나이 = 기준 연도 − 출생 연도</strong>, 그리고 올해 생일이 아직 지나지 않았으면 1을 뺍니다. 생일 당일부터 한 살이 늘어납니다.
+  예를 들어 2000년 8월 15일생은 2026년 8월 14일까지 만 25세, 8월 15일부터 만 26세입니다.</p>
+  <p>2023년 6월 28일부터 시행된 「행정기본법」과 「민법」 개정(만 나이 통일법)으로, 법령·계약·공문서의 나이는 따로 정하지 않으면 만 나이로 셉니다.
+  출생일을 포함해 세므로 2월 29일생은 평년에는 3월 1일에 한 살이 늘어납니다.</p>
+
+  <h2>아직 연 나이를 쓰는 경우</h2>
+  <table class="data-table">
+    <thead><tr><th>법률</th><th>기준</th><th>예</th></tr></thead>
+    <tbody>
+      <tr><td>청소년보호법</td><td>연 19세 미만이 청소년</td><td>술·담배는 19세가 되는 해 1월 1일부터 구매 가능</td></tr>
+      <tr><td>병역법</td><td>연 나이</td><td>19세가 되는 해에 병역판정검사 대상</td></tr>
+      <tr><td>초·중등교육법</td><td>만 6세가 된 날이 속한 해의 다음 해 3월 1일 입학</td><td>2020년생은 2027년 3월 입학</td></tr>
+    </tbody>
+  </table>
+
+  <h2>국민연금 수령 나이 (출생 연도별)</h2>
+  <table class="data-table">
+    <thead><tr><th>출생 연도</th><th>노령연금 수령 시작</th></tr></thead>
+    <tbody>
+      <tr><td>1952년 이전</td><td>60세</td></tr>
+      <tr><td>1953~1956년</td><td>61세</td></tr>
+      <tr><td>1957~1960년</td><td>62세</td></tr>
+      <tr><td>1961~1964년</td><td>63세</td></tr>
+      <tr><td>1965~1968년</td><td>64세</td></tr>
+      <tr><td>1969년 이후</td><td>65세</td></tr>
+    </tbody>
+  </table>
+  <p>가입 기간 10년 이상이면 위 나이부터 받을 수 있고, 최대 5년 앞당겨(조기노령연금) 받거나 5년까지 늦출 수 있습니다. 정확한 예상 연금액은 국민연금공단 「내 곁에 국민연금」에서 확인하세요.</p>
+</section>
+{{ faq([
+  {"q": "만 나이는 어떻게 계산하나요?", "a": "올해 연도에서 태어난 연도를 뺀 뒤, 올해 생일이 아직 지나지 않았으면 1을 더 뺍니다. 생일 당일부터 한 살이 늘어납니다. 이 계산기에 생년월일만 넣으면 오늘 기준 만 나이가 바로 나옵니다."},
+  {"q": "만 나이 통일법은 언제부터 시행됐나요?", "a": "2023년 6월 28일부터입니다. 이날부터 법령, 계약, 공문서에 적힌 나이는 특별한 규정이 없으면 만 나이로 해석합니다."},
+  {"q": "술·담배는 만 나이로 몇 살부터 살 수 있나요?", "a": "청소년보호법은 연 나이를 씁니다. 19세가 되는 해의 1월 1일부터 구매할 수 있으므로, 2008년생은 생일과 관계없이 2027년 1월 1일부터 가능합니다."},
+  {"q": "연 나이와 세는 나이는 무엇이 다른가요?", "a": "연 나이는 올해 연도에서 출생 연도를 뺀 값이고, 세는 나이는 태어나자마자 1살로 시작해 매년 1월 1일에 한 살씩 더하는 예전 한국식 나이로 연 나이보다 1살 많습니다."},
+  {"q": "띠는 1월생도 출생 연도로 정하나요?", "a": "이 계산기는 출생 연도(양력)로 띠를 표시합니다. 전통적으로는 음력 설날(또는 입춘)을 기준으로 띠가 바뀌므로, 1~2월 초에 태어났다면 앞 해의 띠일 수 있습니다."}
+]) }}
+<script src="{{ static('projects/js/age-calculator.js') }}"></script>
+{% endblock %}

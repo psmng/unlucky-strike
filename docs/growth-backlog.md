@@ -8,6 +8,7 @@
       Bing(Bingbot)과 그 결과를 쓰는 서비스, AdSense 외 광고 크롤러 등이 막혀 있습니다. 의도된 것인지 Jo 확인 후
       `User-Agent: *` 허용 + 민감 경로만 Disallow로 바꾸는 것을 권장.
 - [ ] **개인정보처리방침 페이지 없음** (확인함). AdSense와 GA 사용 시 필요. `home` 앱에 `/privacy/` 추가 + 푸터 링크.
+- [ ] **AdSense 자리별 광고 단위**: 코드는 준비됨(`ADSENSE_SLOT_*` 환경변수, 2026-12-06). Jo가 AdSense에서 단위를 만들어 `.env.prod`에 넣으면 자리별 수익 확인 가능.
 - [ ] **AdSense `<ins>` 광고 단위가 `<head>` 안에 있음** (확인함, `base.html`). `<head>` 안의 `<ins>`는 유효하지 않은
       HTML이라 광고가 정상 노출되지 않을 가능성이 큼. 본문 영역으로 옮기고, 페이지 유형별 광고 위치를 설계.
 - [x] **Universal Analytics(`UA-122725080-3`) 코드 잔존** (확인함). UA는 수집 종료. GA4가 GTM에 연결되어 있는지
@@ -22,7 +23,7 @@
       → 고정 og:title/description 제거(`<title>`/meta description으로 폴백), og:url·og:image 절대 URL. 페이지별 og:title은 추후.
 - [x] 구조화 데이터(JSON-LD) 없음 (확인함). 도구 페이지 `WebApplication`, 블로그 `BlogPosting`.
 - [x] 도구 페이지 본문 설명이 짧음. → 주요 도구 10개에 사용법·FAQ(`_tool_guide.html`, FAQPage JSON-LD) 추가(2026-12-06).
-      남은 페이지: 게임 4종, 정규식 테스터, 웹캠 테스트, 로또 번호 생성기.
+      → 게임 4종·퍼즐 아케이드·정규식 테스터에도 추가, 로또·웹캠은 새 주소로 재작성(옛 주소 301)(2026-12-06). 모든 공개 도구에 있음.
 - [ ] `/projects/exchange-rate`가 예제 차트("Monthly Sales Chart", 가짜 데이터)를 보여 줌 (확인함). 실제 환율(ECOS) 데이터로 바꾸거나 noindex 처리.
 - [ ] 네비게이션의 GitHub 링크가 `JoHyukJun/unlucky-strike`를 가리킴 (확인함). 현재 저장소는 `psmng/unlucky-strike`. 의도 확인 필요.
 - [ ] Google Search Console, 네이버 서치어드바이저 등록과 사이트맵 제출 여부 (확인 필요).
@@ -50,8 +51,11 @@
 - [x] 예금·적금 이자 계산기 `/projects/savings-calculator/` (2026-12-06).
 - [x] 퇴직금 계산기 `/projects/severance-calculator/` (2026-12-06).
 - [x] 주휴수당 계산기 `/projects/hourly-wage-calculator/` (2026-12-06). **매년 8월** 다음 해 최저임금을 `MINIMUM_WAGE`와 연도 선택에 추가.
-- [ ] 평수 계산기, 만 나이 계산기 전용 페이지: 기존 단위 변환기·날짜 계산기를 쓰되 키워드 전용 랜딩.
-- [ ] 중도상환수수료 계산기: 대출 이자 계산기와 묶기.
+- [x] 평수 계산기 `/projects/pyeong-calculator/`, 만 나이 계산기 `/projects/age-calculator/` (2026-12-06).
+- [x] 중도상환수수료 계산기 `/projects/prepayment-fee-calculator/` (2026-12-06). 대출 이자 계산기에서 링크.
+- [x] 부가세 계산기 `/projects/vat-calculator/` (2026-12-06). 간이과세 기준(1억 400만 원)·업종별 부가가치율이 바뀌면 갱신.
+- [x] 로또 번호 생성기 `/projects/lotto-number-generator/`(당첨금 실수령액 포함), 웹캠 테스트 `/projects/webcam-test/`(마이크 포함).
+- [ ] 후보: 연말정산 환급액 계산기(간이), 양도소득세 계산기, 전월세 전환율 계산기, 자동차세·취득세 계산기, 시급↔월급 변환.
 - 맞춤법 검사기는 수요가 가장 크지만 사전·엔진이 필요해 보류.
 
 블로그 주제 (도구로 내부 링크)

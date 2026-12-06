@@ -80,7 +80,7 @@
       </ul>
     </section>
 
-    {% with ad_class="ad-content" %}{% include "ad_unit.html" %}{% endwith %}
+    {% with ad_class="ad-content", ad_place="home_content" %}{% include "ad_unit.html" %}{% endwith %}
 
     {% if latest_galleries %}
     <section class="box news" aria-labelledby="home-gallery-title">
@@ -95,7 +95,7 @@
   </main>
 
   <aside class="portal-side" aria-label="사이드바">
-    {% with ad_class="ad-side" %}{% include "ad_unit.html" %}{% endwith %}
+    {% with ad_class="ad-side", ad_place="home_side" %}{% include "ad_unit.html" %}{% endwith %}
     <section class="box">
       <h2>새로 추가된 도구</h2>
       <ul>

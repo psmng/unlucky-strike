@@ -1,7 +1,6 @@
-use rand::seq::SliceRandom;
 use serde_json::json;
 
-use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, render};
+use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, redirect, render};
 use crate::catalog;
 use crate::handlers::{finance, home};
 use crate::sysinfo;
@@ -29,6 +28,12 @@ pub fn static_template(name: &str) -> Option<&'static str> {
         "savings_calculator" => "savings-calculator.html",
         "severance_calculator" => "severance-calculator.html",
         "hourly_wage_calculator" => "hourly-wage-calculator.html",
+        "age_calculator" => "age-calculator.html",
+        "vat_calculator" => "vat-calculator.html",
+        "pyeong_calculator" => "pyeong-calculator.html",
+        "prepayment_fee_calculator" => "prepayment-fee-calculator.html",
+        "lotto_number_generator" => "lotto-number-generator.html",
+        "webcam_test" => "webcam-test.html",
         _ => return None,
     })
 }
@@ -42,34 +47,21 @@ pub async fn project_detail(app: &Shared, req: Req) -> HandlerResult {
         | "object-detection"
         | "raspberry-pi-lab"
         | "deep-learning-for-advanced-driver-assistance-system-applications"
-        | "open-webcam-test"
         | "exchange-rate" => {
             let template = format!("{project}.html");
             home::page(app, req, &template).await
         }
-        "lottery" => lottery(app, req).await,
+        // Old pages moved to keyword URLs with a trailing slash.
+        "lottery" => moved("lotto_number_generator"),
+        "open-webcam-test" => moved("webcam_test"),
         "etf" => finance::etf_list(app, req).await,
         "system-monitoring" => system_monitoring(app, req).await,
         _ => Err(AppError::NotFound),
     }
 }
 
-async fn lottery(app: &Shared, req: Req) -> HandlerResult {
-    let mut numbers: Vec<u32> = (1..=45).collect();
-    numbers.shuffle(&mut rand::rng());
-    let mut picked: Vec<u32> = numbers.into_iter().take(6).collect();
-    picked.sort();
-    let now = chrono::Utc::now().with_timezone(&*crate::util::KST);
-    render(
-        app,
-        &req,
-        "lottery.html",
-        json!({
-            "now_date": now.format("%Y-%m-%d %H:%M:%S").to_string(),
-            "lottery_number": format!("[{}]", picked.iter().map(u32::to_string).collect::<Vec<_>>().join(", ")),
-        }),
-    )
-    .await
+fn moved(name: &str) -> HandlerResult {
+    Ok(redirect(&crate::routes::reverse(name, &[]).expect("known route"), true))
 }
 
 pub async fn tools_category(app: &Shared, req: Req) -> HandlerResult {

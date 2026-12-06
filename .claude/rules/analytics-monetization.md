@@ -8,7 +8,10 @@ paths:
 - Google AdSense: `ca-pub-9643916358036281`, 슬롯 `9805113227` 하나. `ads.txt` 있음.
 - 광고 단위 마크업은 `main/templates/ad_unit.html` 하나뿐이고 `base.html`/홈이 include 합니다(2026-12 개편).
   자리: 본문 아래(`ad-content`), 사이드바 상단(`ad-side`, 300×250), 사이드바 고정(`ad-side-tall`, 300×600, 모바일 숨김),
-  홈은 사이드바 상단 + 최신 글 아래. 슬롯별 성과를 보려면 AdSense에서 단위를 따로 만들어 `ad_unit.html`에 slot 인자를 추가합니다.
+  홈은 사이드바 상단 + 최신 글 아래, 블로그 글은 본문 바로 아래(`blog`).
+- 광고 단위 ID는 자리(`ad_place`)마다 환경변수로 바꿉니다(`config.rs`의 `AD_PLACEMENTS`): `ADSENSE_SLOT_CONTENT`, `ADSENSE_SLOT_SIDE`,
+  `ADSENSE_SLOT_SIDE_TALL`, `ADSENSE_SLOT_BLOG`, `ADSENSE_SLOT_HOME_CONTENT`, `ADSENSE_SLOT_HOME_SIDE`. 없으면 `ADSENSE_SLOT_DEFAULT`,
+  그것도 없으면 `9805113227`. 새 광고 자리는 `AD_PLACEMENTS`에 추가하고 `{% with ad_class=..., ad_place=... %}`로 include 합니다.
 - Google Tag Manager: `GTM-P82J5MW4`.
 - 구 Universal Analytics(`UA-122725080-3`) gtag 코드는 2026-12-06 제거했습니다(UA는 수집 종료).
 - GA4: `G-Q1ZMP076V4`, `base.html`에 gtag.js로 직접 연결(2026-12-06). GTM에 같은 ID의 GA4/Google 태그를
