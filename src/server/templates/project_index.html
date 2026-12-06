@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}Projects - Unlucky Strike{% endblock title %}
+{% block title %}전체 프로젝트 - 무료 계산기·금융·재미 도구 모음 | Unlucky Strike{% endblock title %}
 
 {% block meta %}
-<meta name="description" content="Unlucky Strike 프로젝트 목록">
+<meta name="description" content="연봉 실수령액·연말정산·대출 이자 계산기, 오늘 환율과 금리 비교, 경제 출생증명서·징크스 연구소·사주 성격 테스트까지 Unlucky Strike의 무료 도구를 한곳에 모았습니다.">
 {% endblock meta %}
 
 {% block page_head %}
@@ -248,6 +248,13 @@
     <h3>연말정산 계산기</h3>
     <p>총급여와 공제 항목으로 연말정산 환급액을 미리 계산합니다.</p>
     <a class="project-link" href="{{ url('year_end_tax_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="project-card" data-category="tool" data-search="2027 공휴일 연휴 대체공휴일 연차 꿀팁 달력 설날 추석 빨간날 public holidays calendar korea">
+    <span class="project-category">Holidays</span>
+    <h3>2027 공휴일·연휴 달력</h3>
+    <p>2027년 공휴일과 대체공휴일, 연차를 쓰면 가장 길게 쉬는 날을 정리합니다.</p>
+    <a class="project-link" href="{{ url('public_holidays') }}">보러 가기 <span aria-hidden="true">→</span></a>
   </article>
 
   <article class="project-card" data-category="tool" data-search="전월세 전환율 계산기 전세 월세 전환 보증금 월세 법정 상한 기준금리 rent conversion jeonse">

@@ -3,6 +3,7 @@ pub mod birth;
 pub mod blog;
 pub mod finance;
 pub mod gallery;
+pub mod holidays;
 pub mod home;
 pub mod ipo;
 pub mod jinx;
@@ -58,6 +59,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "exchange_rate_amount" => finance::exchange_rate_amount(app, req).await,
         "salary_table" => salary::table(app, req).await,
         "salary_amount" => salary::amount(app, req).await,
+        "public_holidays" => holidays::page(app, req).await,
         "saju_test" => saju::index(app, req).await,
         "saju_type" => saju::kind(app, req).await,
         "birth_economy" => birth::index(app, req).await,

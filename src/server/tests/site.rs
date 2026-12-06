@@ -210,6 +210,8 @@ async fn site_end_to_end() {
     // Canonical keeps only the page number.
     let (_, body, _) = get(&app, "/blog/?page=1&utm=x").await;
     assert!(body.contains("href=\"https://unluckystrike.com/blog/\""));
+    let (_, body, _) = get(&app, "/blog/%ED%8C%8C%EC%9D%B4%EC%8D%AC").await;
+    assert!(body.contains("rel=\"canonical\" href=\"https://unluckystrike.com/blog/%ED%8C%8C%EC%9D%B4%EC%8D%AC\""), "encoded canonical");
 
     // Finance hub: dense dashboard with FX quotes, no placeholder cards.
     let (_, body, _) = get(&app, "/projects/finance/").await;
@@ -422,6 +424,37 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("경제 출생증명서") && body.contains("징크스 연구소") && body.contains("사주 성격 테스트"));
 
+    // Same-birthday links between the originals, curated related tools.
+    let (_, body, _) = get(&app, "/projects/birth-economy/?d=1990-05-12").await;
+    assert!(
+        body.contains("href=\"/projects/jinx-lab/day/05-12/\"") && body.contains("href=\"/projects/saju-personality-test/?d=1990-05-12\"")
+    );
+    let (status, body, _) = get(&app, "/projects/birth-economy/?y=1990&m=5&dd=12").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("id=\"be-cert\"") && body.contains("1990년 5월 12일 (토)"), "year form from the jinx day page");
+    let (_, body, _) = get(&app, "/projects/jinx-lab/day/12-06/").await;
+    assert!(body.contains("name=\"dd\" value=\"6\"") && body.contains("action=\"/projects/birth-economy/\""));
+    let (_, body, _) = get(&app, "/projects/saju-personality-test/gap-mok/").await;
+    assert!(body.contains("id=\"new-year\"") && body.contains("href=\"/projects/birth-economy/\""));
+    let (_, body, _) = get(&app, "/projects/saju-personality-test/").await;
+    assert!(
+        body.contains("href=\"/projects/saju-personality-test/gye-su/#new-year\"")
+            && body.contains("data-jinx-url=\"/projects/jinx-lab/\"")
+    );
+    let (_, body, _) = get(&app, "/projects/salary-calculator/").await;
+    assert!(
+        body.contains("class=\"box side-originals\"")
+            && body.contains("<li><a href=\"/projects/year-end-tax-calculator/\">연말정산 계산기</a></li>")
+    );
+    let (_, body, _) = get(&app, "/projects/year-end-tax-calculator/").await;
+    assert!(
+        body.contains("href=\"/tools/calculators/\"") && body.contains("12월 31일 전에 해 둘 절세 체크리스트"),
+        "year-end tax in catalog"
+    );
+    let (status, body, _) = get(&app, "/projects/public-holidays/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("연차 꿀팁") && body.contains("대체공휴일(설날)") && body.contains("href=\"/tools/calculators/\""));
+
     // Sitemap, robots, ads.txt.
     let (_, body, _) = get(&app, "/sitemap.xml").await;
     for loc in [
@@ -466,9 +499,12 @@ async fn site_end_to_end() {
         "/projects/jinx-lab/day/12-06/<",
         "/projects/jinx-lab/day/02-29/<",
         "/tools/originals/<",
+        "/projects/public-holidays/<",
+        "/projects/year-end-tax-calculator/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }
+    assert_eq!(body.matches("https://unluckystrike.com/projects/<").count(), 1, "project index listed once");
     assert!(!body.contains("/projects/api/"));
     assert!(!body.contains("/projects/exchange-rate/eur/"), "currency without data in sitemap");
     assert!(!body.contains("/blog/2<"), "draft in sitemap");

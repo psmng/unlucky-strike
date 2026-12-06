@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod config;
 pub mod fx;
 pub mod handlers;
+pub mod holidays;
 pub mod jinx;
 pub mod jobs;
 pub mod routes;

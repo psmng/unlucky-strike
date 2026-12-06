@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}{{ year }} 공휴일·연휴 총정리 - 대체공휴일, 연차 꿀팁, {{ year }} 달력{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ year }}년 공휴일 날짜와 요일, 대체공휴일{% if r %} {{ r.substitutes }}일{% endif %}, 3일 이상 연휴{% if r %} {{ r.breaks|length }}번{% endif %}, 연차를 어디에 쓰면 가장 길게 쉬는지 알려 주는 연차 꿀팁과 공휴일이 표시된 {{ year }}년 달력을 한 페이지에 정리했습니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(year ~ " 공휴일·연휴 달력", year ~ "년 공휴일, 대체공휴일, 연휴와 연차 꿀팁을 정리한 달력", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/public-holidays.css') }}?v=20261206">{% endblock page_head %}
+
+{% block content %}
+<h1>{{ year }} 공휴일·연휴 달력 <small class="muted">{% if r %}{{ r.ganji }}{% endif %}</small></h1>
+
+{% if not r %}
+<p class="fx-empty" role="status">{{ year }}년 공휴일 표는 한국천문연구원 월력요항이 발표되면 추가합니다.</p>
+{% else %}
+<p>{{ year }}년 공휴일은 모두 {{ r.rows|length }}일(대체공휴일 {{ r.substitutes }}일 포함)이고, 그중 평일에 쉬는 날은 {{ r.weekday_holidays }}일입니다. 주 5일 근무라면 주말을 더해 <strong>1년에 {{ r.days_off }}일</strong>을 쉬고, 3일 이상 이어지는 연휴는 {{ r.breaks|length }}번 있습니다.{% if r.next %} 다음 공휴일은 <strong>{{ r.next.text }} {{ r.next.name }}</strong>{% if r.next_in == 0 %}, 오늘입니다{% else %}, {{ r.next_in }}일 남았습니다{% endif %}.{% endif %}</p>
+
+<dl class="hol-summary">
+  <div><dt>공휴일</dt><dd>{{ r.rows|length }}일</dd></div>
+  <div><dt>대체공휴일</dt><dd>{{ r.substitutes }}일</dd></div>
+  <div><dt>평일 공휴일</dt><dd>{{ r.weekday_holidays }}일</dd></div>
+  <div><dt>주 5일제 쉬는 날</dt><dd>{{ r.days_off }}일</dd></div>
+  <div><dt>3일 이상 연휴</dt><dd>{{ r.breaks|length }}번</dd></div>
+</dl>
+
+<section class="box" aria-labelledby="hol-list">
+  <h2 id="hol-list">{{ year }}년 공휴일 날짜와 요일</h2>
+  <table class="data-table hol-table">
+    <thead><tr><th scope="col">날짜</th><th scope="col">이름</th><th scope="col">비고</th></tr></thead>
+    <tbody>
+      {% for x in r.rows %}
+      <tr class="{% if x.kind == 'substitute' %}hol-sub{% endif %}{% if x.past %} hol-past{% endif %}">
+        <td><time datetime="{{ x.date }}">{{ x.text }}</time></td>
+        <th scope="row">{{ x.name }}</th>
+        <td>{% if x.kind == 'national' %}국경일{% elif x.kind == 'substitute' %}주말과 겹쳐 대신 쉼{% endif %}{% if x.weekend %}{% if x.kind == 'national' %}, {% endif %}{{ x.weekday }}요일과 겹침{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="box-note">출처: 한국천문연구원 {{ year }}년 월력요항. 임시공휴일은 정부가 따로 지정하면 추가합니다.</p>
+</section>
+
+<section class="box" aria-labelledby="hol-breaks">
+  <h2 id="hol-breaks">3일 이상 연휴 {{ r.breaks|length }}번</h2>
+  <ol class="hol-breaks">
+    {% for b in r.breaks %}<li><strong>{{ b.text }}</strong> <span class="hol-days">{{ b.days }}일</span> <small class="muted">{{ b.names|join(", ") }}</small></li>{% endfor %}
+  </ol>
+</section>
+
+<section class="box" aria-labelledby="hol-tips">
+  <h2 id="hol-tips">{{ year }} 연차 꿀팁 <span class="more">연차를 여기에 쓰면 가장 길게 쉽니다</span></h2>
+  <table class="data-table hol-tips">
+    <thead><tr><th scope="col">연차 쓰는 날</th><th scope="col" class="num">연차</th><th scope="col">쉬는 기간</th><th scope="col" class="num">연휴</th></tr></thead>
+    <tbody>
+      {% for t in r.tips %}
+      <tr><td>{{ t.leave_text }}</td><td class="num">{{ t.leave_days }}일</td><td>{{ t.break_text }} <small class="muted">{{ t.names|join(", ") }}</small></td><td class="num"><strong>{{ t.days }}일</strong></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="box-note">월~금 근무, 토·일 휴무 기준입니다. 연차 1일에 이틀 넘게 쉴 수 있는 조합만 골랐습니다. 회사 휴무일(창립기념일 등)이 있으면 더 길어질 수 있습니다.</p>
+</section>
+
+<section class="box" aria-labelledby="hol-cal">
+  <h2 id="hol-cal">{{ year }}년 달력 <span class="more">빨간 날 = 일요일·공휴일, 파란 날 = 토요일</span></h2>
+  <div class="hol-months">
+    {% for m in r.months %}
+    <figure class="hol-month">
+      <figcaption>{{ m.month }}월</figcaption>
+      <table>
+        <thead><tr><th scope="col" class="off">일</th><th scope="col">월</th><th scope="col">화</th><th scope="col">수</th><th scope="col">목</th><th scope="col">금</th><th scope="col" class="sat">토</th></tr></thead>
+        <tbody>
+          {% for w in m.weeks %}<tr>{% for c in w %}{% if c %}<td class="{{ c.cls }}"{% if c.title %} title="{{ c.title }}"{% endif %}>{{ c.day }}</td>{% else %}<td></td>{% endif %}{% endfor %}</tr>{% endfor %}
+        </tbody>
+      </table>
+      {% if m.holidays %}<p class="hol-month-note">{{ m.holidays|join(" · ") }}</p>{% endif %}
+    </figure>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="box next-steps" aria-labelledby="hol-next">
+  <h2 id="hol-next">새해 준비</h2>
+  <ul class="next-list">
+    <li><a href="{{ url('year_end_tax_calculator') }}"><strong>연말정산 계산기</strong></a><span>1월 15일 간소화 자료가 열리기 전에 환급액 미리 보기</span></li>
+    <li><a href="{{ url('salary_calculator') }}"><strong>{{ year }} 연봉 실수령액</strong></a><span>바뀐 4대보험 요율로 다시 계산한 월급</span></li>
+    <li><a href="{{ url('hourly_wage_calculator') }}"><strong>{{ year }} 최저시급·주휴수당</strong></a><span>공휴일 근무 수당 확인 전에 시급부터</span></li>
+    <li><a href="{{ url('saju_test') }}"><strong>사주 성격 테스트</strong></a><span>{% if r %}{{ r.ganji }}{% else %}새해{% endif %}, 내 일간은 무엇일까</span></li>
+    <li><a href="{{ url('date_calculator') }}"><strong>날짜 계산기</strong></a><span>연휴까지 D-day, 여행 일수 계산</span></li>
+  </ul>
+</section>
+
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">공휴일과 대체공휴일 기준</h2>
+  <ul>
+    <li><strong>관공서 공휴일</strong>: 「관공서의 공휴일에 관한 규정」이 정한 날입니다. 2026년부터 노동절(5월 1일)과 제헌절(7월 17일)도 공휴일이 됐습니다.</li>
+    <li><strong>대체공휴일</strong>: 설·추석 연휴가 일요일과 겹치거나, 국경일·어린이날·부처님오신날·성탄절·노동절이 토요일이나 일요일과 겹치면 그다음 첫 평일에 쉽니다.</li>
+    <li><strong>민간 기업</strong>: 상시 5명 이상 사업장은 근로기준법에 따라 관공서 공휴일과 대체공휴일을 유급휴일로 줘야 합니다. 5명 미만 사업장은 회사 규정을 따릅니다.</li>
+    <li><strong>공휴일에 일하면</strong>: 5명 이상 사업장은 휴일근로수당(8시간 이내 통상임금의 50% 가산)을 받습니다. 시급은 <a href="{{ url('hourly_wage_calculator') }}">주휴수당 계산기</a>로 확인할 수 있습니다.</li>
+  </ul>
+</section>
+
+{{ faq([
+  {"q": year ~ "년 공휴일은 며칠인가요?", "a": (r and (year ~ "년 공휴일은 대체공휴일 " ~ r.substitutes ~ "일을 포함해 " ~ r.rows|length ~ "일이고, 평일에 쉬는 날은 " ~ r.weekday_holidays ~ "일입니다. 주 5일 근무라면 주말을 더해 모두 " ~ r.days_off ~ "일을 쉽니다.")) or "월력요항 발표 뒤에 정리합니다."},
+  {"q": year ~ "년 설날 연휴는 언제인가요?", "a": (year == 2027 and "2027년 설날은 2월 7일(일)이고, 연휴는 2월 6일(토)부터 8일(월)까지입니다. 설날이 일요일과 겹쳐 2월 9일(화)이 대체공휴일이 되므로 2월 6일부터 9일까지 나흘을 쉽니다. 2월 10~12일에 연차 3일을 쓰면 14일(일)까지 9일을 쉴 수 있습니다.") or "월력요항 발표 뒤에 정리합니다."},
+  {"q": year ~ "년 추석 연휴는 언제인가요?", "a": (year == 2027 and "2027년 추석은 9월 15일(수)이고, 연휴는 9월 14일(화)부터 16일(목)까지 사흘입니다. 9월 13일(월)과 17일(금)에 연차를 쓰면 9월 11일(토)부터 19일(일)까지 9일을 쉴 수 있습니다.") or "월력요항 발표 뒤에 정리합니다."},
+  {"q": "연차를 가장 효율적으로 쓰는 날은?", "a": (year == 2027 and "2027년에는 10월 5~8일 연차 4일로 개천절 대체공휴일과 한글날 연휴를 이어 10월 2일부터 11일까지 10일을 쉴 수 있는 조합이 가장 깁니다. 연차 1일로는 5월 4일(화)에 쉬면 노동절 연휴부터 어린이날까지 5일, 9월 13일(월)에 쉬면 추석 연휴까지 6일을 쉽니다.") or "연차 꿀팁 표에서 연차 1일당 쉬는 날이 많은 순서로 고르세요."},
+  {"q": "대체공휴일은 어떻게 정해지나요?", "a": "설날·추석 연휴가 다른 공휴일이나 일요일과 겹치면, 국경일·어린이날·부처님오신날·성탄절·노동절이 토요일이나 일요일과 겹치면 그다음 첫 번째 평일이 대체공휴일이 됩니다. 현충일과 1월 1일은 대체공휴일이 없습니다."}
+]) }}
+{% endblock content %}
