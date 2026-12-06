@@ -62,7 +62,7 @@
 </div>
 
 <section class="box" id="calendar" aria-labelledby="fh-calendar">
-  <h2 id="fh-calendar">공모주 청약 · 배당 일정 <span class="more">앞으로 90일{% if calendar_synced_at %} · 수집 {{ calendar_synced_at }}{% endif %}</span></h2>
+  <h2 id="fh-calendar">공모주 청약 · 배당 일정 <a class="more" href="{{ url('ipo') }}">공모주 전체 일정 ›</a></h2>
   {% if calendar_events %}
   <table class="data-table fh-calendar">
     <thead><tr><th scope="col">날짜</th><th scope="col">구분</th><th scope="col">종목</th><th scope="col" class="fx-hide-sm">세부 일정</th><th scope="col">출처</th></tr></thead>
@@ -71,7 +71,7 @@
       <tr>
         <td class="num"><time datetime="{{ e.date }}">{{ e.date[5:] }}</time></td>
         <td>{{ e.kind }}</td>
-        <th scope="row">{{ e.title }}</th>
+        <th scope="row">{% if e.url %}<a href="{{ e.url }}">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}</th>
         <td class="fx-hide-sm">{% if e.period_start %}청약 {{ e.period_start[5:] }}{% if e.period_end != e.period_start %}~{{ e.period_end[5:] }}{% endif %}{% if e.payment_date %} · 납입 {{ e.payment_date[5:] }}{% endif %}{% if e.allotment_date %} · 배정공고 {{ e.allotment_date[5:] }}{% endif %}{% else %}{{ e.amount }} {{ e.currency }}{% endif %}</td>
         <td><a href="{{ e.source_url }}"{% if e.source_url[:4] == "http" %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ "공시" if e.period_start else "배당" }}</a></td>
       </tr>
@@ -81,7 +81,7 @@
   {% else %}
   <p class="box-body muted">{% if calendar_state == "ready" %}앞으로 90일 안에 등록된 청약·배당 일정이 없습니다.{% else %}일정 데이터를 준비하고 있습니다.{% endif %}</p>
   {% endif %}
-  <p class="box-note">공모주: OpenDART 증권신고서(매일 03시 수집). 배당: 등록된 <a href="{{ url('etf') }}">ETF 배당 데이터</a>.</p>
+  <p class="box-note">앞으로 90일{% if calendar_synced_at %} · 수집 {{ calendar_synced_at }}{% endif %} · 공모주: OpenDART 증권신고서(매일 03시 수집). 배당: 등록된 <a href="{{ url('etf') }}">ETF 배당 데이터</a>.</p>
 </section>
 
 <section class="box" id="disclosures" aria-labelledby="fh-dart">
@@ -110,6 +110,7 @@
   <h2 id="fh-tools">금융 계산기</h2>
   <ul class="inline-list fh-tools">
     <li><a href="{{ url('exchange_rate') }}">환율 계산기</a></li>
+    <li><a href="{{ url('ipo') }}">공모주 청약 일정</a></li>
     <li><a href="{{ url('loan_calculator') }}">대출 이자 계산기</a></li>
     <li><a href="{{ url('prepayment_fee_calculator') }}">중도상환수수료 계산기</a></li>
     <li><a href="{{ url('savings_calculator') }}">적금 이자 계산기</a></li>

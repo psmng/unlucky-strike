@@ -352,4 +352,15 @@
 
 @media (max-width: 720px) {
   .fh-grid { grid-template-columns: minmax(0, 1fr); }
+  .fx-hide-sm { display: none; }
 }
+
+/* 공모주 pages. */
+.ipo-upcoming { color: var(--down); font-weight: 700; }
+.ipo-open { color: var(--up); font-weight: 700; }
+.ipo-closed { color: var(--muted); }
+.ipo-status { margin: 0 0 10px; padding: 6px 10px; border: 1px solid var(--line); background: var(--soft); }
+.ipo-calc { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 8px; }
+.ipo-calc label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; }
+.ipo-calc input { width: 120px; min-height: 32px; padding: 4px 6px; border: 1px solid #888; border-radius: 0; font: 14px Arial, sans-serif; }
+.ipo-result { flex: 1 1 260px; margin: 0; font-size: 16px; font-weight: 700; }

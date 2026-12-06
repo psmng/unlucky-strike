@@ -130,6 +130,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "달러·엔화·유로 오늘 환율",
                 "환율 달러 엔화 유로 위안 베트남 환전 계산기 매매기준율 원달러 오늘환율",
             )),
+            new(tool(
+                "ipo",
+                "공모주 청약 일정",
+                "공모가, 주관사, 청약·납입일",
+                "공모주 청약 일정 공모가 주관사 증권신고서 ipo 상장 균등배정 증거금",
+            )),
             tool(
                 "finance_dashboard",
                 "금융 정보 허브",
@@ -235,10 +241,10 @@ pub fn new_tools() -> Vec<ToolView> {
 /// Arguments that are not strings in Django (int converters) never match.
 pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'static ToolCategory)> {
     // Per-currency rate pages sit under the exchange rate tool.
-    let (url_name, args) = if url_name == "exchange_rate_currency" || url_name == "exchange_rate_amount" {
-        ("exchange_rate", &[][..])
-    } else {
-        (url_name, args)
+    let (url_name, args) = match url_name {
+        "exchange_rate_currency" | "exchange_rate_amount" => ("exchange_rate", &[][..]),
+        "ipo_detail" => ("ipo", &[][..]),
+        _ => (url_name, args),
     };
     for category in CATEGORIES {
         for tool in category.tools {

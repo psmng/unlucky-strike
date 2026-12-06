@@ -100,8 +100,9 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     let calendar_end = today + chrono::Duration::days(90);
     let mut events: Vec<(NaiveDate, String, serde_json::Value)> = Vec::new();
 
-    let ipos: Vec<(String, String, NaiveDate, NaiveDate, Option<NaiveDate>, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
-        "SELECT receipt_no, company_name, subscription_start, subscription_end, payment_date, announcement_date, allotment_date
+    #[allow(clippy::type_complexity)]
+    let ipos: Vec<(String, String, NaiveDate, NaiveDate, Option<NaiveDate>, Option<NaiveDate>, Option<NaiveDate>, String)> = sqlx::query_as(
+        "SELECT receipt_no, company_name, subscription_start, subscription_end, payment_date, announcement_date, allotment_date, corp_code
          FROM projects_ipoevent WHERE subscription_end >= $1 AND subscription_start <= $2
          ORDER BY subscription_start, company_name",
     )
@@ -109,7 +110,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     .bind(calendar_end)
     .fetch_all(&app.db)
     .await?;
-    for (receipt_no, company, start, end, payment, announcement, allotment) in ipos {
+    for (receipt_no, company, start, end, payment, announcement, allotment, corp_code) in ipos {
         events.push((
             start,
             company.clone(),
@@ -117,6 +118,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
                 "date": start.to_string(),
                 "title": company,
                 "kind": "공모주 청약",
+                "url": crate::routes::reverse("ipo_detail", &[corp_code]).unwrap_or_default(),
                 "period_start": start.to_string(),
                 "period_end": end.to_string(),
                 "payment_date": payment.map(|d| d.to_string()),

@@ -27,6 +27,13 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO blog_post (title, slug, author_id, body, created_on, last_modified, status) VALUES ('첫 글', 'first', 1, '<p>안녕하세요 <b>본문</b></p>', now(), now(), 1)",
         "INSERT INTO blog_post (title, slug, author_id, body, created_on, last_modified, status) VALUES ('초안', 'draft', 1, '', now(), now(), 0)",
         "INSERT INTO blog_post_categories (post_id, category_id) VALUES (1, 1)",
+        "INSERT INTO projects_ipoevent (receipt_no, corp_code, company_name, subscription_start, subscription_end, payment_date,
+           announcement_date, allotment_date, updated_at, corp_cls, details)
+         VALUES ('20261201000001', '01234567', '테스트바이오', current_date + 3, current_date + 4, current_date + 6, NULL, current_date + 6, now(), 'E',
+           '{\"securities\": [{\"kind\": \"기명식보통주\", \"count\": \"1000000\", \"face_value\": \"500\", \"price\": \"15000\", \"total\": \"15000000000\", \"method\": \"일반공모\"}],
+             \"underwriters\": [{\"role\": \"대표\", \"name\": \"한국투자증권\", \"count\": \"700000\", \"amount\": \"10500000000\", \"fee\": \"\", \"method\": \"총액인수\"}],
+             \"fund_usage\": [], \"sellers\": []}'),
+                ('20250601000002', '07654321', '지난로보틱스', current_date - 200, current_date - 199, current_date - 197, NULL, NULL, now(), 'E', '{}')",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_usd', d::date, 1400 + (d::date - current_date) / 10.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
@@ -133,6 +140,9 @@ async fn site_end_to_end() {
         "/projects/rent-conversion-calculator/",
         "/projects/exchange-rate/",
         "/projects/exchange-rate/usd/",
+        "/projects/ipo/",
+        "/projects/ipo/01234567/",
+        "/projects/finance/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");
@@ -157,6 +167,23 @@ async fn site_end_to_end() {
     assert!(body.contains("한국은행 기준금리") && body.contains("id=\"fh-dart\""));
     assert!(!body.contains("EARLY ACCESS") && !body.contains("sync_finance_calendar") && !body.contains("AI BRIEF"));
     assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
+
+    // IPO calendar and per-offering pages (past offerings stay).
+    let (_, body, _) = get(&app, "/projects/ipo/").await;
+    assert!(body.contains("href=\"/projects/ipo/01234567/\">테스트바이오</a>") && body.contains("15,000"));
+    assert!(body.contains("청약 예정 D-3") && body.contains("지난로보틱스"));
+    let (status, body, _) = get(&app, "/projects/ipo/01234567/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>테스트바이오 공모주 청약 일정 · 공모가 15,000원 · 한국투자증권"));
+    assert!(body.contains("id=\"ipo-calc\"") && body.contains("1,000,000주") && body.contains("증거금은 약 75,000원"));
+    assert!(body.contains("공모주 청약 일정</a> › <span aria-current=\"page\">테스트바이오</span>"));
+    let (status, body, _) = get(&app, "/projects/ipo/07654321/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("청약 마감") && !body.contains("id=\"ipo-calc\""));
+    assert_eq!(get(&app, "/projects/ipo/99999999/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/ipo/abc/").await.0, StatusCode::NOT_FOUND);
+    let (_, body, _) = get(&app, "/projects/finance/").await;
+    assert!(body.contains("href=\"/projects/ipo/01234567/\">테스트바이오</a>"));
 
     // Exchange rates: hub table, per-currency page, empty and unknown currencies.
     let (_, body, _) = get(&app, "/projects/exchange-rate/").await;
@@ -209,6 +236,9 @@ async fn site_end_to_end() {
         "/projects/exchange-rate/jpy/<",
         "/projects/exchange-rate/jpy/10000/<",
         "/projects/exchange-rate/usd/1/<",
+        "/projects/ipo/<",
+        "/projects/ipo/01234567/<",
+        "/projects/ipo/07654321/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }
