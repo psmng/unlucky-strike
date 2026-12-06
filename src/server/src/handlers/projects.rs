@@ -25,6 +25,10 @@ pub fn static_template(name: &str) -> Option<&'static str> {
         "percentage_calculator" => "percentage-calculator.html",
         "loan_calculator" => "loan-calculator.html",
         "bmi_calculator" => "bmi-calculator.html",
+        "salary_calculator" => "salary-calculator.html",
+        "savings_calculator" => "savings-calculator.html",
+        "severance_calculator" => "severance-calculator.html",
+        "hourly_wage_calculator" => "hourly-wage-calculator.html",
         _ => return None,
     })
 }

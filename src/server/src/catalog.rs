@@ -45,13 +45,27 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "calculators",
         title: "계산기",
-        description: "날짜, 대출 이자, 퍼센트, BMI 계산과 단위 변환을 바로 할 수 있는 무료 계산기 모음입니다.",
+        description: "연봉 실수령액, 대출 이자, 퇴직금, 주휴수당, 적금 이자, 날짜, 퍼센트, BMI 계산과 단위 변환을 바로 할 수 있는 무료 계산기 모음입니다.",
         tools: &[
             popular(tool("date_calculator", "날짜 계산기", "D-day, 근속일수, 만 나이", "디데이 d-day 날짜 일수 근속 만나이 나이 기념일")),
             popular(tool("loan_calculator", "대출 이자 계산기", "월 상환금과 총 이자", "대출 이자 원리금 균등 상환 주택담보 신용대출")),
+            new(tool(
+                "salary_calculator",
+                "연봉 실수령액 계산기",
+                "4대보험·소득세 뺀 월급",
+                "연봉 실수령액 월급 세후 4대보험 국민연금 건강보험 소득세 간이세액표",
+            )),
             popular(tool("percentage_calculator", "퍼센트 계산기", "할인율, 증감률, 비율", "퍼센트 백분율 할인율 증감률 비율")),
-            new(tool("bmi_calculator", "BMI 계산기", "체질량지수와 비만도", "bmi 체질량지수 비만도 키 몸무게")),
             popular(tool("unit_converter", "단위 변환기", "평수, 길이, 무게, 온도", "단위 변환 평수 제곱미터 길이 무게 온도 환산")),
+            new(tool("bmi_calculator", "BMI 계산기", "체질량지수와 비만도", "bmi 체질량지수 비만도 키 몸무게")),
+            new(tool(
+                "hourly_wage_calculator",
+                "주휴수당 계산기",
+                "최저시급, 알바 월급",
+                "주휴수당 최저임금 최저시급 시급 알바 월급 주급 2027",
+            )),
+            new(tool("severance_calculator", "퇴직금 계산기", "평균임금과 퇴직금", "퇴직금 평균임금 재직일수 퇴직 계산")),
+            new(tool("savings_calculator", "적금 이자 계산기", "예금·적금 세후 이자", "적금 예금 이자 단리 복리 월복리 이자소득세 만기")),
         ],
     },
     ToolCategory {

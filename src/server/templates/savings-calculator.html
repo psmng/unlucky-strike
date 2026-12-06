@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}적금 이자 계산기 - 예금 이자, 단리·월복리, 세후 수령액{% endblock title %}
+{% block meta %}
+<meta name="description" content="예금과 적금의 만기 이자를 단리와 월복리로 계산하고, 이자소득세 15.4%를 뺀 세후 수령액까지 확인하는 무료 예적금 이자 계산기입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("적금 이자 계산기", "예금과 적금의 만기 이자를 단리와 월복리로 계산하고, 이자소득세 15.4%를 뺀 세후 수령액까지 확인하는 무료 예적금 이자 계산기입니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>적금 이자 계산기</h1>
+<p>예금과 적금의 만기 이자와 세금을 뺀 실제 수령액을 계산합니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="예적금 이자 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field">상품 종류
+      <select id="savings-kind">
+        <option value="saving">적금 (매달 납입)</option>
+        <option value="deposit">예금 (한 번에 예치)</option>
+      </select>
+    </label>
+    <label class="everyday-field"><span id="savings-amount-label">월 납입액 (원)</span>
+      <input id="savings-amount" type="number" min="1" step="any" value="1000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field">연 이자율 (%)
+      <input id="savings-rate" type="number" min="0" max="100" step="any" value="4" inputmode="decimal">
+    </label>
+    <label class="everyday-field">기간 (개월)
+      <input id="savings-months" type="number" min="1" max="600" step="1" value="12" inputmode="numeric">
+    </label>
+    <label class="everyday-field">이자 계산 방식
+      <select id="savings-compounding">
+        <option value="simple">단리</option>
+        <option value="monthly">월복리</option>
+      </select>
+    </label>
+    <label class="everyday-field">과세 구분
+      <select id="savings-tax">
+        <option value="normal">일반과세 (15.4%)</option>
+        <option value="exempt">비과세</option>
+      </select>
+    </label>
+  </div>
+
+  <p id="savings-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>원금 합계</dt><dd id="savings-principal">-</dd></div>
+    <div><dt>세전 이자</dt><dd id="savings-gross">-</dd></div>
+    <div><dt>이자 과세</dt><dd id="savings-tax-amount">-</dd></div>
+    <div><dt>세후 이자</dt><dd id="savings-net">-</dd></div>
+    <div class="result-strong"><dt>만기 수령액</dt><dd id="savings-total">-</dd></div>
+  </dl>
+</section>
+
+<p class="everyday-note">매달 같은 날 납입하고 만기까지 유지한 경우의 추정치입니다. 실제 이자는 은행의 일할 계산, 우대금리 조건, 납입일에 따라 달라질 수 있습니다. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">적금 이자 계산기 사용법</h2>
+  <ol>
+    <li><strong>상품 종류</strong>를 고릅니다. 매달 돈을 넣으면 적금, 목돈을 한 번에 맡기면 예금입니다.</li>
+    <li>적금은 월 납입액, 예금은 예치 금액을 넣고 은행이 안내한 <strong>연 이자율</strong>과 <strong>기간</strong>을 입력합니다. 우대금리를 받는다면 우대금리까지 더한 최종 금리를 넣으세요.</li>
+    <li>상품 설명서의 <strong>이자 계산 방식</strong>(단리 또는 월복리)과 <strong>과세 구분</strong>을 고르면 세후 이자와 만기 수령액이 나옵니다.</li>
+  </ol>
+
+  <h2>적금 금리 4%인데 이자가 왜 적을까</h2>
+  <p>적금은 첫 달에 넣은 돈만 12개월 동안 이자가 붙고, 마지막 달에 넣은 돈은 한 달치 이자만 붙습니다. 그래서 월 100만 원씩 1년, 연 4% 단리 적금의 세전 이자는 원금 1,200만 원의 4%인 48만 원이 아니라 <strong>26만 원</strong>입니다. 원금 대비로 보면 약 2.17%입니다.</p>
+  <table class="data-table">
+    <thead><tr><th>상품 (12개월)</th><th class="num">원금</th><th class="num">세전 이자</th><th class="num">세후 이자</th></tr></thead>
+    <tbody>
+      <tr><td>적금 월 100만 원, 연 4% 단리</td><td class="num">12,000,000원</td><td class="num">260,000원</td><td class="num">219,960원</td></tr>
+      <tr><td>예금 1,000만 원, 연 3.5% 단리</td><td class="num">10,000,000원</td><td class="num">350,000원</td><td class="num">296,100원</td></tr>
+      <tr><td>예금 1,000만 원, 연 3.5% 월복리</td><td class="num">10,000,000원</td><td class="num">355,669원</td><td class="num">300,909원</td></tr>
+    </tbody>
+  </table>
+  <p>목돈이 이미 있다면 금리가 조금 낮아도 예금 이자가 적금보다 많을 수 있습니다. 반대로 매달 모으는 돈이라면 적금 금리를 예금 금리와 그대로 비교하지 말고, 이 계산기로 실제 이자 금액을 비교하세요.</p>
+
+  <h2>계산 공식</h2>
+  <ul>
+    <li>예금 단리: 원금 × 연이율 × 개월 수 ÷ 12</li>
+    <li>예금 월복리: 원금 × ((1 + 연이율 ÷ 12)<sup>개월 수</sup> − 1)</li>
+    <li>적금 단리: 월 납입액 × 연이율 ÷ 12 × 개월 수 × (개월 수 + 1) ÷ 2</li>
+    <li>세금: 이자소득세 14% + 지방소득세 1.4% = 15.4%</li>
+  </ul>
+  <p>함께 쓰면 좋은 도구: <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>, <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a>, <a href="{{ url('percentage_calculator') }}">퍼센트 계산기</a></p>
+</section>
+{{ faq([
+  {"q": "적금 이자 세금은 얼마인가요?", "a": "일반 예적금 이자에는 이자소득세 14%와 지방소득세 1.4%를 합친 15.4%가 원천징수됩니다. 이자가 26만 원이면 40,040원이 빠지고 219,960원을 받습니다."},
+  {"q": "단리와 월복리는 얼마나 차이 나나요?", "a": "1,000만 원을 연 3.5%로 1년 예금하면 단리 이자는 35만 원, 월복리는 약 35만 5,670원으로 차이는 5천 원 남짓입니다. 기간이 길고 금리가 높을수록 차이가 커집니다."},
+  {"q": "적금 금리가 예금보다 높은데 이자는 왜 더 적은가요?", "a": "적금은 매달 넣은 돈이 남은 기간만큼만 이자를 받기 때문에, 12개월 적금의 실제 이자는 같은 금리 예금의 약 절반 수준입니다. 연 4% 적금은 원금 대비 약 2.17%의 이자를 받는 셈입니다."},
+  {"q": "비과세로 이자를 받을 수 있는 방법이 있나요?", "a": "만 65세 이상이나 장애인 등이 가입할 수 있는 비과세종합저축, 일정 한도 안의 ISA처럼 이자 세금을 줄여 주는 상품이 있습니다. 농협·신협·새마을금고 조합 예탁금은 소득 기준과 한도에 따라 세율이 달라지니 가입 전 금융기관에 확인하세요."},
+  {"q": "중도에 해지하면 이자는 어떻게 되나요?", "a": "만기 전에 해지하면 약정 금리 대신 훨씬 낮은 중도해지 금리가 적용됩니다. 이 계산기는 만기까지 유지한 경우만 계산하므로, 중도해지 이율은 상품 설명서를 확인하세요."}
+]) }}
+<script src="{{ static('projects/js/savings-calculator.js') }}"></script>
+{% endblock %}

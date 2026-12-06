@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}연봉 실수령액 계산기 - 2026·2027 월급 세후 금액, 4대보험{% endblock title %}
+{% block meta %}
+<meta name="description" content="연봉을 입력하면 국민연금, 건강보험, 고용보험, 소득세를 뺀 월 실수령액을 계산합니다. 2026년과 2027년 4대보험 요율, 국세청 간이세액표 기준입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("연봉 실수령액 계산기", "연봉을 입력하면 국민연금, 건강보험, 고용보험, 소득세를 뺀 월 실수령액을 계산합니다. 2026년과 2027년 4대보험 요율, 국세청 간이세액표 기준입니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>연봉 실수령액 계산기</h1>
+<p>연봉에서 4대보험과 소득세를 뺀 월 실수령액을 계산합니다. 2026년과 2027년 요율을 고를 수 있습니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="연봉 실수령액 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field">연봉 (원)
+      <input id="salary-annual" type="number" min="1" step="any" value="40000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field">월 비과세액 (원)
+      <input id="salary-nontaxable" type="number" min="0" step="any" value="200000" inputmode="numeric">
+    </label>
+    <label class="everyday-field">기준 연도
+      <select id="salary-year">
+        <option value="2026">2026년</option>
+        <option value="2027">2027년</option>
+      </select>
+    </label>
+    <label class="everyday-field">공제대상 가족 수 (본인 포함)
+      <input id="salary-family" type="number" min="1" max="20" step="1" value="1" inputmode="numeric">
+    </label>
+    <label class="everyday-field">8~20세 자녀 수
+      <input id="salary-children" type="number" min="0" max="19" step="1" value="0" inputmode="numeric">
+    </label>
+    <label class="everyday-check"><input id="salary-severance" type="checkbox"> 퇴직금이 연봉에 포함됨 (÷13)</label>
+  </div>
+
+  <p id="salary-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div class="result-strong"><dt>월 실수령액</dt><dd id="salary-net">-</dd></div>
+    <div><dt>월 급여 (세전)</dt><dd id="salary-gross">-</dd></div>
+    <div><dt>국민연금</dt><dd id="salary-pension">-</dd></div>
+    <div><dt>건강보험</dt><dd id="salary-health">-</dd></div>
+    <div><dt>장기요양보험</dt><dd id="salary-care">-</dd></div>
+    <div><dt>고용보험</dt><dd id="salary-employment">-</dd></div>
+    <div><dt>근로소득세</dt><dd id="salary-income-tax">-</dd></div>
+    <div><dt>지방소득세</dt><dd id="salary-local-tax">-</dd></div>
+    <div><dt>공제액 합계</dt><dd id="salary-deductions">-</dd></div>
+    <div><dt>연 실수령액 (×12)</dt><dd id="salary-net-annual">-</dd></div>
+  </dl>
+</section>
+
+<p class="everyday-note">국세청 근로소득 간이세액표와 근로자 부담 4대보험 요율로 계산한 추정치입니다. 실제 월급은 회사의 비과세 항목, 상여금, 연말정산 결과에 따라 달라질 수 있습니다. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">연봉 실수령액 계산기 사용법</h2>
+  <ol>
+    <li>계약서의 <strong>연봉</strong>을 입력합니다. 퇴직금이 연봉에 포함된 계약이면 "퇴직금이 연봉에 포함됨"을 체크하세요. 연봉을 13으로 나눈 금액이 월급이 됩니다.</li>
+    <li><strong>월 비과세액</strong>에는 식대처럼 세금이 붙지 않는 수당을 넣습니다. 식대는 월 20만 원까지 비과세이므로 기본값이 20만 원입니다. 비과세 수당이 없다면 0을 넣으세요.</li>
+    <li><strong>공제대상 가족 수</strong>는 본인을 포함해 연말정산 때 기본공제를 받는 가족 수입니다. 혼자 사는 직장인은 1, 배우자와 자녀 1명을 부양하면 3입니다.</li>
+    <li>8세 이상 20세 이하 자녀가 있으면 <strong>자녀 수</strong>를 넣습니다. 자녀도 가족 수에 포함해서 세어야 합니다.</li>
+  </ol>
+
+  <h2>월급에서 빠지는 항목 (2026년, 근로자 부담분)</h2>
+  <table class="data-table">
+    <thead><tr><th>항목</th><th>2026년</th><th>2027년</th><th>계산 기준</th></tr></thead>
+    <tbody>
+      <tr><td>국민연금</td><td>4.75%</td><td>5%</td><td>월 보수(41만~659만 원 범위로 제한)</td></tr>
+      <tr><td>건강보험</td><td>3.595%</td><td>3.595%</td><td>월 보수</td></tr>
+      <tr><td>장기요양보험</td><td>건강보험료의 13.14%</td><td>건강보험료의 13.90%</td><td>건강보험료</td></tr>
+      <tr><td>고용보험</td><td>0.9%</td><td>0.9%</td><td>월 보수</td></tr>
+      <tr><td>근로소득세</td><td colspan="2">간이세액표</td><td>월 급여, 가족 수, 자녀 수</td></tr>
+      <tr><td>지방소득세</td><td colspan="2">근로소득세의 10%</td><td>근로소득세</td></tr>
+    </tbody>
+  </table>
+  <p>2025년 국민연금 개혁으로 국민연금 보험료율은 2026년 9%에서 9.5%로, 2027년 10%로 해마다 0.5%포인트씩 올라 2033년 13%가 됩니다. 회사와 근로자가 절반씩 내므로 근로자 몫은 2027년 5%입니다. 정부는 고용보험(실업급여) 요율을 2027년부터 근로자 0.9%에서 1.0%로 올리는 안을 추진하고 있지만 법 개정 전이라 이 계산기에는 반영하지 않았습니다.</p>
+
+  <h2>연봉별 실수령액 예시 (2026년, 1인 가구, 비과세 식대 20만 원)</h2>
+  <table class="data-table">
+    <thead><tr><th>연봉</th><th class="num">월 세전</th><th class="num">공제 합계</th><th class="num">월 실수령액</th></tr></thead>
+    <tbody>
+      <tr><td>3,000만 원</td><td class="num">2,500,000원</td><td class="num">255,560원</td><td class="num">2,244,440원</td></tr>
+      <tr><td>4,000만 원</td><td class="num">3,333,333원</td><td class="num">397,530원</td><td class="num">2,935,803원</td></tr>
+      <tr><td>5,000만 원</td><td class="num">4,166,667원</td><td class="num">595,080원</td><td class="num">3,571,587원</td></tr>
+      <tr><td>1억 원</td><td class="num">8,333,333원</td><td class="num">1,802,410원</td><td class="num">6,530,923원</td></tr>
+    </tbody>
+  </table>
+  <p>소득세는 누진세라 연봉이 오를수록 공제 비율이 커집니다. 위 예시에서 연봉 3,000만 원은 월급의 약 10%, 1억 원은 약 22%가 공제됩니다.</p>
+  <p>함께 쓰면 좋은 도구: <a href="{{ url('severance_calculator') }}">퇴직금 계산기</a>, <a href="{{ url('hourly_wage_calculator') }}">주휴수당 계산기</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a></p>
+</section>
+{{ faq([
+  {"q": "연봉 4,000만 원이면 월 실수령액은 얼마인가요?", "a": "2026년 기준, 부양가족 없이 식대 20만 원이 비과세인 경우 월 약 294만 원입니다. 월 세전 333만 원에서 국민연금 약 14.9만 원, 건강·장기요양보험 약 12.7만 원, 고용보험 2.8만 원, 소득세와 지방소득세 약 9.3만 원이 빠집니다."},
+  {"q": "2027년에는 실수령액이 왜 줄어드나요?", "a": "국민연금 근로자 부담률이 4.75%에서 5%로 오르고, 장기요양보험료율도 건강보험료의 13.14%에서 13.90%로 오르기 때문입니다. 연봉 4,000만 원 기준으로 월 약 9천 원이 더 빠집니다. 건강보험료율은 2027년에 동결되었습니다."},
+  {"q": "부양가족 수는 어떻게 세나요?", "a": "본인을 포함해 연말정산에서 기본공제를 받는 가족 수를 넣습니다. 연간 소득금액이 100만 원 이하인 배우자, 만 20세 이하 자녀, 만 60세 이상 부모 등이 해당합니다. 가족 수가 많을수록 매달 떼는 소득세가 줄어듭니다."},
+  {"q": "매달 떼는 소득세가 최종 세금인가요?", "a": "아니요. 매달 떼는 소득세는 간이세액표에 따른 원천징수 금액이고, 실제 세금은 다음 해 연말정산에서 신용카드 사용액, 보험료, 의료비 등 공제를 반영해 확정됩니다. 그 결과에 따라 환급을 받거나 추가로 냅니다. 회사에 신청하면 원천징수 비율을 80%나 120%로 바꿀 수도 있습니다."},
+  {"q": "퇴직금 포함 연봉은 어떻게 계산하나요?", "a": "퇴직금 포함 연봉은 연봉을 13으로 나눈 금액이 매달 받는 월급이고, 나머지 13분의 1은 퇴직금으로 적립됩니다. 퇴직금이 연봉에 포함됨을 체크하면 13으로 나눈 월급 기준으로 실수령액을 계산합니다."}
+]) }}
+<script src="{{ static('projects/js/salary-calculator.js') }}"></script>
+{% endblock %}

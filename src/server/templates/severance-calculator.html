@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}퇴직금 계산기 - 평균임금, 재직일수로 퇴직금 계산{% endblock title %}
+{% block meta %}
+<meta name="description" content="입사일, 퇴직일, 최근 3개월 급여와 상여금을 입력하면 1일 평균임금과 법정 퇴직금을 계산합니다. 근로자퇴직급여 보장법 산식 기준 무료 퇴직금 계산기입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("퇴직금 계산기", "입사일, 퇴직일, 최근 3개월 급여와 상여금을 입력하면 1일 평균임금과 법정 퇴직금을 계산합니다. 근로자퇴직급여 보장법 산식 기준 무료 퇴직금 계산기입니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>퇴직금 계산기</h1>
+<p>입사일, 퇴직일과 최근 3개월 급여로 1일 평균임금과 법정 퇴직금을 계산합니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="퇴직금 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field">입사일
+      <input id="severance-start" type="date">
+    </label>
+    <label class="everyday-field">퇴직일 (마지막 근무일 다음 날)
+      <input id="severance-end" type="date">
+    </label>
+    <label class="everyday-field">최근 3개월 월평균 급여 (세전, 원)
+      <input id="severance-monthly" type="number" min="1" step="any" value="3000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field">연간 상여금 총액 (원)
+      <input id="severance-bonus" type="number" min="0" step="any" value="0" inputmode="numeric">
+    </label>
+    <label class="everyday-field">연차수당 (원)
+      <input id="severance-leave" type="number" min="0" step="any" value="0" inputmode="numeric">
+    </label>
+  </div>
+
+  <p id="severance-error" class="everyday-error" role="status" aria-live="polite">입사일과 퇴직일을 선택하세요.</p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>재직일수</dt><dd id="severance-days">-</dd></div>
+    <div><dt>퇴직 전 3개월 일수</dt><dd id="severance-period-days">-</dd></div>
+    <div><dt>3개월 임금 총액</dt><dd id="severance-wage-total">-</dd></div>
+    <div><dt>1일 평균임금</dt><dd id="severance-daily">-</dd></div>
+    <div class="result-strong"><dt>예상 퇴직금 (세전)</dt><dd id="severance-amount">-</dd></div>
+  </dl>
+</section>
+
+<p class="everyday-note">근로자퇴직급여 보장법의 평균임금 산식으로 계산한 세전 추정치입니다. 퇴직소득세와 회사의 퇴직연금(DC형) 운용 결과는 반영하지 않습니다. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">퇴직금 계산기 사용법</h2>
+  <ol>
+    <li><strong>입사일</strong>과 <strong>퇴직일</strong>을 고릅니다. 퇴직일은 마지막으로 근무한 날의 다음 날입니다. 12월 31일까지 일했다면 퇴직일은 다음 해 1월 1일입니다.</li>
+    <li>퇴직 전 3개월 동안 받은 <strong>월 급여의 평균</strong>을 세전 금액으로 넣습니다. 기본급뿐 아니라 매달 정기적으로 받은 수당(직책수당, 고정 연장근로수당, 식대 등)도 포함합니다.</li>
+    <li>최근 1년 동안 받은 <strong>상여금</strong>과 지난해 쓰지 못해 받은 <strong>연차수당</strong>이 있으면 연간 총액을 넣습니다. 계산기가 그중 3개월분(3/12)을 평균임금에 더합니다.</li>
+  </ol>
+
+  <h2>퇴직금 계산 공식</h2>
+  <p><strong>퇴직금 = 1일 평균임금 × 30일 × (재직일수 ÷ 365)</strong></p>
+  <p>1일 평균임금은 퇴직일 전 3개월 동안 받은 임금 총액을 그 3개월의 달력 일수(89~92일)로 나눈 값입니다. 3개월 임금 총액에는 월급 3개월분에 더해, 1년 치 상여금과 연차수당의 3/12을 넣습니다.</p>
+  <table class="data-table">
+    <thead><tr><th>예시</th><th>계산</th></tr></thead>
+    <tbody>
+      <tr><td>입사 2022.1.1, 퇴직일 2026.1.1, 월 300만 원</td><td>재직 1,461일, 3개월 92일 → 평균임금 97,826원 → 퇴직금 약 1,174만 원</td></tr>
+      <tr><td>입사 2023.3.2, 퇴직일 2026.3.2, 월 300만 원, 상여 연 600만 원</td><td>재직 1,096일, 3개월 90일, 임금총액 1,050만 원 → 평균임금 116,667원 → 퇴직금 약 1,051만 원</td></tr>
+    </tbody>
+  </table>
+  <p>평균임금이 통상임금(기본급과 고정수당을 시간 단위로 환산한 금액)보다 적으면 통상임금으로 계산해야 합니다. 휴직, 육아휴직, 수습 기간처럼 임금이 적었던 기간이 마지막 3개월에 끼어 있으면 그 기간을 빼고 계산하는 규정도 있으니, 해당한다면 고용노동부 퇴직금 계산기나 회사 인사팀에 함께 확인하세요.</p>
+
+  <h2>퇴직금을 받을 수 있는 조건</h2>
+  <ul>
+    <li>같은 사업장에서 <strong>계속근로기간 1년 이상</strong> 일해야 합니다.</li>
+    <li>4주 평균 <strong>1주 소정근로시간이 15시간 이상</strong>이어야 합니다. 아르바이트·계약직도 이 조건을 채우면 받을 수 있습니다.</li>
+    <li>회사는 퇴직일로부터 <strong>14일 안에</strong> 퇴직금을 지급해야 합니다. 당사자 합의로 기일을 연장할 수 있습니다.</li>
+  </ul>
+  <p>함께 쓰면 좋은 도구: <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a>, <a href="{{ url('date_calculator') }}">날짜 계산기(근속일수)</a>, <a href="{{ url('hourly_wage_calculator') }}">주휴수당 계산기</a></p>
+</section>
+{{ faq([
+  {"q": "퇴직금은 어떻게 계산하나요?", "a": "1일 평균임금에 30일을 곱하고, 재직일수를 365로 나눈 값을 곱합니다. 1일 평균임금은 퇴직 전 3개월 동안 받은 임금 총액을 그 기간의 일수로 나눈 금액입니다. 쉽게 말해 1년 일할 때마다 약 한 달 치 평균임금이 쌓입니다."},
+  {"q": "1년에서 며칠 모자라도 퇴직금을 받을 수 있나요?", "a": "법정 퇴직금은 계속근로기간이 1년 이상이어야 받을 수 있어서, 하루라도 모자라면 지급 의무가 없습니다. 2026년 1월 1일 입사자라면 2026년 12월 31일까지 근무해 퇴직일이 2027년 1월 1일이 되어야 1년을 채웁니다."},
+  {"q": "아르바이트나 계약직도 퇴직금을 받나요?", "a": "네. 고용 형태와 관계없이 1년 이상 계속 근무했고 4주 평균 주 15시간 이상 일했다면 퇴직금을 받을 수 있습니다. 계약을 갱신하며 공백 없이 일한 기간도 합산됩니다."},
+  {"q": "상여금과 연차수당도 퇴직금에 들어가나요?", "a": "정기적으로 지급된 상여금은 퇴직 전 1년 동안 받은 총액의 3/12이 평균임금 계산에 들어갑니다. 연차수당은 퇴직 전 해에 발생한 연차를 못 써서 받은 수당의 3/12을 넣습니다. 퇴직하면서 정산받는 미사용 연차수당은 보통 넣지 않습니다."},
+  {"q": "퇴직금에도 세금이 붙나요?", "a": "퇴직금에는 근로소득세 대신 퇴직소득세가 붙습니다. 근속연수에 따른 공제와 연분연승 방식 덕분에 세율이 낮은 편이며, 이 계산기는 세전 금액만 보여 줍니다. 퇴직금을 IRP 계좌로 받으면 퇴직소득세 납부를 연금 수령 때까지 미룰 수 있습니다."}
+]) }}
+<script src="{{ static('projects/js/severance-calculator.js') }}"></script>
+{% endblock %}

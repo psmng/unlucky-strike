@@ -108,6 +108,10 @@ async fn site_end_to_end() {
         "/projects/pdf-tools/",
         "/projects/gathering-tools/",
         "/projects/hwp-converter/",
+        "/projects/salary-calculator/",
+        "/projects/savings-calculator/",
+        "/projects/severance-calculator/",
+        "/projects/hourly-wage-calculator/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");
@@ -128,9 +132,15 @@ async fn site_end_to_end() {
 
     // Sitemap, robots, ads.txt.
     let (_, body, _) = get(&app, "/sitemap.xml").await;
-    for loc in
-        ["/blog/1<", "/blog/%ED%8C%8C%EC%9D%B4%EC%8D%AC<", "/privacy<", "/tools/games/<", "/projects/loan-calculator/<", "/projects/etf/<"]
-    {
+    for loc in [
+        "/blog/1<",
+        "/blog/%ED%8C%8C%EC%9D%B4%EC%8D%AC<",
+        "/privacy<",
+        "/tools/games/<",
+        "/projects/loan-calculator/<",
+        "/projects/salary-calculator/<",
+        "/projects/etf/<",
+    ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }
     assert!(!body.contains("/projects/api/"));
