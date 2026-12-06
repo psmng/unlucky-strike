@@ -4,6 +4,7 @@ pub mod app;
 pub mod auth;
 pub mod catalog;
 pub mod config;
+pub mod fx;
 pub mod handlers;
 pub mod jobs;
 pub mod routes;

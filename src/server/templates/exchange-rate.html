@@ -1,66 +1,78 @@
 {% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
 
-{% block title%}원달러 환율 - Unlucky Strike{% endblock title %}
+{% block title %}오늘 환율 - 달러·엔화·유로·위안 환율 조회와 환율 계산기{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if latest_date %}{{ latest_date }} 기준 {% endif %}달러, 엔화, 유로, 위안화, 베트남 동 등 22개 통화의 원화 환율(매매기준율)과 전일 대비 변동을 한 표로 확인하고 환율 계산기로 바로 환산합니다. 한국은행 ECOS 자료입니다.">
+{% if not quotes %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("환율 조회·계산기", "달러, 엔화, 유로, 위안화 등 22개 통화의 원화 환율과 환율 계산기", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">{% endblock page_head %}
 
 {% block content %}
+<h1>오늘 환율</h1>
+<p>주요 22개 통화의 원화 환율(매매기준율)입니다. 통화 이름을 누르면 1년 차트와 금액별 환산표를 볼 수 있습니다.{% if latest_date %} <strong>기준일 {{ latest_date }}</strong>.{% endif %}</p>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<style>
-/* 차트를 감싸는 컨테이너 스타일 */
-.chart-container {
-    width: 80%;
-    margin: auto;
-    padding: 20px;
-    background-color: #f0f0f0;
-    border-radius: 8px;
-    box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-}
-</style>
-
-<h1 id="lottery">원달러 환율</h1>
-
-<section class="component">
-    <section class="chart-container">
-    <h2>Monthly Sales Chart</h2>
-    <!-- Canvas 요소를 사용하여 차트를 그릴 공간을 마련 -->
-    <canvas id="myChart" width="800" height="400"></canvas>
-    </section>
-
-    <script>
-    // 차트 데이터 설정
-    const data = {
-        labels: ['January', 'February', 'March', 'April', 'May', 'June'],
-        datasets: [{
-        label: 'Sales',
-        backgroundColor: 'rgba(54, 162, 235, 0.6)',
-        borderColor: 'rgba(54, 162, 235, 1)',
-        borderWidth: 1,
-        data: [65, 59, 80, 81, 56, 55],
-        }]
-    };
-
-    // 차트 옵션 설정
-    const options = {
-        scales: {
-        yAxes: [{
-            ticks: {
-            beginAtZero: true
-            }
-        }]
-        }
-    };
-
-    // Canvas 요소 가져오기
-    const ctx = document.getElementById('excRateChart').getContext('2d');
-
-    // 차트 생성
-    const excRateChart = new Chart(ctx, {
-        type: 'line',
-        data: data,
-        options: options
-    });
-    </script>
+{% if quotes %}
+<section class="box fx-converter" id="fx-converter" aria-labelledby="fx-converter-title">
+  <h2 id="fx-converter-title">환율 계산기</h2>
+  <div class="fx-calc">
+    <label for="fx-amount">금액
+      <input id="fx-amount" type="number" min="0" step="any" value="100" inputmode="decimal">
+    </label>
+    <label for="fx-from">통화
+      <select id="fx-from">
+        {% for q in quotes %}<option value="{{ q.currency.slug }}">{{ q.currency.code }} {{ q.currency.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="button" id="fx-swap" aria-label="원화와 외화 방향 바꾸기">↔ 원화</button>
+    <p class="fx-result" id="fx-result" aria-live="polite"></p>
+  </div>
+  <p class="box-note">매매기준율로 환산한 값입니다. 은행에서 현찰을 살 때는 보통 1.5~2% 정도 더 비싸고(환전 수수료), 우대율에 따라 달라집니다.</p>
+  <script type="application/json" id="fx-data">{{ converter|tojson }}</script>
 </section>
 
+<section class="box" aria-labelledby="fx-table-title">
+  <h2 id="fx-table-title">통화별 환율 <span class="more">한국은행 ECOS · 원</span></h2>
+  <table class="data-table fx-table">
+    <thead><tr><th scope="col">통화</th><th scope="col" class="num">매매기준율</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num fx-hide-sm">등락률</th><th scope="col" class="fx-hide-sm">1개월</th><th scope="col" class="num fx-hide-sm">기준일</th></tr></thead>
+    <tbody>
+      {% for q in quotes %}
+      <tr>
+        <th scope="row"><a href="{{ q.currency.url }}">{{ q.currency.label }} 환율</a> <small class="muted">{{ q.currency.unit_label }}</small></th>
+        <td class="num"><strong>{{ q.rate }}</strong></td>
+        {% if q.change %}
+        <td class="num fx-{{ q.change.dir }}">{% if q.change.dir == "up" %}▲{% elif q.change.dir == "down" %}▼{% endif %} {{ q.change.diff|replace("+", "")|replace("-", "") }}</td>
+        <td class="num fx-{{ q.change.dir }} fx-hide-sm">{{ q.change.pct }}</td>
+        {% else %}<td class="num">-</td><td class="num fx-hide-sm">-</td>{% endif %}
+        <td class="fx-hide-sm">{% if q.sparkline %}<svg class="fx-spark fx-{{ q.change.dir if q.change else 'flat' }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ q.sparkline }}"/></svg>{% endif %}</td>
+        <td class="num fx-hide-sm">{{ q.date[5:] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="box-note">출처: <a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 경제통계시스템(ECOS)</a> 주요국 통화의 대원화 환율. 영업일 하루 한 번 고시되는 값으로 실시간 시세가 아닙니다. 투자 권유가 아닙니다.</p>
+</section>
+{% if missing %}<p class="muted">아직 수집되지 않은 통화: {% for c in missing %}{{ c.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 환율 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}환율 데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
 
-{% endblock %}
+<section class="tool-guide">
+  <h2>환율 보는 법</h2>
+  <ul>
+    <li><strong>매매기준율</strong>은 은행이 그날 외화를 사고팔 때 기준으로 삼는 환율입니다. 실제로 현찰을 살 때(현찰 살 때)와 팔 때(현찰 팔 때), 해외로 송금할 때는 이 값에 은행 수수료(스프레드)가 붙습니다.</li>
+    <li><strong>엔화, 베트남 동, 인도네시아 루피아</strong>는 100단위 기준으로 고시합니다. 100엔이 900원이면 1엔은 9원입니다.</li>
+    <li>여기 값은 한국은행이 영업일마다 발표하는 일별 값입니다. 장중 실시간 환율은 은행·증권사 앱에서 확인하세요.</li>
+  </ul>
+  <p>관련 계산기: <a href="{{ url('percentage_calculator') }}">퍼센트 계산기</a>(환율 변동률), <a href="{{ url('savings_calculator') }}">적금 이자 계산기</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>, <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "매매기준율과 현찰 살 때 환율은 왜 다른가요?", "a": "매매기준율은 은행 간 거래를 바탕으로 정한 기준값이고, 현찰 살 때 환율은 여기에 은행의 환전 수수료(스프레드)를 더한 값입니다. 달러·엔화·유로는 보통 매매기준율보다 1.5~2% 정도 높고, 수요가 적은 통화일수록 차이가 커집니다. 환율 우대를 받으면 이 수수료가 줄어듭니다."},
+  {"q": "환율은 언제 바뀌나요?", "a": "외환시장이 열리는 동안 계속 움직입니다. 이 페이지는 한국은행이 영업일마다 발표하는 일별 매매기준율을 매일 10시, 16시, 새벽 3시에 가져와 보여 주므로 실시간 시세와 차이가 있을 수 있습니다."},
+  {"q": "100엔 환율로 1만 엔은 얼마인지 어떻게 계산하나요?", "a": "엔화는 100엔 기준으로 고시합니다. 1만 엔은 100엔의 100배이므로 100엔 환율에 100을 곱합니다. 100엔이 900원이면 1만 엔은 9만 원입니다. 위 환율 계산기에 금액을 넣으면 바로 계산됩니다."},
+  {"q": "환전은 언제 하는 것이 좋나요?", "a": "환율의 방향은 아무도 확실히 알 수 없습니다. 큰 금액이라면 여러 번에 나눠 환전해 평균 환율을 맞추는 방법이 흔히 쓰입니다. 이 페이지의 정보는 참고용이며 투자 권유가 아닙니다."}
+]) }}
+<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261207"></script>
+{% endblock content %}

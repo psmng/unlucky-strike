@@ -48,14 +48,14 @@ pub async fn project_detail(app: &Shared, req: Req) -> HandlerResult {
         | "image-processing"
         | "object-detection"
         | "raspberry-pi-lab"
-        | "deep-learning-for-advanced-driver-assistance-system-applications"
-        | "exchange-rate" => {
+        | "deep-learning-for-advanced-driver-assistance-system-applications" => {
             let template = format!("{project}.html");
             home::page(app, req, &template).await
         }
         // Old pages moved to keyword URLs with a trailing slash.
         "lottery" => moved("lotto_number_generator"),
         "open-webcam-test" => moved("webcam_test"),
+        "exchange-rate" => moved("exchange_rate"),
         "etf" => finance::etf_list(app, req).await,
         "system-monitoring" => system_monitoring(app, req).await,
         _ => Err(AppError::NotFound),

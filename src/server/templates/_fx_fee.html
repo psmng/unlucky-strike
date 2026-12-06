@@ -1,0 +1,34 @@
+{#- Cash exchange fee calculator. fee_calc(c, rate, spread, amount):
+    c = currency view, rate = published rate per c.unit_label, spread = default cash spread %,
+    amount = default foreign amount. Script: static/projects/js/exchange-rate.js. -#}
+{% macro fee_calc(c, rate, spread, amount) %}
+<section class="box fx-fee" id="fx-fee" aria-labelledby="fx-fee-title" data-rate="{{ rate }}" data-unit="{{ c.unit }}" data-code="{{ c.code }}" data-decimals="{{ c.decimals }}">
+  <h2 id="fx-fee-title">환전 수수료 계산기 <span class="more">현찰 살 때·팔 때</span></h2>
+  <div class="fx-calc">
+    <label for="fee-amount">{{ c.code }} 금액
+      <input id="fee-amount" type="number" min="0" step="any" value="{{ amount }}" inputmode="decimal">
+    </label>
+    <label for="fee-side">거래
+      <select id="fee-side">
+        <option value="buy" selected>현찰 살 때 (원화 → {{ c.code }})</option>
+        <option value="sell">현찰 팔 때 ({{ c.code }} → 원화)</option>
+      </select>
+    </label>
+    <label for="fee-spread">수수료율(스프레드) %
+      <input id="fee-spread" type="number" min="0" max="30" step="0.01" value="{{ spread }}" inputmode="decimal">
+    </label>
+    <label for="fee-pref">환율 우대 %
+      <input id="fee-pref" type="number" min="0" max="100" step="5" value="0" inputmode="numeric">
+    </label>
+  </div>
+  <table class="data-table fx-fee-out">
+    <tbody>
+      <tr><th scope="row">적용 환율 ({{ c.unit_label }})</th><td class="num" id="fee-rate">-</td></tr>
+      <tr><th scope="row" id="fee-total-label">필요한 원화</th><td class="num"><strong id="fee-total">-</strong></td></tr>
+      <tr><th scope="row">매매기준율로 바꿀 때</th><td class="num" id="fee-base">-</td></tr>
+      <tr><th scope="row">환전 수수료</th><td class="num" id="fee-cost">-</td></tr>
+    </tbody>
+  </table>
+  <p class="box-note">현찰 살 때 환율 = 매매기준율 × (1 + 수수료율 × (1 − 우대율)). 기본값 1.75%는 시중은행의 달러 현찰 수수료율입니다. 다른 통화는 은행·통화마다 다르고 거래가 적은 통화일수록 높습니다. 정확한 값은 은행 고시 환율로 확인하세요.</p>
+</section>
+{% endmacro %}

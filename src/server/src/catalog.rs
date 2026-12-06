@@ -122,8 +122,14 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "finance",
         title: "금융",
-        description: "공시, 공모주 청약 일정, 배당·ETF, 환율과 금리 등 금융 정보를 한곳에서 확인합니다. 투자 권유가 아닙니다.",
+        description: "오늘 환율과 환율 계산기, 공시, 공모주 청약 일정, 배당·ETF, 금리 등 금융 정보를 한곳에서 확인합니다. 투자 권유가 아닙니다.",
         tools: &[
+            popular(tool(
+                "exchange_rate",
+                "환율 조회·계산기",
+                "달러·엔화·유로 오늘 환율",
+                "환율 달러 엔화 유로 위안 베트남 환전 계산기 매매기준율 원달러 오늘환율",
+            )),
             tool(
                 "finance_dashboard",
                 "금융 정보 허브",
@@ -228,6 +234,12 @@ pub fn new_tools() -> Vec<ToolView> {
 /// (tool, category) for a resolved route, Django's `find_tool`.
 /// Arguments that are not strings in Django (int converters) never match.
 pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'static ToolCategory)> {
+    // Per-currency rate pages sit under the exchange rate tool.
+    let (url_name, args) = if url_name == "exchange_rate_currency" || url_name == "exchange_rate_amount" {
+        ("exchange_rate", &[][..])
+    } else {
+        (url_name, args)
+    };
     for category in CATEGORIES {
         for tool in category.tools {
             if tool.matches(url_name, args) {

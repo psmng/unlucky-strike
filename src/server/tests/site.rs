@@ -27,6 +27,10 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO blog_post (title, slug, author_id, body, created_on, last_modified, status) VALUES ('첫 글', 'first', 1, '<p>안녕하세요 <b>본문</b></p>', now(), now(), 1)",
         "INSERT INTO blog_post (title, slug, author_id, body, created_on, last_modified, status) VALUES ('초안', 'draft', 1, '', now(), now(), 0)",
         "INSERT INTO blog_post_categories (post_id, category_id) VALUES (1, 1)",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT 'fx_usd', d::date, 1400 + (d::date - current_date) / 10.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT 'fx_jpy', d::date, 900.5, now() FROM generate_series(current_date - 2, current_date, interval '1 day') d",
     ] {
         sqlx::query(stmt).execute(&db).await.expect("seed");
     }
@@ -127,6 +131,8 @@ async fn site_end_to_end() {
         "/projects/prepayment-fee-calculator/",
         "/projects/year-end-tax-calculator/",
         "/projects/rent-conversion-calculator/",
+        "/projects/exchange-rate/",
+        "/projects/exchange-rate/usd/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");
@@ -145,6 +151,39 @@ async fn site_end_to_end() {
     let (_, body, _) = get(&app, "/blog/?page=1&utm=x").await;
     assert!(body.contains("href=\"https://unluckystrike.com/blog/\""));
 
+    // Exchange rates: hub table, per-currency page, empty and unknown currencies.
+    let (_, body, _) = get(&app, "/projects/exchange-rate/").await;
+    assert!(body.contains("href=\"/projects/exchange-rate/usd/\">달러 환율</a>"));
+    assert!(body.contains("<strong>1,400.00</strong>") && body.contains("<strong>900.50</strong>"));
+    assert!(body.contains("id=\"fx-data\"") && !body.contains("noindex"));
+    let (status, body, _) = get(&app, "/projects/exchange-rate/usd/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>달러 환율 오늘 1USD 1,400.00원"));
+    assert!(body.contains("data-chart-panel=\"1y\"") && body.contains("52주 최고") && body.contains("1,000 USD"));
+    assert!(body.contains("환율</a> › <span aria-current=\"page\">달러 환율</span>"));
+    let (status, body, _) = get(&app, "/projects/exchange-rate/eur/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<meta name=\"robots\" content=\"noindex\">") && body.contains("fx-empty"));
+    assert_eq!(get(&app, "/projects/exchange-rate/xyz/").await.0, StatusCode::NOT_FOUND);
+    assert!(body.contains("noindex"));
+    // Amount pages ("1만엔 얼마"): listed amounts only.
+    let (status, body, _) = get(&app, "/projects/exchange-rate/jpy/10000/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>1만엔 얼마? 원화 90,050원"));
+    assert!(body.contains("<h1>1만엔은 한국 돈으로 얼마?</h1>") && body.contains("id=\"fx-fee\""));
+    assert!(body.contains("href=\"/projects/exchange-rate/usd/10000/\">1만달러 얼마</a>"));
+    assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
+    let (_, body, _) = get(&app, "/projects/exchange-rate/usd/100/").await;
+    assert!(body.contains("<h1>100달러는 한국 돈으로 얼마?</h1>") && body.contains("140,000"));
+    assert!(body.contains("href=\"/projects/exchange-rate/usd/1000/\""));
+    assert_eq!(get(&app, "/projects/exchange-rate/jpy/12345/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/exchange-rate/xyz/100/").await.0, StatusCode::NOT_FOUND);
+    let (status, body, _) = get(&app, "/projects/exchange-rate/eur/100/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("noindex"));
+    let (status, _, location) = get(&app, "/projects/exchange-rate").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/exchange-rate/")));
+
     // Sitemap, robots, ads.txt.
     let (_, body, _) = get(&app, "/sitemap.xml").await;
     for loc in [
@@ -158,10 +197,16 @@ async fn site_end_to_end() {
         "/projects/webcam-test/<",
         "/projects/vat-calculator/<",
         "/projects/etf/<",
+        "/projects/exchange-rate/<",
+        "/projects/exchange-rate/usd/<",
+        "/projects/exchange-rate/jpy/<",
+        "/projects/exchange-rate/jpy/10000/<",
+        "/projects/exchange-rate/usd/1/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }
     assert!(!body.contains("/projects/api/"));
+    assert!(!body.contains("/projects/exchange-rate/eur/"), "currency without data in sitemap");
     assert!(!body.contains("/blog/2<"), "draft in sitemap");
     let (_, body, _) = get(&app, "/robots.txt").await;
     assert!(body.contains("Disallow: /admin/") && body.contains("Sitemap: https://unluckystrike.com/sitemap.xml"));

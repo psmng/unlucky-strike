@@ -1,6 +1,7 @@
-//! The `scheduler` process: runs the two daily data jobs at 18:00 UTC
-//! (03:00 KST), like the old cron entries, and retries a failed job every
-//! hour until it succeeds.
+//! The `scheduler` process: runs the daily data jobs at 18:00 UTC
+//! (03:00 KST), like the old cron entries, and the exchange rate job also at
+//! 01:00 and 07:00 UTC (10:00 and 16:00 KST) so rate pages show the day's
+//! rate. A failed job is retried every hour until it succeeds.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,9 +13,22 @@ use crate::config::Config;
 
 const RETRY_DELAY: Duration = Duration::from_secs(60 * 60);
 
+/// UTC hours the scheduler wakes at, and the jobs it runs then.
+const DAILY: &[&str] = &["sync_finance_calendar", "sync_macro_data", "sync_exchange_rates"];
+const SCHEDULE: &[(u32, &[&str])] = &[(1, &["sync_exchange_rates"]), (7, &["sync_exchange_rates"]), (18, DAILY)];
+
 pub fn next_run_after(now: DateTime<Utc>) -> DateTime<Utc> {
-    let today_run = now.date_naive().and_hms_opt(18, 0, 0).unwrap().and_utc();
-    if now < today_run { today_run } else { today_run + chrono::Duration::days(1) }
+    let day = now.date_naive();
+    SCHEDULE
+        .iter()
+        .flat_map(|(h, _)| [0, 1].map(|d| (day + chrono::Duration::days(d)).and_hms_opt(*h, 0, 0).unwrap().and_utc()))
+        .filter(|t| *t > now)
+        .min()
+        .expect("schedule is not empty")
+}
+
+fn jobs_at(hour: u32) -> &'static [&'static str] {
+    SCHEDULE.iter().find(|(h, _)| *h == hour).map(|(_, jobs)| *jobs).unwrap_or(&[])
 }
 
 pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, config: &Config) -> anyhow::Result<()> {
@@ -24,6 +38,7 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
             println!("Saved {n} upcoming IPO schedule(s).");
             Ok(())
         }
+        "sync_exchange_rates" => super::fx::sync(db, http, &config.ecos_api_key).await,
         "sync_macro_data" => {
             let keys =
                 super::macro_data::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key, discord: &config.discord_webhook_url };
@@ -57,18 +72,20 @@ async fn run_with_retry(name: &'static str, db: sqlx::PgPool, http: reqwest::Cli
 
 pub async fn run_forever(db: sqlx::PgPool, config: Config) -> anyhow::Result<()> {
     let http = super::http_client();
-    let locks = [Arc::new(Mutex::new(())), Arc::new(Mutex::new(()))];
+    let locks: Vec<(&'static str, Arc<Mutex<()>>)> = DAILY.iter().map(|n| (*n, Arc::new(Mutex::new(())))).collect();
     loop {
         let now = Utc::now();
         let next = next_run_after(now);
-        println!("Next data sync at {next} (03:00 KST).");
+        println!("Next data sync at {next} ({:?}).", jobs_at(next.hour()));
         tokio::time::sleep((next - now).to_std().unwrap_or(Duration::from_secs(1))).await;
         // Guard against waking a little early.
-        if Utc::now().hour() != 18 && Utc::now() < next {
+        if Utc::now() < next {
             continue;
         }
-        for (i, name) in ["sync_finance_calendar", "sync_macro_data"].into_iter().enumerate() {
-            tokio::spawn(run_with_retry(name, db.clone(), http.clone(), config.clone(), locks[i].clone()));
+        for name in jobs_at(next.hour()) {
+            if let Some((_, lock)) = locks.iter().find(|(n, _)| n == name) {
+                tokio::spawn(run_with_retry(name, db.clone(), http.clone(), config.clone(), lock.clone()));
+            }
         }
         tokio::time::sleep(Duration::from_secs(61)).await;
     }
@@ -79,10 +96,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn schedules_next_18_utc() {
+    fn schedules_next_run() {
         let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
-        assert_eq!(next_run_after(t("2026-12-06T06:00:00Z")), t("2026-12-06T18:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-07T18:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T19:30:00Z")), t("2026-12-07T18:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T06:00:00Z")), t("2026-12-06T07:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T07:00:00Z")), t("2026-12-06T18:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-07T01:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T19:30:00Z")), t("2026-12-07T01:00:00Z"));
+        assert_eq!(jobs_at(18).len(), 3);
+        assert_eq!(jobs_at(1), ["sync_exchange_rates"]);
     }
 }

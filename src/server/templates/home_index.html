@@ -42,13 +42,13 @@
     </section>
 
     <section class="box" aria-labelledby="home-finance-title">
-      <h2 id="home-finance-title">금융 정보 <a class="more" href="{{ url('finance_dashboard') }}">금융 정보 허브 ›</a></h2>
+      <h2 id="home-finance-title">금융 정보 <a class="more" href="{{ url('finance_dashboard') }}">금융 정보 허브 ›</a> <a class="more" href="{{ url('exchange_rate') }}">오늘 환율 ›&nbsp;</a></h2>
       <table class="data-table">
         <thead><tr><th scope="col">지표</th><th scope="col" class="num">값</th><th scope="col" class="num">기준일</th></tr></thead>
         <tbody>
           {% for item in macro_metrics %}
           <tr>
-            <td>{{ item.name }}</td>
+            <td>{% if item.code == "usd_krw" %}<a href="{{ url('exchange_rate_currency', 'usd') }}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</td>
             {% if item.observation %}
             <td class="num">{{ item.observation.value|floatformat(2) }} <small>{{ item.unit }}</small></td>
             <td class="num">{{ item.observation.observed_on|date("m.d") }}</td>

@@ -55,6 +55,29 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
             priority: "0.7",
         });
     }
+    // Per-currency exchange rate pages that have data (empty ones are noindex).
+    let rates: Vec<(String, chrono::NaiveDate)> =
+        sqlx::query_as("SELECT metric, max(observed_on) FROM projects_macroobservation WHERE metric LIKE 'fx\\_%' GROUP BY metric")
+            .fetch_all(&app.db)
+            .await?;
+    for cur in crate::fx::CURRENCIES {
+        if let Some((_, latest)) = rates.iter().find(|(m, _)| *m == cur.metric()) {
+            entries.push(Entry {
+                loc: format!("{site}{}", cur.view().url),
+                lastmod: Some(latest.to_string()),
+                changefreq: "daily",
+                priority: "0.7",
+            });
+            for amount in cur.amounts {
+                entries.push(Entry {
+                    loc: format!("{site}{}", cur.amount_url(*amount)),
+                    lastmod: Some(latest.to_string()),
+                    changefreq: "daily",
+                    priority: "0.5",
+                });
+            }
+        }
+    }
     for category in catalog::CATEGORIES {
         entries.push(Entry { loc: format!("{site}{}", category.url()), lastmod: None, changefreq: "weekly", priority: "0.6" });
     }
