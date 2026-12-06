@@ -340,3 +340,16 @@
   }
 }
 
+
+/* Finance hub front page (dense dashboard). */
+.fh-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; }
+.fh-calendar th[scope="row"],
+.fh-dart th[scope="row"] { font-weight: 700; }
+.fh-calendar td,
+.fh-dart td.num { white-space: nowrap; }
+.fh-calendar td:nth-child(4) { white-space: normal; font-size: 12px; color: var(--muted); }
+.fh-tools li { white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .fh-grid { grid-template-columns: minmax(0, 1fr); }
+}
