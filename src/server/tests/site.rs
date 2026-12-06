@@ -338,9 +338,13 @@ async fn site_end_to_end() {
     let (status, body, _) = get(&app, "/projects/salary-calculator/15000/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("연봉 1억 5,000만원 실수령액"));
-    for path in
-        ["/projects/unemployment-benefit-calculator/", "/projects/acquisition-tax-calculator/", "/projects/brokerage-fee-calculator/"]
-    {
+    for path in [
+        "/projects/unemployment-benefit-calculator/",
+        "/projects/acquisition-tax-calculator/",
+        "/projects/brokerage-fee-calculator/",
+        "/projects/car-tax-calculator/",
+        "/projects/hourly-wage-calculator/",
+    ] {
         let (status, body, _) = get(&app, path).await;
         assert_eq!(status, StatusCode::OK, "{path}");
         assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1, "{path}");
@@ -451,6 +455,16 @@ async fn site_end_to_end() {
         body.contains("href=\"/tools/calculators/\"") && body.contains("12월 31일 전에 해 둘 절세 체크리스트"),
         "year-end tax in catalog"
     );
+    let (_, body, _) = get(&app, "/projects/car-tax-calculator/").await;
+    assert!(
+        body.contains("<h1>자동차세 계산기 (연납 할인)</h1>")
+            && body.contains("519,740원")
+            && body.contains("href=\"/tools/calculators/\"")
+    );
+    let (_, body, _) = get(&app, "/projects/hourly-wage-calculator/").await;
+    assert!(body.contains("<h1>시급 계산기 (주휴수당 포함)</h1>") && body.contains("id=\"reverse-wage\""));
+    let (_, body, _) = get(&app, "/about").await;
+    assert!(body.contains("<h1 id=\"about\">사이트 소개</h1>") && body.contains("한국은행 경제통계시스템"));
     let (status, body, _) = get(&app, "/projects/public-holidays/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("연차 꿀팁") && body.contains("대체공휴일(설날)") && body.contains("href=\"/tools/calculators/\""));
@@ -501,6 +515,7 @@ async fn site_end_to_end() {
         "/tools/originals/<",
         "/projects/public-holidays/<",
         "/projects/year-end-tax-calculator/<",
+        "/projects/car-tax-calculator/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }

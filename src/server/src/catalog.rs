@@ -46,7 +46,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "calculators",
         title: "계산기",
-        description: "연봉 실수령액, 실업급여, 연말정산 환급액, 취득세, 중개수수료, 대출 이자, 중도상환수수료, 전월세 전환, 부가세, 퇴직금, 주휴수당, 적금 이자, 만 나이, 평수, 퍼센트, BMI 계산을 바로 할 수 있는 무료 계산기 모음입니다.",
+        description: "연봉 실수령액, 실업급여, 연말정산 환급액, 자동차세 연납, 취득세, 중개수수료, 대출 이자, 중도상환수수료, 전월세 전환, 부가세, 퇴직금, 시급·주휴수당, 적금 이자, 만 나이, 평수, 퍼센트, BMI 계산을 바로 할 수 있는 무료 계산기 모음입니다.",
         tools: &[
             popular(tool("date_calculator", "날짜 계산기", "D-day, 근속일수, 만 나이", "디데이 d-day 날짜 일수 근속 만나이 나이 기념일")),
             popular(tool("loan_calculator", "대출 이자 계산기", "월 상환금과 총 이자", "대출 이자 원리금 균등 상환 주택담보 신용대출")),
@@ -61,9 +61,9 @@ pub static CATEGORIES: &[ToolCategory] = &[
             new(tool("bmi_calculator", "BMI 계산기", "체질량지수와 비만도", "bmi 체질량지수 비만도 키 몸무게")),
             new(tool(
                 "hourly_wage_calculator",
-                "주휴수당 계산기",
-                "최저시급, 알바 월급",
-                "주휴수당 최저임금 최저시급 시급 알바 월급 주급 2027",
+                "시급 계산기",
+                "주휴수당, 월급·연봉 환산",
+                "시급 계산기 시급계산 주휴수당 최저임금 최저시급 알바 월급 연봉 시급 환산 주급 2027",
             )),
             new(tool("severance_calculator", "퇴직금 계산기", "평균임금과 퇴직금", "퇴직금 평균임금 재직일수 퇴직 계산")),
             new(tool(
@@ -101,6 +101,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "취득세 계산기",
                 "아파트·주택 취득세, 다주택 중과",
                 "취득세 아파트 주택 부동산 취등록세 지방교육세 농어촌특별세 생애최초 감면 다주택 중과 오피스텔",
+            )),
+            new(tool(
+                "car_tax_calculator",
+                "자동차세 계산기",
+                "연납 할인, 배기량별 세액",
+                "자동차세 연납 할인 1월 연납 신청 배기량 cc 차령 경감 지방교육세 전기차 경차 위택스 이택스 2027",
             )),
             new(tool(
                 "brokerage_fee_calculator",
@@ -371,6 +377,7 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("loan_calculator", &["mortgage_rates", "credit_loan_rates", "prepayment_fee_calculator", "interest_rates"]),
     ("prepayment_fee_calculator", &["loan_calculator", "mortgage_rates", "credit_loan_rates"]),
     ("savings_calculator", &["deposit_rates", "savings_rates", "interest_rates"]),
+    ("car_tax_calculator", &["acquisition_tax_calculator", "oil_price", "loan_calculator", "public_holidays"]),
     ("acquisition_tax_calculator", &["brokerage_fee_calculator", "mortgage_rates", "pyeong_calculator", "loan_calculator"]),
     ("brokerage_fee_calculator", &["acquisition_tax_calculator", "rent_conversion_calculator", "jeonse_loan_rates"]),
     ("rent_conversion_calculator", &["jeonse_loan_rates", "interest_rates", "brokerage_fee_calculator"]),

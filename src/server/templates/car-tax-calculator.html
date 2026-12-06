@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}자동차세 계산기 - 2027 연납 할인, 배기량별 자동차세{% endblock title %}
+{% block meta %}
+<meta name="description" content="배기량과 최초 등록 연도를 넣으면 자동차세와 지방교육세, 차령 경감, 1월·3월·6월·9월 연납 할인 금액을 계산합니다. 2027년 1월 연납은 1월 16일부터 2월 1일까지입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("자동차세 계산기", "배기량과 최초 등록 연도로 자동차세, 지방교육세, 차령 경감과 연납 할인 금액을 계산합니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+
+{% block content %}
+<h1>자동차세 계산기 (연납 할인)</h1>
+<p>배기량과 차를 처음 등록한 연도로 올해 자동차세와 지방교육세, 그리고 1월에 1년 치를 미리 내면 얼마가 줄어드는지 계산합니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="자동차세 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field">차 종류
+      <select id="car-kind">
+        <option value="private">승용차 (자가용, 휘발유·경유·LPG·하이브리드)</option>
+        <option value="ev">전기차·수소차 (자가용)</option>
+        <option value="business">승용차 (영업용, 택시·렌터카)</option>
+        <option value="ev-business">전기차·수소차 (영업용)</option>
+      </select>
+    </label>
+    <label class="everyday-field" id="car-cc-field">배기량 (cc)
+      <input id="car-cc" type="number" min="1" max="20000" step="1" value="1999" inputmode="numeric">
+    </label>
+    <label class="everyday-field">과세 연도
+      <select id="car-tax-year">
+        <option value="2026">2026년</option>
+        <option value="2027">2027년</option>
+      </select>
+    </label>
+    <label class="everyday-field">최초 등록 연도 (자동차등록증)
+      <input id="car-reg-year" type="number" min="1950" max="2100" step="1" value="2022" inputmode="numeric">
+    </label>
+    <label class="everyday-field">최초 등록 시기
+      <select id="car-reg-half">
+        <option value="1">1~6월 (상반기)</option>
+        <option value="2">7~12월 (하반기)</option>
+      </select>
+    </label>
+  </div>
+
+  <p id="car-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>기본 연세액 (경감 전)</dt><dd id="car-base">-</dd></div>
+    <div><dt>차령과 경감률</dt><dd id="car-age">-</dd></div>
+    <div><dt>자동차세 (1년)</dt><dd id="car-annual">-</dd></div>
+    <div><dt>지방교육세 (자동차세의 30%)</dt><dd id="car-education">-</dd></div>
+    <div class="result-strong"><dt>1년 합계 (6월·12월 나눠 낼 때)</dt><dd id="car-total">-</dd></div>
+    <div><dt>6월 고지서 (1기분)</dt><dd id="car-h1">-</dd></div>
+    <div><dt>12월 고지서 (2기분)</dt><dd id="car-h2">-</dd></div>
+  </dl>
+  <table class="data-table">
+    <caption>연납하면 1년에 내는 금액</caption>
+    <thead><tr><th scope="col">언제 내나</th><th scope="col" class="num">1년 합계</th><th scope="col" class="num">아끼는 금액</th></tr></thead>
+    <tbody id="car-plans"></tbody>
+  </table>
+</section>
+
+<p class="everyday-note">지방세법 표준세율과 연납 공제율 5%로 계산한 추정치입니다. 원 단위는 기분별로 10원 미만을 버립니다. 승합·화물차, 장애인·국가유공자 감면, 지자체 조례 세율은 반영하지 않으므로 정확한 금액은 위택스(서울은 이택스) 고지서로 확인하세요. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">2027년 자동차세 연납 일정</h2>
+  <table class="data-table">
+    <thead><tr><th>신청·납부 기간</th><th>내는 세금</th><th class="num">연세액 대비 할인</th></tr></thead>
+    <tbody>
+      <tr><td><strong>1월 16일 ~ 2월 1일</strong> (1월 31일이 일요일)</td><td>1년 치 전부</td><td class="num">약 4.58%</td></tr>
+      <tr><td>3월 16일 ~ 31일</td><td>1년 치 전부</td><td class="num">약 3.77%</td></tr>
+      <tr><td>6월 16일 ~ 30일</td><td>1기분 + 2기분 미리</td><td class="num">약 2.5%</td></tr>
+      <tr><td>9월 16일 ~ 30일</td><td>2기분 미리</td><td class="num">약 1.25%</td></tr>
+    </tbody>
+  </table>
+  <p>연납 공제액은 <strong>미리 낸 기간의 세액 × 5%</strong>입니다. 1월에 내면 2월 1일부터 12월 31일까지 334일분(334 ÷ 365 × 5% = 4.58%)이 줄어들고, 지방교육세도 줄어든 자동차세의 30%로 함께 줄어듭니다. 신청은 위택스, 서울은 이택스, 지자체 ARS나 구청 세무과에서 할 수 있고, 한 번 연납한 차는 다음 해 1월에 연납 고지서가 자동으로 나옵니다.</p>
+
+  <h2>배기량별 자동차세 (자가용 승용차, 2027년)</h2>
+  <table class="data-table">
+    <thead><tr><th>배기량 (차급 예)</th><th class="num">1년 합계</th><th class="num">6월·12월 각각</th><th class="num">1월 연납</th><th class="num">아끼는 금액</th></tr></thead>
+    <tbody>
+      <tr><td>998cc (경차)</td><td class="num">103,780원</td><td class="num">51,890원</td><td class="num">99,030원</td><td class="num">4,750원</td></tr>
+      <tr><td>1,353cc (소형 1.4L)</td><td class="num">246,240원</td><td class="num">123,120원</td><td class="num">234,970원</td><td class="num">11,270원</td></tr>
+      <tr><td>1,598cc (준중형 1.6L)</td><td class="num">290,820원</td><td class="num">145,410원</td><td class="num">277,520원</td><td class="num">13,300원</td></tr>
+      <tr><td>1,999cc (중형 2.0L)</td><td class="num">519,740원</td><td class="num">259,870원</td><td class="num">495,950원</td><td class="num">23,790원</td></tr>
+      <tr><td>2,497cc (준대형 2.5L)</td><td class="num">649,220원</td><td class="num">324,610원</td><td class="num">619,510원</td><td class="num">29,710원</td></tr>
+      <tr><td>3,342cc (대형 3.3L)</td><td class="num">868,920원</td><td class="num">434,460원</td><td class="num">829,150원</td><td class="num">39,770원</td></tr>
+      <tr><td>3,778cc (대형 3.8L)</td><td class="num">982,280원</td><td class="num">491,140원</td><td class="num">937,320원</td><td class="num">44,960원</td></tr>
+      <tr><td>전기차·수소차</td><td class="num">130,000원</td><td class="num">65,000원</td><td class="num">124,040원</td><td class="num">5,960원</td></tr>
+    </tbody>
+  </table>
+  <p>차령 경감을 받기 전(등록 2년 차까지) 금액이며 지방교육세를 포함합니다. 자가용 승용차의 cc당 세액은 1,000cc 이하 80원, 1,600cc 이하 140원, 1,600cc 초과 200원이고, 영업용은 18~24원입니다.</p>
+
+  <h2>차령 경감: 오래된 차는 얼마나 줄어드나</h2>
+  <p>배기량으로 세금을 매기는 자가용 승용차는 <strong>차령 3년 차부터 해마다 5%씩, 12년 차 이상은 50%</strong>까지 줄어듭니다. 차령은 과세 연도 − 최초 등록 연도 + 1이고, 7~12월에 처음 등록한 차는 6월분(1기분)만 한 해 늦게 계산합니다. 1,999cc 차를 예로 들면 다음과 같습니다.</p>
+  <table class="data-table">
+    <thead><tr><th>최초 등록 (2027년 기준 차령)</th><th class="num">경감률</th><th class="num">1년 합계</th><th class="num">1월 연납</th></tr></thead>
+    <tbody>
+      <tr><td>2026년 이후 (1~2년 차)</td><td class="num">0%</td><td class="num">519,740원</td><td class="num">495,950원</td></tr>
+      <tr><td>2025년 (3년 차)</td><td class="num">5%</td><td class="num">493,740원</td><td class="num">471,140원</td></tr>
+      <tr><td>2023년 (5년 차)</td><td class="num">15%</td><td class="num">441,760원</td><td class="num">421,550원</td></tr>
+      <tr><td>2020년 (8년 차)</td><td class="num">30%</td><td class="num">363,800원</td><td class="num">347,160원</td></tr>
+      <tr><td>2016년 이전 (12년 차 이상)</td><td class="num">50%</td><td class="num">259,860원</td><td class="num">247,970원</td></tr>
+    </tbody>
+  </table>
+  <p>함께 쓰면 좋은 도구: <a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>, <a href="{{ url('oil_price') }}">국제유가와 기름값</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>, <a href="{{ url('public_holidays') }}">2027 공휴일 달력</a></p>
+</section>
+{{ faq([
+  {"q": "2027년 자동차세 1월 연납은 언제 신청하나요?", "a": "2027년 1월 16일부터 1월 31일까지가 원래 기간인데, 1월 31일이 일요일이라 2월 1일(월)까지 낼 수 있습니다. 위택스(서울은 이택스)에서 차량을 조회해 연납 신청과 납부를 함께 하면 됩니다."},
+  {"q": "1월에 연납하면 얼마나 아끼나요?", "a": "1년 치 세액의 약 4.58%입니다. 2,000cc 미만(1,999cc) 새 차는 1년 519,740원을 495,950원에 내서 23,790원을 아낍니다. 이미 1월을 놓쳤다면 3월(약 3.77%), 6월(약 2.5%), 9월(약 1.25%)에도 연납할 수 있습니다."},
+  {"q": "연납하고 차를 팔면 세금을 돌려받나요?", "a": "네. 차를 팔거나 폐차해 이전·말소 등록을 하면 남은 기간의 자동차세를 일할 계산해 돌려받습니다. 새 주인은 그날부터 자기 몫을 냅니다. 환급은 보통 지자체가 안내하고, 위택스에서 환급 신청을 할 수도 있습니다."},
+  {"q": "전기차 자동차세는 얼마인가요?", "a": "전기차·수소차 같은 그 밖의 승용자동차는 배기량과 상관없이 자가용 연 10만 원에 지방교육세 3만 원을 더해 13만 원입니다. 영업용은 연 2만 원입니다. 배기량 과세가 아니어서 차령 경감은 없습니다."},
+  {"q": "경차도 자동차세를 내나요?", "a": "냅니다. 1,000cc 이하는 cc당 80원이라 998cc 경차는 지방교육세를 포함해 1년 약 10만 3천 원입니다. 자동차세가 1년 10만 원 이하이면 지자체에 따라 6월에 1년 치를 한 번에 고지하기도 합니다."}
+]) }}
+<script src="{{ static('projects/js/car-tax-calculator.js') }}"></script>
+{% endblock %}

@@ -6,33 +6,22 @@
 
 {% block content %}
 
-
-
-<h1 id="contact">Contact</h1>
+<h1 id="contact">문의</h1>
 <hr>
 <section class="component">
-  <h3 id="info">Info</h3>
-  <div>
-    <div class="field-row-stacked" style="width: 400px">
-      <label for="email">Email</label>
-      <input id="email" type="email" placeholder="Email"/>
-    </div>
-    <div class="field-row-stacked" style="width: 400px">
-      <label for="subject">Subject</label>
-      <input id="subject" type="text" placeholder="Subject"/>
-    </div>
-    <div class="field-row-stacked" style="width: 400px">
-      <label for="message">Message</label>
-      <textarea id="message" rows="8" placeholder="Enter your message"></textarea>
-    </div>
-    <br>
-    <button disabled type="submit" href="mailto:decibel@kakao.com">Send</button>
-
-    <p>
-      <li><a href="mailto:decibel@kakao.com">decibel@kakao.com</a></li>
-      <li>Yongsan-gu, Seoul, Republic of Korea</li>
-    </p>
-  </div>
+  <p>계산 결과가 이상하거나, 바뀐 세율·요율이 반영되지 않았거나, 있었으면 하는 계산기가 있다면 이메일로 알려 주세요.
+    어떤 페이지에서 어떤 값을 넣었는지 함께 적어 주시면 더 빨리 확인할 수 있습니다.</p>
+  <ul>
+    <li>이메일: <a href="mailto:decibel@kakao.com?subject=%5BUnlucky%20Strike%5D%20%EB%AC%B8%EC%9D%98">decibel@kakao.com</a></li>
+    <li>주소: 서울특별시 용산구</li>
+  </ul>
+  <h2 id="kinds">이런 문의를 받습니다</h2>
+  <ul>
+    <li>계산 오류, 오래된 기준(세율·최저임금·요율) 제보</li>
+    <li>새 계산기나 도구 제안</li>
+    <li>데이터 출처, 광고·제휴 문의</li>
+  </ul>
+  <p>보내 주신 이메일 주소와 내용은 답변에만 쓰며, 자세한 처리 방식은 <a href="{{ url('home_privacy') }}">개인정보처리방침</a>에 있습니다.</p>
 </section>
 
 {% endblock %}

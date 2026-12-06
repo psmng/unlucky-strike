@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 
-{% block title %}주휴수당 계산기 - 2027 최저시급, 알바 월급 계산{% endblock title %}
+{% block title %}시급 계산기 - 2027 최저시급, 주휴수당, 월급·연봉 환산{% endblock title %}
 {% block meta %}
-<meta name="description" content="시급과 주 근무시간을 넣으면 주휴수당, 주급, 월급을 계산하는 무료 주휴수당 계산기입니다. 2026년 최저시급 10,320원과 2027년 10,700원을 반영했습니다.">
+<meta name="description" content="시급과 주 근무시간으로 주휴수당, 주급, 월급, 연봉을 계산하고, 월급·연봉을 시급으로 바꿔 최저임금 위반인지 확인합니다. 2026년 최저시급 10,320원과 2027년 10,700원을 반영했습니다.">
 {% endblock meta %}
-{% block structured_data %}{{ webapp_jsonld("주휴수당 계산기", "시급과 주 근무시간을 넣으면 주휴수당, 주급, 월급을 계산하는 무료 주휴수당 계산기입니다. 2026년 최저시급 10,320원과 2027년 10,700원을 반영했습니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block structured_data %}{{ webapp_jsonld("시급 계산기", "시급과 주 근무시간으로 주휴수당, 주급, 월급, 연봉을 계산하고 월급·연봉을 시급으로 환산합니다. 2026년 최저시급 10,320원과 2027년 10,700원을 반영했습니다.", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
 
 {% block content %}
-<h1>주휴수당 계산기</h1>
-<p>시급과 일주일 근무시간으로 주휴수당, 주급, 월급을 계산하고 최저임금 이상인지 확인합니다.</p>
+<h1>시급 계산기 (주휴수당 포함)</h1>
+<p>시급과 일주일 근무시간으로 주휴수당, 주급, 월급, 연봉을 계산하고 최저임금 이상인지 확인합니다. 아래에서는 월급이나 연봉을 시급으로 바꿔 볼 수 있습니다.</p>
 
 <section class="everyday-calculator wide-calculator" aria-label="주휴수당과 월급 계산">
   <div class="everyday-fields">
@@ -34,20 +34,61 @@
     <div><dt>주급 (주휴수당 포함)</dt><dd id="hourly-weekly">-</dd></div>
     <div><dt>월 유급시간</dt><dd id="hourly-month-hours">-</dd></div>
     <div class="result-strong"><dt>예상 월급 (세전)</dt><dd id="hourly-monthly">-</dd></div>
+    <div><dt>예상 연봉 (월급 × 12)</dt><dd id="hourly-annual">-</dd></div>
   </dl>
   <p id="hourly-check" class="loan-detail" aria-live="polite"></p>
 </section>
 
-<p class="everyday-note">한 달을 평균 4.345주(365 ÷ 7 ÷ 12)로 보고 계산한 세전 금액입니다. 주 40시간을 넘는 시간은 통상임금의 1.5배로 계산합니다. 입력값은 저장되지 않습니다.</p>
+<section class="everyday-calculator wide-calculator" aria-labelledby="reverse-title">
+  <h2 id="reverse-title">월급·연봉을 시급으로 환산</h2>
+  <div class="everyday-fields">
+    <label class="everyday-field">금액 종류
+      <select id="reverse-kind">
+        <option value="month">월급 (세전)</option>
+        <option value="year">연봉 (세전, 퇴직금 별도)</option>
+      </select>
+    </label>
+    <label class="everyday-field">금액 (원)
+      <input id="reverse-amount" type="number" min="1" step="any" value="2500000" inputmode="numeric">
+    </label>
+    <label class="everyday-field">1주 근무시간 (휴게시간 제외)
+      <input id="reverse-hours" type="number" min="15" max="40" step="any" value="40" inputmode="decimal">
+    </label>
+  </div>
+  <p id="reverse-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>월 유급시간 (주휴 포함)</dt><dd id="reverse-month-hours">-</dd></div>
+    <div class="result-strong"><dt>시급</dt><dd id="reverse-wage">-</dd></div>
+  </dl>
+  <p id="reverse-check" class="loan-detail" aria-live="polite"></p>
+</section>
+
+<p class="everyday-note">한 달을 평균 4.345주(365 ÷ 7 ÷ 12)로 보고 계산한 세전 금액입니다. 연장근로·상여금·식대 같은 수당은 빼고 기본급만 넣어야 최저임금 비교가 정확합니다. 주 40시간을 넘는 시간은 통상임금의 1.5배로 계산합니다. 입력값은 저장되지 않습니다.</p>
 
 {% from "_tool_guide.html" import faq %}
 <section class="tool-guide" aria-labelledby="guide-title">
-  <h2 id="guide-title">주휴수당 계산기 사용법</h2>
+  <h2 id="guide-title">시급 계산기 사용법</h2>
   <ol>
     <li><strong>기준 연도</strong>를 고르면 그해 최저시급이 시급 칸에 들어갑니다. 실제 시급이 다르면 직접 고쳐 넣으세요.</li>
     <li>일주일 동안 일하기로 정한 <strong>근무시간</strong>을 넣습니다. 쉬는 시간(휴게시간)은 빼고 셉니다. 하루 5시간씩 주 4일이면 20시간입니다.</li>
-    <li>주휴수당, 주급, 한 달 예상 월급이 바로 나오고, 입력한 시급이 그해 최저임금 이상인지도 알려 줍니다.</li>
+    <li>주휴수당, 주급, 한 달 예상 월급과 연봉이 바로 나오고, 입력한 시급이 그해 최저임금 이상인지도 알려 줍니다.</li>
+    <li>월급이나 연봉을 받는다면 <strong>월급·연봉을 시급으로 환산</strong>에 금액을 넣어 내 시급이 얼마인지 확인합니다.</li>
   </ol>
+
+  <h2>시급별 월급·연봉 (주 40시간, 월 209시간)</h2>
+  <table class="data-table">
+    <thead><tr><th>시급</th><th class="num">월급 (세전)</th><th class="num">연봉 (세전)</th></tr></thead>
+    <tbody>
+      <tr><td>10,320원 (2026 최저)</td><td class="num">2,156,880원</td><td class="num">25,882,560원</td></tr>
+      <tr><td>10,700원 (2027 최저)</td><td class="num">2,236,300원</td><td class="num">26,835,600원</td></tr>
+      <tr><td>11,000원</td><td class="num">2,299,000원</td><td class="num">27,588,000원</td></tr>
+      <tr><td>12,000원</td><td class="num">2,508,000원</td><td class="num">30,096,000원</td></tr>
+      <tr><td>13,000원</td><td class="num">2,717,000원</td><td class="num">32,604,000원</td></tr>
+      <tr><td>15,000원</td><td class="num">3,135,000원</td><td class="num">37,620,000원</td></tr>
+      <tr><td>20,000원</td><td class="num">4,180,000원</td><td class="num">50,160,000원</td></tr>
+    </tbody>
+  </table>
+  <p>반대로 월급을 시급으로 바꿀 때는 <strong>월급 ÷ 209</strong>입니다. 월급 250만 원은 시급 약 11,962원, 300만 원은 약 14,354원입니다. 세금을 뗀 실수령액은 <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a>에서 확인하세요.</p>
 
   <h2>주휴수당 계산법</h2>
   <p>주휴수당은 일주일 동안 정해진 근무일을 모두 나온 근로자에게 주는 하루치 유급휴일 임금입니다. <strong>1주 근무시간이 15시간 이상</strong>이면 받을 수 있고, 금액은 다음과 같습니다.</p>
@@ -69,6 +110,7 @@
   <p>함께 쓰면 좋은 도구: <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a>, <a href="{{ url('severance_calculator') }}">퇴직금 계산기</a>, <a href="{{ url('date_calculator') }}">날짜 계산기</a></p>
 </section>
 {{ faq([
+  {"q": "월급 200만 원이면 시급이 얼마인가요?", "a": "주 40시간 근무라면 월 유급시간 209시간으로 나눠 시급 약 9,569원입니다. 2026년 최저시급 10,320원, 2027년 10,700원보다 낮으므로 식대 같은 수당을 빼고 기본급만 200만 원이라면 최저임금 위반입니다. 2027년 기준 주 40시간 최저 월급은 2,236,300원입니다."},
   {"q": "주휴수당은 누가 받을 수 있나요?", "a": "1주 소정근로시간이 15시간 이상이고, 그 주에 정해진 근무일을 모두 출근한 근로자는 아르바이트, 계약직 구분 없이 받을 수 있습니다. 상시 근로자 5인 미만 사업장도 주휴수당은 지급해야 합니다."},
   {"q": "주 15시간 미만으로 일하면 주휴수당이 없나요?", "a": "네. 4주 평균 1주 소정근로시간이 15시간 미만인 초단시간 근로자는 주휴수당, 연차휴가, 퇴직금 규정이 적용되지 않습니다. 주 14시간 근무라면 근무한 시간만큼의 시급만 받습니다."},
   {"q": "2027년 최저시급으로 주 40시간 일하면 월급이 얼마인가요?", "a": "시급 10,700원에 월 209시간(주휴 포함)을 곱한 2,236,300원입니다. 4대보험과 소득세를 떼기 전 세전 금액이므로, 실제 통장에 들어오는 금액은 연봉 실수령액 계산기로 확인하세요."},
