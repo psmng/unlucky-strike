@@ -109,13 +109,13 @@
       {% block content %}
       {% endblock %}
       {% block content_ad %}
-      {% with ad_class="ad-content" %}{% include "ad_unit.html" %}{% endwith %}
+      {% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
       {% endblock content_ad %}
     </main>
 
     {% block sidebar %}
     <aside class="site-side" aria-label="사이드바">
-      {% with ad_class="ad-side" %}{% include "ad_unit.html" %}{% endwith %}
+      {% with ad_class="ad-side", ad_place="side" %}{% include "ad_unit.html" %}{% endwith %}
       {% if related_tools %}
       <section class="box">
         <h2>관련 도구</h2>
@@ -142,7 +142,7 @@
       {% endif %}
       {% endblock sidebar_extra %}
       <div class="side-sticky">
-        {% with ad_class="ad-side-tall" %}{% include "ad_unit.html" %}{% endwith %}
+        {% with ad_class="ad-side-tall", ad_place="side_tall" %}{% include "ad_unit.html" %}{% endwith %}
       </div>
     </aside>
     {% endblock sidebar %}

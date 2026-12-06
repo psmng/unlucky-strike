@@ -79,6 +79,7 @@ async fn site_end_to_end() {
         assert_eq!(body.matches("gtag/js?id=G-Q1ZMP076V4").count(), 1, "{path}");
         assert!(body.contains("ca-pub-9643916358036281"), "{path}");
         assert!(body.contains("naver-site-verification"), "{path}");
+        assert!(body.contains("data-ad-slot=\"9805113227\""), "{path}");
     }
 
     // Every indexable /projects/ route (the sitemap list) renders.
@@ -176,7 +177,9 @@ async fn site_end_to_end() {
     assert_eq!(get(&app, "/tools/nope/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/blog/999").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/blog/?page=9").await.0, StatusCode::NOT_FOUND);
-    assert_eq!(get(&app, "/projects/nope").await.0, StatusCode::NOT_FOUND);
+    let (status, body, _) = get(&app, "/projects/nope").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(body.contains("<html lang=\"ko\">"), "404 page renders");
 
     // API JSON.
     let (status, body, _) = get(&app, "/projects/api/system-monitoring/").await;

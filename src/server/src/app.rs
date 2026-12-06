@@ -153,6 +153,7 @@ async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
     }
     ctx.insert("site_url".into(), Value::from(site_url));
     ctx.insert("canonical_url".into(), Value::from(canonical));
+    ctx.insert("ad_slots".into(), Value::from(Serde(&app.config.ad_slots)));
     ctx.insert(
         "request".into(),
         Value::from(Serde(serde_json::json!({

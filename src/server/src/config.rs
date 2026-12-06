@@ -3,6 +3,7 @@
 //! Variable names match the old Django `.env.prod` file (SQL_*, SECRET_KEY,
 //! DART_API_KEY, ...) so the production env file keeps working unchanged.
 
+use std::collections::BTreeMap;
 use std::env;
 use std::path::PathBuf;
 
@@ -24,6 +25,36 @@ pub struct Config {
     pub fred_api_key: String,
     pub discord_webhook_url: String,
     pub vmstat_log: PathBuf,
+    /// AdSense ad unit (data-ad-slot) per placement, see [`AD_PLACEMENTS`].
+    pub ad_slots: BTreeMap<String, String>,
+}
+
+/// The AdSense unit used where no placement-specific unit is configured.
+pub const DEFAULT_AD_SLOT: &str = "9805113227";
+
+/// Ad placements in the templates (`ad_place` passed to `ad_unit.html`) and the
+/// environment variable that holds each placement's AdSense ad unit id.
+pub const AD_PLACEMENTS: &[(&str, &str)] = &[
+    ("content", "ADSENSE_SLOT_CONTENT"),
+    ("side", "ADSENSE_SLOT_SIDE"),
+    ("side_tall", "ADSENSE_SLOT_SIDE_TALL"),
+    ("blog", "ADSENSE_SLOT_BLOG"),
+    ("home_content", "ADSENSE_SLOT_HOME_CONTENT"),
+    ("home_side", "ADSENSE_SLOT_HOME_SIDE"),
+];
+
+/// Ad unit per placement: the placement's variable, else `ADSENSE_SLOT_DEFAULT`,
+/// else [`DEFAULT_AD_SLOT`]. Values that are not plain digits are ignored.
+pub fn ad_slots_from(get: impl Fn(&str) -> String) -> BTreeMap<String, String> {
+    let valid = |v: String| {
+        let v = v.trim().to_string();
+        (!v.is_empty() && v.chars().all(|c| c.is_ascii_digit())).then_some(v)
+    };
+    let default = valid(get("ADSENSE_SLOT_DEFAULT")).unwrap_or_else(|| DEFAULT_AD_SLOT.to_string());
+    let mut slots: BTreeMap<String, String> =
+        AD_PLACEMENTS.iter().map(|(place, var)| (place.to_string(), valid(get(var)).unwrap_or_else(|| default.clone()))).collect();
+    slots.insert("default".to_string(), default);
+    slots
 }
 
 fn var(name: &str) -> String {
@@ -69,6 +100,29 @@ impl Config {
             fred_api_key: var("FRED_API_KEY"),
             discord_webhook_url: var("DISCORD_WEBHOOK_URL"),
             vmstat_log: PathBuf::from(var_or("VMSTAT_LOG", "/JLOG/vmstat.log")),
+            ad_slots: ad_slots_from(var),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ad_slots_fall_back_to_default() {
+        let slots = ad_slots_from(|_| String::new());
+        assert!(AD_PLACEMENTS.iter().all(|(place, _)| slots[*place] == DEFAULT_AD_SLOT));
+        assert_eq!(slots["default"], DEFAULT_AD_SLOT);
+
+        let slots = ad_slots_from(|name| match name {
+            "ADSENSE_SLOT_DEFAULT" => "111".into(),
+            "ADSENSE_SLOT_SIDE" => " 222 ".into(),
+            "ADSENSE_SLOT_CONTENT" => "12ab".into(),
+            _ => String::new(),
+        });
+        assert_eq!(slots["side"], "222");
+        assert_eq!(slots["content"], "111", "invalid value ignored");
+        assert_eq!(slots["home_side"], "111");
     }
 }
