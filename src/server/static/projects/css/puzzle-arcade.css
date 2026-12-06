@@ -171,17 +171,19 @@
 }
 
 .solitaire-board {
+  --card-w: 78px;
+  --card-h: 104px;
   display: grid;
-  grid-template-columns: repeat(7, 78px);
-  grid-template-rows: 104px auto;
+  grid-template-columns: repeat(7, var(--card-w));
+  grid-template-rows: var(--card-h) auto;
   gap: 8px;
   min-width: 590px;
   min-height: 420px;
 }
 
 .solitaire-card {
-  width: 78px;
-  height: 104px;
+  width: var(--card-w);
+  height: var(--card-h);
   padding: 4px;
   font-size: 18px;
   line-height: 1.1;
@@ -205,6 +207,21 @@
 
 .solitaire-card.is-red {
   color: #b00020;
+}
+
+@media (max-width: 40rem) {
+  .solitaire-board {
+    --card-w: calc((100vw - 80px) / 7);
+    --card-h: calc(var(--card-w) * 1.33);
+    --card-peek: 18px;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .solitaire-card {
+    padding: 2px;
+    font-size: 12px;
+  }
 }
 
 @media (max-width: 32rem) {

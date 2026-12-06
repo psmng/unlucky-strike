@@ -2,7 +2,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   margin: 12px 0 18px;
   padding-bottom: 14px;
   border-bottom: 1px solid #c7c7c7;
@@ -13,7 +13,7 @@
   padding: 0;
   border: 0;
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 32px;
+  font-size: 20px;
 }
 
 .project-header p {
@@ -137,8 +137,8 @@
 }
 
 .project-empty {
-  margin: 20px 0;
-  padding: 24px;
+  margin: 12px 0;
+  padding: 14px;
   border: 1px dashed #aaa;
   color: #666;
   text-align: center;
