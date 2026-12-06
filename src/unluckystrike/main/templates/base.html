@@ -41,6 +41,15 @@
   <link rel="stylesheet" href="{% static 'css/style.css' %}">
   {% block page_head %}{% endblock page_head %}
 
+  <!-- Google Analytics 4 (gtag.js). Do not add the same ID as a GTM tag: it would double count. -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q1ZMP076V4"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-Q1ZMP076V4');
+  </script>
+
   <!-- Google AdSense-->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9643916358036281"
   crossorigin="anonymous"></script>

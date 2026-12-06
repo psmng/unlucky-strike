@@ -59,6 +59,7 @@ class SeoMetaTests(TestCase):
 
         self.assertNotIn("UA-122725080-3", html)
         self.assertIn("GTM-P82J5MW4", html)
+        self.assertEqual(html.count("gtag('config', 'G-Q1ZMP076V4')"), 1)
 
     def test_home_has_website_jsonld_and_links_to_tools(self):
         response = self.client.get(reverse("home_index"))

@@ -9,8 +9,8 @@ paths:
 - Google AdSense: `ca-pub-9643916358036281`, 슬롯 `9805113227` 하나. `ads.txt` 있음.
 - Google Tag Manager: `GTM-P82J5MW4`.
 - 구 Universal Analytics(`UA-122725080-3`) gtag 코드는 2026-12-06 제거했습니다(UA는 수집 종료).
-  GA4가 GTM 안에 설정되어 있는지는 **확인 필요**(공개 컨테이너에서는 `G-` 태그를 찾지 못함, GTM 콘솔에서 확인).
-  GA4 태그는 `base.html`에 gtag로 직접 넣지 말고 GTM에서 추가합니다.
+- GA4: `G-Q1ZMP076V4`, `base.html`에 gtag.js로 직접 연결(2026-12-06). GTM에 같은 ID의 GA4/Google 태그를
+  추가하면 중복 집계되므로 넣지 않습니다. `dataLayer.push` 이벤트를 GA4로 보내려면 GTM에서 GA4 이벤트 태그를 사용합니다.
 
 ## 규칙
 - 광고/분석 ID는 `base.html`에만 둡니다. 페이지마다 복사하지 않습니다.
