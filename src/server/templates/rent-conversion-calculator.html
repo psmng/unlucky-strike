@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}전월세 전환율 계산기 - 전세 월세 전환, 법정 전환율 상한{% endblock title %}
+{% block meta %}
+<meta name="description" content="전세를 월세로, 월세를 전세로 바꿀 때 보증금과 월세를 계산하고 실제 전환율을 구합니다. 한국은행 기준금리로 주택임대차보호법 법정 전환율 상한을 자동 계산합니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("전월세 전환율 계산기", "전세를 월세로, 월세를 전세로 바꿀 때 보증금과 월세를 계산하고 실제 전환율을 구합니다. 한국은행 기준금리로 주택임대차보호법 법정 전환율 상한을 자동 계산합니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>전월세 전환율 계산기</h1>
+<p>전세 보증금 일부를 월세로 바꾸거나 월세를 보증금으로 돌릴 때의 금액과 전환율을 계산합니다. 법정 상한은 기준금리로 자동 계산합니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="법정 전환율">
+  <div class="everyday-fields">
+    <label class="everyday-field" for="rc-base">한국은행 기준금리 (%)
+      <input id="rc-base" type="number" min="0" max="20" step="0.05" value="3.25" inputmode="decimal">
+    </label>
+    <label class="everyday-field" for="rc-type">임대 유형
+      <select id="rc-type">
+        <option value="house" selected>주택 (주택임대차보호법)</option>
+        <option value="store">상가 (상가건물임대차보호법)</option>
+      </select>
+    </label>
+    <label class="everyday-field" for="rc-rate">적용 전환율 (%)
+      <input id="rc-rate" type="number" min="0" max="20" step="0.01" inputmode="decimal">
+    </label>
+  </div>
+  <p id="rc-limit" class="loan-detail" aria-live="polite"></p>
+</section>
+
+<section class="everyday-grid" aria-label="전월세 전환 계산">
+  <article class="everyday-calculator">
+    <h3>전세 → 월세</h3>
+    <p>보증금을 낮추는 대신 받을 월세를 계산합니다.</p>
+    <div class="everyday-fields">
+      <label class="everyday-field" for="rc-jeonse">현재 보증금 (원)
+        <input id="rc-jeonse" type="number" min="0" step="1" value="300000000" inputmode="numeric">
+      </label>
+      <label class="everyday-field" for="rc-new-deposit">바꿀 보증금 (원)
+        <input id="rc-new-deposit" type="number" min="0" step="1" value="100000000" inputmode="numeric">
+      </label>
+    </div>
+    <output id="rc-to-monthly" class="everyday-result" aria-live="polite"></output>
+  </article>
+  <article class="everyday-calculator">
+    <h3>월세 → 전세</h3>
+    <p>월세를 보증금으로 돌리면 전세금이 얼마인지 계산합니다.</p>
+    <div class="everyday-fields">
+      <label class="everyday-field" for="rc-deposit">월세 보증금 (원)
+        <input id="rc-deposit" type="number" min="0" step="1" value="50000000" inputmode="numeric">
+      </label>
+      <label class="everyday-field" for="rc-monthly">월세 (원)
+        <input id="rc-monthly" type="number" min="0" step="1" value="1000000" inputmode="numeric">
+      </label>
+    </div>
+    <output id="rc-to-jeonse" class="everyday-result" aria-live="polite"></output>
+  </article>
+  <article class="everyday-calculator">
+    <h3>실제 전환율 구하기</h3>
+    <p>집주인이 제시한 조건의 전환율이 상한을 넘는지 봅니다.</p>
+    <div class="everyday-fields">
+      <label class="everyday-field" for="rc-a-jeonse">전세 보증금 (원)
+        <input id="rc-a-jeonse" type="number" min="0" step="1" value="300000000" inputmode="numeric">
+      </label>
+      <label class="everyday-field" for="rc-a-deposit">월세 보증금 (원)
+        <input id="rc-a-deposit" type="number" min="0" step="1" value="100000000" inputmode="numeric">
+      </label>
+      <label class="everyday-field" for="rc-a-monthly">월세 (원)
+        <input id="rc-a-monthly" type="number" min="0" step="1" value="900000" inputmode="numeric">
+      </label>
+    </div>
+    <output id="rc-actual" class="everyday-result" aria-live="polite"></output>
+  </article>
+</section>
+
+<p class="everyday-note">기준금리 기본값은 2026년 11월 26일 금융통화위원회 결정(연 3.25%)입니다. 금리가 바뀌면 직접 고쳐 넣으세요. 시세 전환율(시장에서 실제 쓰는 비율)은 지역과 주택에 따라 다르며, 법정 상한은 계약 기간 중이나 갱신 때 전환하는 경우에 적용됩니다. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">전월세 전환 공식</h2>
+  <table class="data-table">
+    <thead><tr><th>구하는 값</th><th>공식</th></tr></thead>
+    <tbody>
+      <tr><td>월세</td><td>(전세 보증금 − 월세 보증금) × 전환율 ÷ 12</td></tr>
+      <tr><td>전세 환산 보증금</td><td>월세 보증금 + 월세 × 12 ÷ 전환율</td></tr>
+      <tr><td>전환율</td><td>월세 × 12 ÷ (전세 보증금 − 월세 보증금) × 100</td></tr>
+    </tbody>
+  </table>
+  <p>예: 전세 3억 원 중 2억 원을 전환율 5.25%로 월세로 바꾸면 월세는 2억 × 5.25% ÷ 12 = 875,000원이고, 보증금 1억 원에 월세 875,000원이 됩니다.</p>
+
+  <h2>법정 전환율 상한</h2>
+  <table class="data-table">
+    <thead><tr><th>구분</th><th>상한</th><th>기준금리 3.25%일 때</th></tr></thead>
+    <tbody>
+      <tr><td>주택 (주택임대차보호법 제7조의2)</td><td>연 10%와 "기준금리 + 2%" 중 낮은 비율</td><td>5.25%</td></tr>
+      <tr><td>상가 (상가건물임대차보호법 제12조)</td><td>연 12%와 "기준금리 × 4.5배" 중 낮은 비율</td><td>12%</td></tr>
+    </tbody>
+  </table>
+  <p>계약 기간 중이나 계약을 갱신하면서 보증금 전부 또는 일부를 월세로 바꿀 때, 집주인은 상한을 넘는 월세를 받을 수 없습니다. 상한을 넘겨 낸 월세는 돌려 달라고 청구할 수 있습니다. 새로 계약하는 경우에는 상한이 적용되지 않으므로 지역 시세 전환율(한국부동산원 통계)을 참고하세요.</p>
+</section>
+{{ faq([
+  {"q": "전월세 전환율은 어떻게 계산하나요?", "a": "월세 × 12를 (전세 보증금 − 월세 보증금)으로 나눈 뒤 100을 곱합니다. 전세 3억 원을 보증금 1억 원, 월세 90만 원으로 바꾸면 1,080만 원 ÷ 2억 원 = 5.4%입니다."},
+  {"q": "지금 법정 전환율 상한은 몇 %인가요?", "a": "주택은 연 10%와 기준금리 + 2% 중 낮은 값입니다. 기준금리가 3.25%이면 상한은 5.25%입니다. 기준금리가 바뀌면 위 계산기에 새 금리를 넣으면 상한이 바로 바뀝니다."},
+  {"q": "새로 계약할 때도 법정 전환율이 적용되나요?", "a": "아니요. 법정 상한은 기존 계약 기간 중이나 갱신 때 보증금을 월세로 바꾸는 경우에 적용됩니다. 신규 계약은 당사자가 자유롭게 정하므로 주변 시세와 비교해 협상하세요."},
+  {"q": "전세와 월세 중 어느 쪽이 유리한가요?", "a": "전환율과 내 돈의 기회비용(예금 금리 또는 대출 금리)을 비교합니다. 전세자금대출 금리가 전환율보다 낮으면 전세가, 높으면 월세가 대체로 유리합니다. 월세는 요건을 갖추면 연말정산 월세 세액공제(15~17%)도 받을 수 있습니다."},
+  {"q": "상가 임대차의 전환율 상한은 얼마인가요?", "a": "연 12%와 기준금리의 4.5배 중 낮은 비율입니다. 기준금리 3.25%이면 4.5배가 14.625%라 상한은 12%입니다."}
+]) }}
+<script src="{{ static('projects/js/rent-conversion-calculator.js') }}"></script>
+{% endblock %}

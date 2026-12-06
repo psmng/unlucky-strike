@@ -46,7 +46,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "calculators",
         title: "계산기",
-        description: "연봉 실수령액, 대출 이자, 중도상환수수료, 부가세, 퇴직금, 주휴수당, 적금 이자, 만 나이, 평수, 퍼센트, BMI 계산을 바로 할 수 있는 무료 계산기 모음입니다.",
+        description: "연봉 실수령액, 연말정산 환급액, 대출 이자, 중도상환수수료, 전월세 전환, 부가세, 퇴직금, 주휴수당, 적금 이자, 만 나이, 평수, 퍼센트, BMI 계산을 바로 할 수 있는 무료 계산기 모음입니다.",
         tools: &[
             popular(tool("date_calculator", "날짜 계산기", "D-day, 근속일수, 만 나이", "디데이 d-day 날짜 일수 근속 만나이 나이 기념일")),
             popular(tool("loan_calculator", "대출 이자 계산기", "월 상환금과 총 이자", "대출 이자 원리금 균등 상환 주택담보 신용대출")),

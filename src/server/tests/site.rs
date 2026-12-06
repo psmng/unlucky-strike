@@ -125,6 +125,8 @@ async fn site_end_to_end() {
         "/projects/vat-calculator/",
         "/projects/pyeong-calculator/",
         "/projects/prepayment-fee-calculator/",
+        "/projects/year-end-tax-calculator/",
+        "/projects/rent-conversion-calculator/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");

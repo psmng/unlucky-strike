@@ -57,6 +57,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("vat_calculator", "projects/vat-calculator/"),
     ("pyeong_calculator", "projects/pyeong-calculator/"),
     ("prepayment_fee_calculator", "projects/prepayment-fee-calculator/"),
+    ("year_end_tax_calculator", "projects/year-end-tax-calculator/"),
+    ("rent_conversion_calculator", "projects/rent-conversion-calculator/"),
     ("lotto_number_generator", "projects/lotto-number-generator/"),
     ("webcam_test", "projects/webcam-test/"),
     ("project_detail", "projects/<project>"),

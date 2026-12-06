@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+
+{% block title %}연말정산 계산기 - 2026년 귀속 환급액 미리 계산{% endblock title %}
+{% block meta %}
+<meta name="description" content="총급여, 이미 낸 소득세, 카드 사용액, 연금저축, 월세, 의료비만 넣으면 2026년 귀속 연말정산 결정세액과 환급액(또는 추가 납부액)을 미리 계산하는 무료 연말정산 계산기입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("연말정산 계산기", "총급여, 이미 낸 소득세, 카드 사용액, 연금저축, 월세, 의료비만 넣으면 2026년 귀속 연말정산 결정세액과 환급액(또는 추가 납부액)을 미리 계산하는 무료 연말정산 계산기입니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">{% endblock page_head %}
+
+{% block content %}
+<h1>연말정산 계산기</h1>
+<p>2026년 1~12월 근로소득(2027년 1~2월 정산) 기준으로 결정세액과 환급액을 미리 계산합니다. 급여명세서나 홈택스 연말정산 간소화 자료의 금액을 넣으면 정확도가 올라갑니다.</p>
+
+<section id="yt-form" class="everyday-calculator wide-calculator" aria-label="연말정산 환급액 계산">
+  <h3>소득과 이미 낸 세금</h3>
+  <div class="everyday-fields">
+    <label class="everyday-field" for="yt-gross">총급여 (연, 비과세 제외, 원)
+      <input id="yt-gross" type="number" min="0" step="1" value="50000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-paid">기납부 소득세 (연, 지방소득세 제외, 원)
+      <input id="yt-paid" type="number" min="0" step="1" value="2600000" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-people">기본공제 인원 (본인 포함)
+      <input id="yt-people" type="number" min="1" max="20" step="1" value="1" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-kids">자녀세액공제 대상 자녀 수
+      <input id="yt-kids" type="number" min="0" max="10" step="1" value="0" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-card-kids">20세 이하 자녀 수 (카드 공제 한도용)
+      <input id="yt-card-kids" type="number" min="0" max="10" step="1" value="0" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-nps">국민연금 본인 부담 (연, 비우면 자동 추정)
+      <input id="yt-nps" type="number" min="0" step="1" inputmode="numeric" placeholder="자동">
+    </label>
+    <label class="everyday-field" for="yt-ins">건강·장기요양·고용보험 (연, 비우면 자동 추정)
+      <input id="yt-ins" type="number" min="0" step="1" inputmode="numeric" placeholder="자동">
+    </label>
+  </div>
+
+  <h3>카드 사용액 (1년)</h3>
+  <div class="everyday-fields">
+    <label class="everyday-field" for="yt-credit">신용카드 (원)
+      <input id="yt-credit" type="number" min="0" step="1" value="15000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-debit">체크카드·현금영수증 (원)
+      <input id="yt-debit" type="number" min="0" step="1" value="5000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-special">전통시장·대중교통 (원)
+      <input id="yt-special" type="number" min="0" step="1" value="1000000" inputmode="numeric">
+    </label>
+  </div>
+
+  <h3>세액공제 항목 (1년)</h3>
+  <div class="everyday-fields">
+    <label class="everyday-field" for="yt-pension-saving">연금저축·IRP 납입액 (원)
+      <input id="yt-pension-saving" type="number" min="0" step="1" value="0" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-rent">월세 지급액 (원)
+      <input id="yt-rent" type="number" min="0" step="1" value="0" inputmode="numeric">
+    </label>
+    <label class="everyday-check"><input id="yt-rent-ok" type="checkbox" checked> 무주택 세대주 등 월세 공제 요건 충족</label>
+    <label class="everyday-field" for="yt-medical">의료비 (원)
+      <input id="yt-medical" type="number" min="0" step="1" value="0" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-education">교육비 (원)
+      <input id="yt-education" type="number" min="0" step="1" value="0" inputmode="numeric">
+    </label>
+    <label class="everyday-field" for="yt-life">보장성 보험료 (원)
+      <input id="yt-life" type="number" min="0" step="1" value="0" inputmode="numeric">
+    </label>
+  </div>
+
+  <p id="yt-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>근로소득금액</dt><dd id="yt-income">-</dd></div>
+    <div><dt>4대보험 공제 (추정 포함)</dt><dd id="yt-auto">-</dd></div>
+    <div><dt>신용카드 등 소득공제</dt><dd id="yt-card">-</dd></div>
+    <div><dt>과세표준</dt><dd id="yt-base">-</dd></div>
+    <div><dt>산출세액</dt><dd id="yt-tax">-</dd></div>
+    <div><dt>세액공제 합계</dt><dd id="yt-credits">-</dd></div>
+    <div><dt>결정세액</dt><dd id="yt-decided">-</dd></div>
+    <div class="result-strong"><dt>예상 결과</dt><dd id="yt-result">-</dd></div>
+  </dl>
+  <p id="yt-result-detail" class="loan-detail"></p>
+</section>
+
+<p class="everyday-note">2026년 귀속 소득세법 기준의 간이 추정치입니다. 주택자금·청약저축 소득공제, 기부금, 중소기업 취업자 감면, 의료비·교육비의 대상자별 한도, 카드 사용 증가분 추가 공제 등은 반영하지 않았습니다. 정확한 금액은 국세청 홈택스 「연말정산 미리보기」와 회사 정산 결과로 확인하세요. 월급 실수령액은 <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a>에서 계산할 수 있습니다. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">연말정산 계산 순서</h2>
+  <ol>
+    <li><strong>근로소득금액</strong> = 총급여 − 근로소득공제(총급여 구간별, 최대 2,000만 원)</li>
+    <li><strong>과세표준</strong> = 근로소득금액 − 인적공제(1명당 150만 원) − 국민연금·건강·고용보험료 − 신용카드 등 소득공제</li>
+    <li><strong>산출세액</strong> = 과세표준 × 세율(6~45%) − 누진공제</li>
+    <li><strong>결정세액</strong> = 산출세액 − 근로소득세액공제 − 자녀·연금계좌·월세·의료비·교육비·보험료 세액공제</li>
+    <li><strong>환급액</strong> = 이미 낸 세금(기납부세액) − 결정세액. 음수면 추가로 냅니다. 지방소득세 10%가 함께 정산됩니다.</li>
+  </ol>
+
+  <h2>2026년 귀속 주요 공제 기준</h2>
+  <table class="data-table">
+    <thead><tr><th>항목</th><th>공제 방식</th></tr></thead>
+    <tbody>
+      <tr><td>신용카드 등</td><td>총급여 25% 넘게 쓴 금액에 신용카드 15%, 체크카드·현금영수증 30%, 전통시장·대중교통 40%. 기본 한도 300만 원(총급여 7천만 원 초과 250만 원), 20세 이하 자녀 1명당 50만 원(최대 100만 원) 늘어남</td></tr>
+      <tr><td>연금저축·IRP</td><td>합계 900만 원까지 15%(총급여 5,500만 원 초과 12%)</td></tr>
+      <tr><td>월세</td><td>총급여 8천만 원 이하 무주택 세대, 연 1,000만 원까지 15%(5,500만 원 이하 17%)</td></tr>
+      <tr><td>의료비</td><td>총급여 3%를 넘는 금액의 15%</td></tr>
+      <tr><td>교육비</td><td>15% (자녀는 초·중·고 1명당 300만 원, 대학생 900만 원 한도)</td></tr>
+      <tr><td>보장성 보험료</td><td>100만 원까지 12%</td></tr>
+      <tr><td>자녀세액공제</td><td>1명 25만 원, 2명 55만 원, 3명부터 1명당 40만 원 추가</td></tr>
+      <tr><td>표준세액공제</td><td>특별공제·월세 공제를 안 받으면 13만 원 (계산기가 유리한 쪽을 자동 선택)</td></tr>
+    </tbody>
+  </table>
+
+  <h2>근로소득세 세율</h2>
+  <table class="data-table">
+    <thead><tr><th>과세표준</th><th>세율</th><th>누진공제</th></tr></thead>
+    <tbody>
+      <tr><td>1,400만 원 이하</td><td>6%</td><td>-</td></tr>
+      <tr><td>1,400만 ~ 5,000만 원</td><td>15%</td><td>126만 원</td></tr>
+      <tr><td>5,000만 ~ 8,800만 원</td><td>24%</td><td>576만 원</td></tr>
+      <tr><td>8,800만 ~ 1억 5천만 원</td><td>35%</td><td>1,544만 원</td></tr>
+      <tr><td>1억 5천만 ~ 3억 원</td><td>38%</td><td>1,994만 원</td></tr>
+      <tr><td>3억 ~ 5억 원</td><td>40%</td><td>2,594만 원</td></tr>
+      <tr><td>5억 ~ 10억 원</td><td>42%</td><td>3,594만 원</td></tr>
+      <tr><td>10억 원 초과</td><td>45%</td><td>6,594만 원</td></tr>
+    </tbody>
+  </table>
+</section>
+{{ faq([
+  {"q": "기납부 소득세는 어디서 확인하나요?", "a": "매달 급여명세서의 '소득세'(지방소득세 제외)를 1년치 더한 금액입니다. 홈택스 연말정산 간소화 서비스의 '연말정산 미리보기'나 회사 급여 담당자에게서도 확인할 수 있습니다."},
+  {"q": "총급여는 연봉과 같은가요?", "a": "아닙니다. 총급여는 1년 동안 받은 급여와 상여에서 식대(월 20만 원까지) 같은 비과세 소득을 뺀 금액입니다. 원천징수영수증의 '총급여' 칸 금액을 쓰면 정확합니다."},
+  {"q": "신용카드와 체크카드 중 무엇을 써야 유리한가요?", "a": "총급여의 25%까지는 어느 수단이든 공제가 없으므로 혜택이 큰 신용카드를 쓰고, 25%를 넘는 금액은 공제율이 두 배인 체크카드·현금영수증(30%)을 쓰는 편이 유리합니다."},
+  {"q": "연금저축에 얼마를 넣으면 세금이 얼마나 줄어드나요?", "a": "연금저축과 IRP를 합쳐 900만 원까지 납입액의 15%(총급여 5,500만 원 초과 12%)를 세금에서 빼 줍니다. 900만 원을 넣으면 최대 135만 원이 줄고, 지방소득세까지 합치면 148만 5천 원입니다."},
+  {"q": "계산 결과와 실제 환급액이 다른 이유는?", "a": "이 계산기는 대표 공제만 반영한 추정치입니다. 주택자금 공제, 기부금, 부양가족별 의료비·교육비 한도, 중소기업 취업자 소득세 감면 등이 있으면 결과가 달라집니다. 최종 금액은 회사의 연말정산 결과로 확인하세요."}
+]) }}
+<script src="{{ static('projects/js/year-end-tax-calculator.js') }}"></script>
+{% endblock %}
