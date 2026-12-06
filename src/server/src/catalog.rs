@@ -67,6 +67,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
             )),
             new(tool("severance_calculator", "퇴직금 계산기", "평균임금과 퇴직금", "퇴직금 평균임금 재직일수 퇴직 계산")),
             new(tool(
+                "unemployment_benefit_calculator",
+                "실업급여 계산기",
+                "구직급여 하루 금액, 받는 기간",
+                "실업급여 구직급여 계산 상한액 하한액 소정급여일수 수급 조건 고용보험 퇴사",
+            )),
+            new(tool(
                 "age_calculator",
                 "만 나이 계산기",
                 "만 나이, 연 나이, 띠",

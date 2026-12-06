@@ -53,6 +53,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("savings_calculator", "projects/savings-calculator/"),
     ("severance_calculator", "projects/severance-calculator/"),
     ("hourly_wage_calculator", "projects/hourly-wage-calculator/"),
+    ("unemployment_benefit_calculator", "projects/unemployment-benefit-calculator/"),
     ("age_calculator", "projects/age-calculator/"),
     ("vat_calculator", "projects/vat-calculator/"),
     ("pyeong_calculator", "projects/pyeong-calculator/"),

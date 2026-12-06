@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}실업급여 계산기 - 2026·2027 구직급여 하루 금액, 받는 기간{% endblock title %}
+{% block meta %}
+<meta name="description" content="퇴직 전 월급, 나이, 고용보험 가입기간을 넣으면 실업급여(구직급여) 1일 금액, 받는 일수, 총액을 계산합니다. 2026년 상한 68,100원, 2027년 하한 68,480원 기준입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("실업급여 계산기", "퇴직 전 월급, 나이, 고용보험 가입기간으로 실업급여(구직급여) 1일 금액, 받는 일수, 총액을 계산합니다.", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+
+{% block content %}
+<h1>실업급여 계산기</h1>
+<p>퇴직 전 3개월 월평균 급여와 고용보험 가입기간으로 실업급여(구직급여) 하루 금액과 총액을 계산합니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="실업급여 계산">
+  <div class="everyday-fields">
+    <label class="everyday-field">퇴직 전 3개월 월평균 급여 (세전, 원)
+      <input id="ub-monthly" type="number" min="1" step="any" value="3000000" inputmode="numeric">
+    </label>
+    <label class="everyday-field">퇴직(이직) 연도
+      <select id="ub-year">
+        <option value="2026">2026년</option>
+        <option value="2027">2027년</option>
+      </select>
+    </label>
+    <label class="everyday-field">고용보험 가입기간 (모든 직장 합산)
+      <select id="ub-period">
+        <option value="0">1년 미만</option>
+        <option value="1" selected>1년 이상 3년 미만</option>
+        <option value="2">3년 이상 5년 미만</option>
+        <option value="3">5년 이상 10년 미만</option>
+        <option value="4">10년 이상</option>
+      </select>
+    </label>
+    <label class="everyday-field">하루 소정근로시간 (시간)
+      <input id="ub-hours" type="number" min="1" max="8" step="1" value="8" inputmode="numeric">
+    </label>
+    <label class="everyday-check"><input id="ub-older" type="checkbox"> 퇴직일 기준 만 50세 이상이거나 장애인</label>
+  </div>
+
+  <p id="ub-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <dl class="loan-results" aria-live="polite">
+    <div><dt>1일 평균임금</dt><dd id="ub-average">-</dd></div>
+    <div><dt>평균임금의 60%</dt><dd id="ub-raw">-</dd></div>
+    <div><dt>하한액 / 상한액</dt><dd id="ub-floor">-</dd></div>
+    <div class="result-strong"><dt>1일 실업급여</dt><dd id="ub-daily">-</dd></div>
+    <div><dt>받는 기간 (소정급여일수)</dt><dd id="ub-days">-</dd></div>
+    <div><dt>한 달(30일) 기준</dt><dd id="ub-month">-</dd></div>
+    <div class="result-strong"><dt>총 실업급여</dt><dd id="ub-total">-</dd></div>
+  </dl>
+</section>
+
+<p class="everyday-note">1일 평균임금은 월평균 급여 × 3 ÷ 91일로 어림한 값입니다. 실제로는 퇴직 전 3개월의 임금 총액(상여금·연차수당 일부 포함)을 그 기간의 달력 일수로 나눕니다. 수급 자격과 금액은 고용센터가 확정합니다. 입력값은 저장되지 않습니다.</p>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">실업급여 계산 방법</h2>
+  <ol>
+    <li><strong>1일 금액</strong> = 퇴직 전 3개월 1일 평균임금 × 60%</li>
+    <li>이 금액이 <strong>상한액</strong>보다 크면 상한액, <strong>하한액</strong>(최저임금 × 80% × 하루 소정근로시간)보다 작으면 하한액을 받습니다.</li>
+    <li><strong>총액</strong> = 1일 금액 × 소정급여일수(나이와 가입기간에 따라 120~270일)</li>
+  </ol>
+
+  <h2>연도별 상한액과 하한액 (하루 8시간 기준)</h2>
+  <table class="data-table">
+    <thead><tr><th>퇴직 연도</th><th class="num">최저임금(시급)</th><th class="num">하한액</th><th class="num">상한액</th></tr></thead>
+    <tbody>
+      <tr><td>2026년</td><td class="num">10,320원</td><td class="num">66,048원</td><td class="num">68,100원</td></tr>
+      <tr><td>2027년</td><td class="num">10,700원</td><td class="num">68,480원</td><td class="num">68,100원 (현행)</td></tr>
+    </tbody>
+  </table>
+  <p>2027년에는 최저임금 인상으로 하한액(68,480원)이 현행 상한액(68,100원)보다 커집니다. 이때 고용보험법은 하한액을 지급하도록 정하고 있어, 하루 8시간 일했다면 월급과 관계없이 하루 68,480원을 받습니다. 정부는 상한액을 하한액의 103%(약 70,534원)로 연동하는 개편안을 추진하고 있으며, 시행령이 바뀌면 이 계산기에 반영합니다.</p>
+
+  <h2>받는 기간 (소정급여일수)</h2>
+  <table class="data-table">
+    <thead><tr><th>고용보험 가입기간</th><th class="num">1년 미만</th><th class="num">1~3년</th><th class="num">3~5년</th><th class="num">5~10년</th><th class="num">10년 이상</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">50세 미만</th><td class="num">120일</td><td class="num">150일</td><td class="num">180일</td><td class="num">210일</td><td class="num">240일</td></tr>
+      <tr><th scope="row">50세 이상·장애인</th><td class="num">120일</td><td class="num">180일</td><td class="num">210일</td><td class="num">240일</td><td class="num">270일</td></tr>
+    </tbody>
+  </table>
+
+  <h2>실업급여 받는 조건</h2>
+  <ul>
+    <li>퇴직 전 18개월 동안 고용보험 가입(피보험단위기간)이 <strong>180일 이상</strong>이어야 합니다. 유급휴일을 포함한 근무일 기준이라 주 5일 근무라면 약 7~8개월이 필요합니다.</li>
+    <li><strong>비자발적 퇴사</strong>여야 합니다. 계약 만료, 권고사직, 정리해고, 폐업이 해당하고, 자진 퇴사는 임금 체불, 직장 내 괴롭힘, 통근 3시간 이상 같은 정당한 사유가 있을 때만 인정됩니다.</li>
+    <li>일할 능력과 의사가 있고 <strong>적극적으로 재취업 활동</strong>을 해야 합니다.</li>
+    <li>퇴직 다음 날부터 <strong>12개월 안</strong>에 다 받아야 하므로 퇴사 후 바로 고용24에서 구직 등록과 수급 자격 신청을 하는 것이 좋습니다.</li>
+  </ul>
+  <p>함께 쓰면 좋은 도구: <a href="{{ url('severance_calculator') }}">퇴직금 계산기</a>, <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a>, <a href="{{ url('hourly_wage_calculator') }}">주휴수당 계산기</a></p>
+</section>
+{{ faq([
+  {"q": "월급 300만 원이면 실업급여는 얼마인가요?", "a": "2026년 퇴직 기준으로 평균임금의 60%는 하루 약 59,340원이라 하한액 66,048원을 받습니다. 30일이면 약 198만 원이고, 가입기간 1~3년인 50세 미만이면 150일 동안 총 약 990만 원입니다. 2026년에는 월급이 약 334만 원 이하면 하한액, 약 344만 원 이상이면 상한액을 받아 대부분 하루 66,048~68,100원 사이입니다."},
+  {"q": "실업급여는 세금을 떼나요?", "a": "아니요. 구직급여는 비과세이고 4대보험료도 떼지 않습니다. 계산된 금액을 그대로 받습니다."},
+  {"q": "2027년에 실업급여가 줄어든다는데 사실인가요?", "a": "정부 개편안은 실업급여를 주 7일이 아닌 주 6일 기준으로 지급하는 내용이라 한 달에 받는 금액은 줄지만, 소정급여일수만큼 받는 총액은 같습니다. 법령 개정 전이라 이 계산기는 현행 기준(하루 금액 × 소정급여일수)으로 계산합니다."},
+  {"q": "자진 퇴사해도 실업급여를 받을 수 있나요?", "a": "원칙적으로 받을 수 없지만, 임금 체불이나 최저임금 미달, 직장 내 괴롭힘, 사업장 이전으로 통근이 왕복 3시간 이상 걸리게 된 경우, 질병으로 업무가 어려운 경우처럼 고용보험법 시행규칙이 정한 정당한 사유가 있으면 받을 수 있습니다."},
+  {"q": "실업급여는 언제, 어떻게 신청하나요?", "a": "퇴직 후 회사가 이직확인서를 내면 고용24에서 구직 등록을 하고 수급자격 인정 교육을 들은 뒤 거주지 고용센터에 신청합니다. 7일의 대기기간이 지나면 1~4주마다 실업인정을 받아 그 기간의 급여가 들어옵니다."}
+]) }}
+<script src="{{ static('projects/js/unemployment-benefit-calculator.js') }}"></script>
+{% endblock %}

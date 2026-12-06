@@ -28,6 +28,7 @@ pub fn static_template(name: &str) -> Option<&'static str> {
         "savings_calculator" => "savings-calculator.html",
         "severance_calculator" => "severance-calculator.html",
         "hourly_wage_calculator" => "hourly-wage-calculator.html",
+        "unemployment_benefit_calculator" => "unemployment-benefit-calculator.html",
         "age_calculator" => "age-calculator.html",
         "vat_calculator" => "vat-calculator.html",
         "pyeong_calculator" => "pyeong-calculator.html",
