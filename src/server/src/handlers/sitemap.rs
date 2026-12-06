@@ -1,0 +1,76 @@
+//! /sitemap.xml with the same sections, order and priorities as the old
+//! Django sitemaps (blog, category, static, projects, tools).
+
+use chrono::{DateTime, Utc};
+
+use crate::app::{HandlerResult, Req, Shared, text};
+use crate::catalog;
+use crate::routes::{self, encode_path};
+use crate::util::{KST, escape_html};
+
+struct Entry {
+    loc: String,
+    lastmod: Option<String>,
+    changefreq: &'static str,
+    priority: &'static str,
+}
+
+pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
+    let site = &app.config.site_url;
+    let mut entries: Vec<Entry> = Vec::new();
+    let day = |t: &Option<DateTime<Utc>>| t.map(|t| t.with_timezone(&*KST).format("%Y-%m-%d").to_string());
+
+    let posts: Vec<(i64, Option<DateTime<Utc>>)> =
+        sqlx::query_as("SELECT id::int8, last_modified FROM blog_post WHERE status = 1 ORDER BY created_on DESC, id DESC")
+            .fetch_all(&app.db)
+            .await?;
+    for (id, modified) in &posts {
+        entries.push(Entry { loc: format!("{site}/blog/{id}"), lastmod: day(modified), changefreq: "weekly", priority: "0.6" });
+    }
+    let categories: Vec<(String, Option<DateTime<Utc>>)> =
+        sqlx::query_as("SELECT name, last_modified FROM blog_category ORDER BY id").fetch_all(&app.db).await?;
+    for (name, modified) in &categories {
+        entries.push(Entry {
+            loc: format!("{site}/blog/{}", encode_path(name)),
+            lastmod: day(modified),
+            changefreq: "weekly",
+            priority: "0.6",
+        });
+    }
+    for name in
+        ["home_index", "home_about", "home_contact", "home_privacy", "project_index", "tools_index", "blog_index", "gallery:gallery_index"]
+    {
+        entries.push(Entry {
+            loc: format!("{site}{}", routes::reverse(name, &[]).unwrap()),
+            lastmod: None,
+            changefreq: "daily",
+            priority: "0.5",
+        });
+    }
+    for name in routes::project_sitemap_routes() {
+        entries.push(Entry {
+            loc: format!("{site}{}", routes::reverse(name, &[]).unwrap()),
+            lastmod: None,
+            changefreq: "weekly",
+            priority: "0.7",
+        });
+    }
+    for category in catalog::CATEGORIES {
+        entries.push(Entry { loc: format!("{site}{}", category.url()), lastmod: None, changefreq: "weekly", priority: "0.6" });
+    }
+
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n",
+    );
+    for e in entries {
+        xml.push_str("<url><loc>");
+        xml.push_str(&escape_html(&e.loc));
+        xml.push_str("</loc>");
+        if let Some(lastmod) = e.lastmod {
+            xml.push_str(&format!("<lastmod>{lastmod}</lastmod>"));
+        }
+        xml.push_str(&format!("<changefreq>{}</changefreq><priority>{}</priority></url>\n", e.changefreq, e.priority));
+    }
+    xml.push_str("</urlset>\n");
+    Ok(text("application/xml", xml))
+}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}솔리테어 - 무료 온라인 카드 게임{% endblock title %}
+{% block meta %}
+<meta name="description" content="클래식 클론다이크 솔리테어 카드 게임을 설치 없이 브라우저에서 무료로 즐기세요.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("솔리테어", "클래식 클론다이크 솔리테어 카드 게임을 설치 없이 브라우저에서 무료로 즐기세요.", "GameApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/puzzle-arcade.css') }}">{% endblock page_head %}
+{% block content %}
+<p><a href="{{ url('puzzle_arcade') }}">← Puzzle Arcade</a></p>
+<h1>솔리테어</h1>
+<section class="arcade-panel solitaire-panel" aria-label="솔리테어">
+  <div class="game-toolbar">
+    <strong>이동: <span id="solitaire-moves">0</span></strong>
+    <strong>최고 기록: <span id="solitaire-best">-</span></strong>
+    <button type="button" id="restart-solitaire">새 게임</button>
+  </div>
+  <div id="solitaire-board" class="solitaire-board"></div>
+  <p class="game-help">카드를 클릭해 선택한 뒤 목적지 카드를 클릭하세요.</p>
+  <div id="game-result" class="game-result" role="status"></div>
+</section>
+<script src="{{ static('projects/js/game-solitaire.js') }}"></script>
+{% endblock %}

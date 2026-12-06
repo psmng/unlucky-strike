@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title%}{{ post.title }}{% for category in post.categories %} | {{ category.name }}{% endfor %} - Unlucky Strike{% endblock title %}
+{% block meta %}<meta name="description" content="{{ post|post_description }}">{% endblock meta %}
+{% block og_type %}article{% endblock og_type %}
+{% block structured_data %}{{ blogposting_jsonld(post) }}{% endblock structured_data %}
+
+{% block content %}
+
+<nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('blog_index') }}">블로그</a>{% with category=post.categories|first %}{% if category %} › <a href="{{ url('blog_category', category.name) }}">{{ category.name }}</a>{% endif %}{% endwith %}</nav>
+<article class="post">
+  <h1 id="post-title">{{ post.title }}</h1>
+  <p class="post-meta">
+    <time datetime="{{ post.created_on|date('Y-m-d') }}">{{ post.created_on|date("Y.m.d") }}</time>
+    · {{ post.author }}
+    {% for category in post.categories %} · <a href="{{ url('blog_category', category.name) }}">{{ category.name }}</a>{% endfor %}
+  </p>
+  <div class="post-body">
+    {{ post.body | safe }}
+  </div>
+</article>
+
+{% with ad_class="ad-content" %}{% include "ad_unit.html" %}{% endwith %}
+
+<section class="box comments" aria-labelledby="comments-title">
+  <h2 id="comments-title">댓글</h2>
+  <div class="box-body">
+    {% for comment in comments %}
+    <blockquote>
+    <p>
+      On {{ comment.created_on|date }}&nbsp;
+      <b>{{ comment.author }}</b> wrote:
+    </p>
+    <p>{{ comment.body }}</p>
+    </blockquote>
+    {% endfor %}
+
+    {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
+    <form action="/blog/{{ post.pk }}" method="post">
+      {{ csrf_input() }}
+      <div class="form-group">
+          <input type="text" name="author" class="field-row" placeholder="Your Name" maxlength="60" required id="id_author" value="{{ form_values.author }}">
+      </div>
+      <br>
+      <div class="form-group">
+          <textarea name="body" cols="40" rows="10" class="field-row-stacked" placeholder="Leave a comment." required id="id_body">{{ form_values.body }}</textarea>
+      </div>
+      <p>확인 코드: <b>{{ comment_validator }}</b></p>
+      <div class="form-group">
+          <input type="text" name="verification" class="field-row" placeholder="Input verification code" maxlength="10" required id="id_verification">
+      </div>
+      <input type="hidden" name="current_comment_validator" value="{{ comment_validator }}">
+      <div style="position:absolute;left:-9999px" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
+      <button type="submit" class="btn btn-primary">댓글 등록</button>
+    </form>
+  </div>
+</section>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    document.querySelectorAll(".post-body img").forEach(function(img) {
+      img.removeAttribute("style");
+      img.removeAttribute("width");
+      img.removeAttribute("height");
+    });
+  });
+</script>
+
+{% endblock content %}
+{% block content_ad %}{% endblock content_ad %}

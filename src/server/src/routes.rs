@@ -1,0 +1,232 @@
+//! URL table in the same order and with the same patterns as the old Django
+//! urls.py files, so every public address (including trailing-slash quirks)
+//! stays exactly the same.
+//!
+//! Patterns use Django's converter syntax: `<int:pk>`, `<slug:x>`, `<str:x>`
+//! and bare `<x>` (= str). Matching runs on the percent-decoded path, as in
+//! Django, and `reverse` percent-encodes arguments like `django.urls.reverse`.
+
+use std::sync::LazyLock;
+
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+use regex::Regex;
+
+/// (name, pattern). Names follow Django's `namespace:name` convention.
+pub const ROUTES: &[(&str, &str)] = &[
+    // home
+    ("home_index", ""),
+    ("home_about", "about"),
+    ("home_contact", "contact"),
+    ("home_privacy", "privacy"),
+    // blog
+    ("blog_index", "blog/"),
+    ("blog_detail", "blog/<int:pk>"),
+    ("blog_category", "blog/<category>"),
+    // gallery
+    ("gallery:gallery_index", "gallery/"),
+    ("gallery:photo_upload", "gallery/upload/"),
+    ("gallery:gallery_detail", "gallery/album/<slug:slug>/"),
+    ("gallery:post_detail", "gallery/post/<int:pk>/"),
+    ("gallery:post_like", "gallery/post/<int:pk>/like/"),
+    ("gallery:tagged_photos", "gallery/tag/<str:name>/"),
+    ("gallery:api_photos", "gallery/api/photos/"),
+    // projects (order matters: `<project>` has no trailing slash)
+    ("project_index", "projects/"),
+    ("finance_dashboard", "projects/finance/"),
+    ("puzzle_arcade", "projects/puzzle-arcade/"),
+    ("gathering_tools", "projects/gathering-tools/"),
+    ("game_2048", "projects/puzzle-arcade/2048/"),
+    ("game_minesweeper", "projects/puzzle-arcade/minesweeper/"),
+    ("game_memory", "projects/puzzle-arcade/memory/"),
+    ("game_solitaire", "projects/puzzle-arcade/solitaire/"),
+    ("image_compressor", "projects/image-compressor/"),
+    ("pdf_tools", "projects/pdf-tools/"),
+    ("hwp_converter", "projects/hwp-converter/"),
+    ("character_counter", "projects/character-counter/"),
+    ("regex_tester", "projects/regex-tester/"),
+    ("date_calculator", "projects/date-calculator/"),
+    ("unit_converter", "projects/unit-converter/"),
+    ("percentage_calculator", "projects/percentage-calculator/"),
+    ("loan_calculator", "projects/loan-calculator/"),
+    ("bmi_calculator", "projects/bmi-calculator/"),
+    ("project_detail", "projects/<project>"),
+    ("etf", "projects/etf/"),
+    ("etf_detail", "projects/etf/<str:ticker>/"),
+    ("system_monitoring", "projects/system-monitoring/"),
+    ("system_monitoring_api", "projects/api/system-monitoring/"),
+    // site
+    ("tools_index", "tools/"),
+    ("tools_category", "tools/<slug:category>/"),
+    ("site_search", "search/"),
+    ("sitemap", "sitemap.xml"),
+    ("robots_txt", "robots.txt"),
+    ("ads_txt", "ads.txt"),
+    // admin (replaces Django admin)
+    ("admin:index", "admin/"),
+    ("admin:login", "admin/login/"),
+    ("admin:logout", "admin/logout/"),
+    ("admin:password", "admin/password/"),
+    ("admin:upload_image", "admin/upload-image/"),
+    ("admin:list", "admin/<slug:resource>/"),
+    ("admin:add", "admin/<slug:resource>/add/"),
+    ("admin:change", "admin/<slug:resource>/<int:pk>/change/"),
+    ("admin:delete", "admin/<slug:resource>/<int:pk>/delete/"),
+];
+
+/// Pages under /projects/ that the sitemap lists: every named route without
+/// arguments, except API routes (same rule as the old ProjectViewSitemap).
+pub fn project_sitemap_routes() -> Vec<&'static str> {
+    ROUTES
+        .iter()
+        .filter(|(_, p)| p.starts_with("projects/") && !p.contains('<') && !p.starts_with("projects/api/"))
+        .map(|(n, _)| *n)
+        .collect()
+}
+
+struct Compiled {
+    name: &'static str,
+    regex: Regex,
+    params: Vec<String>,
+}
+
+static COMPILED: LazyLock<Vec<Compiled>> = LazyLock::new(|| {
+    let token = Regex::new(r"<(?:(\w+):)?(\w+)>").unwrap();
+    ROUTES
+        .iter()
+        .map(|(name, pattern)| {
+            let mut re = String::from("^");
+            let mut params = Vec::new();
+            let mut last = 0;
+            for cap in token.captures_iter(pattern) {
+                let m = cap.get(0).unwrap();
+                re.push_str(&regex::escape(&pattern[last..m.start()]));
+                let conv = cap.get(1).map(|c| c.as_str()).unwrap_or("str");
+                re.push_str(match conv {
+                    "int" => "([0-9]+)",
+                    "slug" => "([-a-zA-Z0-9_]+)",
+                    "path" => "(.+)",
+                    _ => "([^/]+)",
+                });
+                params.push(cap[2].to_string());
+                last = m.end();
+            }
+            re.push_str(&regex::escape(&pattern[last..]));
+            re.push('$');
+            Compiled { name, regex: Regex::new(&re).unwrap(), params }
+        })
+        .collect()
+});
+
+#[derive(Clone, Debug, Default)]
+pub struct Resolved {
+    /// Full name, e.g. `gallery:post_detail`.
+    pub name: &'static str,
+    /// Positional arguments in pattern order (decoded).
+    pub args: Vec<String>,
+    pub params: Vec<(String, String)>,
+}
+
+impl Resolved {
+    pub fn url_name(&self) -> &'static str {
+        self.name.rsplit(':').next().unwrap_or(self.name)
+    }
+    pub fn namespace(&self) -> &'static str {
+        match self.name.rsplit_once(':') {
+            Some((ns, _)) => ns,
+            None => "",
+        }
+    }
+    pub fn param(&self, key: &str) -> &str {
+        self.params.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str()).unwrap_or("")
+    }
+}
+
+/// Resolve a decoded path (with leading '/').
+pub fn resolve(path: &str) -> Option<Resolved> {
+    let path = path.strip_prefix('/')?;
+    for route in COMPILED.iter() {
+        if let Some(caps) = route.regex.captures(path) {
+            let args: Vec<String> = caps.iter().skip(1).map(|m| m.unwrap().as_str().to_string()).collect();
+            let params = route.params.iter().cloned().zip(args.iter().cloned()).collect();
+            return Some(Resolved { name: route.name, args, params });
+        }
+    }
+    None
+}
+
+/// Characters Django's reverse() leaves unescaped: unreserved, RFC 3986
+/// sub-delims and "/~:@".
+const REVERSE_ENCODE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~')
+    .remove(b'!')
+    .remove(b'$')
+    .remove(b'&')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')')
+    .remove(b'*')
+    .remove(b'+')
+    .remove(b',')
+    .remove(b';')
+    .remove(b'=')
+    .remove(b'/')
+    .remove(b':')
+    .remove(b'@');
+
+pub fn encode_path(s: &str) -> String {
+    utf8_percent_encode(s, REVERSE_ENCODE).to_string()
+}
+
+/// Build the URL path for a route name, like Django's reverse().
+pub fn reverse(name: &str, args: &[String]) -> Option<String> {
+    let (_, pattern) = ROUTES.iter().find(|(n, _)| *n == name)?;
+    let token = Regex::new(r"<(?:\w+:)?\w+>").unwrap();
+    let mut out = String::from("/");
+    let mut last = 0;
+    let mut i = 0;
+    for m in token.find_iter(pattern) {
+        out.push_str(&pattern[last..m.start()]);
+        out.push_str(&encode_path(args.get(i)?));
+        i += 1;
+        last = m.end();
+    }
+    if i != args.len() {
+        return None;
+    }
+    out.push_str(&pattern[last..]);
+    // Check the result resolves back to the same route, as Django does.
+    let decoded = percent_encoding::percent_decode_str(&out).decode_utf8().ok()?;
+    match resolve(&decoded) {
+        Some(r) if r.name == name => Some(out),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_like_django() {
+        assert_eq!(resolve("/").unwrap().name, "home_index");
+        assert_eq!(resolve("/blog/12").unwrap().name, "blog_detail");
+        assert_eq!(resolve("/blog/파이썬").unwrap().args, vec!["파이썬"]);
+        assert_eq!(resolve("/projects/lottery").unwrap().name, "project_detail");
+        assert_eq!(resolve("/projects/etf").unwrap().name, "project_detail");
+        assert_eq!(resolve("/projects/etf/").unwrap().name, "etf");
+        assert_eq!(resolve("/projects/etf/SCHD/").unwrap().name, "etf_detail");
+        assert!(resolve("/about/").is_none());
+        assert!(resolve("/projects/finance").unwrap().name == "project_detail");
+    }
+
+    #[test]
+    fn reverses_and_encodes() {
+        assert_eq!(reverse("blog_category", &["파이썬".into()]).unwrap(), "/blog/%ED%8C%8C%EC%9D%B4%EC%8D%AC");
+        assert_eq!(reverse("gallery:post_like", &["0".into()]).unwrap(), "/gallery/post/0/like/");
+        assert_eq!(reverse("project_detail", &["open-webcam-test".into()]).unwrap(), "/projects/open-webcam-test");
+        assert!(reverse("blog_detail", &["abc".into()]).is_none());
+    }
+}

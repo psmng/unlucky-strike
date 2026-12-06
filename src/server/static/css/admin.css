@@ -1,0 +1,58 @@
+/* Admin (/admin/) styles. Plain, dense, readable; not loaded on public pages. */
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #222; background: #f4f4f2; }
+a { color: #a4161a; }
+.adm-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: #2b2b2b; color: #fff; }
+.adm-brand { display: flex; align-items: center; gap: 8px; color: #fff; font-weight: 700; text-decoration: none; }
+.adm-user { display: flex; align-items: center; gap: 12px; }
+.adm-user a, .adm-user button { color: #ddd; font-size: 13px; }
+.adm-user form { margin: 0; }
+.adm-user button { background: none; border: 0; cursor: pointer; text-decoration: underline; padding: 0; }
+.adm-wrap { display: flex; gap: 16px; padding: 16px; max-width: 1280px; margin: 0 auto; }
+.adm-side { flex: 0 0 190px; }
+.adm-side h2 { font-size: 12px; color: #777; margin: 12px 0 4px; text-transform: uppercase; }
+.adm-side ul { list-style: none; margin: 0; padding: 0; }
+.adm-side a { display: block; padding: 3px 6px; text-decoration: none; color: #333; border-radius: 3px; }
+.adm-side a[aria-current="page"], .adm-side a:hover { background: #e3e1dc; }
+.adm-main { flex: 1; min-width: 0; }
+h1 { font-size: 20px; margin: 0 0 12px; }
+h1 small { font-size: 13px; color: #777; font-weight: normal; }
+.adm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.adm-card { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 16px; margin-bottom: 16px; }
+.adm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.adm-grid h2 { font-size: 15px; margin: 0 0 8px; }
+.adm-links { list-style: none; margin: 0; padding: 0; }
+.adm-links li { padding: 4px 0; border-bottom: 1px solid #eee; }
+.adm-add { float: right; font-size: 12px; }
+.adm-login { max-width: 360px; margin: 48px auto; }
+.adm-login label, .adm-field > label { display: block; font-weight: 600; margin: 10px 0 4px; }
+input[type=text], input[type=password], input[type=search], input[type=date], input[type=number], select, textarea {
+  width: 100%; padding: 6px 8px; border: 1px solid #bbb; border-radius: 3px; font: inherit; background: #fff; }
+input[type=number] { width: 80px; }
+textarea { min-height: 80px; }
+.adm-field { margin-bottom: 12px; }
+.adm-field small { display: block; color: #777; margin-top: 2px; }
+.adm-bool label { display: inline; margin-right: 8px; }
+.adm-req { color: #a4161a; }
+button, .adm-primary, .adm-danger { display: inline-block; padding: 6px 14px; border: 1px solid #999; border-radius: 3px; background: #fff; font: inherit; cursor: pointer; text-decoration: none; color: #222; }
+.adm-primary { background: #a4161a; border-color: #a4161a; color: #fff; }
+.adm-danger { background: #fff; border-color: #a4161a; color: #a4161a; }
+.adm-login .adm-primary { margin-top: 16px; width: 100%; }
+.adm-actions { display: flex; gap: 8px; align-items: center; margin-top: 16px; padding-top: 12px; border-top: 1px solid #ddd; }
+.adm-actions .adm-danger { margin-left: auto; }
+.adm-error { background: #fdecea; border: 1px solid #f5c2c0; color: #8a1c1c; padding: 8px 12px; border-radius: 3px; }
+.adm-error p { margin: 2px 0; }
+.adm-ok { background: #e9f6ec; border: 1px solid #b9e0c3; padding: 8px 12px; border-radius: 3px; }
+.adm-help { color: #777; }
+.adm-search { display: flex; gap: 6px; margin: 8px 0 12px; max-width: 420px; }
+.adm-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #ddd; }
+.adm-table th, .adm-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+.adm-table th { background: #efeeea; font-size: 12px; }
+.adm-table tbody tr:hover { background: #fafaf7; }
+.adm-pager { display: flex; gap: 12px; margin: 12px 0; }
+.adm-photos { border: 1px solid #ddd; border-radius: 4px; padding: 12px; background: #fff; }
+.adm-photo-list { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.adm-photo-list figure { margin: 0; width: 150px; }
+.adm-photo-list img { width: 150px; height: 150px; object-fit: cover; display: block; border: 1px solid #ddd; }
+.adm-photo-list figcaption { display: flex; justify-content: space-between; font-size: 12px; margin-top: 4px; }
+@media (max-width: 760px) { .adm-wrap { flex-direction: column; } .adm-side { flex: none; } }

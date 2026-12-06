@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}관리{% endblock title %} - Unlucky Strike 관리</title>
+  <link rel="icon" type="image/svg+xml" href="{{ static('images/logo.svg') }}">
+  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261206">
+  {% block head %}{% endblock head %}
+</head>
+<body>
+  <header class="adm-top">
+    <a class="adm-brand" href="{{ url('admin:index') }}"><img src="{{ static('images/logo.svg') }}" width="28" height="28" alt=""> Unlucky Strike 관리</a>
+    {% if user.is_authenticated %}
+    <nav class="adm-user">
+      <a href="/" target="_blank" rel="noopener">사이트 보기</a>
+      <a href="{{ url('admin:password') }}">비밀번호 변경</a>
+      <form method="post" action="{{ url('admin:logout') }}">{{ csrf_input() }}<button type="submit">로그아웃 ({{ user.username }})</button></form>
+    </nav>
+    {% endif %}
+  </header>
+  <div class="adm-wrap">
+    {% if groups %}
+    <nav class="adm-side" aria-label="관리 메뉴">
+      {% for group in groups %}
+      <h2>{{ group.title }}</h2>
+      <ul>
+        {% for item in group['items'] %}<li><a href="{{ url('admin:list', item.slug) }}"{% if resource and resource.slug == item.slug %} aria-current="page"{% endif %}>{{ item.title }}</a></li>{% endfor %}
+      </ul>
+      {% endfor %}
+    </nav>
+    {% endif %}
+    <main class="adm-main">
+      {% block content %}{% endblock content %}
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,153 @@
+//! End-to-end checks against a real PostgreSQL database.
+//!
+//! Set TEST_DATABASE_URL (e.g. postgres://postgres@127.0.0.1/us_test) to run;
+//! the tests are skipped without it. The database is reset on every run.
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use tower::ServiceExt;
+use unluckystrike::{MIGRATOR, config::Config, router, state};
+
+async fn app() -> Option<axum::Router> {
+    let url = std::env::var("TEST_DATABASE_URL").ok()?;
+    let mut config = Config::from_env();
+    config.database_url = url;
+    config.template_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/templates").into();
+    config.site_url = "https://unluckystrike.com".into();
+    config.dart_api_key = String::new();
+    let db = unluckystrike::connect(&config).await.expect("db");
+    for stmt in ["DROP SCHEMA public CASCADE", "CREATE SCHEMA public"] {
+        sqlx::query(stmt).execute(&db).await.expect("reset");
+    }
+    MIGRATOR.run(&db).await.expect("migrate");
+    for stmt in [
+        "INSERT INTO auth_user (password, username, is_staff, is_superuser) VALUES ('pbkdf2_sha256$1000$salt1234$oFH9SHn1+HNLrYclRBe3YReZy/9STPF7fs8JtOh8qVI=', 'jo', true, true)",
+        "INSERT INTO blog_category (name, created_on, last_modified) VALUES ('파이썬', now(), now())",
+        "INSERT INTO blog_post (title, slug, author_id, body, created_on, last_modified, status) VALUES ('첫 글', 'first', 1, '<p>안녕하세요 <b>본문</b></p>', now(), now(), 1)",
+        "INSERT INTO blog_post (title, slug, author_id, body, created_on, last_modified, status) VALUES ('초안', 'draft', 1, '', now(), now(), 0)",
+        "INSERT INTO blog_post_categories (post_id, category_id) VALUES (1, 1)",
+    ] {
+        sqlx::query(stmt).execute(&db).await.expect("seed");
+    }
+    Some(router(state(config, db)))
+}
+
+async fn get(app: &axum::Router, path: &str) -> (StatusCode, String, Option<String>) {
+    let response = app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
+    let status = response.status();
+    let location = response.headers().get(header::LOCATION).map(|v| v.to_str().unwrap().to_string());
+    let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    (status, body, location)
+}
+
+#[tokio::test]
+async fn site_end_to_end() {
+    unluckystrike::init_tls();
+    let Some(app) = app().await else {
+        eprintln!("TEST_DATABASE_URL not set; skipping");
+        return;
+    };
+
+    // Every public page renders, with Korean lang, canonical and one GA4 tag.
+    let pages = [
+        "/",
+        "/about",
+        "/contact",
+        "/privacy",
+        "/blog/",
+        "/blog/1",
+        "/blog/%ED%8C%8C%EC%9D%B4%EC%8D%AC",
+        "/gallery/",
+        "/tools/",
+        "/tools/calculators/",
+        "/search/?q=%EB%8C%80%EC%B6%9C",
+        "/projects/",
+        "/projects/finance/",
+        "/projects/etf/",
+        "/projects/system-monitoring/",
+        "/projects/lottery",
+        "/projects/open-webcam-test",
+        "/projects/puzzle-arcade/2048/",
+        "/projects/loan-calculator/",
+        "/projects/character-counter/",
+    ];
+    for path in pages {
+        let (status, body, _) = get(&app, path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(body.contains("<html lang=\"ko\">"), "{path}");
+        assert!(body.contains("<link rel=\"canonical\" href=\"https://unluckystrike.com/"), "{path}");
+        assert_eq!(body.matches("gtag/js?id=G-Q1ZMP076V4").count(), 1, "{path}");
+        assert!(body.contains("ca-pub-9643916358036281"), "{path}");
+    }
+
+    // Every indexable /projects/ route (the sitemap list) renders.
+    for name in unluckystrike::routes::project_sitemap_routes() {
+        let path = unluckystrike::routes::reverse(name, &[]).unwrap();
+        let (status, _, _) = get(&app, &path).await;
+        assert_eq!(status, StatusCode::OK, "{name} {path}");
+    }
+
+    // Tool pages: description, WebApplication JSON-LD, breadcrumb and related tools.
+    let (_, body, _) = get(&app, "/projects/loan-calculator/").await;
+    assert!(body.contains("<meta name=\"description\""));
+    assert!(body.contains("\"@type\": \"WebApplication\""));
+    assert!(body.contains("\"@type\": \"BreadcrumbList\""));
+    assert!(body.contains("관련 도구"));
+
+    // Blog post: text description and BlogPosting JSON-LD; drafts stay out of lists.
+    let (_, body, _) = get(&app, "/blog/1").await;
+    assert!(body.contains("<meta name=\"description\" content=\"안녕하세요 본문\">"));
+    assert!(body.contains("\"@type\": \"BlogPosting\""));
+    let (_, body, _) = get(&app, "/blog/").await;
+    assert!(body.contains("첫 글") && !body.contains("초안"));
+
+    // Canonical keeps only the page number.
+    let (_, body, _) = get(&app, "/blog/?page=1&utm=x").await;
+    assert!(body.contains("href=\"https://unluckystrike.com/blog/\""));
+
+    // Sitemap, robots, ads.txt.
+    let (_, body, _) = get(&app, "/sitemap.xml").await;
+    for loc in
+        ["/blog/1<", "/blog/%ED%8C%8C%EC%9D%B4%EC%8D%AC<", "/privacy<", "/tools/games/<", "/projects/loan-calculator/<", "/projects/etf/<"]
+    {
+        assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
+    }
+    assert!(!body.contains("/projects/api/"));
+    assert!(!body.contains("/blog/2<"), "draft in sitemap");
+    let (_, body, _) = get(&app, "/robots.txt").await;
+    assert!(body.contains("Disallow: /admin/") && body.contains("Sitemap: https://unluckystrike.com/sitemap.xml"));
+    let (status, _, _) = get(&app, "/ads.txt").await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Django APPEND_SLASH redirects and 404s.
+    let (status, _, location) = get(&app, "/tools?x=1").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/tools/?x=1")));
+    assert_eq!(get(&app, "/about/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/tools/nope/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/blog/999").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/blog/?page=9").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/nope").await.0, StatusCode::NOT_FOUND);
+
+    // API JSON.
+    let (status, body, _) = get(&app, "/projects/api/system-monitoring/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.starts_with("{\"cpu_percent\": "));
+    assert_eq!(get(&app, "/gallery/api/photos/").await.1, "[]");
+
+    // Admin needs a login; POST without CSRF is refused.
+    let (status, _, location) = get(&app, "/admin/").await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(location.as_deref(), Some("/admin/login/?next=/admin/"));
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/blog/1")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("author=a&body=b&verification=1&current_comment_validator=1"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}

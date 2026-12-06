@@ -1,0 +1,116 @@
+use std::io::{BufRead, Write};
+
+use unluckystrike::{MIGRATOR, auth, config::Config, connect, init_tls, jobs, router, state};
+
+const USAGE: &str = "usage: unluckystrike <command>
+
+commands:
+  serve                     run the web server (default)
+  migrate                   apply database migrations
+  scheduler                 run the daily data jobs at 03:00 KST
+  sync-finance-calendar     fetch OpenDART IPO schedules now
+  sync-macro-data           fetch ECOS/FRED observations and send alerts now
+  create-user <username>    create an admin user (password from stdin)
+  set-password <username>   change a user's password (password from stdin)
+  check-templates           load every template (used in tests/CI)";
+
+fn read_password() -> anyhow::Result<String> {
+    if let Ok(p) = std::env::var("NEW_PASSWORD") {
+        return Ok(p);
+    }
+    eprint!("Password: ");
+    std::io::stderr().flush()?;
+    let mut line = String::new();
+    std::io::stdin().lock().read_line(&mut line)?;
+    let password = line.trim_end_matches(['\r', '\n']).to_string();
+    anyhow::ensure!(password.chars().count() >= 10, "password must be at least 10 characters");
+    Ok(password)
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn,tower_http=warn".into()))
+        .init();
+    init_tls();
+    let config = Config::from_env();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let command = args.first().map(String::as_str).unwrap_or("serve");
+
+    match command {
+        "serve" => {
+            if !config.debug && config.secret_key == "dev" {
+                tracing::warn!("SECRET_KEY is not set; login cookies are signed with a default key");
+            }
+            let db = connect(&config).await?;
+            let bind = config.bind.clone();
+            let app = router(state(config, db));
+            let listener = tokio::net::TcpListener::bind(&bind).await?;
+            tracing::info!("listening on {bind}");
+            axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
+        }
+        "migrate" => {
+            let db = connect(&config).await?;
+            MIGRATOR.run(&db).await?;
+            println!("Migrations applied.");
+        }
+        "scheduler" => {
+            let db = connect(&config).await?;
+            jobs::scheduler::run_forever(db, config).await?;
+        }
+        "sync-finance-calendar" | "sync-macro-data" => {
+            let db = connect(&config).await?;
+            let job = command.replace('-', "_");
+            jobs::scheduler::run_job(&job, &db, &jobs::http_client(), &config).await?;
+        }
+        "create-user" | "set-password" => {
+            let username = args.get(1).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?;
+            let db = connect(&config).await?;
+            let password = read_password()?;
+            let hash = auth::make_password(&password);
+            if command == "create-user" {
+                sqlx::query(
+                    "INSERT INTO auth_user (password, is_superuser, username, first_name, last_name, email, is_staff, is_active, date_joined)
+                     VALUES ($1, true, $2, '', '', '', true, true, now())",
+                )
+                .bind(&hash)
+                .bind(username)
+                .execute(&db)
+                .await?;
+                println!("Created admin user {username}.");
+            } else {
+                let n = sqlx::query("UPDATE auth_user SET password = $1 WHERE username = $2")
+                    .bind(&hash)
+                    .bind(username)
+                    .execute(&db)
+                    .await?
+                    .rows_affected();
+                anyhow::ensure!(n == 1, "no user named {username}");
+                println!("Password changed for {username}.");
+            }
+        }
+        "check-templates" => {
+            let env = unluckystrike::templates::build_env(&config);
+            let mut failed = false;
+            for entry in std::fs::read_dir(&config.template_dir)?.chain(std::fs::read_dir(config.template_dir.join("admin"))?) {
+                let path = entry?.path();
+                if path.is_file() {
+                    let name = path.strip_prefix(&config.template_dir)?.to_string_lossy().replace('\\', "/");
+                    if let Err(e) = env.get_template(&name) {
+                        eprintln!("{name}: {e:#}");
+                        failed = true;
+                    }
+                }
+            }
+            anyhow::ensure!(!failed, "template errors");
+            println!("All templates load.");
+        }
+        "-h" | "--help" | "help" => println!("{USAGE}"),
+        other => anyhow::bail!("unknown command {other}\n\n{USAGE}"),
+    }
+    Ok(())
+}
+
+async fn shutdown() {
+    let _ = tokio::signal::ctrl_c().await;
+}

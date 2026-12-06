@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}{% if search_query %}'{{ search_query }}' 검색 결과{% else %}검색{% endif %} - Unlucky Strike{% endblock title %}
+{% block meta %}<meta name="robots" content="noindex, follow">{% endblock meta %}
+
+{% block content %}
+<h1>{% if search_query %}'{{ search_query }}' 검색 결과{% else %}검색{% endif %}</h1>
+{% if not search_query %}
+<p class="lead">찾는 도구나 글의 이름을 위 검색창에 입력하세요. 예: 대출 이자, 글자수, PDF.</p>
+{% else %}
+<section class="box" aria-labelledby="search-tools">
+  <h2 id="search-tools">도구 {{ tool_results|length }}건</h2>
+  {% if tool_results %}
+  <dl class="tool-list">
+    {% for tool, category in tool_results %}
+    <dt><a href="{{ tool.url }}">{{ tool.title }}</a> <small class="muted">{{ category.title }}</small></dt><dd>{{ tool.summary }}</dd>
+    {% endfor %}
+  </dl>
+  {% else %}
+  <p class="box-body">일치하는 도구가 없습니다. <a href="{{ url('tools_index') }}">전체 도구 목록</a>에서 찾아보세요.</p>
+  {% endif %}
+</section>
+<section class="box news" aria-labelledby="search-posts">
+  <h2 id="search-posts">블로그 글 {{ post_results|length }}건</h2>
+  <ul>
+    {% for post in post_results %}
+    <li><a href="{{ url('blog_detail', post.pk) }}">{{ post.title }}</a><time datetime="{{ post.created_on|date('Y-m-d') }}">{{ post.created_on|date("Y.m.d") }}</time></li>
+    {% else %}
+    <li>{% if search_query|length < 2 %}글 검색은 두 글자 이상 입력하세요.{% else %}일치하는 글이 없습니다.{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock content %}
+
+{% block content_ad %}{% endblock content_ad %}

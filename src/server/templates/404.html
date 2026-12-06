@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}페이지를 찾을 수 없습니다 - Unlucky Strike{% endblock title %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock meta %}
+{% block canonical %}{% endblock canonical %}
+
+{% block content %}
+<h1>페이지를 찾을 수 없습니다</h1>
+<p class="lead">주소가 바뀌었거나 없는 페이지입니다. 위 검색창에서 찾거나 아래 목록에서 골라 보세요.</p>
+<section class="box">
+  <h2>도구 분류</h2>
+  <ul>
+    {% for category in tool_categories %}<li><a href="{{ category.url }}">{{ category.title }}</a></li>{% endfor %}
+    <li><a href="{{ url('blog_index') }}">블로그</a></li>
+  </ul>
+</section>
+{% endblock content %}
+{% block content_ad %}{% endblock content_ad %}

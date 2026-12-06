@@ -1,0 +1,244 @@
+//! Site-wide catalog of tool pages, grouped by category (port of main/catalog.py).
+//!
+//! One source of truth for the global navigation, the /tools/ hub and category
+//! pages, the home portal, breadcrumbs, related-tool links, the footer and site
+//! search. Adding a tool here only links it; it does not change its address.
+
+use serde::Serialize;
+
+use crate::routes::reverse;
+
+pub struct Tool {
+    pub url_name: &'static str,
+    pub title: &'static str,
+    pub summary: &'static str,
+    pub keywords: &'static str,
+    pub arg: Option<&'static str>,
+    pub popular: bool,
+    pub is_new: bool,
+}
+
+pub struct ToolCategory {
+    pub slug: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub tools: &'static [Tool],
+}
+
+const fn tool(url_name: &'static str, title: &'static str, summary: &'static str, keywords: &'static str) -> Tool {
+    Tool { url_name, title, summary, keywords, arg: None, popular: false, is_new: false }
+}
+const fn popular(mut t: Tool) -> Tool {
+    t.popular = true;
+    t
+}
+const fn new(mut t: Tool) -> Tool {
+    t.is_new = true;
+    t
+}
+const fn with_arg(mut t: Tool, arg: &'static str) -> Tool {
+    t.arg = Some(arg);
+    t
+}
+
+pub static CATEGORIES: &[ToolCategory] = &[
+    ToolCategory {
+        slug: "calculators",
+        title: "계산기",
+        description: "날짜, 대출 이자, 퍼센트, BMI 계산과 단위 변환을 바로 할 수 있는 무료 계산기 모음입니다.",
+        tools: &[
+            popular(tool("date_calculator", "날짜 계산기", "D-day, 근속일수, 만 나이", "디데이 d-day 날짜 일수 근속 만나이 나이 기념일")),
+            popular(tool("loan_calculator", "대출 이자 계산기", "월 상환금과 총 이자", "대출 이자 원리금 균등 상환 주택담보 신용대출")),
+            popular(tool("percentage_calculator", "퍼센트 계산기", "할인율, 증감률, 비율", "퍼센트 백분율 할인율 증감률 비율")),
+            new(tool("bmi_calculator", "BMI 계산기", "체질량지수와 비만도", "bmi 체질량지수 비만도 키 몸무게")),
+            popular(tool("unit_converter", "단위 변환기", "평수, 길이, 무게, 온도", "단위 변환 평수 제곱미터 길이 무게 온도 환산")),
+        ],
+    },
+    ToolCategory {
+        slug: "documents",
+        title: "문서·이미지",
+        description: "글자수 세기, 이미지 압축, PDF 합치기·나누기, HWPX 변환까지 업로드 없이 브라우저에서 처리하는 문서 도구입니다.",
+        tools: &[
+            popular(tool("character_counter", "글자수 세기", "자소서 공백 포함·제외, 바이트", "글자수 글자 수 세기 자소서 바이트 공백")),
+            popular(tool(
+                "image_compressor",
+                "이미지 압축",
+                "사진 용량 줄이기, WebP 변환",
+                "이미지 사진 압축 용량 줄이기 리사이즈 webp jpg png",
+            )),
+            popular(tool("pdf_tools", "PDF 합치기·나누기", "병합, 분할, 페이지 추출", "pdf 합치기 병합 나누기 분할 페이지")),
+            new(tool("hwp_converter", "HWPX 변환기", "한글 문서 텍스트 추출·변환", "hwp hwpx 한글 문서 변환 텍스트")),
+        ],
+    },
+    ToolCategory {
+        slug: "developer",
+        title: "개발 도구",
+        description: "정규식 테스트, 웹캠 확인, 서버 상태 모니터링처럼 개발과 점검에 쓰는 도구입니다.",
+        tools: &[
+            tool("regex_tester", "정규식 테스터", "정규표현식 매칭·치환 확인", "정규식 정규표현식 regex 테스트 매칭"),
+            with_arg(tool("project_detail", "웹캠 테스트", "카메라 작동 확인", "웹캠 카메라 테스트 확인"), "open-webcam-test"),
+            tool("system_monitoring", "시스템 모니터링", "라즈베리파이 서버 상태", "시스템 모니터링 cpu 메모리 서버 라즈베리파이"),
+        ],
+    },
+    ToolCategory {
+        slug: "finance",
+        title: "금융",
+        description: "공시, 공모주 청약 일정, 배당·ETF, 환율과 금리 등 금융 정보를 한곳에서 확인합니다. 투자 권유가 아닙니다.",
+        tools: &[
+            tool(
+                "finance_dashboard",
+                "금융 정보 허브",
+                "공시, 공모주·배당 일정, 환율·금리",
+                "금융 공시 dart 공모주 청약 일정 환율 금리 원자재",
+            ),
+            tool("etf", "배당·ETF 정보", "ETF 배당 지급 이력", "배당 etf 분배금 지급일 배당금"),
+        ],
+    },
+    ToolCategory {
+        slug: "games",
+        title: "게임·모임",
+        description: "사다리타기, 팀 나누기, 룰렛, 정산 같은 모임 도구와 2048, 지뢰찾기, 솔리테어 퍼즐 게임입니다.",
+        tools: &[
+            popular(tool(
+                "gathering_tools",
+                "모임 한판",
+                "사다리타기, 팀 나누기, 룰렛, 정산",
+                "사다리타기 사다리 팀 나누기 룰렛 제비뽑기 정산 n빵 더치페이",
+            )),
+            tool("puzzle_arcade", "퍼즐 아케이드", "브라우저 퍼즐 게임 모음", "퍼즐 게임 아케이드"),
+            tool("game_2048", "2048", "숫자 합치기 퍼즐", "2048 게임 퍼즐"),
+            tool("game_minesweeper", "지뢰찾기", "클래식 지뢰찾기", "지뢰찾기 게임 minesweeper"),
+            tool("game_memory", "카드 짝맞추기", "기억력 카드 게임", "카드 짝 맞추기 기억력 게임"),
+            new(tool("game_solitaire", "솔리테어", "클론다이크 카드 게임", "솔리테어 카드 게임 solitaire")),
+        ],
+    },
+];
+
+impl Tool {
+    pub fn url(&self) -> String {
+        let args: Vec<String> = self.arg.iter().map(|a| a.to_string()).collect();
+        reverse(self.url_name, &args).expect("catalog tool must resolve")
+    }
+    fn matches(&self, url_name: &str, args: &[String]) -> bool {
+        self.url_name == url_name
+            && match self.arg {
+                Some(a) => args.len() == 1 && args[0] == a,
+                None => args.is_empty(),
+            }
+    }
+    pub fn view(&self) -> ToolView {
+        ToolView { title: self.title, summary: self.summary, url: self.url(), popular: self.popular, is_new: self.is_new }
+    }
+}
+
+impl ToolCategory {
+    pub fn url(&self) -> String {
+        format!("/tools/{}/", self.slug)
+    }
+    pub fn view(&self) -> CategoryView {
+        CategoryView {
+            slug: self.slug,
+            title: self.title,
+            description: self.description,
+            url: self.url(),
+            tools: self.tools.iter().map(Tool::view).collect(),
+        }
+    }
+}
+
+#[derive(Serialize, Clone)]
+pub struct ToolView {
+    pub title: &'static str,
+    pub summary: &'static str,
+    pub url: String,
+    pub popular: bool,
+    pub is_new: bool,
+}
+
+#[derive(Serialize, Clone)]
+pub struct CategoryView {
+    pub slug: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub url: String,
+    pub tools: Vec<ToolView>,
+}
+
+pub fn category_by_slug(slug: &str) -> Option<&'static ToolCategory> {
+    CATEGORIES.iter().find(|c| c.slug == slug)
+}
+
+pub fn all_tools() -> impl Iterator<Item = &'static Tool> {
+    CATEGORIES.iter().flat_map(|c| c.tools.iter())
+}
+
+pub fn popular_tools() -> Vec<ToolView> {
+    all_tools().filter(|t| t.popular).map(Tool::view).collect()
+}
+
+pub fn new_tools() -> Vec<ToolView> {
+    all_tools().filter(|t| t.is_new).map(Tool::view).collect()
+}
+
+/// (tool, category) for a resolved route, Django's `find_tool`.
+/// Arguments that are not strings in Django (int converters) never match.
+pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'static ToolCategory)> {
+    for category in CATEGORIES {
+        for tool in category.tools {
+            if tool.matches(url_name, args) {
+                return Some((tool, category));
+            }
+        }
+    }
+    None
+}
+
+/// Other tools in the same category first, then popular tools elsewhere.
+pub fn related_tools(tool: &Tool, category: &ToolCategory, limit: usize) -> Vec<ToolView> {
+    let same = |a: &Tool, b: &Tool| a.url_name == b.url_name && a.arg == b.arg;
+    let mut related: Vec<&Tool> = category.tools.iter().filter(|t| !same(t, tool)).collect();
+    for t in all_tools().filter(|t| t.popular) {
+        if !same(t, tool) && !related.iter().any(|r| same(r, t)) {
+            related.push(t);
+        }
+    }
+    related.into_iter().take(limit).map(Tool::view).collect()
+}
+
+pub fn search_tools(query: &str) -> Vec<(ToolView, &'static str)> {
+    let terms: Vec<String> = query.to_lowercase().split_whitespace().map(String::from).collect();
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    let mut results = Vec::new();
+    for category in CATEGORIES {
+        for tool in category.tools {
+            let haystack = [tool.title, tool.summary, tool.keywords, category.title].join(" ").to_lowercase();
+            if terms.iter().all(|term| haystack.contains(term.as_str())) {
+                results.push((tool.view(), category.title));
+            }
+        }
+    }
+    results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_catalog_link_resolves() {
+        for t in all_tools() {
+            assert!(t.url().starts_with('/'));
+        }
+        assert_eq!(find_tool("project_detail", &["open-webcam-test".into()]).unwrap().0.title, "웹캠 테스트");
+        assert!(find_tool("blog_detail", &["1".into()]).is_none());
+    }
+
+    #[test]
+    fn search_matches_all_terms() {
+        let r = search_tools("대출 이자");
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].0.url, "/projects/loan-calculator/");
+    }
+}

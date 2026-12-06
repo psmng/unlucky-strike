@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}무료 웹 도구 전체 목록 - 계산기, 변환기, PDF, 게임{% endblock title %}
+{% block meta %}
+<meta name="description" content="Unlucky Strike의 무료 웹 도구 전체 목록입니다. 날짜·대출 계산기, 단위 변환기, 글자수 세기, 이미지 압축, PDF 도구, 금융 정보와 퍼즐 게임을 분류별로 찾아보세요.">
+{% endblock meta %}
+
+{% block content %}
+<h1>무료 웹 도구 전체 목록</h1>
+<p class="lead">설치나 회원가입 없이 브라우저에서 바로 쓰는 도구를 분류별로 모았습니다. 입력값은 대부분 서버로 보내지 않고 브라우저에서 처리합니다.</p>
+{% for category in tool_categories %}
+<section class="box" aria-labelledby="cat-{{ category.slug }}">
+  <h2 id="cat-{{ category.slug }}"><a href="{{ category.url }}">{{ category.title }}</a> <a class="more" href="{{ category.url }}">{{ category.title }} 모두 보기 ›</a></h2>
+  <dl class="tool-list">
+    {% for tool in category.tools %}
+    <dt><a href="{{ tool.url }}">{{ tool.title }}</a></dt><dd>{{ tool.summary }}</dd>
+    {% endfor %}
+  </dl>
+</section>
+{% endfor %}
+{% endblock content %}
