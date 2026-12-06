@@ -110,6 +110,15 @@
 </section>
 
 <p class="be-more"><a href="{{ url('birth_economy_year', r.year) }}">{{ r.year }}년 한 해의 환율·물가·코스피 자세히 보기 →</a></p>
+
+<section class="box next-steps" aria-labelledby="be-next">
+  <h2 id="be-next">같은 생일로 더 해 보기</h2>
+  <ul class="next-list">
+    <li><a href="{{ url('jinx_day', r.iso[5:]) }}"><strong>{{ r.iso[5:7]|int }}월 {{ r.iso[8:]|int }}일생의 증시 운</strong></a><span>1995년 이후 해마다 내 생일에 코스피가 오른 횟수 (징크스 연구소)</span></li>
+    <li><a href="{{ url('saju_test') }}?d={{ r.iso }}"><strong>내 사주 성격 유형</strong></a><span>생일이 미리 채워진 사주 성격 테스트, 10문항 2분</span></li>
+    <li><a href="{{ url('age_calculator') }}"><strong>만 나이·띠 계산</strong></a><span>국민연금 수령 나이, 다음 생일까지 남은 날</span></li>
+  </ul>
+</section>
 {% endif %}
 
 <section class="box" aria-labelledby="be-years">

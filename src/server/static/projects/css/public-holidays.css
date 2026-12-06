@@ -1,0 +1,33 @@
+/* 공휴일·연휴 달력 */
+.hol-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+.hol-summary div {
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+}
+.hol-summary dt { color: var(--muted); font-size: .85em; }
+.hol-summary dd { margin: 0; font-weight: bold; font-size: 1.15em; }
+.hol-table th[scope="row"] { font-weight: normal; text-align: left; }
+.hol-sub th[scope="row"] { color: var(--accent); }
+.hol-past { color: var(--muted); }
+.hol-breaks { margin: 0; padding-left: 1.4em; }
+.hol-breaks li { padding: 3px 0; }
+.hol-days { color: var(--accent); font-weight: bold; }
+.hol-tips td { vertical-align: top; }
+.hol-months {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.hol-month { margin: 0; }
+.hol-month figcaption { font-weight: bold; margin-bottom: 2px; }
+.hol-month table { width: 100%; border-collapse: collapse; font-size: .9em; table-layout: fixed; }
+.hol-month th, .hol-month td { text-align: center; padding: 2px 0; }
+.hol-month th { font-weight: normal; color: var(--muted); border-bottom: 1px solid var(--line); }
+.hol-month .off { color: var(--accent); font-weight: bold; }
+.hol-month .sat { color: #1f5fa8; }
+.hol-month-note { font-size: .8em; color: var(--muted); margin: 2px 0 0; }

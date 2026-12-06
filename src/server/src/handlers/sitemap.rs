@@ -47,7 +47,8 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
             priority: "0.5",
         });
     }
-    for name in routes::project_sitemap_routes() {
+    // project_index is already listed above.
+    for name in routes::project_sitemap_routes().into_iter().filter(|n| *n != "project_index") {
         entries.push(Entry {
             loc: format!("{site}{}", routes::reverse(name, &[]).unwrap()),
             lastmod: None,

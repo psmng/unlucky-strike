@@ -8,7 +8,7 @@
 {% block og_image %}{{ site_url }}{{ static('images/saju/og.png') }}{% endblock og_image %}
 {% block twitter_card %}summary_large_image{% endblock twitter_card %}
 {% block structured_data %}{{ webapp_jsonld("사주 성격 테스트", "생년월일시로 뽑은 사주 일간과 10문항 성향 테스트를 합쳐 나의 성격 유형, 궁합, 부족한 오행을 알려 주는 무료 테스트", "EntertainmentApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/saju-personality-test.css') }}?v=20261206">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/saju-personality-test.css') }}?v=20261207">{% endblock page_head %}
 
 {% block content %}
 <h1>사주 성격 테스트</h1>
@@ -78,7 +78,7 @@
     <p class="muted saju-privacy">입력값은 브라우저에서만 계산하고 저장하거나 전송하지 않습니다.</p>
   </form>
 
-  <div id="saju-result" class="saju-step" hidden>
+  <div id="saju-result" class="saju-step" hidden data-birth-url="{{ url('birth_economy') }}" data-jinx-url="{{ url('jinx_lab') }}">
     <output id="saju-output" aria-live="polite"></output>
     <div class="saju-share" aria-label="결과 공유">
       <button type="button" id="saju-share" class="saju-button saju-primary">결과 공유하기</button>
@@ -101,6 +101,17 @@
     <li><a href="{{ t.url }}" class="saju-type-card el-{{ t.element }}"><span class="saju-type-stem" aria-hidden="true">{{ t.hanja }}</span><strong>{{ t.stem }}{{ t.element_name }} · {{ t.nature }}</strong><span>{{ t.title }}</span></a></li>
     {% endfor %}
   </ul>
+</section>
+
+<section class="box" aria-labelledby="saju-ny-title">
+  <h2 id="saju-ny-title">{{ fortune_year }} {{ fortune_ganji }}년({{ fortune_hanja }}年) 일간별 한 해 흐름</h2>
+  <table class="data-table">
+    <thead><tr><th scope="col">일간</th><th scope="col">{{ fortune_year }}년 십신</th><th scope="col">한 해 키워드</th></tr></thead>
+    <tbody>
+      {% for f in fortunes %}<tr><th scope="row"><a href="{{ f.url }}#new-year">{{ f.stem }}{{ f.element_name }}({{ f.hanja }})</a></th><td>{{ f.god.name }}</td><td>{{ f.god.title }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="box-note">내 일간을 모르면 위 테스트로 먼저 확인하세요. 해의 천간과 일간의 관계만으로 본 재미용 풀이입니다.</p>
 </section>
 
 <section class="tool-guide" aria-labelledby="saju-guide-title">
@@ -127,6 +138,8 @@
 <section class="tool-guide" aria-labelledby="saju-more-title">
   <h2 id="saju-more-title">함께 보면 좋은 도구</h2>
   <ul>
+    <li><a href="{{ url('birth_economy') }}">경제 출생증명서</a>: 태어난 날 환율·물가·코스피와 그때 돈의 지금 가치</li>
+    <li><a href="{{ url('jinx_lab') }}">징크스 연구소</a>: 내 생일에 코스피는 몇 번 올랐을까</li>
     <li><a href="{{ url('age_calculator') }}">만 나이 계산기</a>: 만 나이와 띠를 바로 확인</li>
     <li><a href="{{ url('date_calculator') }}">날짜 계산기</a>: 기념일, D-day, 태어난 지 며칠째인지</li>
     <li><a href="{{ url('lotto_number_generator') }}">로또 번호 생성기</a>: 행운 숫자를 넣어 번호 뽑기</li>
@@ -134,5 +147,5 @@
   </ul>
 </section>
 
-<script src="{{ static('projects/js/saju-personality-test.js') }}?v=20261206"></script>
+<script src="{{ static('projects/js/saju-personality-test.js') }}?v=20261207"></script>
 {% endblock content %}

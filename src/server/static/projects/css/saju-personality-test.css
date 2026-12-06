@@ -166,3 +166,13 @@ a.saju-primary:visited { color: #fff; }
 }
 .saju-app [hidden] { display: none !important; }
 #saju-output { display: block; }
+
+/* 새해 한 해 흐름 */
+.saju-new-year {
+  margin: 18px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+}
+.saju-new-year h2 { margin-top: 0; }
+.saju-ny-god { font-size: 1.1em; }

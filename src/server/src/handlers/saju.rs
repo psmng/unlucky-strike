@@ -1,11 +1,13 @@
 //! 사주 성격 테스트 and one page per result type (일간). The test itself runs
 //! in the browser; these pages only render fixed content.
 
+use chrono::Datelike;
 use serde_json::json;
 
 use crate::app::{AppError, HandlerResult, Req, Shared, render};
 use crate::routes::reverse;
 use crate::saju::{self, DAY_MASTERS, ELEMENTS, RELATIONS};
+use crate::util::today_kst;
 
 fn type_list() -> Vec<serde_json::Value> {
     DAY_MASTERS
@@ -32,9 +34,36 @@ fn type_list() -> Vec<serde_json::Value> {
         .collect()
 }
 
+/// The year the 새해 운세 section talks about: next year from December.
+fn fortune_year() -> i32 {
+    let today = today_kst();
+    if today.month() == 12 { today.year() + 1 } else { today.year() }
+}
+
+fn new_year(index: usize, year: i32) -> serde_json::Value {
+    let (ganji, hanja) = saju::year_ganji(year);
+    json!({"year": year, "ganji": ganji, "hanja": hanja, "god": saju::ten_god(index, saju::year_stem(year))})
+}
+
 pub async fn index(app: &Shared, req: Req) -> HandlerResult {
     let data = json!({"types": type_list(), "elements": ELEMENTS, "relations": RELATIONS});
-    render(app, &req, "saju-personality-test.html", json!({"types": type_list(), "data": data})).await
+    let year = fortune_year();
+    let fortunes: Vec<_> = DAY_MASTERS
+        .iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let ny = new_year(i, year);
+            json!({"stem": d.stem, "hanja": d.hanja, "element_name": ELEMENTS[d.element].name, "url": reverse("saju_type", &[d.slug.to_string()]).unwrap(), "god": ny["god"]})
+        })
+        .collect();
+    let (ganji, hanja) = saju::year_ganji(year);
+    render(
+        app,
+        &req,
+        "saju-personality-test.html",
+        json!({"types": type_list(), "data": data, "fortunes": fortunes, "fortune_year": year, "fortune_ganji": ganji, "fortune_hanja": hanja}),
+    )
+    .await
 }
 
 pub async fn kind(app: &Shared, req: Req) -> HandlerResult {
@@ -54,6 +83,7 @@ pub async fn kind(app: &Shared, req: Req) -> HandlerResult {
             "element": element,
             "matches": saju::matches(index),
             "shown": shown,
+            "new_year": new_year(index, fortune_year()),
             "types": type_list(),
             "modes": ELEMENTS.iter().map(|e| {
                 let r = saju::relation(dm.element, ELEMENTS.iter().position(|x| x.slug == e.slug).unwrap());

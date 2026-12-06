@@ -130,6 +130,7 @@ pub async fn day(app: &Shared, req: Req) -> HandlerResult {
                 "prev_url": day_url(&report.prev),
                 "next_url": day_url(&report.next),
                 "month_days": month_days,
+                "current_year": crate::util::today_kst().year(),
                 "tag_links": report.tags.iter().map(|(s, t)| json!({"title": t, "url": reverse("jinx_detail", &[s.to_string()]).unwrap()})).collect::<Vec<_>>(),
             }),
         ),

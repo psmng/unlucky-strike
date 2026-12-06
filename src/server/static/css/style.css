@@ -1019,3 +1019,40 @@ blockquote {
 /* Up/down colors for quotes outside the finance pages (home widget). */
 .fx-up { color: var(--up); }
 .fx-down { color: var(--down); }
+
+/* "같은 생일로 더 해 보기" style next steps between pages. */
+.next-list, .saju-next {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.next-list li, .saju-next li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.next-list li:first-child, .saju-next li:first-child { border-top: 0; }
+.next-list span {
+  display: block;
+  color: var(--muted);
+  font-size: .92em;
+}
+.next-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 4px 0 6px;
+}
+.next-form input[type="number"] { width: 7em; }
+.side-originals small { font-size: .85em; }
+
+/* Seasonal strip (연말정산, 새해). */
+.season-strip {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  background: #fffaf3;
+}
+.season-strip strong { margin-right: 6px; white-space: nowrap; }
+.season-strip a { margin-right: 10px; white-space: nowrap; }

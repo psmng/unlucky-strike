@@ -4,7 +4,7 @@
 
 {% block title %}{{ name }} 일간 성격 - {{ dm.nature }} 유형 특징, 궁합, 강점과 약점{% endblock title %}
 {% block meta %}
-<meta name="description" content="사주에서 {{ name }}({{ dm.hanja }}{{ element.hanja }}) 일간은 '{{ dm.title }}' 유형입니다. {{ dm.tagline }}. 성격, 강점과 약점, 일과 연애 스타일, 잘 맞는 궁합을 정리했습니다.">
+<meta name="description" content="사주에서 {{ name }}({{ dm.hanja }}{{ element.hanja }}) 일간은 '{{ dm.title }}' 유형입니다. {{ dm.tagline }}. 성격, 강점과 약점, 일과 연애 스타일, 잘 맞는 궁합과 {{ new_year.year }} {{ new_year.ganji }}년 한 해 흐름을 정리했습니다.">
 {% endblock meta %}
 {% block og_image %}{{ site_url }}{{ static('images/saju/' ~ dm.slug ~ '.png') }}{% endblock og_image %}
 {% block twitter_card %}summary_large_image{% endblock twitter_card %}
@@ -13,7 +13,7 @@
   <meta property="og:description" content="{{ name }} 일간 × {{ shown.element.name }} 기운, {{ shown.relation.name }}. {{ dm.tagline }}. 나는 어떤 유형인지 테스트해 보세요.">
 {% endif %}{% endblock og_extra %}
 {% block structured_data %}{{ webapp_jsonld(name ~ " 일간 성격", dm.tagline, "EntertainmentApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/saju-personality-test.css') }}?v=20261206">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/saju-personality-test.css') }}?v=20261207">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">
@@ -105,6 +105,23 @@
   </dl>
   <p>내 사주에서 부족한 오행과 행운 색은 생년월일을 넣어야 알 수 있습니다.</p>
   <p><a class="saju-button saju-primary" href="{{ url('saju_test') }}">내 일간과 부족한 오행 알아보기</a></p>
+</section>
+
+<section class="saju-new-year" id="new-year" aria-labelledby="saju-ny-title">
+  <h2 id="saju-ny-title">{{ new_year.year }} {{ new_year.ganji }}년({{ new_year.hanja }}年), {{ name }} 일간의 한 해</h2>
+  <p class="saju-ny-god"><strong>{{ new_year.god.name }}({{ new_year.god.hanja }})의 해</strong> · {{ new_year.god.title }}</p>
+  <p>{{ new_year.year }}년의 천간 {{ new_year.ganji[:1] }}({{ new_year.hanja[:1] }})은 {{ name }} 일간에게 <strong>{{ new_year.god.name }}</strong>에 해당합니다. {{ new_year.god.text }}</p>
+  <p><strong>한 줄 조언</strong>: {{ new_year.god.tip }}</p>
+  <p class="muted">해의 천간과 내 일간의 관계(십신)만으로 본 재미용 풀이입니다. 실제 사주 풀이는 여덟 글자 전체와 대운을 함께 봅니다.</p>
+</section>
+
+<section class="box next-steps" aria-labelledby="saju-next-title">
+  <h2 id="saju-next-title">생일로 보는 다른 재미</h2>
+  <ul class="next-list">
+    <li><a href="{{ url('birth_economy') }}"><strong>경제 출생증명서</strong></a><span>태어난 달 1달러는 몇 원이었고, 그때 1만원은 지금 얼마일까</span></li>
+    <li><a href="{{ url('jinx_lab') }}"><strong>징크스 연구소</strong></a><span>내 생일에 코스피는 몇 번 올랐을까, 13일의 금요일은 정말 불길할까</span></li>
+    <li><a href="{{ url('age_calculator') }}"><strong>만 나이·띠 계산기</strong></a><span>입춘 기준 띠와 만 나이</span></li>
+  </ul>
 </section>
 
 <section class="saju-types" aria-labelledby="saju-types-title">

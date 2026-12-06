@@ -54,7 +54,15 @@ fn year_links(today: NaiveDate) -> Vec<serde_json::Value> {
 pub async fn index(app: &Shared, req: Req) -> HandlerResult {
     let today = today_kst();
     let (history, fetched_at) = load(&app.db).await?;
-    let raw = req.get("d").unwrap_or("").to_string();
+    // ?d=YYYY-MM-DD, or ?y=&m=&dd= from the jinx day page form (month and
+    // day fixed, year typed in).
+    let mut raw = req.get("d").unwrap_or("").trim().to_string();
+    if raw.is_empty() {
+        let num = |k: &str| req.get(k).and_then(|v| v.trim().parse::<u32>().ok());
+        if let (Some(y), Some(m), Some(d)) = (num("y"), num("m"), num("dd")) {
+            raw = format!("{y:04}-{m:02}-{d:02}");
+        }
+    }
     let (report, error) = if raw.is_empty() {
         (None, None)
     } else {
