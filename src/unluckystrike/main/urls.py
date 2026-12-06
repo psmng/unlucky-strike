@@ -26,9 +26,13 @@ from main.sitemaps import (
     ProjectViewSitemap,
     PostSiteMap,
     CategorySiteMap,
+    ToolCategorySitemap,
 )
 
 from django.views.generic import TemplateView
+
+from projects import views as project_views
+from home import views as home_views
 
 from rest_framework import permissions
 from drf_yasg.views import get_schema_view
@@ -54,6 +58,7 @@ sitemaps = {
     'category': CategorySiteMap,
     'static': StaticViewSitemap,
     'projects': ProjectViewSitemap,
+    'tools': ToolCategorySitemap,
 }
 
 # admin page custom
@@ -68,6 +73,9 @@ urlpatterns = [
     path('blog/', include('blog.urls')),
     path('gallery/', include('gallery.urls')),
     path('projects/', include('projects.urls')),
+    path('tools/', project_views.tools_index, name='tools_index'),
+    path('tools/<slug:category>/', project_views.tools_category, name='tools_category'),
+    path('search/', home_views.site_search, name='site_search'),
     path('sitemap.xml', sitemap, {'sitemaps': sitemaps}, name='sitemap'),
     path('robots.txt', TemplateView.as_view(template_name='robots.txt', content_type='text/plain')),
     path('ads.txt', TemplateView.as_view(template_name='ads.txt', content_type='text/plain')),

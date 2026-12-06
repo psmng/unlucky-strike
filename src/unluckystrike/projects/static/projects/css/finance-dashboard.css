@@ -1,18 +1,18 @@
 .finance-page {
   max-width: 1080px;
   margin: 0 auto;
-  color: #242a32;
+  color: #1d1d1d;
 }
 
 .finance-hero {
   padding: clamp(20px, 5vw, 48px);
-  border: 1px solid #d5dfeb;
-  background: linear-gradient(135deg, #f3f7fc, #fff 72%);
+  border: 1px solid #d6d6d6;
+  background: #fff;
 }
 
 .finance-eyebrow {
   margin: 0 0 8px;
-  color: #486581;
+  color: #555;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -20,7 +20,7 @@
 
 .finance-hero h1 {
   margin: 0;
-  color: #172b4d;
+  color: #1d1d1d;
   font-size: clamp(30px, 5vw, 44px);
   line-height: 1.2;
 }
@@ -28,7 +28,7 @@
 .finance-intro {
   max-width: 680px;
   margin: 12px 0 20px;
-  color: #526170;
+  color: #555;
   line-height: 1.7;
 }
 
@@ -51,14 +51,14 @@
 
 .finance-shortcuts a,
 .finance-card-link {
-  color: #174a83;
+  color: #a4161a;
   font-size: 13px;
   font-weight: 700;
 }
 
 .finance-shortcuts a {
   padding: 7px 10px;
-  border: 1px solid #cbd6e2;
+  border: 1px solid #d6d6d6;
   background: #fff;
   text-decoration: none;
 }
@@ -67,7 +67,7 @@
 .finance-shortcuts a:focus,
 .finance-card-link:hover,
 .finance-card-link:focus {
-  color: #0b315c;
+  color: #a4161a;
   text-decoration: underline;
 }
 
@@ -89,12 +89,12 @@
 
 .finance-section-heading h2 {
   margin: 0;
-  color: #172b4d;
+  color: #1d1d1d;
   font-size: 24px;
 }
 
 .finance-status {
-  color: #66717d;
+  color: #555;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -120,13 +120,13 @@
   min-height: 255px;
   flex-direction: column;
   padding: 18px;
-  border: 1px solid #d9e0e7;
+  border: 1px solid #d6d6d6;
   background: #fff;
   scroll-margin-top: 18px;
 }
 
 .finance-card-index {
-  color: #687889;
+  color: #555;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -134,13 +134,13 @@
 
 .finance-card h3 {
   margin: 9px 0 7px;
-  color: #1d3553;
+  color: #1d1d1d;
   font-size: 18px;
 }
 
 .finance-card p {
   margin: 0 0 10px;
-  color: #56616d;
+  color: #555;
   font-size: 13px;
   line-height: 1.65;
 }
@@ -148,13 +148,13 @@
 .finance-card ul {
   margin: 0 0 12px;
   padding-left: 18px;
-  color: #68717b;
+  color: #555;
   font-size: 12px;
   line-height: 1.8;
 }
 
 .finance-disclosure-meta {
-  color: #68717b;
+  color: #555;
   font-size: 11px !important;
 }
 
@@ -167,11 +167,11 @@
 
 .finance-disclosure-list li {
   padding: 8px 0;
-  border-bottom: 1px solid #edf0f3;
+  border-bottom: 1px solid #e3e3e3;
 }
 
 .finance-disclosure-list a {
-  color: #174a83;
+  color: #a4161a;
   font-size: 12px;
   font-weight: 700;
 }
@@ -179,15 +179,15 @@
 .finance-disclosure-list span {
   display: block;
   margin-top: 3px;
-  color: #68717b;
+  color: #555;
   font-size: 11px;
 }
 
 .finance-disclosure-empty,
 .finance-disclosure-error {
   padding: 8px;
-  background: #f5f7f9;
-  color: #56616d;
+  background: #f5f5f3;
+  color: #555;
   font-size: 12px !important;
 }
 
@@ -208,16 +208,16 @@
   grid-template-columns: auto minmax(0, 1fr);
   gap: 8px;
   padding: 9px 0;
-  border-bottom: 1px solid #edf0f3;
+  border-bottom: 1px solid #e3e3e3;
 }
 
 .finance-calendar-meta {
-  color: #68717b !important;
+  color: #555 !important;
   font-size: 11px !important;
 }
 
 .finance-calendar-list time {
-  color: #31455b;
+  color: #555;
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
@@ -232,15 +232,15 @@
 }
 
 .finance-calendar-list strong {
-  color: #31455b;
+  color: #555;
 }
 
 .finance-calendar-list span {
-  color: #68717b;
+  color: #555;
 }
 
 .finance-calendar-list a {
-  color: #174a83;
+  color: #a4161a;
 }
 
 .finance-card .finance-macro-list {
@@ -254,26 +254,26 @@
   justify-content: space-between;
   gap: 8px;
   padding: 8px 0;
-  border-bottom: 1px solid #edf0f3;
+  border-bottom: 1px solid #e3e3e3;
 }
 
 .finance-macro-list strong {
   display: block;
-  color: #31455b;
+  color: #555;
   font-size: 12px;
 }
 
 .finance-macro-list span {
   display: block;
   margin-top: 3px;
-  color: #68717b;
+  color: #555;
   font-size: 11px;
   line-height: 1.5;
 }
 
 .finance-macro-list a {
   flex: 0 0 auto;
-  color: #174a83;
+  color: #a4161a;
   font-size: 10px;
   font-weight: 700;
 }
@@ -281,7 +281,7 @@
 .finance-card-state {
   margin-top: auto;
   padding-top: 10px;
-  border-top: 1px solid #edf0f3;
+  border-top: 1px solid #e3e3e3;
   color: #7a5a20;
   font-size: 11px;
   font-weight: 700;

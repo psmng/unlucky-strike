@@ -17,7 +17,7 @@ import random
 
 class BlogListView(ListView):
     model = Post
-    paginate_by = 5
+    paginate_by = 15
     template_name = 'blog_index.html'
     context_object_name = 'post_list'
 
@@ -25,7 +25,7 @@ class BlogListView(ListView):
     def get_queryset(self):
         search_keyword = self.request.GET.get('q', '')
         search_type = self.request.GET.get('type', '')
-        post_list = Post.objects.filter(status=1).order_by('-created_on')
+        post_list = Post.objects.filter(status=1).order_by('-created_on').prefetch_related('categories')
 
         if search_keyword:
             if len(search_keyword) > 1:
@@ -108,7 +108,7 @@ def blog_index(request):
 
 class CategoriyListView(ListView):
     model = Post
-    paginate_by = 5
+    paginate_by = 15
     template_name = 'blog_category.html'
     context_object_name = 'post_list'
 
@@ -120,7 +120,7 @@ class CategoriyListView(ListView):
 
         post_list = Post.objects.filter(status=1,
         categories__name__contains=category
-        ).order_by('-created_on')
+        ).order_by('-created_on').prefetch_related('categories')
 
         if search_keyword:
             if len(search_keyword) > 1:
@@ -144,8 +144,6 @@ class CategoriyListView(ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['category'] = self.kwargs['category']
-
-        print(context['category'])
 
         # Adding pagination using function based views.
         paginator = context['paginator']

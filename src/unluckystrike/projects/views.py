@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 
 from django.conf import settings
+from django.http import Http404
 from django.db.models import Q
 from django.shortcuts import render, get_object_or_404
 from django.urls import reverse
@@ -16,6 +17,7 @@ from projects.models import (
 )
 from projects.dart import DartAPIError, get_recent_disclosures
 from projects.macro_config import MACRO_METRICS
+from main import catalog
 
 from rest_framework.parsers import JSONParser
 from rest_framework.views import APIView
@@ -398,3 +400,14 @@ class SystemMonitoringAPIView(APIView):
         }
 
         return Response(data, status=status.HTTP_200_OK)
+
+
+def tools_index(request):
+    return render(request, 'tools_index.html')
+
+
+def tools_category(request, category):
+    tool_category = catalog.CATEGORY_BY_SLUG.get(category)
+    if tool_category is None:
+        raise Http404("Unknown tool category")
+    return render(request, 'tools_category.html', {'category': tool_category})

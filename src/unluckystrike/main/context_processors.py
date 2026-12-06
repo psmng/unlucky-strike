@@ -26,3 +26,27 @@ def seo(request):
         'site_url': site_url,
         'canonical_url': canonical_url,
     }
+
+
+def site_nav(request):
+    """
+    Navigation data for base.html: tool categories for the menu and footer,
+    and, on tool pages, the current tool for breadcrumbs and related links.
+    """
+    from main import catalog
+
+    match = getattr(request, 'resolver_match', None)
+    tool = category = None
+    if match is not None and match.url_name:
+        args = tuple(match.args) or tuple(
+            value for value in match.kwargs.values() if isinstance(value, str)
+        )
+        tool, category = catalog.find_tool(match.url_name, args)
+    if category is None and match is not None and match.url_name == 'tools_category':
+        category = catalog.CATEGORY_BY_SLUG.get(match.kwargs.get('category'))
+    return {
+        'tool_categories': catalog.CATEGORIES,
+        'current_tool': tool,
+        'current_category': category,
+        'related_tools': catalog.related_tools(tool, category) if tool else [],
+    }

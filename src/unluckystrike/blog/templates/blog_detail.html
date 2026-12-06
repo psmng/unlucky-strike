@@ -8,29 +8,24 @@
 
 {% block content %}
 
-<h2 id="post-title">{{ post.title }}</h2>
-  <small>
-    {{ post.author | upper}} |&nbsp;
-    {{ post.created_on.date }} |&nbsp;
-    Categories:&nbsp;
-    {% for category in post.categories.all %}
-    <a href="{% url 'blog_category' category.name %}">
-        {{ category.name }}
-    </a>&nbsp;
-    {% endfor %}
-  </small>
-<hr>
-
-<section class="component">
-  <div style="width:100%; height:auto;">
+<nav class="breadcrumb" aria-label="현재 위치"><a href="{% url 'home_index' %}">홈</a> › <a href="{% url 'blog_index' %}">블로그</a>{% with category=post.categories.all|first %}{% if category %} › <a href="{% url 'blog_category' category.name %}">{{ category.name }}</a>{% endif %}{% endwith %}</nav>
+<article class="post">
+  <h1 id="post-title">{{ post.title }}</h1>
+  <p class="post-meta">
+    <time datetime="{{ post.created_on|date:'Y-m-d' }}">{{ post.created_on|date:"Y.m.d" }}</time>
+    · {{ post.author }}
+    {% for category in post.categories.all %} · <a href="{% url 'blog_category' category.name %}">{{ category.name }}</a>{% endfor %}
+  </p>
+  <div class="post-body">
     {{ post.body | safe }}
   </div>
-</section>
+</article>
 
-<hr>
-<section class="component">
-  <h4>Comments</h4>
-  <div style="width:100%; height:auto;">
+{% include "ad_unit.html" with ad_class="ad-content" %}
+
+<section class="box comments" aria-labelledby="comments-title">
+  <h2 id="comments-title">댓글</h2>
+  <div class="box-body">
     {% for comment in comments %}
     <blockquote>
     <p>
@@ -50,19 +45,19 @@
       <div class="form-group">
           {{ form.body }}
       </div>
-      <p>Validation Code: {{ comment_validator }}</p>
+      <p>확인 코드: <b>{{ comment_validator }}</b></p>
       <div class="form-group">
           {{ form.verification }}
       </div>
       <input type="hidden" name="current_comment_validator" value="{{ comment_validator }}">
-      <button type="submit" class="btn btn-primary">Submit</button>
+      <button type="submit" class="btn btn-primary">댓글 등록</button>
     </form>
   </div>
 </section>
 
 <script>
   document.addEventListener("DOMContentLoaded", function() {
-    document.querySelectorAll("img").forEach(function(img) {
+    document.querySelectorAll(".post-body img").forEach(function(img) {
       img.removeAttribute("style");
       img.removeAttribute("width");
       img.removeAttribute("height");
@@ -71,3 +66,4 @@
 </script>
 
 {% endblock content %}
+{% block content_ad %}{% endblock content_ad %}

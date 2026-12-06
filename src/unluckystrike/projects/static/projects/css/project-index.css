@@ -8,7 +8,7 @@
   border-bottom: 1px solid #c7c7c7;
 }
 
-.project-header h2 {
+.project-header h1 {
   margin: 0 0 4px;
   padding: 0;
   border: 0;
@@ -61,8 +61,8 @@
 
 .project-filter.is-active {
   color: #fff;
-  border-color: #003399;
-  background: #003399;
+  border-color: #a4161a;
+  background: #a4161a;
   box-shadow: none;
 }
 
@@ -84,7 +84,7 @@
 
 .project-card:hover,
 .project-card:focus-within {
-  border-color: #003399;
+  border-color: #a4161a;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
@@ -120,7 +120,7 @@
   margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid #eee;
-  color: #003399;
+  color: #a4161a;
   font-size: 12px;
   font-weight: 700;
   text-decoration: none;
@@ -179,7 +179,7 @@
     align-items: flex-start;
   }
 
-  .project-header h2 {
+  .project-header h1 {
     font-size: 28px;
   }
 

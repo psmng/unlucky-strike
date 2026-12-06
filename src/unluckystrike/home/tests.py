@@ -78,3 +78,67 @@ class SeoMetaTests(TestCase):
                 self.assertContains(response, '<meta name="description"')
                 self.assertContains(response, '"@type": "WebApplication"')
                 self.assertContains(response, '"price": "0"')
+
+
+class SiteStructureTests(TestCase):
+    def test_tools_hub_and_category_pages_list_every_tool(self):
+        from main import catalog
+
+        hub = self.client.get(reverse("tools_index"))
+        self.assertEqual(hub.status_code, 200)
+        for category in catalog.CATEGORIES:
+            with self.subTest(category=category.slug):
+                page = self.client.get(category.url)
+                self.assertEqual(page.status_code, 200)
+                self.assertContains(page, "<h1>")
+                for tool in category.tools:
+                    self.assertContains(hub, f'href="{tool.url}"')
+                    self.assertContains(page, f'href="{tool.url}"')
+
+    def test_catalog_links_resolve(self):
+        from main import catalog
+
+        for tool in catalog.all_tools() + list(catalog.PROJECTS):
+            if tool.url_name == "system_monitoring":
+                continue  # reads host CPU/disk stats; covered on the Pi, not in CI
+            with self.subTest(tool=tool.title):
+                self.assertEqual(self.client.get(tool.url).status_code, 200)
+
+    def test_unknown_tool_category_is_404(self):
+        self.assertEqual(self.client.get("/tools/nope/").status_code, 404)
+
+    def test_tool_page_has_breadcrumb_h1_and_related_tools(self):
+        response = self.client.get(reverse("loan_calculator"))
+        self.assertContains(response, '"@type": "BreadcrumbList"')
+        self.assertContains(response, 'href="/tools/calculators/"')
+        self.assertContains(response, "<h1")
+        self.assertContains(response, "관련 도구")
+        self.assertContains(response, f'href="{reverse("date_calculator")}"')
+
+    def test_global_nav_and_search_form_on_every_page(self):
+        response = self.client.get(reverse("home_about"))
+        self.assertContains(response, 'action="/search/"')
+        self.assertContains(response, 'href="/tools/documents/"')
+        self.assertContains(response, "images/logo.svg")
+
+    def test_site_search_finds_tools_and_is_noindex(self):
+        response = self.client.get(reverse("site_search"), {"q": "대출"})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'href="{reverse("loan_calculator")}"')
+        self.assertContains(response, 'content="noindex, follow"')
+
+    def test_empty_search_renders(self):
+        self.assertEqual(self.client.get(reverse("site_search")).status_code, 200)
+
+    def test_sitemap_includes_tool_hub_and_categories(self):
+        body = self.client.get("/sitemap.xml").content.decode()
+        self.assertIn("/tools/</loc>", body)
+        self.assertIn("/tools/calculators/</loc>", body)
+
+    def test_existing_tool_urls_are_unchanged(self):
+        for path in (
+            "/projects/date-calculator/", "/projects/pdf-tools/", "/projects/finance/",
+            "/projects/puzzle-arcade/2048/", "/projects/object-detection",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 200)

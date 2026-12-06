@@ -4,6 +4,7 @@ from django.contrib.sitemaps import Sitemap
 from django.urls import URLPattern, reverse
 from blog.models import Post, Category
 from projects import urls as project_urls
+from main import catalog
 
 
 class StaticViewSitemap(Sitemap):
@@ -17,6 +18,7 @@ class StaticViewSitemap(Sitemap):
             'home_contact',
             'home_privacy',
             'project_index',
+            'tools_index',
             'blog_index',
             'gallery:gallery_index',
         ]
@@ -75,3 +77,13 @@ class CategorySiteMap(Sitemap):
 
     def lastmod(self, obj):
         return obj.last_modified
+
+class ToolCategorySitemap(Sitemap):
+    priority = 0.6
+    changefreq = 'weekly'
+
+    def items(self):
+        return list(catalog.CATEGORIES)
+
+    def location(self, item):
+        return item.url

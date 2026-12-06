@@ -7,16 +7,16 @@
 
 .arcade-tab.is-active {
   color: #fff;
-  background: #003399;
+  background: #a4161a;
   box-shadow: inset 1px 1px #001d55;
 }
 
 .arcade-panel {
   max-width: 560px;
   padding: 12px;
-  border: 1px solid #404040;
-  background: #e8e8e8;
-  box-shadow: 2px 2px 0 #fff;
+  border: 1px solid #d6d6d6;
+  background: #f5f5f3;
+  box-shadow: none;
 }
 
 .game-toolbar {
@@ -110,7 +110,7 @@
 
 .memory-card.is-hidden {
   color: transparent;
-  background: #003399;
+  background: #a4161a;
   box-shadow: inset -1px -1px #001d55, inset 1px 1px #6e96dd;
 }
 
@@ -123,7 +123,7 @@
   min-height: 24px;
   margin-top: 10px;
   font-weight: 700;
-  color: #003399;
+  color: #a4161a;
 }
 
 .arcade-game-list {
@@ -137,15 +137,15 @@
 .arcade-game-card {
   min-height: 150px;
   padding: 12px;
-  border: 1px solid #404040;
-  background: #e8e8e8;
-  box-shadow: 2px 2px 0 #fff;
+  border: 1px solid #d6d6d6;
+  background: #f5f5f3;
+  box-shadow: none;
 }
 
 .arcade-game-card h3 {
   margin: 0 0 8px;
   padding: 0;
-  color: #003399;
+  color: #a4161a;
 }
 
 .arcade-game-card p {
@@ -158,10 +158,10 @@
   padding: 3px 10px;
   color: #111;
   border: 1px solid #555;
-  border-top-color: #fff;
-  border-left-color: #fff;
-  background: #d4d0c8;
-  box-shadow: 1px 1px 0 #404040;
+  border-top-color: #999;
+  border-left-color: #999;
+  background: #eceae4;
+  box-shadow: none;
   text-decoration: none;
 }
 
@@ -194,7 +194,7 @@
 
 .solitaire-card.is-hidden {
   color: transparent;
-  background: repeating-linear-gradient(45deg, #003399, #003399 5px, #1b56a0 5px, #1b56a0 10px);
+  background: repeating-linear-gradient(45deg, #a4161a, #a4161a 5px, #1b56a0 5px, #1b56a0 10px);
   box-shadow: 1px 1px 0 #555;
 }
 

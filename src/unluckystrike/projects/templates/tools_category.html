@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}무료 {{ category.title }} 도구 모음 - Unlucky Strike{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ category.description }}">
+{% endblock meta %}
+
+{% block content %}
+<h1>{{ category.title }}</h1>
+<p class="lead">{{ category.description }}</p>
+<section class="box" aria-label="{{ category.title }} 도구 목록">
+  <h2>{{ category.title }} 도구 {{ category.tools|length }}개</h2>
+  <dl class="tool-list">
+    {% for tool in category.tools %}
+    <dt><a href="{{ tool.url }}">{{ tool.title }}</a></dt><dd>{{ tool.summary }}</dd>
+    {% endfor %}
+  </dl>
+</section>
+<section class="box" aria-label="다른 분류">
+  <h2>다른 분류</h2>
+  <ul class="inline-list">
+    {% for other in tool_categories %}{% if other.slug != category.slug %}<li><a href="{{ other.url }}">{{ other.title }}</a></li>{% endif %}{% endfor %}
+  </ul>
+</section>
+{% endblock content %}
