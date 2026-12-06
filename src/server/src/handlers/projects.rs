@@ -32,6 +32,8 @@ pub fn static_template(name: &str) -> Option<&'static str> {
         "vat_calculator" => "vat-calculator.html",
         "pyeong_calculator" => "pyeong-calculator.html",
         "prepayment_fee_calculator" => "prepayment-fee-calculator.html",
+        "year_end_tax_calculator" => "year-end-tax-calculator.html",
+        "rent_conversion_calculator" => "rent-conversion-calculator.html",
         "lotto_number_generator" => "lotto-number-generator.html",
         "webcam_test" => "webcam-test.html",
         _ => return None,
