@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set r = report %}
+
+{% block title %}{% if r %}{{ r.year }}년 {{ r.month }}월생 경제 출생증명서 - 1달러 {{ r.usd_then }}원 시절에 태어났다{% else %}경제 출생증명서 - 내가 태어난 날 환율·물가·코스피, 그때 돈 가치{% endif %}{% endblock title %}
+{% block meta %}
+<meta name="description" content="생년월일을 넣으면 태어난 달의 원/달러 환율, 코스피, 물가, 금리와 그때 1만원의 지금 가치, 태어난 날 100만원을 달러·코스피·예금에 넣었다면 지금 얼마인지, 살면서 겪은 경제 위기를 증명서로 보여 줍니다.">
+{% endblock meta %}
+{% block twitter_card %}summary_large_image{% endblock twitter_card %}
+{% block og_extra %}{% if r %}
+  <meta property="og:title" content="{{ r.date_text }}생 경제 출생증명서: 1달러 {{ r.usd_then }}원 시절에 태어난 '{{ r.badge }}'">
+  <meta property="og:description" content="그때 1만원은 지금 {{ r.money_now }}. 태어난 날 100만원은 {{ r.winner_subject }} 가장 크게 불렸고, 살면서 경제 위기를 {{ r.crisis_count }}번 겪었습니다. 내 생일로도 발급해 보세요.">
+{% endif %}{% endblock og_extra %}
+{% block structured_data %}{{ webapp_jsonld("경제 출생증명서", "태어난 날의 환율·물가·코스피와 그때 돈의 지금 가치, 살면서 겪은 경제 위기를 보여 주는 무료 도구", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/birth-economy.css') }}?v=20261206">{% endblock page_head %}
+
+{% block content %}
+<h1>경제 출생증명서 <small class="muted">내가 태어난 날의 환율·물가·코스피</small></h1>
+<p>생일을 넣으면 그달 1달러가 몇 원이었는지, 그때 1만원이 지금 얼마인지, 태어난 날 100만원을 어디에 넣었으면 가장 많이 불었을지, 그리고 살면서 겪은 경제 위기까지 한 장의 증명서로 발급해 드립니다.</p>
+
+<form class="be-form" method="get" action="{{ url('birth_economy') }}" aria-label="생년월일 입력">
+  <label for="be-date">생년월일</label>
+  <input id="be-date" name="d" type="date" min="{{ min_date }}" max="{{ today }}" value="{{ input }}" required>
+  <button type="submit" class="be-button be-primary">증명서 발급</button>
+  <p class="be-note muted">{{ min_date[:4] }}년 이후 생일. 입력한 생일은 결과를 그리는 데만 쓰고 저장하지 않습니다.</p>
+</form>
+{% if error %}<p class="be-error" role="alert">{{ error }}</p>{% endif %}
+
+{% if not has_data %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 장기 통계가 없습니다. 다음 수집(매일 03시) 뒤에 발급할 수 있습니다.{% else %}통계를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+{% if r %}
+<section class="be-cert" id="be-cert" aria-labelledby="be-cert-title">
+  <p class="be-cert-hanja" aria-hidden="true">經濟出生證明書</p>
+  <h2 id="be-cert-title" class="be-cert-title">경제 출생증명서</h2>
+  <p class="be-cert-serial">제 {{ r.serial }} 호</p>
+  <dl class="be-cert-list">
+    <div><dt>출생일</dt><dd>{{ r.date_text }}</dd></div>
+    <div><dt>띠</dt><dd>{{ r.ganji.name }}년 {{ r.ganji.label }}{% if r.before_ipchun %} <small class="muted">(입춘 전 출생)</small>{% endif %}</dd></div>
+    <div><dt>그달 1달러</dt><dd><strong>{{ r.usd_then }}원</strong></dd></div>
+    <div><dt>그때 1만원은 지금</dt><dd><strong>{{ r.money_now }}</strong> <small class="muted">물가 {{ r.cpi_multiple }}</small></dd></div>
+    <div><dt>살아온 날</dt><dd>{{ r.days_text }}일 <small class="muted">만 {{ r.age }}세</small></dd></div>
+    <div><dt>겪은 경제 위기</dt><dd>{{ r.crisis_count }}번</dd></div>
+  </dl>
+  <p class="be-cert-badge">칭호 <strong>{{ r.badge }}</strong></p>
+  <p class="be-cert-text">위 사람은 1달러가 {{ r.usd_then }}원이던 대한민국에서 태어나 오늘까지 {{ r.crisis_count }}번의 경제 위기를 견뎌 냈음을 증명합니다.</p>
+  <p class="be-cert-foot">{{ today[:4] }}년 {{ today[5:7]|int }}월 {{ today[8:]|int }}일 · Unlucky Strike 경제기록원</p>
+  <span class="be-stamp" aria-hidden="true">언럭키<br>스트라이크<br>발급</span>
+</section>
+
+<div class="be-share" role="group" aria-label="공유">
+  <button type="button" class="be-button be-primary" id="be-copy">결과 링크 복사</button>
+  <button type="button" class="be-button" id="be-save">증명서 이미지 저장</button>
+  <a class="be-button" href="{{ url('birth_economy') }}#be-date">다른 생일로 발급</a>
+  <output id="be-status" aria-live="polite"></output>
+</div>
+<script type="application/json" id="be-data">{{ {"date": r.date_text, "serial": r.serial, "ddi": r.ganji.name ~ "년 " ~ r.ganji.label, "usd": r.usd_then, "money": r.money_now, "cpi": r.cpi_multiple, "days": r.days, "age": r.age, "crises": r.crisis_count, "badge": r.badge, "winner": r.winner, "issued": today, "iso": r.iso}|tojson }}</script>
+
+<section class="box" aria-labelledby="be-then-now">
+  <h2 id="be-then-now">그때와 지금 <span class="more">{{ r.date_text }} vs 최근</span></h2>
+  <table class="data-table be-table">
+    <thead><tr><th scope="col">항목</th><th scope="col" class="num">태어난 달</th><th scope="col" class="num">지금</th><th scope="col" class="num">변화</th></tr></thead>
+    <tbody>
+      {% for s in r.stats %}
+      <tr>
+        <th scope="row">{{ s.label }}</th>
+        <td class="num">{{ s.then }}<br><small class="muted">{{ s.then_note }}</small></td>
+        <td class="num">{{ s.now }}<br><small class="muted">{{ s.now_note }}</small></td>
+        <td class="num fx-{{ s.dir }}">{{ s.change or "-" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="box be-race" aria-labelledby="be-race-title">
+  <h2 id="be-race-title">인생 수익률 레이스 <span class="more">태어난 달에 100만원을 넣었다면</span></h2>
+  <ol class="be-lanes">
+    {% for l in r.lanes|sort(attribute="value", reverse=true) %}
+    <li class="be-lane be-lane-{{ l.key }}{% if l.winner %} be-win{% endif %}">
+      <div class="be-lane-head"><span class="be-lane-rank">{{ loop.index }}위</span> <strong>{{ l.label }}</strong> <span class="be-lane-value">{{ l.text }}</span> <small class="muted">({{ l.multiple }})</small></div>
+      <div class="be-track"><span class="be-bar" style="--w: {{ l.width }}%"></span><span class="be-baseline" style="left: {{ r.baseline_width }}%" aria-hidden="true"></span></div>
+      <p class="be-lane-note muted">{{ l.note }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  <p class="box-note"><span class="be-baseline-key" aria-hidden="true"></span> 점선은 <strong>물가만큼 오른 금액 {{ r.baseline }}</strong>입니다. 이 선을 넘어야 태어날 때의 100만원어치를 지금도 살 수 있습니다. 세금·수수료·배당은 빼고 계산한 참고용이며 투자 권유가 아닙니다.</p>
+</section>
+
+<section class="box be-unlucky" aria-labelledby="be-unlucky-title">
+  <h2 id="be-unlucky-title">내 인생의 언럭키 스트라이크</h2>
+  {% if r.strikes %}
+  <ul class="be-strikes">
+    {% for s in r.strikes %}
+    <li><span class="be-strike-title">{{ s.title }}</span><strong>{{ s.when }}</strong><span>{{ s.value }}</span><small class="muted">그때 나는 {{ s.age }}살</small></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if r.crises %}
+  <h3>살면서 겪은 경제 위기 {{ r.crisis_count }}번</h3>
+  <ol class="be-timeline">
+    {% for c in r.crises %}
+    <li><span class="be-age">{{ c.age }}살</span> <strong>{{ c.when }} {{ c.title }}</strong>{% if c.usd %} <small class="muted">그달 1달러 {{ c.usd }}</small>{% endif %}<br>{{ c.text }}</li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p>태어난 뒤로 아직 큰 경제 위기가 없었습니다. 운이 좋은 편입니다.</p>
+  {% endif %}
+</section>
+
+<p class="be-more"><a href="{{ url('birth_economy_year', r.year) }}">{{ r.year }}년 한 해의 환율·물가·코스피 자세히 보기 →</a></p>
+{% endif %}
+
+<section class="box" aria-labelledby="be-years">
+  <h2 id="be-years">연도별 경제 출생증명서 <span class="more">몇 년생인가요?</span></h2>
+  <div class="be-years">
+    {% for y in years %}<a href="{{ y.url }}">{{ y.year }}</a>{% endfor %}
+  </div>
+</section>
+
+<section class="tool-guide">
+  <h2>어떻게 계산하나요</h2>
+  <ul>
+    <li><strong>환율</strong>: 태어난 달의 원/달러 매매기준율 월평균. 지금 값은 가장 최근 영업일 환율입니다.</li>
+    <li><strong>그때 1만원의 지금 가치</strong>: 소비자물가지수(2020년 = 100)가 태어난 달부터 최근 달까지 오른 배수를 곱했습니다.</li>
+    <li><strong>코스피</strong>: 2000년 2월부터는 태어난 달의 월말 종가, 그 전에는 전년도 말 종가와 비교합니다. 배당은 포함하지 않습니다.</li>
+    <li><strong>정기예금</strong>: 은행 정기예금 신규 취급 평균 금리(1996년부터)로 매달 굴린 세전 금액입니다. 그 전에 태어났다면 1996년 1월까지 현금으로 둔 것으로 봅니다.</li>
+    <li><strong>언럭키 스트라이크</strong>: 태어난 뒤 원/달러 월평균이 가장 높았던 달, 코스피 연간 하락률이 가장 컸던 해, 소비자물가 상승률이 가장 높았던 해입니다.</li>
+  </ul>
+  <p class="box-note">출처: 한국은행 경제통계시스템(ECOS) 주요국 통화의 대원화 환율·소비자물가지수·주식시장·기준금리·예금은행 가중평균금리, 미국 에너지정보청(EIA) WTI 월평균(<a href="https://fred.stlouisfed.org/series/MCOILWTICO" target="_blank" rel="noopener noreferrer">FRED</a> 경유).{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 참고용 정보이며 투자 권유가 아닙니다.</p>
+  <p>관련 도구: <a href="{{ url('exchange_rate_currency', 'usd') }}">오늘 달러 환율</a>, <a href="{{ url('stock_index') }}">코스피·코스닥</a>, <a href="{{ url('interest_rates') }}">오늘 금리</a>, <a href="{{ url('saju_test') }}">사주 성격 테스트</a>, <a href="{{ url('age_calculator') }}">만 나이 계산기</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "옛날 1만원은 지금 돈으로 얼마인가요?", "a": "소비자물가지수로 환산합니다. 생일 대신 궁금한 날짜를 넣으면 그달의 1만원이 최근 물가로 얼마인지 증명서의 '그때 1만원은 지금' 칸에 나옵니다. 연도별 페이지에서는 그해 평균 물가 기준으로 보여 줍니다."},
+  {"q": "IMF 때 환율은 얼마였나요?", "a": "외환위기가 터진 1997년 말부터 원/달러 환율이 한 해 전의 두 배 가까이로 치솟았습니다. 1997년과 1998년 페이지에서 달마다 월평균 환율을 확인할 수 있습니다."},
+  {"q": "띠는 무엇을 기준으로 하나요?", "a": "띠는 음력 설이 아니라 입춘(해마다 2월 3~5일 무렵)에 바뀝니다. 이 도구는 2월 4일 이전 출생을 전년도 띠로 표시하므로, 입춘 당일 전후 출생이라면 사주 성격 테스트의 만세력으로 확인해 보세요."},
+  {"q": "입력한 생일이 저장되나요?", "a": "저장하지 않습니다. 생일은 결과 화면을 그리는 데만 쓰이고, 공유 링크에만 날짜가 남습니다."},
+  {"q": "통계는 언제 업데이트되나요?", "a": "매일 새벽 한국은행과 FRED에서 새로 발표된 월별 통계를 받아 옵니다. 월평균 환율과 물가지수는 그다음 달 초에 발표되므로, 이번 달 생일은 지난달 통계로 표시됩니다."}
+]) }}
+<script src="{{ static('projects/js/birth-economy.js') }}?v=20261206"></script>
+{% endblock content %}

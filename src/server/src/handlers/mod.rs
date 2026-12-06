@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod birth;
 pub mod blog;
 pub mod finance;
 pub mod gallery;
@@ -58,6 +59,8 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "salary_amount" => salary::amount(app, req).await,
         "saju_test" => saju::index(app, req).await,
         "saju_type" => saju::kind(app, req).await,
+        "birth_economy" => birth::index(app, req).await,
+        "birth_economy_year" => birth::year(app, req).await,
         "interest_rates" => rates::page(app, req).await,
         "ipo" => ipo::index(app, req).await,
         "ipo_detail" => ipo::detail(app, req).await,

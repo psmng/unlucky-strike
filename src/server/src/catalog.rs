@@ -140,7 +140,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "finance",
         title: "금융",
-        description: "오늘 환율과 환율 계산기, 공시, 공모주 청약 일정, 배당·ETF, 금리, 예금·적금·대출 금리 비교, 코스피·국제유가 등 금융 정보를 한곳에서 확인합니다. 투자 권유가 아닙니다.",
+        description: "경제 출생증명서, 오늘 환율과 환율 계산기, 공시, 공모주 청약 일정, 배당·ETF, 금리, 예금·적금·대출 금리 비교, 코스피·국제유가 등 금융 정보를 한곳에서 확인합니다. 투자 권유가 아닙니다.",
         tools: &[
             popular(tool(
                 "exchange_rate",
@@ -148,6 +148,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "달러·엔화·유로 오늘 환율",
                 "환율 달러 엔화 유로 위안 베트남 환전 계산기 매매기준율 원달러 오늘환율",
             )),
+            popular(new(tool(
+                "birth_economy",
+                "경제 출생증명서",
+                "태어난 날 환율·물가·코스피",
+                "경제 출생증명서 태어난 날 생년월일 생일 환율 물가 코스피 화폐가치 계산기 그때 돈 가치 년생 띠 imf 외환위기 언럭키",
+            ))),
             new(tool(
                 "deposit_rates",
                 "예금 금리 비교",
@@ -309,6 +315,7 @@ pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'st
         "salary_table" | "salary_amount" => ("salary_calculator", &[][..]),
         "saju_type" => ("saju_test", &[][..]),
         "stock_index_detail" => ("stock_index", &[][..]),
+        "birth_economy_year" => ("birth_economy", &[][..]),
         _ => (url_name, args),
     };
     for category in CATEGORIES {

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}{{ y.year }}년 환율·물가·코스피 - {{ y.year }}년생 경제 출생증명서({{ y.ganji.label }}){% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ y.year }}년 원/달러 환율{% if y.usd_avg %} 연평균 {{ y.usd_avg }}원{% endif %}, {% if y.money_now %}그해 1만원은 지금 {{ y.money_now }}, {% endif %}{% if y.kospi_close %}코스피 연말 {{ y.kospi_close }}, {% endif %}물가 상승률과 금리, 달마다의 경제 지표와 {{ y.year }}년생 띠({{ y.ganji.name }}년 {{ y.ganji.label }})를 정리했습니다.">
+{% if not y.has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(y.year ~ "년 경제 출생증명서", y.year ~ "년 환율, 물가, 코스피, 금리와 그해 1만원의 지금 가치", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/birth-economy.css') }}?v=20261206">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('birth_economy') }}">경제 출생증명서</a> › <span aria-current="page">{{ y.year }}년</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ y.year }}년 환율·물가·코스피 <small class="muted">{{ y.year }}년생 경제 출생증명서</small></h1>
+<p>{{ y.year }}년은 {{ y.ganji.name }}년, {{ y.ganji.label }} 해입니다. {{ y.year }}년생은 {{ current_year }}년 기준 만 {{ y.age_low }}~{{ y.age_high }}세{% if y.money_now %}이고, 그해의 1만원은 지금 물가로 <strong>{{ y.money_now }}</strong>입니다{% else %}입니다{% endif %}.</p>
+
+{% if y.has_data %}
+<div class="be-cards">
+  <section class="box be-card" aria-labelledby="be-y-usd">
+    <h2 id="be-y-usd">원/달러 환율</h2>
+    <p class="be-big">{{ y.usd_avg or "-" }}<small>원</small></p>
+    <p class="muted">연평균{% if y.usd_high %} · 최고 {{ y.usd_high[0] }} {{ y.usd_high[1] }}원 · 최저 {{ y.usd_low[0] }} {{ y.usd_low[1] }}원{% endif %}</p>
+  </section>
+  <section class="box be-card" aria-labelledby="be-y-cpi">
+    <h2 id="be-y-cpi">물가</h2>
+    <p class="be-big">{{ y.cpi_multiple or "-" }}</p>
+    <p class="muted">그해 평균보다 지금 물가가 오른 배수{% if y.inflation %} · 그해 상승률 {{ y.inflation }}{% endif %}</p>
+  </section>
+  <section class="box be-card" aria-labelledby="be-y-kospi">
+    <h2 id="be-y-kospi">코스피</h2>
+    <p class="be-big">{{ y.kospi_close or "-" }}</p>
+    <p class="muted">연말 종가{% if y.kospi_change %} · 한 해 <span class="fx-{{ y.kospi_dir }}">{{ y.kospi_change }}</span>{% endif %}</p>
+  </section>
+  <section class="box be-card" aria-labelledby="be-y-rate">
+    <h2 id="be-y-rate">금리·유가</h2>
+    <p class="be-big">{{ y.deposit_avg or y.base_end or "-" }}</p>
+    <p class="muted">{% if y.deposit_avg %}정기예금 평균 금리{% elif y.base_end %}연말 기준금리{% else %}1996년 이전은 금리 자료 없음{% endif %}{% if y.base_end %} · 연말 기준금리 {{ y.base_end }}{% endif %}{% if y.wti_avg %} · WTI 평균 {{ y.wti_avg }}{% endif %}</p>
+  </section>
+</div>
+
+{% if y.crises %}
+<section class="box be-unlucky" aria-labelledby="be-y-crisis">
+  <h2 id="be-y-crisis">{{ y.year }}년의 언럭키 스트라이크</h2>
+  <ul class="be-timeline">
+    {% for c in y.crises %}<li><strong>{{ c.when }} {{ c.title }}</strong>{% if c.usd %} <small class="muted">그달 1달러 {{ c.usd }}</small>{% endif %}<br>{{ c.text }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="box" aria-labelledby="be-y-months">
+  <h2 id="be-y-months">{{ y.year }}년 달별 경제 지표</h2>
+  <div class="be-scroll">
+  <table class="data-table be-table">
+    <thead><tr><th scope="col">월</th><th scope="col" class="num">원/달러<br><small>월평균</small></th><th scope="col" class="num">코스피<br><small>월말</small></th><th scope="col" class="num">기준금리</th><th scope="col" class="num">예금금리</th><th scope="col" class="num">WTI<br><small>달러</small></th><th scope="col" class="num">물가지수<br><small>2020=100</small></th></tr></thead>
+    <tbody>
+      {% for m in y.months %}<tr><th scope="row">{{ m.month }}월</th><td class="num">{{ m.usd }}</td><td class="num">{{ m.kospi }}</td><td class="num">{{ m.base }}</td><td class="num">{{ m.deposit }}</td><td class="num">{{ m.wti }}</td><td class="num">{{ m.cpi }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">코스피 월말 종가는 2000년 2월, 정기예금 금리는 1996년, 기준금리는 1999년 5월, WTI는 1986년부터 집계됩니다. 출처: 한국은행 ECOS, 미국 에너지정보청(EIA, FRED 경유).{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 투자 권유가 아닙니다.</p>
+</section>
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}{{ y.year }}년 통계가 아직 수집되지 않았습니다. 다음 수집(매일 03시) 뒤에 표시됩니다.{% else %}통계를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<form class="be-form" method="get" action="{{ url('birth_economy') }}" aria-label="생년월일 입력">
+  <label for="be-date">{{ y.year }}년생이라면, 생일을 넣어 내 증명서 받기</label>
+  <input id="be-date" name="d" type="date" min="{{ y.year }}-01-01" max="{{ max_date }}" value="{{ sample }}" required>
+  <button type="submit" class="be-button be-primary">증명서 발급</button>
+  <p class="be-note muted">태어난 날 100만원을 달러·코스피·예금에 넣었다면 지금 얼마인지, 살면서 겪은 경제 위기도 함께 보여 줍니다.</p>
+</form>
+
+<nav class="be-pager" aria-label="다른 연도">
+  {% if prev %}<a href="{{ prev.url }}">← {{ prev.year }}년</a>{% endif %}
+  <a href="{{ url('birth_economy') }}">전체 연도</a>
+  {% if next %}<a href="{{ next.url }}">{{ next.year }}년 →</a>{% endif %}
+</nav>
+
+<section class="box" aria-labelledby="be-years">
+  <h2 id="be-years">다른 해 보기</h2>
+  <div class="be-years">
+    {% for o in years %}<a href="{{ o.url }}"{% if o.year == y.year %} aria-current="page"{% endif %}>{{ o.year }}</a>{% endfor %}
+  </div>
+</section>
+
+{{ faq([
+  {"q": y.year ~ "년 1만원은 지금 얼마인가요?", "a": (y.year ~ "년 평균 소비자물가로 계산하면 그해 1만원은 지금 " ~ y.money_now ~ "입니다(물가 " ~ y.cpi_multiple ~ ").") if y.money_now else "아직 물가 통계가 수집되지 않았습니다."},
+  {"q": y.year ~ "년 환율은 얼마였나요?", "a": (y.year ~ "년 원/달러 환율은 연평균 " ~ y.usd_avg ~ "원이었습니다" ~ ((". 가장 높았던 달은 " ~ y.usd_high[0] ~ "(" ~ y.usd_high[1] ~ "원), 가장 낮았던 달은 " ~ y.usd_low[0] ~ "(" ~ y.usd_low[1] ~ "원)입니다.") if y.usd_high else ".")) if y.usd_avg else "아직 환율 통계가 수집되지 않았습니다."},
+  {"q": y.year ~ "년생은 무슨 띠인가요?", "a": y.year ~ "년은 " ~ y.ganji.name ~ "년으로 " ~ y.ganji.label ~ "입니다. 띠는 입춘(2월 4일 무렵)에 바뀌므로 " ~ y.year ~ "년 1월과 2월 초 출생은 전년도 띠입니다."}
+]) }}
+{% endblock content %}
