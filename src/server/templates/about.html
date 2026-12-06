@@ -1,46 +1,32 @@
 {% extends "base.html" %}
 
-{% block title%}사이트 소개 - Unlucky Strike{% endblock title %}
+{% block title%}소개 - Unlucky Strike{% endblock title %}
 {% block meta %}<meta name="description" content="Unlucky Strike 운영자 소개. 서버·금융 서비스 개발자가 생활 계산기, 환율·금리 같은 금융 정보, 경제 출생증명서처럼 데이터로 노는 재미 도구를 무료로 만들고 있습니다.">{% endblock meta %}
 
 
 {% block content %}
 
-<h1 id="about">사이트 소개</h1>
+<h1 id="about">About</h1>
 <hr>
 <section class="component">
-  <p>Unlucky Strike(unluckystrike.com)는 회원가입 없이 바로 쓰는 <strong>무료 생활 계산기와 금융 정보</strong>를 만드는 개인 사이트입니다.
-    연봉 실수령액, 연말정산, 자동차세, 취득세처럼 해마다 기준이 바뀌는 계산을 최신 법령과 고시에 맞춰 정확하게 해 주는 것이 목표입니다.</p>
-
-  <h2 id="what">무엇을 제공하나요</h2>
-  <ul>
-    <li><a href="{{ url('tools_category', 'calculators') }}">생활 계산기</a>: 연봉 실수령액, 시급·주휴수당, 퇴직금, 실업급여, 연말정산, 자동차세, 취득세, 대출 이자 등</li>
-    <li><a href="{{ url('finance_dashboard') }}">금융 정보</a>: 22개 통화 환율, 기준금리와 시장금리, 예금·대출 금리 비교, 코스피·코스닥, 국제유가, 공모주 일정</li>
-    <li><a href="{{ url('tools_category', 'originals') }}">재미·발견</a>: 태어난 날의 경제를 보여 주는 경제 출생증명서, 주식 징크스를 실제 데이터로 검증하는 징크스 연구소, 사주 성격 테스트</li>
-    <li><a href="{{ url('tools_index') }}">그 밖의 도구</a>: 글자수 세기, 이미지 압축, PDF 도구, 게임</li>
-  </ul>
-
-  <h2 id="data">데이터 출처와 갱신 방법</h2>
-  <ul>
-    <li>환율, 금리, 주가지수, 물가: <strong>한국은행 경제통계시스템(ECOS)</strong></li>
-    <li>공시와 공모주 정보: <strong>금융감독원 전자공시시스템(OpenDART)</strong></li>
-    <li>예금·적금·대출 상품 금리: <strong>금융감독원 금융상품 한눈에</strong></li>
-    <li>국제유가 등 해외 지표: <strong>미국 세인트루이스 연방준비은행(FRED)</strong></li>
-    <li>세율, 4대보험 요율, 최저임금 같은 계산 기준: 국가법령정보센터의 법령과 국세청·고용노동부·보건복지부 고시</li>
-  </ul>
-  <p>외부 데이터는 정해진 시간에 서버가 한꺼번에 받아 저장하고, 각 페이지에 기준일을 함께 표시합니다. 데이터를 받지 못했을 때는 임의의 값으로 채우지 않고 그 상태를 그대로 알립니다.
-    계산 기준은 해마다 1월(4대보험 요율), 7월(국민연금 기준소득월액), 8월(다음 해 최저임금), 11~12월(연말정산·세법 개정)에 다시 확인해 고칩니다.</p>
-
-  <h2 id="notice">이용 시 알아 두실 점</h2>
-  <ul>
-    <li>계산 결과는 공개된 기준으로 만든 추정치이며, 실제 세액과 급여는 회사·관청의 계산과 다를 수 있습니다. 중요한 결정 전에는 담당 기관에서 확인하세요.</li>
-    <li>금융 정보는 참고용이며 투자 권유가 아닙니다.</li>
-    <li>계산기에 넣은 값은 브라우저 안에서만 처리되고 서버에 저장되지 않습니다. 자세한 내용은 <a href="{{ url('home_privacy') }}">개인정보처리방침</a>을 참고하세요.</li>
-    <li>사이트는 Google AdSense 광고 수익으로 운영됩니다. 광고는 계산 결과나 콘텐츠 내용에 영향을 주지 않습니다.</li>
-  </ul>
-
-  <h2 id="operator">운영자</h2>
-  <p>서버 프로그래밍과 금융 서비스, 데이터베이스를 다루는 소프트웨어 개발자가 혼자 만들고 운영합니다.
-    계산 오류를 발견하셨거나 필요한 계산기가 있으면 <a href="{{ url('home_contact') }}">문의 페이지</a>로 알려 주세요. 확인 후 반영하겠습니다.</p>
+  <h3 id="intro">Intro</h3>
+  <div>
+    <blockquote>
+      <p>
+        I'm a software engineer with professional programming skills.
+      </p>
+      <p>
+        Welcome to my website. This website is all about me. It contains blogs, skills, works, and recent
+        and ongoing projects. Please enjoy it!
+      </p>
+      <p>
+        I have a specialty in areas such as server programming, financial services, database, and
+        cutting-edge technology. I have participated in computer software projects such as developing
+        web, mobile, and desktop applications. You can find more details and content about the
+        projects on the <project> menu. If you are interested, please check the attached pages.
+      </p>
+      <footer>&mdash; Thank you for visiting my website.</footer>
+    </blockquote>
+  </div>
 </section>
 {% endblock %}
