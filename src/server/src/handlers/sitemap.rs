@@ -140,6 +140,30 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
             priority: "0.6",
         });
     }
+    // 징크스 연구소: one page per jinx and per calendar day, once daily KOSPI is in.
+    let kospi_days: Option<(chrono::NaiveDate,)> =
+        sqlx::query_as("SELECT max(observed_on) FROM projects_macroobservation WHERE metric = $1 HAVING max(observed_on) IS NOT NULL")
+            .bind(crate::jinx::DAILY_METRIC)
+            .fetch_optional(&app.db)
+            .await?;
+    if let Some((latest,)) = kospi_days {
+        for j in crate::jinx::JINXES {
+            entries.push(Entry {
+                loc: format!("{site}{}", routes::reverse("jinx_detail", &[j.slug.to_string()]).unwrap()),
+                lastmod: Some(latest.to_string()),
+                changefreq: "weekly",
+                priority: "0.6",
+            });
+        }
+        for (m, d) in crate::jinx::all_days() {
+            entries.push(Entry {
+                loc: format!("{site}{}", routes::reverse("jinx_day", &[crate::jinx::day_slug(m, d)]).unwrap()),
+                lastmod: None,
+                changefreq: "monthly",
+                priority: "0.5",
+            });
+        }
+    }
     for category in catalog::CATEGORIES {
         entries.push(Entry { loc: format!("{site}{}", category.url()), lastmod: None, changefreq: "weekly", priority: "0.6" });
     }

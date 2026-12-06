@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}{{ r.label }} 코스피 - 역대 등락률과 오른 확률, 생일 증시 운{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if r.stat.n %}{{ first_year }}년 이후 {{ r.label }}에 코스피는 {{ r.stat.n }}번 중 {{ r.up_count }}번 올랐고 평균 등락률은 {{ r.stat.mean_text }}입니다. {% endif %}해마다 {{ r.label }}의 코스피 등락률과 가장 크게 오르고 내린 해, 날짜별 순위를 정리했습니다.">
+{% if not r.stat.n %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block og_extra %}{% if r.stat.n %}
+  <meta property="og:title" content="{{ r.label }}생의 증시 운: {{ r.stat.n }}번 중 {{ r.up_count }}번 상승, '{{ r.luck }}'">
+{% endif %}{% endblock og_extra %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/jinx-lab.css') }}?v=20261206">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('jinx_lab') }}">징크스 연구소</a> › <span aria-current="page">{{ r.label }}</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ r.label }}의 코스피 <small class="muted">{% if r.stat.n %}{{ r.stat.n }}번 중 {{ r.up_count }}번 올랐다{% else %}기록이 적은 날{% endif %}</small></h1>
+
+{% if r.stat.n %}
+<section class="jx-luck jx-luck-{{ 'good' if r.stat.mean > 0 else 'bad' }}" aria-label="이날의 증시 운">
+  <p class="jx-luck-kicker">{{ r.label }}의 증시 운</p>
+  <p class="jx-luck-title">{{ r.luck }}</p>
+  <dl class="jx-luck-list">
+    <div><dt>오른 해</dt><dd>{{ r.up_count }} / {{ r.stat.n }}번 ({{ r.stat.up_text }})</dd></div>
+    <div><dt>평균 등락률</dt><dd>{{ r.stat.mean_text }}</dd></div>
+    <div><dt>날짜 순위</dt><dd>{% if r.rank %}{{ r.ranked }}일 중 {{ r.rank }}위{% else %}순위 없음{% endif %}</dd></div>
+    {% if r.best %}<div><dt>가장 크게 오른 해</dt><dd>{{ r.best.year }}년 <span class="jx-up">{{ r.best.change }}</span></dd></div>{% endif %}
+    {% if r.worst %}<div><dt>가장 크게 내린 해</dt><dd>{{ r.worst.year }}년 <span class="jx-down">{{ r.worst.change }}</span></dd></div>{% endif %}
+  </dl>
+</section>
+<div class="jx-share" role="group" aria-label="공유">
+  <button type="button" class="jx-button jx-primary" id="jx-copy" data-text="{{ r.label }}생의 증시 운: {{ r.stat.n }}번 중 {{ r.up_count }}번 상승, '{{ r.luck }}'">내 생일 결과 공유</button>
+  <output id="jx-status" aria-live="polite"></output>
+</div>
+{% else %}
+<p class="fx-empty" role="status">{% if has_data %}{{ r.label }}은 대부분 휴장일이라 코스피 기록이 거의 없습니다.{% elif has_key %}아직 수집된 코스피 일별 데이터가 없습니다. 다음 수집(매일 03시) 뒤에 표시됩니다.{% else %}데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+{% if tag_links %}<p>이날 해당할 수 있는 징크스: {% for t in tag_links %}<a href="{{ t.url }}">{{ t.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+
+{% if r.rows %}
+<section class="box" aria-labelledby="jx-years">
+  <h2 id="jx-years">해마다 {{ r.label }}의 코스피 <span class="more">전 거래일 대비</span></h2>
+  <div class="jx-years">
+    {% for row in r.rows %}<span class="jx-year jx-year-{{ row.dir }}"><b>{{ row.year }}</b> <small>{{ row.weekday }}</small> {{ row.change }}</span>{% endfor %}
+  </div>
+  <p class="box-note">주말·공휴일인 해는 빠집니다. 출처: 한국은행 ECOS 코스피 종가.{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 투자 권유가 아닙니다.</p>
+</section>
+{% endif %}
+
+<nav class="be-pager jx-pager" aria-label="다른 날짜">
+  <a href="{{ prev_url }}">← {{ r.prev_label }}</a>
+  <a href="{{ url('jinx_lab') }}">징크스 연구소</a>
+  <a href="{{ next_url }}">{{ r.next_label }} →</a>
+</nav>
+
+<section class="box" aria-labelledby="jx-month">
+  <h2 id="jx-month">{{ r.month }}월의 다른 날</h2>
+  <div class="jx-days">{% for d in month_days %}<a href="{{ d.url }}"{% if d.current %} aria-current="page"{% endif %}>{{ d.day }}</a>{% endfor %}</div>
+</section>
+
+<form class="jx-form" method="get" action="{{ url('jinx_lab') }}" aria-label="날짜 선택">
+  <span class="jx-form-title">다른 생일 보기</span>
+  <label for="jx-m">월</label>
+  <select id="jx-m" name="m">{% for m in months %}<option value="{{ m }}"{% if m == r.month %} selected{% endif %}>{{ m }}월</option>{% endfor %}</select>
+  <label for="jx-d">일</label>
+  <select id="jx-d" name="d">{% for d in days %}<option value="{{ d }}"{% if d == r.day %} selected{% endif %}>{{ d }}일</option>{% endfor %}</select>
+  <button type="submit" class="jx-button jx-primary">확인</button>
+</form>
+
+{{ faq([
+  {"q": r.label ~ "에 코스피는 얼마나 자주 올랐나요?", "a": (first_year ~ "년 이후 " ~ r.label ~ "이 거래일이었던 " ~ r.stat.n ~ "번 가운데 " ~ r.up_count ~ "번 올랐고, 평균 등락률은 " ~ r.stat.mean_text ~ "입니다.") if r.stat.n else r.label ~ "은 대부분 휴장일이라 기록이 거의 없습니다."},
+  {"q": "순위는 어떻게 정하나요?", "a": "10년 이상 기록이 있는 날짜를 평균 등락률이 높은 순서로 줄 세웠습니다. 날마다 표본이 30개 안팎이라 순위는 재미로 보는 숫자입니다."}
+]) }}
+<script src="{{ static('projects/js/jinx-lab.js') }}?v=20261206"></script>
+{% endblock content %}
