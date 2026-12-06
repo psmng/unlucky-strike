@@ -4,8 +4,8 @@ services:
   nginx:
     build: ./nginx
     volumes:
-      - static_volume:/usr/src/app/unluckystrike/.static
-      - media_volume:/usr/src/app/unluckystrike/.media
+      - ./server/static:/srv/static:ro
+      - media_volume:/srv/media:ro
       - ./data/certbot/conf:/etc/letsencrypt
       - ./data/certbot/www:/var/www/certbot
     ports:
@@ -23,15 +23,15 @@ services:
       - ./data/certbot/conf:/etc/letsencrypt
       - /var/run/docker.sock:/var/run/docker.sock
 
+  # Rust web server (src/server). The image only holds the prebuilt binary
+  # and templates; see server/Dockerfile and .github/workflows/deploy.yml.
   web:
-    build: .
+    build: ./server
     image: unlucky-strike-web
-    command: sh -c "cd ./unluckystrike && gunicorn main.wsgi:application --bind 0.0.0.0:8000"
+    command: ["serve"]
     volumes:
-      - .:/usr/src/app
-      - static_volume:/usr/src/app/unluckystrike/.static
-      - media_volume:/usr/src/app/unluckystrike/.media
-      - /JLOG:/JLOG
+      - media_volume:/srv/media
+      - /JLOG:/JLOG:ro
     expose:
       - 8000
     restart: always
@@ -40,17 +40,16 @@ services:
     depends_on:
       - db
 
+  # Daily OpenDART/ECOS/FRED sync at 18:00 UTC (03:00 KST), same binary.
   scheduler:
-    build: .
     image: unlucky-strike-web
-    command: ["cron", "-f"]
-    volumes:
-      - .:/usr/src/app
+    command: ["scheduler"]
     restart: always
     env_file:
       - ./unluckystrike/.env.prod
     depends_on:
       - db
+      - web
 
   db:
     image: postgres:19

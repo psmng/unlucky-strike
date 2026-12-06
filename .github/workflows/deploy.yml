@@ -6,27 +6,99 @@ on:
     branches: [master]
 
 jobs:
-  deployment:
+  build:
+    # Only merged PRs deploy (a closed-without-merge PR does nothing).
+    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
-
-    env:
-      working-directory: ./src
-
+    defaults:
+      run:
+        working-directory: ./src/server
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: SSH command init
+      - name: Install Rust and the ARMv7 target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add armv7-unknown-linux-musleabihf
+
+      - name: Install cargo-zigbuild
+        run: pip install ziglang cargo-zigbuild
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src/server/target
+          key: armv7-${{ hashFiles('src/server/Cargo.lock') }}
+
+      # Static musl binary for the Raspberry Pi (ARM32v7); the Pi never compiles Rust.
+      - name: Cross-build
+        run: |
+          cargo zigbuild --release --locked --target armv7-unknown-linux-musleabihf
+          mkdir -p bin
+          cp target/armv7-unknown-linux-musleabihf/release/unluckystrike bin/unluckystrike
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: unluckystrike-armv7
+          path: src/server/bin/unluckystrike
+          retention-days: 14
+
+  deployment:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download binary
+        uses: actions/download-artifact@v4
+        with:
+          name: unluckystrike-armv7
+          path: bin
+
+      - name: Pull code and back up the database
         uses: appleboy/ssh-action@master
         with:
           host: ${{ secrets.UNLUCKYSTRIKE_HOST }}
           port: ${{ secrets.UNLUCKYSTRIKE_PORT }}
           username: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
           password: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
+          script_stop: true
           script: |
             cd ${{ secrets.UNLUCKYSTRIKE_PATH }} && git pull
             cd ./src
-            echo $PWD
-            bash backup.sh
-            echo yes | docker-compose exec -T web python ./unluckystrike/manage.py collectstatic
-            docker-compose restart
+            mkdir -p server/bin
+            sh backup.sh
+
+      - name: Copy binary to the server
+        uses: appleboy/scp-action@master
+        with:
+          host: ${{ secrets.UNLUCKYSTRIKE_HOST }}
+          port: ${{ secrets.UNLUCKYSTRIKE_PORT }}
+          username: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
+          password: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
+          source: bin/unluckystrike
+          target: ${{ secrets.UNLUCKYSTRIKE_PATH }}/src/server
+          overwrite: true
+
+      # Builds the small runtime image, applies pending SQL migrations
+      # (CREATE TABLE IF NOT EXISTS, a no-op on the existing database),
+      # then recreates web, scheduler and nginx.
+      - name: Build image, migrate, restart
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.UNLUCKYSTRIKE_HOST }}
+          port: ${{ secrets.UNLUCKYSTRIKE_PORT }}
+          username: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
+          password: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
+          script_stop: true
+          command_timeout: 30m
+          script: |
+            cd ${{ secrets.UNLUCKYSTRIKE_PATH }}/src
+            chmod +x server/bin/unluckystrike
+            docker-compose build web nginx
+            docker-compose run --rm --no-deps web migrate
+            docker-compose up -d --remove-orphans
+            docker image prune -f

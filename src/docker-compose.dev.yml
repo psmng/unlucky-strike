@@ -2,10 +2,14 @@ version: '3'
 
 services:
   web:
-    build: .
-    command: sh -c "cd ./unluckystrike &&gunicorn main.wsgi:application --bind 0.0.0.0:8000"
+    build:
+      context: ./server
+      dockerfile: Dockerfile.dev
+    command: ["serve"]
     volumes:
-      - ./:/usr/src/app/
+      - ./server/templates:/app/templates
+      - ./server/static:/app/static
+      - dev_media:/app/media
     ports:
       - 8000:8000
     env_file:
@@ -31,5 +35,6 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
 volumes:
+  dev_media:
   dev_postgres_data_v19:
   grafana_data:

@@ -130,8 +130,7 @@ dmypy.json
 .static/
 .media/
 migrations/
-!src/unluckystrike/projects/migrations/
-!src/unluckystrike/projects/migrations/*.py
+!src/server/migrations/
 secrets.py
 .env.prod
 .env.prod.db
@@ -141,3 +140,8 @@ secrets.py
 whole.json
 # Claude Code local settings
 .claude/settings.local.json
+
+# Rust server: prebuilt deploy binary, local media, DB dumps from backup.sh
+src/server/bin/
+src/server/media/
+src/backups/
