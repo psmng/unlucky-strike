@@ -61,9 +61,9 @@ pub static CATEGORIES: &[ToolCategory] = &[
             new(tool("bmi_calculator", "BMI 계산기", "체질량지수와 비만도", "bmi 체질량지수 비만도 키 몸무게")),
             new(tool(
                 "hourly_wage_calculator",
-                "주휴수당 계산기",
-                "최저시급, 알바 월급",
-                "주휴수당 최저임금 최저시급 시급 알바 월급 주급 2027",
+                "시급 계산기",
+                "주휴수당, 월급·연봉 환산",
+                "시급 계산기 시급계산 주휴수당 최저임금 최저시급 알바 월급 연봉 시급 환산 주급 2027",
             )),
             new(tool("severance_calculator", "퇴직금 계산기", "평균임금과 퇴직금", "퇴직금 평균임금 재직일수 퇴직 계산")),
             new(tool(

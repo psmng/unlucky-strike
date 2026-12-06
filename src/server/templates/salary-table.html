@@ -49,7 +49,7 @@
     <li><strong>소득세</strong>는 누진세라 연봉이 오를수록 공제 비율이 커집니다. 연봉 3,000만 원은 월급의 약 10%, 1억 원은 약 22%가 공제됩니다.</li>
     {% if next_year %}<li><strong>{{ next_year }}년</strong>에는 국민연금 근로자 부담률이 5%로, 장기요양보험료율이 건강보험료의 13.90%로 올라 같은 연봉이라도 실수령액이 조금 줄어듭니다.</li>{% endif %}
   </ul>
-  <p>함께 보기: <a href="{{ url('year_end_tax_calculator') }}">연말정산 계산기</a>, <a href="{{ url('severance_calculator') }}">퇴직금 계산기</a>, <a href="{{ url('hourly_wage_calculator') }}">주휴수당 계산기</a></p>
+  <p>함께 보기: <a href="{{ url('year_end_tax_calculator') }}">연말정산 계산기</a>, <a href="{{ url('severance_calculator') }}">퇴직금 계산기</a>, <a href="{{ url('hourly_wage_calculator') }}">시급·주휴수당 계산기</a></p>
 </section>
 {{ faq([
   {"q": "연봉 실수령액 표는 어떤 기준인가요?", "a": "공제대상 가족이 본인 1명이고 식대 월 20만 원이 비과세인 직장인 기준입니다. 국민연금, 건강보험, 장기요양보험, 고용보험의 근로자 부담분과 간이세액표의 소득세(100% 원천징수), 지방소득세를 뺐습니다."},
