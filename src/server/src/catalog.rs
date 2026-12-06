@@ -36,6 +36,7 @@ const fn new(mut t: Tool) -> Tool {
     t.is_new = true;
     t
 }
+#[allow(dead_code)] // kept for legacy /projects/<project> entries
 const fn with_arg(mut t: Tool, arg: &'static str) -> Tool {
     t.arg = Some(arg);
     t
@@ -90,7 +91,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
         description: "정규식 테스트, 웹캠 확인, 서버 상태 모니터링처럼 개발과 점검에 쓰는 도구입니다.",
         tools: &[
             tool("regex_tester", "정규식 테스터", "정규표현식 매칭·치환 확인", "정규식 정규표현식 regex 테스트 매칭"),
-            with_arg(tool("project_detail", "웹캠 테스트", "카메라 작동 확인", "웹캠 카메라 테스트 확인"), "open-webcam-test"),
+            new(tool("webcam_test", "웹캠 테스트", "카메라·마이크 작동 확인", "웹캠 카메라 마이크 테스트 확인 캠 화상")),
             tool("system_monitoring", "시스템 모니터링", "라즈베리파이 서버 상태", "시스템 모니터링 cpu 메모리 서버 라즈베리파이"),
         ],
     },
@@ -111,13 +112,19 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "games",
         title: "게임·모임",
-        description: "사다리타기, 팀 나누기, 룰렛, 정산 같은 모임 도구와 2048, 지뢰찾기, 솔리테어 퍼즐 게임입니다.",
+        description: "사다리타기, 팀 나누기, 룰렛, 정산 같은 모임 도구, 로또 번호 생성기와 2048, 지뢰찾기, 솔리테어 퍼즐 게임입니다.",
         tools: &[
             popular(tool(
                 "gathering_tools",
                 "모임 한판",
                 "사다리타기, 팀 나누기, 룰렛, 정산",
                 "사다리타기 사다리 팀 나누기 룰렛 제비뽑기 정산 n빵 더치페이",
+            )),
+            new(tool(
+                "lotto_number_generator",
+                "로또 번호 생성기",
+                "로또 번호 추천, 실수령액",
+                "로또 번호 생성기 추천 자동 6/45 당첨금 실수령액 세금",
             )),
             tool("puzzle_arcade", "퍼즐 아케이드", "브라우저 퍼즐 게임 모음", "퍼즐 게임 아케이드"),
             tool("game_2048", "2048", "숫자 합치기 퍼즐", "2048 게임 퍼즐"),
@@ -245,7 +252,7 @@ mod tests {
         for t in all_tools() {
             assert!(t.url().starts_with('/'));
         }
-        assert_eq!(find_tool("project_detail", &["open-webcam-test".into()]).unwrap().0.title, "웹캠 테스트");
+        assert_eq!(find_tool("webcam_test", &[]).unwrap().0.title, "웹캠 테스트");
         assert!(find_tool("blog_detail", &["1".into()]).is_none());
     }
 

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block title %}웹캠 테스트 - 카메라·마이크 테스트, 해상도 확인{% endblock title %}
+{% block meta %}
+<meta name="description" content="설치 없이 브라우저에서 웹캠과 마이크가 작동하는지 확인하세요. 카메라 선택, 실제 해상도·프레임 확인, 좌우 반전, 사진 저장과 마이크 입력 레벨 테스트를 지원합니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("웹캠 테스트", "설치 없이 브라우저에서 웹캠과 마이크가 작동하는지 확인하세요. 카메라 선택, 실제 해상도·프레임 확인, 좌우 반전, 사진 저장과 마이크 입력 레벨 테스트를 지원합니다.", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/webcam-test.css') }}">
+{% endblock page_head %}
+
+{% block content %}
+<h1>웹캠 테스트</h1>
+<p>카메라 시작을 누르고 브라우저의 권한 요청을 허용하면 웹캠 화면과 실제 해상도가 표시됩니다. 영상과 소리는 이 기기 밖으로 전송되지 않습니다.</p>
+
+<section class="everyday-calculator wide-calculator" aria-label="웹캠과 마이크 테스트">
+  <div class="everyday-fields">
+    <label class="everyday-field" for="webcam-device">카메라
+      <select id="webcam-device"><option value="">기본 카메라</option></select>
+    </label>
+    <label class="everyday-field" for="webcam-quality">요청 해상도
+      <select id="webcam-quality">
+        <option value="640x480">640×480 (VGA)</option>
+        <option value="1280x720" selected>1280×720 (HD)</option>
+        <option value="1920x1080">1920×1080 (Full HD)</option>
+        <option value="3840x2160">3840×2160 (4K)</option>
+      </select>
+    </label>
+    <label class="everyday-check"><input id="webcam-mirror" type="checkbox" checked> 좌우 반전(거울 모드)</label>
+  </div>
+  <div class="webcam-actions">
+    <button type="button" id="webcam-start" class="everyday-button">카메라 시작</button>
+    <button type="button" id="webcam-stop" class="everyday-button" disabled>중지</button>
+    <button type="button" id="webcam-capture" class="everyday-button" disabled>사진 찍기</button>
+    <button type="button" id="mic-start" class="everyday-button">마이크 테스트</button>
+  </div>
+  <p id="webcam-status" class="everyday-error" role="status" aria-live="polite"></p>
+
+  <div class="webcam-stage">
+    <video id="webcam-video" class="is-mirrored" autoplay playsinline muted aria-label="웹캠 화면"></video>
+  </div>
+  <dl class="loan-results webcam-info">
+    <div><dt>카메라</dt><dd id="webcam-name">-</dd></div>
+    <div><dt>실제 해상도</dt><dd id="webcam-resolution">-</dd></div>
+    <div><dt>프레임 속도</dt><dd id="webcam-fps">-</dd></div>
+    <div><dt>마이크 입력</dt><dd><meter id="mic-level" min="0" max="100" value="0" aria-label="마이크 입력 레벨"></meter> <span id="mic-name">-</span></dd></div>
+  </dl>
+
+  <div id="webcam-shot" class="webcam-shot" hidden>
+    <canvas id="webcam-canvas"></canvas>
+    <a id="webcam-download" class="everyday-button" download="webcam.png" href="#">사진 저장 (PNG)</a>
+  </div>
+</section>
+
+{% from "_tool_guide.html" import faq %}
+<section class="tool-guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">웹캠 테스트 방법</h2>
+  <ol>
+    <li><strong>카메라 시작</strong>을 누르고, 주소창 아래에 뜨는 카메라 권한 요청에서 <strong>허용</strong>을 누릅니다.</li>
+    <li>화면이 나오면 카메라가 정상입니다. 아래 표에서 <strong>실제 해상도</strong>와 <strong>프레임 속도</strong>를 확인합니다. 카메라가 여러 대면 목록에서 바꿔 볼 수 있습니다.</li>
+    <li><strong>마이크 테스트</strong>를 누르고 말을 하면 입력 막대가 움직입니다. 움직이지 않으면 마이크가 꺼져 있거나 다른 장치가 선택된 것입니다.</li>
+    <li><strong>사진 찍기</strong>로 현재 화면을 캡처해 PNG로 저장할 수 있습니다.</li>
+  </ol>
+
+  <h2>카메라가 안 나올 때 확인할 것</h2>
+  <table class="data-table">
+    <thead><tr><th>증상</th><th>해결 방법</th></tr></thead>
+    <tbody>
+      <tr><td>권한 요청이 뜨지 않거나 "권한 거부"</td><td>주소창 왼쪽 자물쇠(사이트 설정) 아이콘에서 카메라·마이크를 허용으로 바꾸고 새로 고침합니다.</td></tr>
+      <tr><td>"다른 프로그램이 사용 중"</td><td>줌, 팀즈, 카카오톡, OBS 등 카메라를 쓰는 프로그램을 모두 종료한 뒤 다시 시도합니다.</td></tr>
+      <tr><td>카메라를 찾을 수 없음</td><td>USB 웹캠은 다른 포트에 꽂아 보고, 노트북은 카메라 차단 스위치나 Fn 키(카메라 아이콘)를 확인합니다.</td></tr>
+      <tr><td>Windows에서만 안 됨</td><td>설정 → 개인 정보 및 보안 → 카메라에서 "앱이 카메라에 액세스하도록 허용"과 데스크톱 앱 허용을 켭니다.</td></tr>
+      <tr><td>Mac에서만 안 됨</td><td>시스템 설정 → 개인정보 보호 및 보안 → 카메라(마이크)에서 사용하는 브라우저를 켭니다.</td></tr>
+      <tr><td>화면이 어둡거나 흐림</td><td>렌즈를 닦고, 얼굴 앞쪽에 조명을 둡니다. 실제 해상도가 요청보다 낮으면 카메라가 지원하는 최대값입니다.</td></tr>
+    </tbody>
+  </table>
+</section>
+{{ faq([
+  {"q": "웹캠 영상이 서버로 전송되나요?", "a": "아니요. 영상과 마이크 소리는 브라우저 안에서만 처리되고 어디에도 전송되거나 저장되지 않습니다. 사진도 저장 버튼을 누를 때만 내 기기에 내려받아집니다."},
+  {"q": "화면이 좌우로 뒤집혀 보이는 것은 정상인가요?", "a": "네. 거울처럼 보이도록 좌우 반전이 기본으로 켜져 있습니다. 화상회의에서 상대방에게는 반전되지 않은 화면이 보이며, 좌우 반전 체크를 끄면 실제 방향으로 볼 수 있습니다."},
+  {"q": "요청한 해상도와 실제 해상도가 다른 이유는 무엇인가요?", "a": "카메라가 지원하지 않는 해상도를 요청하면 브라우저가 가장 가까운 지원 해상도로 바꿉니다. 실제 해상도 칸에 표시되는 값이 카메라가 지금 보내는 영상의 크기입니다."},
+  {"q": "휴대폰에서도 테스트할 수 있나요?", "a": "네. 휴대폰 브라우저에서 열고 카메라 목록에서 전면 또는 후면 카메라를 고를 수 있습니다. 카메라 목록은 권한을 허용한 뒤에 이름이 표시됩니다."},
+  {"q": "마이크 막대가 움직이지 않으면 어떻게 하나요?", "a": "운영체제의 소리 설정에서 입력 장치가 맞게 선택됐는지, 마이크 음소거 스위치가 켜져 있지 않은지 확인하세요. 블루투스 이어폰은 통화 모드로 연결돼야 마이크가 잡힙니다."}
+]) }}
+<script src="{{ static('projects/js/webcam-test.js') }}"></script>
+{% endblock %}

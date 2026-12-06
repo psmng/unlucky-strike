@@ -65,8 +65,8 @@ async fn site_end_to_end() {
         "/projects/finance/",
         "/projects/etf/",
         "/projects/system-monitoring/",
-        "/projects/lottery",
-        "/projects/open-webcam-test",
+        "/projects/lotto-number-generator/",
+        "/projects/webcam-test/",
         "/projects/puzzle-arcade/2048/",
         "/projects/loan-calculator/",
         "/projects/character-counter/",
@@ -112,6 +112,14 @@ async fn site_end_to_end() {
         "/projects/savings-calculator/",
         "/projects/severance-calculator/",
         "/projects/hourly-wage-calculator/",
+        "/projects/puzzle-arcade/",
+        "/projects/puzzle-arcade/2048/",
+        "/projects/puzzle-arcade/minesweeper/",
+        "/projects/puzzle-arcade/memory/",
+        "/projects/puzzle-arcade/solitaire/",
+        "/projects/regex-tester/",
+        "/projects/lotto-number-generator/",
+        "/projects/webcam-test/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");
@@ -139,6 +147,8 @@ async fn site_end_to_end() {
         "/tools/games/<",
         "/projects/loan-calculator/<",
         "/projects/salary-calculator/<",
+        "/projects/lotto-number-generator/<",
+        "/projects/webcam-test/<",
         "/projects/etf/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
@@ -151,6 +161,10 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::OK);
 
     // Django APPEND_SLASH redirects and 404s.
+    let (status, _, location) = get(&app, "/projects/lottery").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/lotto-number-generator/")));
+    let (status, _, location) = get(&app, "/projects/open-webcam-test").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/webcam-test/")));
     let (status, _, location) = get(&app, "/tools?x=1").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/tools/?x=1")));
     assert_eq!(get(&app, "/about/").await.0, StatusCode::NOT_FOUND);
