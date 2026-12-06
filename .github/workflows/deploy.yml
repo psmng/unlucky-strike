@@ -85,7 +85,8 @@ jobs:
 
       # Builds the small runtime image, applies pending SQL migrations
       # (CREATE TABLE IF NOT EXISTS, a no-op on the existing database),
-      # then recreates web, scheduler and nginx.
+      # then recreates web, scheduler and nginx. No --remove-orphans, so containers
+      # started outside this compose file are never removed.
       - name: Build image, migrate, restart
         uses: appleboy/ssh-action@master
         with:
@@ -100,5 +101,5 @@ jobs:
             chmod +x server/bin/unluckystrike
             docker-compose build web nginx
             docker-compose run --rm --no-deps web migrate
-            docker-compose up -d --remove-orphans
+            docker-compose up -d
             docker image prune -f
