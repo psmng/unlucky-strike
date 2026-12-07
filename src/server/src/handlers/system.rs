@@ -31,7 +31,6 @@ const DEFAULT_HOURS: i32 = 24;
 /// Other containers in docker-compose.yml, reached by service name.
 const NGINX: &str = "nginx:80";
 const NGINX_TLS: &str = "nginx:443";
-const GRAFANA: &str = "grafana:3000";
 
 const JOB_LABELS: &[(&str, &str)] = &[
     ("sync_disclosures", "공시 (OpenDART)"),
@@ -338,10 +337,9 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
     let bucket = PERIODS.iter().find(|p| p.0 == hours).map(|p| p.2).unwrap_or(300);
     let host = sysinfo::host_info();
 
-    let (cpu, nginx, grafana, tls, db, jobs, history) = tokio::join!(
+    let (cpu, nginx, tls, db, jobs, history) = tokio::join!(
         sysinfo::cpu_percent(Duration::from_millis(300)),
         monitor::reach(NGINX),
-        monitor::reach(GRAFANA),
         monitor::tls_check(NGINX_TLS, &app.config.site_url),
         database(app),
         jobs(app),
@@ -411,7 +409,6 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
         Err(e) => check("PostgreSQL", "error", crate::util::truncate_chars(e, 120), ""),
     });
     checks.push(service("Nginx", &nginx));
-    checks.push(service("Grafana", &grafana));
     checks.push(match &last_sample {
         Some((at,)) => {
             let mins = (Utc::now() - *at).num_minutes();
@@ -522,8 +519,6 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
             },
             "nginx": nginx.as_ref().ok().map(|ms| ms.to_string()),
             "nginx_error": nginx.err(),
-            "grafana": grafana.as_ref().ok().map(|ms| ms.to_string()),
-            "grafana_error": grafana.err(),
             "tls": tls.as_ref().ok().map(|(days, date)| json!({"days": days, "date": date})),
             "tls_error": tls.err(),
             "db": db.as_ref().ok(),

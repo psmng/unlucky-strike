@@ -183,7 +183,7 @@ Database dumps from each deploy are in `src/backups/`.
 - Set `SECRET_KEY` in production; the server logs a warning if it is missing.
 - The Certbot container mounts `/var/run/docker.sock` to signal Nginx, which
   is equivalent to broad Docker host control. Run only on a trusted host.
-- Keep PostgreSQL and Grafana off the public internet.
+- Keep PostgreSQL off the public internet.
 - Treat uploaded media and database dumps as sensitive data.
 
 ## License

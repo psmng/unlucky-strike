@@ -674,7 +674,7 @@ async fn site_end_to_end() {
                 "OpenDART request failed.",
                 "SoC 온도",
                 "평균",
-                "Grafana",
+                "Nginx",
                 "큰 테이블",
                 "server_metric",
                 "admin-system.js",

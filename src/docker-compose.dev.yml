@@ -26,15 +26,6 @@ services:
       - POSTGRES_DB=unluckystrike_db
     ports:
       - 5432:5432
-  grafana:
-    image: grafana/grafana-oss:latest
-    container_name: grafana
-    restart: always
-    ports:
-      - 3000:3000
-    volumes:
-      - grafana_data:/var/lib/grafana
 volumes:
   dev_media:
   dev_postgres_data_v19:
-  grafana_data:
