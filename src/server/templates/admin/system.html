@@ -12,7 +12,7 @@
   <strong>확인이 필요한 항목 {{ problems|length }}개</strong>
   <ul>{% for c in problems %}<li><span class="sm-dot sm-{{ c.level }}" aria-hidden="true"></span>{{ c.name }}: {{ c.value }}{% if c.note %} <span class="adm-help">{{ c.note }}</span>{% endif %}</li>{% endfor %}</ul>
   {% else %}
-  <strong>모든 항목 정상</strong> <span class="adm-help">온도, 전원, 부하, 메모리, 디스크, DB, Nginx, Grafana, 스케줄러, 수집 작업, 인증서, 백업</span>
+  <strong>모든 항목 정상</strong> <span class="adm-help">온도, 전원, 부하, 메모리, 디스크, DB, Nginx, 스케줄러, 수집 작업, 인증서, 백업</span>
   {% endif %}
 </section>
 
@@ -79,9 +79,6 @@
       <tr><td>Nginx</td>
         {% if nginx %}<td><span class="sm-dot sm-ok" aria-hidden="true"></span>응답 {{ nginx }}ms</td><td class="adm-help">80/443 포트, /static/ /media/ 직접 서빙</td>
         {% else %}<td><span class="sm-dot sm-error" aria-hidden="true"></span>연결 실패</td><td>{{ nginx_error }}</td>{% endif %}</tr>
-      <tr><td>Grafana</td>
-        {% if grafana %}<td><span class="sm-dot sm-ok" aria-hidden="true"></span>응답 {{ grafana }}ms</td><td><a href="/grafana/" target="_blank" rel="noopener">Grafana 열기</a></td>
-        {% else %}<td><span class="sm-dot sm-error" aria-hidden="true"></span>연결 실패</td><td>{{ grafana_error }}</td>{% endif %}</tr>
       <tr><td>HTTPS 인증서</td>
         {% if tls %}<td><span class="sm-dot sm-{% if tls.days < 14 %}error{% elif tls.days < 30 %}warn{% else %}ok{% endif %}" aria-hidden="true"></span>{{ tls.days }}일 남음</td><td>{{ tls.date }} 만료 <span class="adm-help">certbot이 30일 전부터 자동 갱신</span></td>
         {% else %}<td><span class="sm-dot sm-unknown" aria-hidden="true"></span>확인 못함</td><td>{{ tls_error }}</td>{% endif %}</tr>
