@@ -19,6 +19,7 @@
   <section class="box" aria-labelledby="fh-fx">
     <h2 id="fh-fx">주요 환율 <a class="more" href="{{ url('exchange_rate') }}">22개 통화 전체 ›</a></h2>
     {% if fx_quotes %}
+    <div class="table-scroll">
     <table class="data-table fx-table">
       <thead><tr><th scope="col">통화</th><th scope="col" class="num">매매기준율</th><th scope="col" class="num">전일 대비</th><th scope="col" class="fx-hide-sm">1개월</th></tr></thead>
       <tbody>
@@ -32,6 +33,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     <p class="box-note">한국은행 ECOS · 기준일 {{ fx_quotes[0].date }} · <a href="{{ url('exchange_rate') }}#fx-converter">환율 계산기</a></p>
     {% else %}
     <p class="box-body muted">아직 수집된 환율 데이터가 없습니다.</p>
@@ -40,6 +42,7 @@
 
   <section class="box" aria-labelledby="fh-macro">
     <h2 id="fh-macro">증시 · 금리 · 원자재 <a class="more" href="{{ url('interest_rates') }}">국고채·예금·대출 금리 ›</a></h2>
+    <div class="table-scroll">
     <table class="data-table">
       <thead><tr><th scope="col">지표</th><th scope="col" class="num">값</th><th scope="col" class="num">변동</th><th scope="col" class="num">기준일</th></tr></thead>
       <tbody>
@@ -65,6 +68,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     <p class="box-note">한국은행 ECOS, FRED(EIA) 일별 관측값. 발표 시차가 있습니다. <a href="{{ url('stock_index') }}">코스피·코스닥</a> · <a href="{{ url('oil_price') }}">국제유가</a></p>
   </section>
 </div>
@@ -72,6 +76,7 @@
 <section class="box" id="calendar" aria-labelledby="fh-calendar">
   <h2 id="fh-calendar">공모주 청약 · 배당 일정 <a class="more" href="{{ url('ipo') }}">공모주 전체 일정 ›</a></h2>
   {% if calendar_events %}
+  <div class="table-scroll">
   <table class="data-table fh-calendar">
     <thead><tr><th scope="col">날짜</th><th scope="col">구분</th><th scope="col">종목</th><th scope="col" class="fx-hide-sm">세부 일정</th><th scope="col">출처</th></tr></thead>
     <tbody>
@@ -86,6 +91,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p class="box-body muted">{% if calendar_state == "ready" %}앞으로 90일 안에 등록된 청약·배당 일정이 없습니다.{% else %}일정 데이터를 준비하고 있습니다.{% endif %}</p>
   {% endif %}
@@ -95,6 +101,7 @@
 <section class="box" id="disclosures" aria-labelledby="fh-dart">
   <h2 id="fh-dart">최신 공시 <span class="more">{% if disclosure_retrieved_at %}수집 {{ disclosure_retrieved_at[5:] }} · {% endif %}OpenDART 최근 7일</span></h2>
   {% if disclosures %}
+  <div class="table-scroll">
   <table class="data-table fh-dart">
     <thead><tr><th scope="col">접수일</th><th scope="col">회사</th><th scope="col" class="fx-hide-sm">시장</th><th scope="col">보고서</th></tr></thead>
     <tbody>
@@ -108,6 +115,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p class="box-body muted" role="status">{% if disclosure_state == "empty" %}최근 7일 사이 접수된 공시가 없습니다.{% elif disclosure_state == "not_configured" %}공시를 가져오려면 OpenDART 인증키(<code>DART_API_KEY</code>) 설정이 필요합니다.{% else %}아직 수집된 공시가 없습니다. 평일 7시~20시 매시 정각에 수집합니다.{% endif %}</p>
   {% endif %}

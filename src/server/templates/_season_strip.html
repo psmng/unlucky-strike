@@ -1,0 +1,9 @@
+{#- Seasonal links under the menu (app.rs sets `season` from December to February). -#}
+{% if season %}
+<nav class="season-strip" aria-label="{{ season.label }}">
+  <strong class="season-label">{{ season.label }}</strong>
+  <ul>
+    {% for l in season.links %}{% if l.url != request.path %}<li><a href="{{ l.url }}">{{ l.title }}</a></li>{% endif %}{% endfor %}
+  </ul>
+</nav>
+{% endif %}

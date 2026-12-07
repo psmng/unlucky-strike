@@ -15,6 +15,7 @@
 <section class="box" aria-labelledby="ipo-upcoming">
   <h2 id="ipo-upcoming">청약 예정 · 진행 중 <span class="more">{{ upcoming|length }}건</span></h2>
   {% if upcoming %}
+  <div class="table-scroll">
   <table class="data-table fh-calendar">
     <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="fx-hide-sm">주관사</th><th scope="col" class="fx-hide-sm">납입일</th><th scope="col">상태</th></tr></thead>
     <tbody>
@@ -30,6 +31,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p class="box-body muted">{% if synced_at %}지금 청약 예정인 공모주가 없습니다.{% else %}공모주 일정 데이터를 준비하고 있습니다.{% endif %}</p>
   {% endif %}
@@ -39,6 +41,7 @@
 {% if past %}
 <section class="box" aria-labelledby="ipo-past">
   <h2 id="ipo-past">최근 청약을 마친 공모주</h2>
+  <div class="table-scroll">
   <table class="data-table fh-calendar">
     <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="fx-hide-sm">주관사</th></tr></thead>
     <tbody>
@@ -47,6 +50,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 {% endif %}
 

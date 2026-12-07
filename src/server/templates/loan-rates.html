@@ -28,6 +28,7 @@
   <h2 id="ln-list-title">{{ t }} 금리 <span class="more">연 %</span></h2>
   <div class="mk-scroll">
   {% if credit %}
+  <div class="table-scroll">
   <table class="data-table pr-table ln-credit">
     <thead><tr><th scope="col">은행 · 상품</th>{% for b in bands %}<th scope="col" class="num{% if not loop.last and loop.index > 3 %} fx-hide-sm{% endif %}">{{ b }}</th>{% endfor %}</tr></thead>
     <tbody>
@@ -37,7 +38,9 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
+  <div class="table-scroll">
   <table class="data-table pr-table">
     <thead><tr><th scope="col">은행 · 상품</th><th scope="col" class="num">최저</th><th scope="col" class="num">최고</th><th scope="col" class="num">전월 평균</th></tr></thead>
     <tbody>
@@ -57,6 +60,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% endif %}
   </div>
   <p class="box-note">출처: <a href="https://finlife.fss.or.kr/" target="_blank" rel="noopener noreferrer">금융감독원 금융상품 한눈에</a>. {% if credit %}신용점수는 {{ products[0].cb or "CB사" }} 기준 구간이며, 대출금리 = 기준금리 + 가산금리 − 우대금리입니다.{% else %}전월 평균은 지난달 실제로 취급된 대출의 평균 금리입니다.{% endif %} 실제 금리는 소득·신용·담보에 따라 달라지니 대출 전 해당 은행에서 확인하세요. 대출 권유가 아닙니다.</p>

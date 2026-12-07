@@ -96,6 +96,7 @@ Lee lee.test@example.co.kr
   </ul>
 
   <h2>정규표현식 문법 요약</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>문법</th><th>뜻</th><th>예</th></tr></thead>
     <tbody>
@@ -112,8 +113,10 @@ Lee lee.test@example.co.kr
       <tr><td><code>*?</code> <code>+?</code></td><td>최소 매칭(게으른 수량자)</td><td><code>&lt;.+?&gt;</code> → 태그 하나씩</td></tr>
     </tbody>
   </table>
+  </div>
 
   <h2>자주 쓰는 한국어 정규식</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>용도</th><th>정규식</th></tr></thead>
     <tbody>
@@ -125,6 +128,7 @@ Lee lee.test@example.co.kr
       <tr><td>금액의 천 단위 쉼표</td><td><code>\B(?=(\d{3})+(?!\d))</code> → 치환 <code>,</code></td></tr>
     </tbody>
   </table>
+  </div>
 </section>
 {{ faq([
   {"q": "어떤 정규식 문법을 기준으로 하나요?", "a": "브라우저의 JavaScript(ECMAScript) RegExp 문법입니다. 자바스크립트, 타입스크립트에 그대로 쓸 수 있고, 대부분의 기본 문법은 파이썬, 자바와 같지만 일부 기능(전후방 탐색 길이, 플래그 이름 등)은 언어마다 다를 수 있습니다."},

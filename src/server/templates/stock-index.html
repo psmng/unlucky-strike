@@ -25,6 +25,7 @@
     <p class="fx-now"><strong>{{ s.rate }}</strong>
       {% if s.change %}<span class="fx-{{ s.change.dir }}">{% if s.change.dir == "up" %}▲{% elif s.change.dir == "down" %}▼{% endif %} {{ s.change.diff }} ({{ s.change.pct }})</span>{% endif %}</p>
     <svg class="mk-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline class="fx-{{ s.change.dir if s.change else 'flat' }}" points="{{ s.sparkline }}"/></svg>
+    <div class="table-scroll">
     <table class="data-table">
       <tbody>
         {% if c.value %}<tr><th scope="row">거래대금</th><td class="num">{{ c.value }}원</td></tr>{% endif %}
@@ -34,6 +35,7 @@
         <tr><th scope="row">52주 최저 <small class="muted">{{ s.low.date }}</small></th><td class="num">{{ s.low.rate }}</td></tr>
       </tbody>
     </table>
+    </div>
     <p class="box-note"><a href="{{ c.index.url }}">{{ c.index.name }} 차트·기간별 등락 ›</a></p>
   </section>
   {% endfor %}

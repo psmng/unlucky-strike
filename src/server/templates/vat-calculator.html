@@ -79,6 +79,7 @@
 {% from "_tool_guide.html" import faq %}
 <section class="tool-guide" aria-labelledby="guide-title">
   <h2 id="guide-title">부가세 계산 공식</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>구하는 값</th><th>공식</th><th>예시</th></tr></thead>
     <tbody>
@@ -88,9 +89,11 @@
       <tr><td>합계에 든 부가세</td><td>합계 − 공급가액 (≈ 합계 ÷ 11)</td><td>55,000원 → 5,000원</td></tr>
     </tbody>
   </table>
+  </div>
   <p>세금계산서에서는 공급가액과 세액을 원 단위로 적고, 1원 미만은 버리는 것이 일반적입니다. 합계에서 거꾸로 나눌 때는 공급가액을 반올림하고 나머지를 세액으로 두어 합계가 정확히 맞도록 계산했습니다.</p>
 
   <h2>일반과세자와 간이과세자</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>구분</th><th>일반과세자</th><th>간이과세자</th></tr></thead>
     <tbody>
@@ -101,6 +104,7 @@
       <tr><td>환급</td><td>매입세액이 더 크면 환급</td><td>환급 없음</td></tr>
     </tbody>
   </table>
+  </div>
   <p>간이과세 기준금액은 2024년 7월 1일부터 8,000만 원에서 1억 400만 원으로 올랐습니다. 업종별 부가가치율은 부가가치세법 시행령 제111조를 따릅니다.</p>
 </section>
 {{ faq([

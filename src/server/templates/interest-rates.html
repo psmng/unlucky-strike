@@ -38,6 +38,7 @@
 {% if has_data %}
 <section class="box" aria-labelledby="ir-daily">
   <h2 id="ir-daily">기준금리 · 시장금리 <span class="more">연 %, 변동은 %p</span></h2>
+  <div class="table-scroll">
   <table class="data-table ir-table">
     <thead><tr><th scope="col">금리</th><th scope="col" class="num">현재</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num fx-hide-sm">1개월</th><th scope="col" class="num">1년</th><th scope="col" class="num fx-hide-sm">52주 범위</th><th scope="col" class="num fx-hide-sm">기준일</th></tr></thead>
     {% for g in daily_groups %}
@@ -55,6 +56,7 @@
     </tbody>
     {% endfor %}
   </table>
+  </div>
   <p class="box-note">출처: <a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 ECOS</a> 시장금리(일별), 기준금리. 국고채·회사채는 장 마감 민평·최종호가 수익률입니다.</p>
 </section>
 
@@ -82,6 +84,7 @@
 
 <section class="box" aria-labelledby="ir-bank">
   <h2 id="ir-bank">은행 예금 · 대출 금리 <span class="more">예금은행 신규 취급액 가중평균{% if latest_month %} · {{ latest_month }}{% endif %}</span></h2>
+  <div class="table-scroll">
   <table class="data-table ir-table">
     <thead><tr><th scope="col" class="fx-hide-sm">구분</th><th scope="col">금리</th><th scope="col" class="num">연 %</th><th scope="col" class="num">전월 대비</th><th scope="col" class="num">1년 전 대비</th></tr></thead>
     <tbody>
@@ -93,6 +96,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   <p class="box-note">한국은행이 매달 발표하는 전체 은행 평균입니다(보통 다음 달 말 발표). 개별 은행 상품 금리는 은행연합회 금리비교 공시에서 확인하세요.</p>
 </section>
 {% if bank_chart %}{{ linechart(bank_chart, "예금·대출 금리 추이", "ir-bank-trend") }}{% endif %}

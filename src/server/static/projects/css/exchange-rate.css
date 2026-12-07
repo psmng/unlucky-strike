@@ -41,7 +41,7 @@
 
 .fx-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 0 10px; }
 .fx-amounts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.fx-amounts table + table { border-left: 1px solid var(--line); }
+.fx-amounts > * + * { border-left: 1px solid var(--line); }
 .fx-amounts th { font-weight: 400; white-space: nowrap; }
 .fx-recent td { white-space: nowrap; }
 
@@ -53,7 +53,7 @@
   .fx-hide-sm { display: none; }
   .fx-cols { grid-template-columns: minmax(0, 1fr); }
   .fx-amounts { grid-template-columns: minmax(0, 1fr); }
-  .fx-amounts table + table { border-left: 0; border-top: 1px solid var(--line); }
+  .fx-amounts > * + * { border-left: 0; border-top: 1px solid var(--line); }
   .fx-recent th, .fx-recent td { padding: 2px 4px; }
   .fx-calc input { width: 120px; }
   .fx-tabs { float: none; display: block; margin-top: 2px; }

@@ -105,12 +105,14 @@
 
 <section class="box" aria-labelledby="saju-ny-title">
   <h2 id="saju-ny-title">{{ fortune_year }} {{ fortune_ganji }}년({{ fortune_hanja }}年) 일간별 한 해 흐름</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th scope="col">일간</th><th scope="col">{{ fortune_year }}년 십신</th><th scope="col">한 해 키워드</th></tr></thead>
     <tbody>
       {% for f in fortunes %}<tr><th scope="row"><a href="{{ f.url }}#new-year">{{ f.stem }}{{ f.element_name }}({{ f.hanja }})</a></th><td>{{ f.god.name }}</td><td>{{ f.god.title }}</td></tr>{% endfor %}
     </tbody>
   </table>
+  </div>
   <p class="box-note">내 일간을 모르면 위 테스트로 먼저 확인하세요. 해의 천간과 일간의 관계만으로 본 재미용 풀이입니다.</p>
 </section>
 

@@ -27,6 +27,7 @@
 {% macro period_table(s, id) %}
 <section class="box" aria-labelledby="{{ id }}">
   <h2 id="{{ id }}">기간별 변동</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <tbody>
       {% if s.change %}<tr><th scope="row">전일 대비</th><td class="num fx-{{ s.change.dir }}">{{ s.change.diff }}</td><td class="num fx-{{ s.change.dir }}">{{ s.change.pct }}</td></tr>{% endif %}
@@ -36,5 +37,6 @@
       <tr><th scope="row">52주 평균</th><td class="num" colspan="2">{{ s.average }}</td></tr>
     </tbody>
   </table>
+  </div>
 </section>
 {% endmacro %}

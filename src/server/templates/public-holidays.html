@@ -26,6 +26,7 @@
 
 <section class="box" aria-labelledby="hol-list">
   <h2 id="hol-list">{{ year }}년 공휴일 날짜와 요일</h2>
+  <div class="table-scroll">
   <table class="data-table hol-table">
     <thead><tr><th scope="col">날짜</th><th scope="col">이름</th><th scope="col">비고</th></tr></thead>
     <tbody>
@@ -38,6 +39,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   <p class="box-note">출처: 한국천문연구원 {{ year }}년 월력요항. 임시공휴일은 정부가 따로 지정하면 추가합니다.</p>
 </section>
 
@@ -50,6 +52,7 @@
 
 <section class="box" aria-labelledby="hol-tips">
   <h2 id="hol-tips">{{ year }} 연차 꿀팁 <span class="more">연차를 여기에 쓰면 가장 길게 쉽니다</span></h2>
+  <div class="table-scroll">
   <table class="data-table hol-tips">
     <thead><tr><th scope="col">연차 쓰는 날</th><th scope="col" class="num">연차</th><th scope="col">쉬는 기간</th><th scope="col" class="num">연휴</th></tr></thead>
     <tbody>
@@ -58,6 +61,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   <p class="box-note">월~금 근무, 토·일 휴무 기준입니다. 연차 1일에 이틀 넘게 쉴 수 있는 조합만 골랐습니다. 회사 휴무일(창립기념일 등)이 있으면 더 길어질 수 있습니다.</p>
 </section>
 

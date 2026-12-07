@@ -51,11 +51,13 @@
     <div><dt>6월 고지서 (1기분)</dt><dd id="car-h1">-</dd></div>
     <div><dt>12월 고지서 (2기분)</dt><dd id="car-h2">-</dd></div>
   </dl>
+  <div class="table-scroll">
   <table class="data-table">
     <caption>연납하면 1년에 내는 금액</caption>
     <thead><tr><th scope="col">언제 내나</th><th scope="col" class="num">1년 합계</th><th scope="col" class="num">아끼는 금액</th></tr></thead>
     <tbody id="car-plans"></tbody>
   </table>
+  </div>
 </section>
 
 <p class="everyday-note">지방세법 표준세율과 연납 공제율 5%로 계산한 추정치입니다. 원 단위는 기분별로 10원 미만을 버립니다. 승합·화물차, 장애인·국가유공자 감면, 지자체 조례 세율은 반영하지 않으므로 정확한 금액은 위택스(서울은 이택스) 고지서로 확인하세요. 입력값은 저장되지 않습니다.</p>
@@ -63,6 +65,7 @@
 {% from "_tool_guide.html" import faq %}
 <section class="tool-guide" aria-labelledby="guide-title">
   <h2 id="guide-title">2027년 자동차세 연납 일정</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>신청·납부 기간</th><th>내는 세금</th><th class="num">연세액 대비 할인</th></tr></thead>
     <tbody>
@@ -72,9 +75,11 @@
       <tr><td>9월 16일 ~ 30일</td><td>2기분 미리</td><td class="num">약 1.25%</td></tr>
     </tbody>
   </table>
+  </div>
   <p>연납 공제액은 <strong>미리 낸 기간의 세액 × 5%</strong>입니다. 1월에 내면 2월 1일부터 12월 31일까지 334일분(334 ÷ 365 × 5% = 4.58%)이 줄어들고, 지방교육세도 줄어든 자동차세의 30%로 함께 줄어듭니다. 신청은 위택스, 서울은 이택스, 지자체 ARS나 구청 세무과에서 할 수 있고, 한 번 연납한 차는 다음 해 1월에 연납 고지서가 자동으로 나옵니다.</p>
 
   <h2>배기량별 자동차세 (자가용 승용차, 2027년)</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>배기량 (차급 예)</th><th class="num">1년 합계</th><th class="num">6월·12월 각각</th><th class="num">1월 연납</th><th class="num">아끼는 금액</th></tr></thead>
     <tbody>
@@ -88,10 +93,12 @@
       <tr><td>전기차·수소차</td><td class="num">130,000원</td><td class="num">65,000원</td><td class="num">124,040원</td><td class="num">5,960원</td></tr>
     </tbody>
   </table>
+  </div>
   <p>차령 경감을 받기 전(등록 2년 차까지) 금액이며 지방교육세를 포함합니다. 자가용 승용차의 cc당 세액은 1,000cc 이하 80원, 1,600cc 이하 140원, 1,600cc 초과 200원이고, 영업용은 18~24원입니다.</p>
 
   <h2>차령 경감: 오래된 차는 얼마나 줄어드나</h2>
   <p>배기량으로 세금을 매기는 자가용 승용차는 <strong>차령 3년 차부터 해마다 5%씩, 12년 차 이상은 50%</strong>까지 줄어듭니다. 차령은 과세 연도 − 최초 등록 연도 + 1이고, 7~12월에 처음 등록한 차는 6월분(1기분)만 한 해 늦게 계산합니다. 1,999cc 차를 예로 들면 다음과 같습니다.</p>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>최초 등록 (2027년 기준 차령)</th><th class="num">경감률</th><th class="num">1년 합계</th><th class="num">1월 연납</th></tr></thead>
     <tbody>
@@ -102,6 +109,7 @@
       <tr><td>2016년 이전 (12년 차 이상)</td><td class="num">50%</td><td class="num">259,860원</td><td class="num">247,970원</td></tr>
     </tbody>
   </table>
+  </div>
   <p>함께 쓰면 좋은 도구: <a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>, <a href="{{ url('oil_price') }}">국제유가와 기름값</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>, <a href="{{ url('public_holidays') }}">2027 공휴일 달력</a></p>
 </section>
 {{ faq([
