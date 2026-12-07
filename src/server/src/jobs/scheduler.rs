@@ -143,7 +143,7 @@ async fn run_with_retry(name: &'static str, db: sqlx::PgPool, http: reqwest::Cli
 
 pub async fn run_forever(db: sqlx::PgPool, config: Config) -> anyhow::Result<()> {
     let http = super::http_client();
-    tokio::spawn(super::monitor::sample_forever(db.clone()));
+    tokio::spawn(super::monitor::sample_forever(db.clone(), config.clone()));
     let locks: Vec<(&'static str, Arc<Mutex<()>>)> = all_jobs().into_iter().map(|n| (n, Arc::new(Mutex::new(())))).collect();
     loop {
         let now = Utc::now();

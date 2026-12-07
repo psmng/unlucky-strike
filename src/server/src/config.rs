@@ -26,6 +26,9 @@ pub struct Config {
     /// 금융감독원 '금융상품 한눈에' open API key.
     pub finlife_api_key: String,
     pub discord_webhook_url: String,
+    /// Discord webhook for server alerts (jobs/alerts.rs):
+    /// DISCORD_SERVER_WEBHOOK_URL, else DISCORD_WEBHOOK_URL.
+    pub server_alert_webhook_url: String,
     /// GA4 property id (digits, not the G-... measurement id).
     pub ga4_property_id: String,
     /// Google service account key file content (JSON, or base64 of it).
@@ -131,6 +134,9 @@ impl Config {
             fred_api_key: var("FRED_API_KEY"),
             finlife_api_key: var("FINLIFE_API_KEY"),
             discord_webhook_url: var("DISCORD_WEBHOOK_URL"),
+            server_alert_webhook_url: Some(var("DISCORD_SERVER_WEBHOOK_URL"))
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| var("DISCORD_WEBHOOK_URL")),
             ga4_property_id: var("GA4_PROPERTY_ID"),
             google_service_account_json: var("GOOGLE_SERVICE_ACCOUNT_JSON"),
             search_console_site: var("SEARCH_CONSOLE_SITE"),

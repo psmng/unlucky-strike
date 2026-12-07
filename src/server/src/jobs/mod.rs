@@ -1,3 +1,4 @@
+pub mod alerts;
 pub mod analytics;
 pub mod dart;
 pub mod dart_calendar;

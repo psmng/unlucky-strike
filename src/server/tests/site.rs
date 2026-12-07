@@ -611,6 +611,7 @@ async fn site_end_to_end() {
         "INSERT INTO scheduler_job_status (job, last_started_at, last_finished_at, last_success_at, ok, duration_ms, failures, message) VALUES
            ('sync_exchange_rates', now() - interval '1 hour', now() - interval '59 minutes', now() - interval '59 minutes', true, 1234, 0, '완료'),
            ('sync_disclosures', now() - interval '30 minutes', now() - interval '29 minutes', now() - interval '3 days', false, 800, 3, 'OpenDART request failed.')",
+        "INSERT INTO server_alert (key, title, detail, started_at, last_sent_at) VALUES ('temp', 'SoC 온도 높음', '15분 평균 81.2°C', now() - interval '1 hour', NULL)",
     ] {
         sqlx::query(stmt).execute(&seed).await.expect("seed server status");
     }
@@ -646,6 +647,10 @@ async fn site_end_to_end() {
                 "큰 테이블",
                 "server_metric",
                 "admin-system.js",
+                "Discord 알림",
+                "SoC 온도 높음",
+                "15분 평균 81.2°C",
+                "80°C 이상 (풀림 75°C 미만)",
             ],
         ),
         ("/admin/system/?hours=168", vec!["aria-current=\"page\">7일", "<polyline class=\"sm-line\" points=\""]),
@@ -657,6 +662,24 @@ async fn site_end_to_end() {
         for text in expect {
             assert!(body.contains(text), "{path} should contain {text}");
         }
+    }
+
+    // Server alerts: state is kept even without a Discord webhook (nothing
+    // is sent, so the alert stays "unsent" and is retried), and a resolved
+    // alert is removed.
+    {
+        use unluckystrike::jobs::alerts::{Finding, apply};
+        let mut config = Config::from_env();
+        config.server_alert_webhook_url = String::new();
+        let http = unluckystrike::jobs::http_client();
+        let found = |t: &str| Some(Finding { title: t.into(), detail: "d".into() });
+        apply(&seed, &http, &config, &[("disk".into(), found("디스크 공간 부족")), ("temp".into(), None)]).await.unwrap();
+        let rows: Vec<(String, Option<chrono::DateTime<chrono::Utc>>)> =
+            sqlx::query_as("SELECT key, last_sent_at FROM server_alert ORDER BY key").fetch_all(&seed).await.unwrap();
+        assert_eq!(rows, [("disk".to_string(), None)]);
+        apply(&seed, &http, &config, &[("disk".into(), None)]).await.unwrap();
+        let left: (i64,) = sqlx::query_as("SELECT count(*) FROM server_alert").fetch_one(&seed).await.unwrap();
+        assert_eq!(left.0, 0);
     }
 
     // The analytics job's storage, with parsed API responses (no network).

@@ -16,7 +16,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{Value as Json, json};
 
 use crate::app::{HandlerResult, Req, Shared, json as json_response, render};
-use crate::jobs::scheduler;
+use crate::jobs::{monitor, scheduler};
 use crate::sysinfo::{self, bytes, duration_ko};
 
 /// Set by the deploy workflow when it builds the binary.
@@ -84,55 +84,6 @@ pub fn schedule_text(utc_hours: &[u32]) -> String {
         [] => "수동 실행".to_string(),
         [first, .., last] if hours.len() >= 6 => format!("하루 {}회 ({first:02}~{last:02}시)", hours.len()),
         _ => format!("매일 {}시", hours.iter().map(|h| format!("{h:02}")).collect::<Vec<_>>().join("·")),
-    }
-}
-
-fn site_host(site_url: &str) -> String {
-    let rest = site_url.split_once("://").map(|(_, r)| r).unwrap_or(site_url);
-    rest.split(['/', ':']).next().unwrap_or("").to_string()
-}
-
-/// Connect time to another container, or why it failed.
-async fn reach(addr: &str) -> Result<u128, String> {
-    let start = Instant::now();
-    match tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect(addr)).await {
-        Ok(Ok(_)) => Ok(start.elapsed().as_millis()),
-        Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => Err("연결 거부 (컨테이너는 있으나 포트가 닫힘)".into()),
-        Ok(Err(_)) => Err("컨테이너를 찾을 수 없음 (꺼져 있거나 이름이 다름)".into()),
-        Err(_) => Err("2초 안에 응답 없음".into()),
-    }
-}
-
-/// Days until the certificate nginx serves for `host` expires, and its
-/// expiry date. The chain is not verified: only the dates are read.
-fn tls_expiry(addr: &str, host: &str) -> Result<(i32, String), String> {
-    use openssl::asn1::Asn1Time;
-    use openssl::ssl::{SslConnector, SslMethod, SslVerifyMode};
-    use std::net::ToSocketAddrs;
-    let sock = addr.to_socket_addrs().ok().and_then(|mut a| a.next()).ok_or("nginx 컨테이너를 찾을 수 없음")?;
-    let tcp = std::net::TcpStream::connect_timeout(&sock, Duration::from_secs(2)).map_err(|_| "nginx 443 포트에 연결할 수 없음")?;
-    let _ = tcp.set_read_timeout(Some(Duration::from_secs(3)));
-    let _ = tcp.set_write_timeout(Some(Duration::from_secs(3)));
-    let mut builder = SslConnector::builder(SslMethod::tls_client()).map_err(|e| e.to_string())?;
-    builder.set_verify(SslVerifyMode::NONE);
-    let config = builder.build().configure().map_err(|e| e.to_string())?.verify_hostname(false);
-    let stream = config.connect(host, tcp).map_err(|_| "TLS 연결 실패")?;
-    let cert = stream.ssl().peer_certificate().ok_or("인증서를 받지 못함")?;
-    let now = Asn1Time::days_from_now(0).map_err(|e| e.to_string())?;
-    let diff = now.diff(cert.not_after()).map_err(|e| e.to_string())?;
-    let not_after = cert.not_after().to_string();
-    let date = chrono::NaiveDateTime::parse_from_str(&not_after.replace("  ", " "), "%b %d %H:%M:%S %Y GMT")
-        .map(|d| d.and_utc().with_timezone(&chrono_tz::Asia::Seoul).format("%Y-%m-%d").to_string())
-        .unwrap_or(not_after);
-    Ok((diff.days, date))
-}
-
-async fn tls_check(site_url: &str) -> Result<(i32, String), String> {
-    let host = site_host(site_url);
-    let task = tokio::task::spawn_blocking(move || tls_expiry(NGINX_TLS, &host));
-    match tokio::time::timeout(Duration::from_secs(5), task).await {
-        Ok(Ok(result)) => result,
-        _ => Err("5초 안에 응답 없음".into()),
     }
 }
 
@@ -329,6 +280,24 @@ async fn database(app: &Shared) -> anyhow::Result<Json> {
     }))
 }
 
+/// The alert rules as shown on the page.
+fn alert_rules() -> Vec<Json> {
+    use crate::jobs::alerts::*;
+    let pair = |(raise, clear): (f64, f64), unit: &str| format!("{raise:.0}{unit} 이상 (풀림 {clear:.0}{unit} 미만)");
+    vec![
+        json!({"name": "SoC 온도", "rule": format!("15분 평균 {}", pair(TEMP, "°C"))}),
+        json!({"name": "메모리", "rule": format!("15분 평균 {}", pair(MEMORY, "%"))}),
+        json!({"name": "스왑", "rule": format!("15분 평균 {}", pair(SWAP, "%"))}),
+        json!({"name": "디스크", "rule": pair(DISK, "%")}),
+        json!({"name": "CPU 부하", "rule": format!("코어당 5분 부하 15분 평균 {:.1} 이상 (풀림 {:.1} 미만)", LOAD.0, LOAD.1)}),
+        json!({"name": "전원", "rule": "저전압 감지".to_string()}),
+        json!({"name": "수집 작업", "rule": format!("{JOB_FAILURES}회 연속 실패")}),
+        json!({"name": "웹 서버, Nginx", "rule": format!("{DOWN_CHECKS}회 연속 (5분 간격) 응답 없음")}),
+        json!({"name": "HTTPS 인증서", "rule": format!("만료 {}일 전 (1시간마다 확인)", TLS_DAYS.0)}),
+        json!({"name": "스케줄러", "rule": format!("{SCHEDULER_SILENT_MINUTES}분 넘게 기록 없음 (웹 서버가 감시)")}),
+    ]
+}
+
 fn check(name: &str, level: &str, value: String, note: &str) -> Json {
     json!({"name": name, "level": level, "value": value, "note": note})
 }
@@ -371,9 +340,9 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
 
     let (cpu, nginx, grafana, tls, db, jobs, history) = tokio::join!(
         sysinfo::cpu_percent(Duration::from_millis(300)),
-        reach(NGINX),
-        reach(GRAFANA),
-        tls_check(&app.config.site_url),
+        monitor::reach(NGINX),
+        monitor::reach(GRAFANA),
+        monitor::tls_check(NGINX_TLS, &app.config.site_url),
         database(app),
         jobs(app),
         history(app, hours, bucket, host.cores),
@@ -393,6 +362,8 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
     let last_sample: Option<(DateTime<Utc>,)> =
         sqlx::query_as("SELECT taken_at FROM server_metric ORDER BY taken_at DESC LIMIT 1").fetch_optional(&app.db).await?;
     let backups = backups(&app.config.backup_dir);
+    let alerts: Vec<crate::jobs::alerts::AlertRow> =
+        sqlx::query_as("SELECT title, detail, started_at, last_sent_at FROM server_alert ORDER BY started_at").fetch_all(&app.db).await?;
 
     // Checks, worst first in the summary.
     let mut checks: Vec<Json> = Vec::new();
@@ -567,6 +538,13 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
                 "recent": list.iter().take(6).map(|b| json!({"name": b.name, "size": bytes(b.size), "when": format!("{} ({})", kst(&b.modified), ago(&b.modified))})).collect::<Vec<_>>(),
             })),
             "backup_dir": app.config.backup_dir.display().to_string(),
+            "alerts": alerts.iter().map(|(title, detail, started, sent)| json!({
+                "title": title, "detail": detail, "since": format!("{} ({})", kst(started), ago(started)),
+                "sent": sent.as_ref().map(kst),
+            })).collect::<Vec<_>>(),
+            "webhook": !app.config.server_alert_webhook_url.is_empty(),
+            "rules": alert_rules(),
+            "remind_hours": crate::jobs::alerts::REMIND_HOURS,
         }),
     )
     .await
@@ -586,8 +564,6 @@ mod tests {
         assert_eq!(level(75.0, 70.0, 80.0), "warn");
         assert_eq!(level(50.0, 70.0, 80.0), "ok");
         assert_eq!(worst(["ok", "unknown", "warn"]), "warn");
-        assert_eq!(site_host("https://unluckystrike.com"), "unluckystrike.com");
-        assert_eq!(site_host("http://localhost:8000/x"), "localhost");
     }
 
     #[test]
