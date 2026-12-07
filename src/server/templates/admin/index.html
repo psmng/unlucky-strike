@@ -1,19 +1,101 @@
 {% extends "admin/base.html" %}
 {% block title %}대시보드{% endblock title %}
+{% block crumbs %}<span aria-current="page">대시보드</span>{% endblock crumbs %}
 {% block content %}
-<h1>관리</h1>
-<p class="adm-card"><a href="{{ url('admin:analytics') }}"><strong>방문·검색·광고 분석</strong></a> <span class="adm-help">GA4와 Search Console에서 매일 모은 페이지별 방문, 유입 경로, 검색어, 광고 수익</span></p>
-<p class="adm-card"><a href="{{ url('admin:system') }}"><strong>서버 상태</strong></a> <span class="adm-help">라즈베리파이 CPU·온도·메모리·디스크, 컨테이너와 DB, 데이터 수집 작업, 인증서, 백업</span></p>
-<div class="adm-grid">
-  {% for group in groups %}
-  <section class="adm-card">
-    <h2>{{ group.title }}</h2>
-    <ul class="adm-links">
-      {% for item in group['items'] %}
-      <li><a href="{{ url('admin:list', item.slug) }}">{{ item.title }}</a>{% if not item.read_only %} <a class="adm-add" href="{{ url('admin:add', item.slug) }}">+ 추가</a>{% endif %}</li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endfor %}
+<div class="adm-head">
+  <h1>대시보드</h1>
+  <div class="adm-tools">
+    <a class="adm-btn adm-primary" href="{{ url('admin:add', 'posts') }}">+ 새 글 쓰기</a>
+    <a class="adm-btn" href="{{ url('admin:add', 'gallery-posts') }}">+ 사진 올리기</a>
+  </div>
+</div>
+
+<section class="adm-notice {% if attention %}adm-notice-warn{% else %}adm-notice-ok{% endif %}" aria-label="확인할 일">
+  {% if attention %}
+  <strong>확인할 일 {{ attention|length }}건</strong>
+  <ul>{% for a in attention %}<li><span class="sm-dot sm-{{ a.level }}" aria-hidden="true"></span><a href="{{ a.url }}">{{ a.text }}</a></li>{% endfor %}</ul>
+  {% elif scheduler_known %}
+  <span class="sm-dot sm-ok" aria-hidden="true"></span><strong>이상 없음</strong> <span class="adm-help">열린 서버 알림, 실패한 수집 작업이 없습니다. <a href="{{ url('admin:system') }}">서버 상태 보기</a></span>
+  {% else %}
+  <span class="sm-dot sm-unknown" aria-hidden="true"></span><strong>서버 기록 없음</strong> <span class="adm-help">스케줄러가 아직 상태를 기록하지 않았습니다. <a href="{{ url('admin:system') }}">서버 상태 보기</a></span>
+  {% endif %}
+</section>
+
+<div class="adm-dash">
+  <div class="adm-dash-main">
+    <section class="adm-panel">
+      <div class="adm-panel-head">
+        <h2>최근 수정한 글</h2>
+        <span class="adm-help">{% if drafts %}임시저장 {{ drafts }}개 · {% endif %}<a href="{{ url('admin:list', 'posts') }}">전체 글</a></span>
+      </div>
+      <table class="adm-table adm-table-flush">
+        <tbody>
+          {% for p in recent_posts %}
+          <tr>
+            <td><a href="{{ url('admin:change', 'posts', p.id) }}">{{ p.title|default('(제목 없음)') }}</a></td>
+            <td class="c-tag">{% if p.public %}<span class="adm-badge b-ok">공개</span>{% else %}<span class="adm-badge b-off">임시저장</span>{% endif %}</td>
+            <td class="c-date">{{ p.at }}</td>
+          </tr>
+          {% else %}<tr><td class="adm-help">아직 글이 없습니다.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="adm-panel">
+      <div class="adm-panel-head">
+        <h2>최근 댓글</h2>
+        <span class="adm-help"><a href="{{ url('admin:list', 'comments') }}">블로그 댓글</a> · <a href="{{ url('admin:list', 'gallery-comments') }}">갤러리 댓글</a></span>
+      </div>
+      <table class="adm-table adm-table-flush">
+        <tbody>
+          {% for c in recent_comments %}
+          <tr>
+            <td class="c-who">{{ c.author|default('-') }}</td>
+            <td><a href="{{ url('admin:change', c.kind, c.id) }}">{{ c.body|default('(내용 없음)') }}</a></td>
+            <td class="c-date">{{ c.at }}</td>
+          </tr>
+          {% else %}<tr><td class="adm-help">댓글이 없습니다.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <div class="adm-dash-side">
+    <section class="adm-panel">
+      <div class="adm-panel-head">
+        <h2>지난 7일</h2>
+        <span class="adm-help">{% if traffic %}{{ traffic.end }}까지 · {% endif %}<a href="{{ url('admin:analytics') }}?days=7">분석 보기</a></span>
+      </div>
+      {% if traffic %}
+      <dl class="adm-stats">
+        <div><dt>페이지뷰</dt><dd>{{ traffic.views }}</dd></div>
+        <div><dt>사용자</dt><dd>{{ traffic.users }}</dd></div>
+        <div><dt>검색 클릭</dt><dd>{{ traffic.clicks or '-' }}</dd></div>
+        <div><dt>검색 노출</dt><dd>{{ traffic.impressions or '-' }}</dd></div>
+        {% if traffic.revenue %}<div><dt>광고 수익</dt><dd>{{ traffic.revenue }}</dd></div>{% endif %}
+      </dl>
+      {% else %}
+      <p class="adm-help adm-pad">아직 모은 분석 데이터가 없습니다.</p>
+      {% endif %}
+    </section>
+
+    <section class="adm-panel">
+      <div class="adm-panel-head"><h2>콘텐츠</h2></div>
+      <table class="adm-table adm-table-flush adm-counts">
+        {% for group in groups %}
+        <tbody>
+          <tr><th scope="rowgroup" colspan="3">{{ group.title }}</th></tr>
+          {% for item in group['items'] %}
+          <tr>
+            <td><a href="{{ url('admin:list', item.slug) }}">{{ item.title }}</a></td>
+            <td class="c-num">{{ item.count if item.count is not none else '-' }}</td>
+            <td class="c-act">{% if not item.read_only %}<a href="{{ url('admin:add', item.slug) }}" aria-label="{{ item.title }} 추가">+ 추가</a>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% endfor %}
+      </table>
+    </section>
+  </div>
 </div>
 {% endblock content %}

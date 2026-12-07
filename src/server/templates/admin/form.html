@@ -1,120 +1,119 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ resource.title }} {% if pk %}수정{% else %}추가{% endif %}{% endblock title %}
 {% block head %}
-{% for f in fields %}{% if f.kind == 'html' %}
-<script src="{{ static('vendor/tinymce/tinymce.min.js') }}"></script>
-{% endif %}{% endfor %}
+{% if has_html %}<script src="{{ static('vendor/tinymce/tinymce.min.js') }}" defer></script>{% endif %}
 {% endblock head %}
-{% block content %}
-<div class="adm-head">
-  <h1>{{ resource.title }} {% if pk %}수정{% else %}추가{% endif %}</h1>
-  {% if public_url %}<a href="{{ public_url }}" target="_blank" rel="noopener">사이트에서 보기 ↗</a>{% endif %}
-</div>
-{% if saved %}<p class="adm-ok" role="status">저장했습니다.</p>{% endif %}
-{% if errors %}<div class="adm-error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
-<form method="post" enctype="multipart/form-data" class="adm-form" id="adm-form">
-  {{ csrf_input() }}
-  {% for f in fields %}
+{% block crumbs %}<span>{{ resource.group }}</span><a href="{{ url('admin:list', resource.slug) }}">{{ resource.title }}</a><span aria-current="page">{% if pk %}수정{% else %}추가{% endif %}</span>{% endblock crumbs %}
+
+{% macro field(f) %}
   <div class="adm-field adm-{{ f.kind }}">
-    <label for="id_{{ f.name }}">{{ f.label }}{% if f.required %} <span class="adm-req">*</span>{% endif %}</label>
-    {% if f.kind == 'text' %}
-      <input type="text" name="{{ f.name }}" id="id_{{ f.name }}" value="{{ f.value }}"{% if f.max %} maxlength="{{ f.max }}"{% endif %}{% if f.required and f.name != 'slug' %} required{% endif %}>
-    {% elif f.kind == 'textarea' %}
-      <textarea name="{{ f.name }}" id="id_{{ f.name }}" rows="5"{% if f.required %} required{% endif %}>{{ f.value }}</textarea>
-    {% elif f.kind == 'html' %}
-      <textarea name="{{ f.name }}" id="id_{{ f.name }}" class="adm-html" rows="20">{{ f.value }}</textarea>
-    {% elif f.kind == 'decimal' %}
-      <input type="text" inputmode="decimal" name="{{ f.name }}" id="id_{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}>
-    {% elif f.kind == 'date' %}
-      <input type="date" name="{{ f.name }}" id="id_{{ f.name }}" value="{{ f.value }}"{% if f.required %} required{% endif %}>
-    {% elif f.kind == 'bool' %}
-      <input type="checkbox" name="{{ f.name }}" id="id_{{ f.name }}"{% if f.value == 'true' %} checked{% endif %}>
-    {% elif f.kind == 'select' %}
-      <select name="{{ f.name }}" id="id_{{ f.name }}"{% if f.required %} required{% endif %}>
-        {% if not f.required %}<option value="">---------</option>{% endif %}
-        {% for o in f.options %}<option value="{{ o.value }}"{% if o.value == f.value %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
-      </select>
+    {% if f.kind == 'bool' %}
+      <label class="adm-check"><input type="checkbox" name="{{ f.name }}" id="id_{{ f.name }}"{% if f.value == 'true' %} checked{% endif %}> {{ f.label }}</label>
     {% elif f.kind == 'multi' %}
-      <select name="{{ f.name }}" id="id_{{ f.name }}" multiple size="{{ [f.options|length, 8]|min if f.options else 3 }}">
-        {% for o in f.options %}<option value="{{ o.value }}"{% if o.value in f['values'] %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
-      </select>
-      <small>Ctrl(⌘) 키를 누른 채 여러 개를 고를 수 있습니다.</small>
-    {% elif f.kind == 'file' %}
-      {% if f.file_url %}<p>현재: <a href="{{ f.file_url }}" target="_blank" rel="noopener">{{ f.value }}</a> <label><input type="checkbox" name="{{ f.name }}__clear"> 지우기</label></p>{% endif %}
-      <input type="file" name="{{ f.name }}" id="id_{{ f.name }}">
+      <span class="adm-label" id="label_{{ f.name }}">{{ f.label }}{% if f.required %} <span class="adm-req" aria-label="필수">*</span>{% endif %}</span>
+      <div class="adm-checks" role="group" aria-labelledby="label_{{ f.name }}">
+        {% if f.options|length > 10 %}<input type="search" class="adm-check-filter" placeholder="{{ f.label }} 찾기" aria-label="{{ f.label }} 찾기">{% endif %}
+        <ul>
+          {% for o in f.options %}<li><label><input type="checkbox" name="{{ f.name }}" value="{{ o.value }}"{% if o.value in f['values'] %} checked{% endif %}> {{ o.label }}</label></li>
+          {% else %}<li class="adm-help">고를 항목이 없습니다.</li>{% endfor %}
+        </ul>
+      </div>
+    {% else %}
+      <label for="id_{{ f.name }}">{{ f.label }}{% if f.required %} <span class="adm-req" aria-label="필수">*</span>{% endif %}</label>
+      {% if f.kind == 'text' %}
+        <input type="text" name="{{ f.name }}" id="id_{{ f.name }}" value="{{ f.value }}"{% if f.max %} maxlength="{{ f.max }}" data-count{% endif %}{% if f.required and f.name != 'slug' %} required{% endif %}{% if f.name == 'slug' %} spellcheck="false" autocapitalize="off"{% endif %}>
+      {% elif f.kind == 'textarea' %}
+        <textarea name="{{ f.name }}" id="id_{{ f.name }}" rows="5"{% if f.required %} required{% endif %}>{{ f.value }}</textarea>
+      {% elif f.kind == 'html' %}
+        <textarea name="{{ f.name }}" id="id_{{ f.name }}" class="adm-html" rows="24"
+          data-upload-url="{{ url('admin:upload_image') }}" data-lang-url="{{ static('vendor/tinymce/langs/ko_KR.js') }}">{{ f.value }}</textarea>
+      {% elif f.kind == 'decimal' %}
+        <input type="text" inputmode="decimal" name="{{ f.name }}" id="id_{{ f.name }}" value="{{ f.value }}" class="adm-short"{% if f.required %} required{% endif %}>
+      {% elif f.kind == 'date' %}
+        <input type="date" name="{{ f.name }}" id="id_{{ f.name }}" value="{{ f.value }}" class="adm-short"{% if f.required %} required{% endif %}>
+      {% elif f.kind == 'select' %}
+        <select name="{{ f.name }}" id="id_{{ f.name }}"{% if f.required %} required{% endif %}>
+          {% if not f.required %}<option value="">(없음)</option>{% endif %}
+          {% for o in f.options %}<option value="{{ o.value }}"{% if o.value == f.value %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+        </select>
+      {% elif f.kind == 'file' %}
+        {% if f.file_url %}<p class="adm-current">현재 파일: <a href="{{ f.file_url }}" target="_blank" rel="noopener">{{ f.value }}</a> <label class="adm-check"><input type="checkbox" name="{{ f.name }}__clear"> 지우기</label></p>{% endif %}
+        <input type="file" name="{{ f.name }}" id="id_{{ f.name }}">
+      {% endif %}
     {% endif %}
     {% if f.help %}<small>{{ f.help }}</small>{% endif %}
   </div>
-  {% endfor %}
+{% endmacro %}
 
-  {% if resource.photos %}
-  <fieldset class="adm-photos">
-    <legend>사진</legend>
-    {% if photos %}
-    <div class="adm-photo-list">
-      {% for p in photos %}
-      <figure>
-        <a href="{{ p.url }}" target="_blank" rel="noopener"><img src="{{ p.url }}" alt="" loading="lazy"></a>
-        <figcaption>
-          <label>순서 <input type="number" min="0" name="order_{{ p.id }}" value="{{ p.order }}"></label>
-          <label><input type="checkbox" name="delete_photo" value="{{ p.id }}"> 삭제</label>
-        </figcaption>
-      </figure>
-      {% endfor %}
-    </div>
-    {% endif %}
-    <label for="id_new_images">사진 추가 (여러 장 선택 가능)</label>
-    <input type="file" name="new_images" id="id_new_images" accept="image/*" multiple>
-    <label for="id_new_taken_date">새 사진 촬영일</label>
-    <input type="date" name="new_taken_date" id="id_new_taken_date">
-  </fieldset>
-  {% endif %}
-
-  <div class="adm-actions">
-    <button type="submit" class="adm-primary">저장</button>
-    <button type="submit" name="_continue" value="1">저장하고 계속 편집</button>
-    {% if pk %}<a class="adm-danger" href="{{ url('admin:delete', resource.slug, pk) }}">삭제</a>{% endif %}
+{% macro actions(stacked) %}
+  <div class="adm-actions{% if stacked %} adm-actions-stacked{% endif %}">
+    <button type="submit" class="adm-btn adm-primary">저장</button>
+    <button type="submit" class="adm-btn" name="_continue" value="1" title="⌘S / Ctrl+S">저장하고 계속 편집</button>
+    <a class="adm-btn adm-quiet" href="{{ url('admin:list', resource.slug) }}">목록으로</a>
+    {% if pk %}<a class="adm-danger-link" href="{{ url('admin:delete', resource.slug, pk) }}">삭제</a>{% endif %}
   </div>
+{% endmacro %}
+
+{% block content %}
+<div class="adm-head">
+  <h1>{{ resource.title }} {% if pk %}수정 <small>#{{ pk }}</small>{% else %}추가{% endif %}</h1>
+  {% if public_url %}<div class="adm-tools"><a class="adm-btn" href="{{ public_url }}" target="_blank" rel="noopener">사이트에서 보기<span class="adm-ext" aria-hidden="true">↗</span></a></div>{% endif %}
+</div>
+{% if saved %}<p class="adm-flash" role="status">저장했습니다.</p>{% endif %}
+{% if errors %}<div class="adm-error" role="alert"><strong>저장하지 못했습니다.</strong>{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="adm-form{% if has_html %} adm-form-wide{% endif %}" id="adm-form">
+  {{ csrf_input() }}
+  {% if has_html %}
+  <div class="adm-form-main">
+    {% for f in fields if f.kind in ['text', 'textarea', 'html', 'decimal'] %}{{ field(f) }}{% endfor %}
+  </div>
+  <aside class="adm-form-side" aria-label="발행과 분류">
+    <section class="adm-box adm-box-publish">
+      <h2>발행</h2>
+      {% for f in fields if f.kind in ['select', 'bool', 'date'] %}{{ field(f) }}{% endfor %}
+      {{ actions(true) }}
+    </section>
+    {% for f in fields if f.kind in ['multi', 'file'] %}
+    <section class="adm-box">{{ field(f) }}</section>
+    {% endfor %}
+  </aside>
+  {% else %}
+  <div class="adm-form-main adm-form-narrow">
+    {% for f in fields %}{{ field(f) }}{% endfor %}
+
+    {% if resource.photos %}
+    <fieldset class="adm-photos">
+      <legend>사진 {% if photos %}<small>{{ photos|length }}장</small>{% endif %}</legend>
+      {% if photos %}
+      <ul class="adm-photo-list">
+        {% for p in photos %}
+        <li>
+          <a href="{{ p.url }}" target="_blank" rel="noopener"><img src="{{ p.url }}" alt="사진 {{ loop.index }}" loading="lazy" width="140" height="140"></a>
+          <div class="adm-photo-meta">
+            <label>순서 <input type="number" min="0" name="order_{{ p.id }}" value="{{ p.order }}"></label>
+            <label class="adm-check adm-del"><input type="checkbox" name="delete_photo" value="{{ p.id }}"> 삭제</label>
+          </div>
+          {% if p.taken_date %}<small class="adm-help">{{ p.taken_date }}</small>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <div class="adm-photo-add">
+        <div class="adm-field">
+          <label for="id_new_images">사진 추가 <span class="adm-help">(여러 장 선택 가능)</span></label>
+          <input type="file" name="new_images" id="id_new_images" accept="image/*" multiple>
+        </div>
+        <div class="adm-field">
+          <label for="id_new_taken_date">새 사진 촬영일</label>
+          <input type="date" name="new_taken_date" id="id_new_taken_date" class="adm-short">
+        </div>
+      </div>
+    </fieldset>
+    {% endif %}
+  </div>
+  <div class="adm-sticky-bar">{{ actions(false) }}</div>
+  {% endif %}
 </form>
-<script>
-(function () {
-  "use strict";
-  var csrf = document.querySelector('input[name="csrfmiddlewaretoken"]').value;
-  if (window.tinymce) {
-    tinymce.init({
-      selector: "textarea.adm-html",
-      license_key: "gpl",
-      language: "ko_KR",
-      language_url: "{{ static('vendor/tinymce/langs/ko_KR.js') }}",
-      height: 560,
-      menubar: "edit insert format table",
-      plugins: "link image lists table code codesample autolink media fullscreen",
-      toolbar: "undo redo | blocks | bold italic underline | bullist numlist | link image media table | codesample code | fullscreen",
-      convert_urls: false,
-      promotion: false,
-      branding: false,
-      image_dimensions: false,
-      images_upload_handler: function (blobInfo) {
-        var data = new FormData();
-        data.append("file", blobInfo.blob(), blobInfo.filename());
-        return fetch("{{ url('admin:upload_image') }}", {
-          method: "POST", body: data, credentials: "same-origin", headers: { "X-CSRFToken": csrf }
-        }).then(function (r) {
-          if (!r.ok) { throw new Error("업로드 실패 (" + r.status + ")"); }
-          return r.json();
-        }).then(function (json) { return json.location; });
-      }
-    });
-  }
-  var title = document.getElementById("id_title");
-  var slug = document.getElementById("id_slug");
-  if (title && slug && !slug.value) {
-    title.addEventListener("input", function () {
-      if (slug.dataset.touched) { return; }
-      slug.value = title.value.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/[\s_-]+/g, "-").replace(/^-|-$/g, "");
-    });
-    slug.addEventListener("input", function () { slug.dataset.touched = "1"; });
-  }
-})();
-</script>
 {% endblock content %}
+{% block scripts %}<script src="{{ static('js/admin-form.js') }}?v=20261207u" defer></script>{% endblock scripts %}

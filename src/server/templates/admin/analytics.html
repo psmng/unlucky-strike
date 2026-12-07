@@ -1,5 +1,6 @@
 {% extends "admin/base.html" %}
 {% block title %}방문 분석{% endblock title %}
+{% block crumbs %}<span>현황</span><span aria-current="page">방문·검색·광고 분석</span>{% endblock crumbs %}
 {% block content %}
 <div class="adm-head">
   <h1>방문·검색·광고 분석 <small>{{ start }} ~ {{ end }} (KST)</small></h1>
@@ -9,21 +10,22 @@
 </div>
 
 <section class="an-status" aria-label="수집 상태">
+  <ul class="adm-status">
   {% for s in status %}
-  <p class="{% if s.ok %}adm-ok{% else %}adm-error{% endif %}">
-    <strong>{{ s.name }}</strong>
-    {% if s.ok %}정상{% else %}확인 필요{% endif %}:
-    {{ s.message }}
-    {% if s.success %}<span class="adm-help">마지막 성공 {{ s.success|date("Y-m-d H:i") }}</span>{% endif %}
-    {% if s.run and not s.ok %}<span class="adm-help">마지막 시도 {{ s.run|date("Y-m-d H:i") }}</span>{% endif %}
-  </p>
+    <li class="{% if s.ok %}is-ok{% else %}is-error{% endif %}">
+      <span class="sm-dot sm-{% if s.ok %}ok{% else %}error{% endif %}" aria-hidden="true"></span><strong>{{ s.name }}</strong>
+      {% if s.ok %}정상{% else %}확인 필요{% endif %}<span class="adm-status-msg">{{ s.message }}</span>
+      {% if s.success %}<span class="adm-help">마지막 성공 {{ s.success|date("m-d H:i") }}</span>{% endif %}
+      {% if s.run and not s.ok %}<span class="adm-help">마지막 시도 {{ s.run|date("m-d H:i") }}</span>{% endif %}
+    </li>
   {% endfor %}
+  </ul>
   <p class="adm-help">매일 03:00(KST)에 최근 5일을 다시 받아 갱신합니다. 데이터는 하루 늦게 들어오고, Search Console은 2~3일 뒤에 확정됩니다.
     최근 데이터: GA4 {{ latest_ga or "없음" }}, Search Console {{ latest_gsc or "없음" }}.</p>
 </section>
 
 {% if not has_data %}
-<p class="adm-card">이 기간에 저장된 데이터가 없습니다. 설정을 마친 뒤 서버에서 <code>docker-compose run --rm scheduler backfill-analytics 90</code>을 한 번 실행하면 지난 90일이 채워집니다.</p>
+<p class="adm-empty">이 기간에 저장된 데이터가 없습니다. 설정을 마친 뒤 서버에서 <code>docker-compose run --rm scheduler backfill-analytics 90</code>을 한 번 실행하면 지난 90일이 채워집니다.</p>
 {% endif %}
 
 <section class="an-tiles" aria-label="요약">

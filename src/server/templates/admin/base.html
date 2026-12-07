@@ -6,36 +6,56 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}관리{% endblock title %} - Unlucky Strike 관리</title>
   <link rel="icon" type="image/svg+xml" href="{{ static('images/logo.svg') }}">
-  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261207b">
+  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261207u">
   {% block head %}{% endblock head %}
 </head>
-<body>
+{% set signed_in = user.is_authenticated %}
+{% set here = request.resolver_match.url_name %}
+<body class="{% if signed_in %}adm-signed-in{% else %}adm-public{% endif %}">
+  <a class="adm-skip" href="#adm-main">본문으로 건너뛰기</a>
   <header class="adm-top">
-    <a class="adm-brand" href="{{ url('admin:index') }}"><img src="{{ static('images/logo.svg') }}" width="28" height="28" alt=""> Unlucky Strike 관리</a>
-    {% if user.is_authenticated %}
-    <nav class="adm-user">
-      <a href="{{ url('admin:analytics') }}">방문 분석</a>
-      <a href="{{ url('admin:system') }}">서버 상태</a>
-      <a href="/" target="_blank" rel="noopener">사이트 보기</a>
-      <a href="{{ url('admin:password') }}">비밀번호 변경</a>
-      <form method="post" action="{{ url('admin:logout') }}">{{ csrf_input() }}<button type="submit">로그아웃 ({{ user.username }})</button></form>
+    {% if signed_in %}<button type="button" class="adm-menu-toggle" aria-controls="adm-side" aria-expanded="false">메뉴</button>{% endif %}
+    <a class="adm-brand" href="{{ url('admin:index') }}"><img src="{{ static('images/logo.svg') }}" width="24" height="24" alt=""><span>Unlucky Strike</span> 관리</a>
+    {% if signed_in %}
+    <nav class="adm-user" aria-label="계정">
+      <a href="/" target="_blank" rel="noopener">사이트 보기<span class="adm-ext" aria-hidden="true">↗</span></a>
+      <span class="adm-who">{{ user.username }}</span>
+      <form method="post" action="{{ url('admin:logout') }}">{{ csrf_input() }}<button type="submit">로그아웃</button></form>
     </nav>
     {% endif %}
   </header>
   <div class="adm-wrap">
-    {% if groups %}
-    <nav class="adm-side" aria-label="관리 메뉴">
-      {% for group in groups %}
+    {% if signed_in %}
+    <nav class="adm-side" id="adm-side" aria-label="관리 메뉴">
+      <h2>현황</h2>
+      <ul>
+        <li><a href="{{ url('admin:index') }}"{% if here == 'index' %} aria-current="page"{% endif %}>대시보드</a></li>
+        <li><a href="{{ url('admin:analytics') }}"{% if here == 'analytics' %} aria-current="page"{% endif %}>방문·검색·광고 분석</a></li>
+        <li><a href="{{ url('admin:system') }}"{% if here == 'system' %} aria-current="page"{% endif %}>서버 상태</a></li>
+      </ul>
+      {% for group in admin_nav() %}
       <h2>{{ group.title }}</h2>
       <ul>
         {% for item in group['items'] %}<li><a href="{{ url('admin:list', item.slug) }}"{% if resource and resource.slug == item.slug %} aria-current="page"{% endif %}>{{ item.title }}</a></li>{% endfor %}
       </ul>
       {% endfor %}
+      <h2>계정</h2>
+      <ul>
+        <li><a href="{{ url('admin:password') }}"{% if here == 'password' %} aria-current="page"{% endif %}>비밀번호 변경</a></li>
+      </ul>
     </nav>
     {% endif %}
-    <main class="adm-main">
+    <main class="adm-main" id="adm-main">
+      {% if signed_in %}
+      <nav class="adm-crumbs" aria-label="현재 위치">
+        <a href="{{ url('admin:index') }}">관리</a>
+        {% block crumbs %}{% endblock crumbs %}
+      </nav>
+      {% endif %}
       {% block content %}{% endblock content %}
     </main>
   </div>
+  {% if signed_in %}<script src="{{ static('js/admin.js') }}?v=20261207u" defer></script>{% endif %}
+  {% block scripts %}{% endblock scripts %}
 </body>
 </html>

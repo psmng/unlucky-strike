@@ -1,9 +1,10 @@
 {% extends "admin/base.html" %}
 {% block title %}서버 상태{% endblock title %}
+{% block crumbs %}<span>현황</span><span aria-current="page">서버 상태</span>{% endblock crumbs %}
 {% block content %}
 <div class="adm-head">
   <h1>서버 상태 <small>{{ host.model }}</small></h1>
-  <p class="adm-help sm-clock">갱신 <span data-live="time">{{ live.time }}</span> <button type="button" class="sm-pause" aria-pressed="false">자동 갱신 멈춤</button></p>
+  <div class="adm-tools"><p class="adm-help sm-clock">갱신 <span data-live="time">{{ live.time }}</span></p><button type="button" class="adm-btn sm-pause" aria-pressed="false">자동 갱신 멈춤</button></div>
 </div>
 
 <section class="sm-summary sm-{{ overall }}" aria-label="요약">
@@ -39,7 +40,7 @@
   </nav>
 </div>
 {% if not history.samples %}
-<p class="adm-card">아직 기록이 없습니다. 이 버전을 배포하면 scheduler 컨테이너가 5분마다 CPU, 부하, 메모리, 디스크, 온도를 기록합니다.</p>
+<p class="adm-empty">아직 기록이 없습니다. 이 버전을 배포하면 scheduler 컨테이너가 5분마다 CPU, 부하, 메모리, 디스크, 온도를 기록합니다.</p>
 {% endif %}
 <div class="an-charts">
   {% for c in history.charts %}
@@ -171,7 +172,7 @@
   </div>
   <p class="adm-help">백업이 같은 SD 카드에 있어 카드가 고장 나면 함께 잃습니다. 가끔 다른 곳으로 복사해 두세요.</p>
   {% else %}
-  <p class="adm-card">백업 폴더({{ backup_dir }})가 웹 컨테이너에 연결되어 있지 않습니다. docker-compose.yml의 web 볼륨에 <code>./backups:/srv/backups:ro</code>가 있어야 합니다.</p>
+  <p class="adm-empty">백업 폴더({{ backup_dir }})가 웹 컨테이너에 연결되어 있지 않습니다. docker-compose.yml의 web 볼륨에 <code>./backups:/srv/backups:ro</code>가 있어야 합니다.</p>
   {% endif %}
 </section>
 

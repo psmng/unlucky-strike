@@ -1,34 +1,69 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ resource.title }}{% endblock title %}
+{% block crumbs %}<span>{{ resource.group }}</span><span aria-current="page">{{ resource.title }}</span>{% endblock crumbs %}
 {% block content %}
 <div class="adm-head">
-  <h1>{{ resource.title }} <small>{{ page.count }}개</small></h1>
-  {% if not resource.read_only %}<a class="adm-primary" href="{{ url('admin:add', resource.slug) }}">+ 추가</a>{% endif %}
+  <h1>{{ resource.title }} <small>{{ page.count }}개{% if q %} 검색됨{% endif %}</small></h1>
+  <div class="adm-tools">
+    {% if resource.searchable %}
+    <form class="adm-search" method="get" role="search">
+      <input type="search" name="q" value="{{ q }}" placeholder="검색 (/ 키)" aria-label="{{ resource.title }} 검색" data-hotkey="/">
+      <button type="submit" class="adm-btn">검색</button>
+      {% if q %}<a class="adm-btn adm-quiet" href="?">지우기</a>{% endif %}
+    </form>
+    {% endif %}
+    {% if not resource.read_only %}<a class="adm-btn adm-primary" href="{{ url('admin:add', resource.slug) }}">+ 추가</a>{% endif %}
+  </div>
 </div>
-{% if request.path and q == '' and page.count == 0 %}<p class="adm-help">아직 항목이 없습니다.</p>{% endif %}
-{% if resource.searchable %}
-<form class="adm-search" method="get" role="search">
-  <input type="search" name="q" value="{{ q }}" placeholder="검색" aria-label="검색">
-  <button type="submit">검색</button>
-</form>
-{% endif %}
-<table class="adm-table">
-  <thead><tr>{% for h in headers %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+{% if flash %}<p class="adm-flash" role="status">{{ flash }}</p>{% endif %}
+
+{% if not rows %}
+<div class="adm-empty">
+  {% if q %}
+  <p>“{{ q }}” 검색 결과가 없습니다.</p>
+  <p><a href="?">검색 지우기</a></p>
+  {% else %}
+  <p>아직 {{ resource.title }} 항목이 없습니다.</p>
+  {% if not resource.read_only %}<p><a class="adm-btn adm-primary" href="{{ url('admin:add', resource.slug) }}">+ 첫 항목 추가</a></p>{% else %}<p class="adm-help">스케줄러 작업이 자동으로 채우는 읽기 전용 목록입니다.</p>{% endif %}
+  {% endif %}
+</div>
+{% else %}
+<div class="table-scroll adm-table-wrap">
+<table class="adm-table adm-list">
+  <thead><tr>{% for h in headers %}<th scope="col"{% if h.class %} class="{{ h.class }}"{% endif %}>{{ h.label }}</th>{% endfor %}</tr></thead>
   <tbody>
     {% for row in rows %}
     <tr>
       {% for cell in row.cells %}
-      <td>{% if loop.first and not resource.read_only %}<a href="{{ url('admin:change', resource.slug, row.id) }}">{{ cell|default('(비어 있음)') }}</a>{% else %}{{ cell }}{% endif %}</td>
+      {% set cls = headers[loop.index0].class %}
+      <td{% if cls %} class="{{ cls }}"{% endif %} data-label="{{ headers[loop.index0].label }}">
+        {%- if loop.first and not resource.read_only -%}
+        <a href="{{ url('admin:change', resource.slug, row.id) }}">{{ cell|default('(비어 있음)') }}</a>
+        {%- elif cls == 'c-tag' and cell -%}
+        <span class="adm-badge {% if cell in ['공개', '사용'] %}b-ok{% elif cell in ['숨김'] %}b-warn{% elif cell in ['임시저장', '비공개', '중지'] %}b-off{% endif %}">{{ cell }}</span>
+        {%- else -%}
+        {{ cell }}
+        {%- endif -%}
+      </td>
       {% endfor %}
     </tr>
     {% endfor %}
   </tbody>
 </table>
-{% if page.has_other_pages %}
+</div>
 <nav class="adm-pager" aria-label="페이지">
-  {% if page.has_previous %}<a href="?q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}">‹ 이전</a>{% endif %}
-  <span>{{ page.number }} / {{ page.num_pages }}</span>
-  {% if page.has_next %}<a href="?q={{ q|urlencode }}&amp;page={{ page.next_page_number }}">다음 ›</a>{% endif %}
+  <span class="adm-help">{{ first }}–{{ last }} / {{ page.count }}</span>
+  {% if page.has_other_pages %}
+  <span class="adm-pages">
+    {% if page.has_previous %}<a href="?q={{ q|urlencode }}&amp;page={{ page.previous_page_number }}" rel="prev">‹ 이전</a>{% else %}<span class="adm-off">‹ 이전</span>{% endif %}
+    {% for n in pages %}
+      {% if n == 0 %}<span class="adm-gap">…</span>
+      {% elif n == page.number %}<span aria-current="page">{{ n }}</span>
+      {% else %}<a href="?q={{ q|urlencode }}&amp;page={{ n }}">{{ n }}</a>{% endif %}
+    {% endfor %}
+    {% if page.has_next %}<a href="?q={{ q|urlencode }}&amp;page={{ page.next_page_number }}" rel="next">다음 ›</a>{% else %}<span class="adm-off">다음 ›</span>{% endif %}
+  </span>
+  {% endif %}
 </nav>
 {% endif %}
 {% endblock content %}
