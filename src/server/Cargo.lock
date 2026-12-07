@@ -2651,6 +2651,7 @@ dependencies = [
  "image",
  "libc",
  "minijinja",
+ "openssl",
  "pbkdf2",
  "percent-encoding",
  "rand 0.9.5",

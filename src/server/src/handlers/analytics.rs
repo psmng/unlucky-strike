@@ -1,0 +1,371 @@
+//! /admin/analytics/: traffic, search and ad revenue from the tables that
+//! `sync_analytics` fills (GA4 Data API, Search Console API). Reads the DB
+//! only; never calls Google per request.
+
+use chrono::{Duration, NaiveDate};
+use serde_json::{Value as Json, json};
+
+use crate::app::{HandlerResult, Req, Shared, render};
+use crate::jobs::analytics::{SOURCE_GA4, SOURCE_GSC};
+
+const PERIODS: &[i64] = &[7, 28, 90];
+const DEFAULT_DAYS: i64 = 28;
+
+/// 1234567 -> "1,234,567".
+pub fn group(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// Seconds as "2분 05초" / "45초".
+pub fn duration(seconds: f64) -> String {
+    let s = seconds.max(0.0).round() as i64;
+    if s >= 60 { format!("{}분 {:02}초", s / 60, s % 60) } else { format!("{s}초") }
+}
+
+/// Money with the GA4 currency: whole won for KRW, cents otherwise.
+pub fn money(amount: f64, currency: &str) -> String {
+    match currency {
+        "KRW" | "" => format!("₩{}", group(amount.round() as i64)),
+        "USD" => format!("${}.{:02}", group(amount.trunc() as i64), ((amount.fract() * 100.0).round() as i64).abs()),
+        other => format!("{other} {:.2}", amount),
+    }
+}
+
+fn pct(part: f64, whole: f64) -> Option<f64> {
+    (whole > 0.0).then(|| part / whole * 100.0)
+}
+
+/// Change from `before` to `now` in percent, rounded, None without a base.
+pub fn change(now: f64, before: f64) -> Option<i64> {
+    (before > 0.0).then(|| ((now - before) / before * 100.0).round() as i64)
+}
+
+/// Column chart for one daily series: bars in a 720x160 box, with a
+/// native tooltip per bar. Bars are at most 24 px wide with a 2 px gap.
+pub fn bars(points: &[(NaiveDate, f64)], label: &str, unit: &str) -> Json {
+    const W: f64 = 720.0;
+    const H: f64 = 140.0;
+    const TOP: f64 = 12.0;
+    let max = points.iter().map(|p| p.1).fold(0.0_f64, f64::max);
+    let slot = if points.is_empty() { W } else { W / points.len() as f64 };
+    let width = (slot - 2.0).clamp(1.0, 24.0);
+    let bars: Vec<Json> = points
+        .iter()
+        .enumerate()
+        .map(|(i, (date, v))| {
+            let h = if max > 0.0 { (v / max * (H - TOP)).max(if *v > 0.0 { 1.0 } else { 0.0 }) } else { 0.0 };
+            json!({
+                "x": format!("{:.1}", i as f64 * slot + (slot - width) / 2.0),
+                "y": format!("{:.1}", H - h),
+                "w": format!("{width:.1}"),
+                "h": format!("{h:.1}"),
+                "tip": format!("{} {}: {}{}", date.format("%m-%d"), label, group(v.round() as i64), unit),
+            })
+        })
+        .collect();
+    json!({
+        "bars": bars,
+        "max": group(max.round() as i64),
+        "first": points.first().map(|p| p.0.format("%m-%d").to_string()).unwrap_or_default(),
+        "last": points.last().map(|p| p.0.format("%m-%d").to_string()).unwrap_or_default(),
+        "label": label,
+    })
+}
+
+type GaTotals = (i64, i64, i64, i64, f64, Option<f64>, Option<i64>, Option<i64>, String);
+
+async fn ga_totals(app: &Shared, start: NaiveDate, end: NaiveDate) -> anyhow::Result<GaTotals> {
+    Ok(sqlx::query_as(
+        "SELECT coalesce(sum(users), 0)::int8, coalesce(sum(sessions), 0)::int8, coalesce(sum(engaged_sessions), 0)::int8,
+                coalesce(sum(views), 0)::int8, coalesce(sum(engagement_seconds), 0)::float8,
+                sum(ad_revenue)::float8, sum(ad_impressions)::int8, sum(ad_clicks)::int8, coalesce(max(currency), '')
+         FROM analytics_ga_daily WHERE date BETWEEN $1 AND $2",
+    )
+    .bind(start)
+    .bind(end)
+    .fetch_one(&app.db)
+    .await?)
+}
+
+async fn gsc_totals(app: &Shared, start: NaiveDate, end: NaiveDate) -> anyhow::Result<(i64, i64, Option<f64>)> {
+    Ok(sqlx::query_as(
+        "SELECT coalesce(sum(clicks), 0)::int8, coalesce(sum(impressions), 0)::int8,
+                (sum(position * impressions) / nullif(sum(impressions), 0))::float8
+         FROM analytics_gsc_daily WHERE date BETWEEN $1 AND $2",
+    )
+    .bind(start)
+    .bind(end)
+    .fetch_one(&app.db)
+    .await?)
+}
+
+fn tile(label: &str, value: String, now: f64, before: f64, note: &str, lower_is_better: bool) -> Json {
+    let delta = change(now, before);
+    let good = delta.map(|d| if lower_is_better { d < 0 } else { d > 0 });
+    json!({"label": label, "value": value, "delta": delta, "good": good, "note": note})
+}
+
+pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
+    let days = req.get("days").and_then(|d| d.parse::<i64>().ok()).filter(|d| PERIODS.contains(d)).unwrap_or(DEFAULT_DAYS);
+    let end = crate::util::today_kst() - Duration::days(1);
+    let start = end - Duration::days(days - 1);
+    let (prev_start, prev_end) = (start - Duration::days(days), start - Duration::days(1));
+
+    let latest: (Option<NaiveDate>, Option<NaiveDate>) = sqlx::query_as(
+        "SELECT (SELECT max(date) FROM analytics_ga_daily), (SELECT max(date) FROM analytics_gsc_daily WHERE impressions > 0)",
+    )
+    .fetch_one(&app.db)
+    .await?;
+    // Search Console data arrives 2-3 days late: its period ends at its last
+    // day with data, so the comparison is not skewed by the empty days.
+    let gsc_end = latest.1.map(|d| d.min(end)).unwrap_or(end);
+    let gsc_start = gsc_end - Duration::days(days - 1);
+
+    let ga = ga_totals(app, start, end).await?;
+    let ga_prev = ga_totals(app, prev_start, prev_end).await?;
+    let gsc = gsc_totals(app, gsc_start, gsc_end).await?;
+    let gsc_prev = gsc_totals(app, gsc_start - Duration::days(days), gsc_start - Duration::days(1)).await?;
+    let currency = if ga.8.is_empty() { ga_prev.8.clone() } else { ga.8.clone() };
+
+    let avg_engagement = |t: &GaTotals| if t.0 > 0 { t.4 / t.0 as f64 } else { 0.0 };
+    let engaged_rate = |t: &GaTotals| pct(t.2 as f64, t.1 as f64).unwrap_or(0.0);
+    let ctr = |t: &(i64, i64, Option<f64>)| pct(t.0 as f64, t.1 as f64).unwrap_or(0.0);
+    let mut tiles = vec![
+        tile("페이지뷰", group(ga.3), ga.3 as f64, ga_prev.3 as f64, "", false),
+        tile("사용자", group(ga.0), ga.0 as f64, ga_prev.0 as f64, "일별 활성 사용자 합", false),
+        tile("세션", group(ga.1), ga.1 as f64, ga_prev.1 as f64, "", false),
+        tile("참여율", format!("{:.1}%", engaged_rate(&ga)), engaged_rate(&ga), engaged_rate(&ga_prev), "참여 세션 / 세션", false),
+        tile("사용자당 참여 시간", duration(avg_engagement(&ga)), avg_engagement(&ga), avg_engagement(&ga_prev), "", false),
+        tile("검색 클릭", group(gsc.0), gsc.0 as f64, gsc_prev.0 as f64, "Google 검색", false),
+        tile("검색 노출", group(gsc.1), gsc.1 as f64, gsc_prev.1 as f64, "", false),
+        tile("검색 CTR", format!("{:.2}%", ctr(&gsc)), ctr(&gsc), ctr(&gsc_prev), "", false),
+        tile(
+            "평균 순위",
+            gsc.2.map(|p| format!("{p:.1}")).unwrap_or_else(|| "-".into()),
+            gsc.2.unwrap_or(0.0),
+            gsc_prev.2.unwrap_or(0.0),
+            "낮을수록 좋음",
+            true,
+        ),
+    ];
+    let has_ads = ga.5.is_some() || ga_prev.5.is_some();
+    if has_ads {
+        let revenue = ga.5.unwrap_or(0.0);
+        let rpm = if ga.3 > 0 { revenue / ga.3 as f64 * 1000.0 } else { 0.0 };
+        let prev_rpm = if ga_prev.3 > 0 { ga_prev.5.unwrap_or(0.0) / ga_prev.3 as f64 * 1000.0 } else { 0.0 };
+        tiles.push(tile("광고 수익", money(revenue, &currency), revenue, ga_prev.5.unwrap_or(0.0), "GA4에 연결된 AdSense", false));
+        tiles.push(tile("페이지 RPM", money(rpm, &currency), rpm, prev_rpm, "1,000 페이지뷰당 수익", false));
+        tiles.push(tile(
+            "광고 노출",
+            group(ga.6.unwrap_or(0)),
+            ga.6.unwrap_or(0) as f64,
+            ga_prev.6.unwrap_or(0) as f64,
+            &format!("클릭 {}", group(ga.7.unwrap_or(0))),
+            false,
+        ));
+    }
+
+    // Daily series, one row per day even without data.
+    let daily: Vec<(NaiveDate, i64, i64, i64, i64, Option<f64>)> = sqlx::query_as(
+        "SELECT d::date, coalesce(g.views, 0)::int8, coalesce(g.users, 0)::int8, coalesce(s.clicks, 0)::int8,
+                coalesce(s.impressions, 0)::int8, g.ad_revenue::float8
+         FROM generate_series($1::date, $2::date, interval '1 day') d
+         LEFT JOIN analytics_ga_daily g ON g.date = d::date
+         LEFT JOIN analytics_gsc_daily s ON s.date = d::date
+         ORDER BY d",
+    )
+    .bind(start)
+    .bind(end)
+    .fetch_all(&app.db)
+    .await?;
+    let charts = vec![
+        bars(&daily.iter().map(|r| (r.0, r.1 as f64)).collect::<Vec<_>>(), "페이지뷰", ""),
+        bars(&daily.iter().map(|r| (r.0, r.3 as f64)).collect::<Vec<_>>(), "검색 클릭", ""),
+    ];
+    let daily_rows: Vec<Json> = daily
+        .iter()
+        .rev()
+        .map(|r| {
+            json!({
+                "date": r.0.format("%m-%d (%a)").to_string(),
+                "views": group(r.1), "users": group(r.2), "clicks": group(r.3), "impressions": group(r.4),
+                "revenue": r.5.map(|v| money(v, &currency)),
+            })
+        })
+        .collect();
+
+    // Pages, with Search Console clicks matched by path.
+    let pages: Vec<(String, String, i64, i64, f64, Option<f64>, i64, i64)> = sqlx::query_as(
+        "WITH ga AS (
+           SELECT page_path, (array_agg(title ORDER BY views DESC))[1] AS title, sum(views)::int8 AS views,
+                  sum(users)::int8 AS users, sum(engagement_seconds)::float8 AS secs, sum(ad_revenue)::float8 AS revenue
+           FROM analytics_ga_page WHERE date BETWEEN $1 AND $2 GROUP BY page_path ORDER BY views DESC LIMIT 40),
+         sc AS (
+           SELECT regexp_replace(page, '^https?://[^/]+', '') AS path, sum(clicks)::int8 AS clicks, sum(impressions)::int8 AS impressions
+           FROM analytics_gsc_page WHERE date BETWEEN $3 AND $4 GROUP BY 1)
+         SELECT ga.page_path, ga.title, ga.views, ga.users, ga.secs, ga.revenue, coalesce(sc.clicks, 0)::int8, coalesce(sc.impressions, 0)::int8
+         FROM ga LEFT JOIN sc ON sc.path = ga.page_path ORDER BY ga.views DESC",
+    )
+    .bind(start)
+    .bind(end)
+    .bind(gsc_start)
+    .bind(gsc_end)
+    .fetch_all(&app.db)
+    .await?;
+    let pages: Vec<Json> = pages
+        .into_iter()
+        .map(|(path, title, views, users, secs, revenue, clicks, impressions)| {
+            json!({
+                "path": path, "title": title, "views": group(views), "users": group(users),
+                "engagement": duration(if users > 0 { secs / users as f64 } else { 0.0 }),
+                "revenue": revenue.map(|r| money(r, &currency)),
+                "rpm": revenue.filter(|_| views > 0).map(|r| money(r / views as f64 * 1000.0, &currency)),
+                "clicks": group(clicks), "impressions": group(impressions),
+            })
+        })
+        .collect();
+
+    let sources: Vec<(String, String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT source, medium, sum(sessions)::int8, sum(engaged_sessions)::int8, sum(views)::int8
+         FROM analytics_ga_source WHERE date BETWEEN $1 AND $2
+         GROUP BY source, medium ORDER BY 3 DESC LIMIT 20",
+    )
+    .bind(start)
+    .bind(end)
+    .fetch_all(&app.db)
+    .await?;
+    let total_sessions = ga.1.max(1) as f64;
+    let sources: Vec<Json> = sources
+        .into_iter()
+        .map(|(source, medium, sessions, engaged, views)| {
+            json!({
+                "source": source, "medium": medium, "sessions": group(sessions),
+                "share": format!("{:.1}%", sessions as f64 / total_sessions * 100.0),
+                "engaged": format!("{:.0}%", pct(engaged as f64, sessions as f64).unwrap_or(0.0)),
+                "views": group(views),
+            })
+        })
+        .collect();
+
+    let query_rows = |rows: Vec<(String, i64, i64, f64)>| -> Vec<Json> {
+        rows.into_iter()
+            .map(|(key, clicks, impressions, position)| {
+                json!({
+                    "key": key, "clicks": group(clicks), "impressions": group(impressions),
+                    "ctr": format!("{:.1}%", pct(clicks as f64, impressions as f64).unwrap_or(0.0)),
+                    "position": format!("{position:.1}"),
+                })
+            })
+            .collect()
+    };
+    let grouped = |table: &str, column: &str, filter: &str, order: &str, limit: i64| {
+        format!(
+            "SELECT {column}, sum(clicks)::int8, sum(impressions)::int8,
+                    (sum(position * impressions) / nullif(sum(impressions), 0))::float8 AS pos
+             FROM {table} WHERE date BETWEEN $1 AND $2 GROUP BY {column} HAVING sum(impressions) > 0 {filter}
+             ORDER BY {order} LIMIT {limit}"
+        )
+    };
+    let fetch = |sql: String| async move {
+        sqlx::query_as::<_, (String, i64, i64, f64)>(sqlx::AssertSqlSafe(sql)).bind(gsc_start).bind(gsc_end).fetch_all(&app.db).await
+    };
+    let queries = query_rows(fetch(grouped("analytics_gsc_query", "query", "", "2 DESC, 3 DESC", 50)).await?);
+    // Queries already shown on page 1-2 with few clicks: better titles and
+    // descriptions (or a dedicated page) can lift them.
+    let chances = query_rows(
+        fetch(grouped(
+            "analytics_gsc_query",
+            "query",
+            "AND sum(impressions) >= 20 AND (sum(position * impressions) / sum(impressions)) BETWEEN 3.5 AND 20 AND sum(clicks)::float8 / sum(impressions) < 0.05",
+            "3 DESC",
+            25,
+        ))
+        .await?,
+    );
+    let gsc_pages = query_rows(fetch(grouped("analytics_gsc_page", "page", "", "2 DESC, 3 DESC", 30)).await?);
+
+    let status: Vec<(String, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>, bool, String)> =
+        sqlx::query_as("SELECT source, last_run_at, last_success_at, ok, message FROM analytics_sync_status").fetch_all(&app.db).await?;
+    let status: Vec<Json> = [(SOURCE_GA4, "GA4"), (SOURCE_GSC, "Search Console")]
+        .iter()
+        .map(|(key, name)| match status.iter().find(|s| s.0 == *key) {
+            Some((_, run, success, ok, message)) => json!({
+                "name": name, "ok": ok, "message": message,
+                "run": crate::util::kst(run), "success": success.as_ref().map(crate::util::kst),
+            }),
+            None => json!({"name": name, "ok": false, "message": "아직 수집한 적이 없습니다.", "run": null, "success": null}),
+        })
+        .collect();
+    render(
+        app,
+        &req,
+        "admin/analytics.html",
+        json!({
+            "days": days,
+            "periods": PERIODS,
+            "start": start.to_string(),
+            "end": end.to_string(),
+            "prev_start": prev_start.to_string(),
+            "prev_end": prev_end.to_string(),
+            "gsc_start": gsc_start.to_string(),
+            "gsc_end": gsc_end.to_string(),
+            "gsc_shifted": gsc_end != end,
+            "tiles": tiles,
+            "has_ads": has_ads,
+            "currency": currency,
+            "charts": charts,
+            "daily": daily_rows,
+            "pages": pages,
+            "sources": sources,
+            "queries": queries,
+            "chances": chances,
+            "gsc_pages": gsc_pages,
+            "status": status,
+            "latest_ga": latest.0.map(|d| d.to_string()),
+            "latest_gsc": latest.1.map(|d| d.to_string()),
+            "has_data": ga.3 > 0 || gsc.1 > 0,
+        }),
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_numbers() {
+        assert_eq!(group(0), "0");
+        assert_eq!(group(999), "999");
+        assert_eq!(group(1000), "1,000");
+        assert_eq!(group(-1234567), "-1,234,567");
+        assert_eq!(duration(125.4), "2분 05초");
+        assert_eq!(duration(42.0), "42초");
+        assert_eq!(money(12345.6, "KRW"), "₩12,346");
+        assert_eq!(money(1234.5, "USD"), "$1,234.50");
+        assert_eq!(change(120.0, 100.0), Some(20));
+        assert_eq!(change(5.0, 0.0), None);
+    }
+
+    #[test]
+    fn draws_bars() {
+        let d = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        let chart = bars(&[(d, 0.0), (d + Duration::days(1), 50.0), (d + Duration::days(2), 100.0)], "페이지뷰", "");
+        let bars = chart["bars"].as_array().unwrap();
+        assert_eq!(bars.len(), 3);
+        assert_eq!(bars[0]["h"], "0.0");
+        assert_eq!(bars[2]["h"], "128.0");
+        assert_eq!(bars[2]["w"], "24.0", "width capped");
+        assert_eq!(bars[1]["tip"], "12-02 페이지뷰: 50");
+        assert_eq!((chart["first"].as_str(), chart["last"].as_str()), (Some("12-01"), Some("12-03")));
+        assert!(super::bars(&[], "x", "")["bars"].as_array().unwrap().is_empty());
+    }
+}
