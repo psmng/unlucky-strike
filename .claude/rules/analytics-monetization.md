@@ -17,6 +17,11 @@ paths:
 - GA4: `G-Q1ZMP076V4`, `base.html`에 gtag.js로 직접 연결(2026-12-06). GTM에 같은 ID의 GA4/Google 태그를
   추가하면 중복 집계되므로 넣지 않습니다. `dataLayer.push` 이벤트를 GA4로 보내려면 GTM에서 GA4 이벤트 태그를 사용합니다.
 
+- 방문·검색·광고 분석: `sync_analytics` 작업(`src/jobs/analytics.rs`)이 GA4 Data API와 Search Console API에서 매일 받아
+  `analytics_*` 테이블에 저장하고, 관리자 `/admin/analytics/`가 DB만 읽어 보여 줍니다. 환경변수 `GA4_PROPERTY_ID`,
+  `GOOGLE_SERVICE_ACCOUNT_JSON`, (선택) `SEARCH_CONSOLE_SITE`. 설정 절차는 `docs/analytics-setup.md`.
+  변경 효과(체류, RPM, 검색 CTR)는 이 대시보드로 전후를 비교합니다.
+
 ## 규칙
 - 광고/분석 ID는 `base.html`에만 둡니다. 페이지마다 복사하지 않습니다.
 - 광고 단위는 사용자가 도구를 쓰는 흐름을 가리지 않는 위치(결과 아래, 설명 사이)에 둡니다. 입력 폼 바로 위/사이에
