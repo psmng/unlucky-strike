@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 
-{% block title %}{{ year }} 연봉 실수령액 표 - 연봉별 월급 세후 금액 (2천만~3억){% endblock title %}
+{% block title %}{{ year }}{% if next_year %}·{{ next_year }}{% endif %} 연봉 실수령액 표 - 연봉별 월급 세후 금액 (2천만~3억){% endblock title %}
 {% block meta %}
 <meta name="description" content="{{ year }}년 4대보험 요율과 간이세액표로 계산한 연봉별 월 실수령액 표입니다. 연봉 1,800만 원부터 3억 원까지 국민연금, 건강보험, 소득세 공제액과 {% if next_year %}{{ next_year }}년 금액도 함께 보여 줍니다.{% else %}세후 월급을 보여 줍니다.{% endif %}">
 {% endblock meta %}
@@ -15,7 +15,7 @@
 {% endblock breadcrumb %}
 
 {% block content %}
-<h1>{{ year }} 연봉 실수령액 표</h1>
+<h1>{{ year }}{% if next_year %}·{{ next_year }}{% endif %} 연봉 실수령액 표</h1>
 <p>{{ year }}년 4대보험 요율과 국세청 근로소득 간이세액표로 계산한 연봉별 월 실수령액입니다. 부양가족 없는 1인, 식대 월 20만 원 비과세 기준이며 연봉을 누르면 공제 내역과 부양가족별 금액을 볼 수 있습니다. 조건을 바꾸려면 <a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a>를 쓰세요.</p>
 
 <div class="table-scroll">
