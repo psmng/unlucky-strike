@@ -54,17 +54,21 @@
 <div class="jx-two">
   <section class="box" aria-labelledby="jx-lucky">
     <h2 id="jx-lucky">운수 좋은 날 TOP 5</h2>
+    <div class="table-scroll">
     <table class="data-table">
       <thead><tr><th scope="col">날짜</th><th scope="col" class="num">평균</th><th scope="col" class="num">오른 비율</th></tr></thead>
       <tbody>{% for d in lucky %}<tr><td><a href="{{ d.url }}">{{ d.label }}</a></td><td class="num jx-up">{{ d.mean }}</td><td class="num">{{ d.up }}</td></tr>{% endfor %}</tbody>
     </table>
+    </div>
   </section>
   <section class="box" aria-labelledby="jx-unlucky">
     <h2 id="jx-unlucky">언럭키 데이 TOP 5</h2>
+    <div class="table-scroll">
     <table class="data-table">
       <thead><tr><th scope="col">날짜</th><th scope="col" class="num">평균</th><th scope="col" class="num">오른 비율</th></tr></thead>
       <tbody>{% for d in unlucky %}<tr><td><a href="{{ d.url }}">{{ d.label }}</a></td><td class="num jx-down">{{ d.mean }}</td><td class="num">{{ d.up }}</td></tr>{% endfor %}</tbody>
     </table>
+    </div>
   </section>
 </div>
 {% endif %}

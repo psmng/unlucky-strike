@@ -59,6 +59,7 @@
 
 <section aria-labelledby="saju-work">
   <h2 id="saju-work">일과 연애 스타일</h2>
+  <div class="table-scroll">
   <table class="data-table saju-facts">
     <tbody>
       <tr><th scope="row">일하는 방식</th><td>{{ dm.work }}</td></tr>
@@ -67,6 +68,7 @@
       <tr><th scope="row">에너지 충전법</th><td>{{ dm.recharge }}</td></tr>
     </tbody>
   </table>
+  </div>
 </section>
 
 <section aria-labelledby="saju-match">
@@ -84,6 +86,7 @@
 <section aria-labelledby="saju-modes">
   <h2 id="saju-modes">같은 {{ name }}도 지금 모습에 따라 5가지</h2>
   <p>사주 성격 테스트는 타고난 일간에 답변으로 드러난 지금의 기운을 더해 결과를 냅니다. {{ name }} 일간이 나올 수 있는 조합은 다음과 같습니다.</p>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>지금의 기운</th><th>결과 유형</th><th>모드</th></tr></thead>
     <tbody>
@@ -92,6 +95,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 
 <section aria-labelledby="saju-element">

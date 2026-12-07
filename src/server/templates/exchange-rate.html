@@ -34,6 +34,7 @@
 
 <section class="box" aria-labelledby="fx-table-title">
   <h2 id="fx-table-title">통화별 환율 <span class="more">한국은행 ECOS · 원</span></h2>
+  <div class="table-scroll">
   <table class="data-table fx-table">
     <thead><tr><th scope="col">통화</th><th scope="col" class="num">매매기준율</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num fx-hide-sm">등락률</th><th scope="col" class="fx-hide-sm">1개월</th><th scope="col" class="num fx-hide-sm">기준일</th></tr></thead>
     <tbody>
@@ -51,6 +52,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   <p class="box-note">출처: <a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 경제통계시스템(ECOS)</a> 주요국 통화의 대원화 환율. 영업일 하루 한 번 고시되는 값으로 실시간 시세가 아닙니다. 투자 권유가 아닙니다.</p>
 </section>
 {% if missing %}<p class="muted">아직 수집되지 않은 통화: {% for c in missing %}{{ c.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}

@@ -69,6 +69,7 @@
 <div class="fx-cols">
   <section class="box" aria-labelledby="fx-period-title">
     <h2 id="fx-period-title">기간별 변동</h2>
+    <div class="table-scroll">
     <table class="data-table">
       <tbody>
         {% if s.change %}<tr><th scope="row">전일 대비</th><td class="num fx-{{ s.change.dir }}">{{ s.change.diff }}</td><td class="num fx-{{ s.change.dir }}">{{ s.change.pct }}</td></tr>{% endif %}
@@ -78,28 +79,35 @@
         <tr><th scope="row">52주 평균</th><td class="num" colspan="2">{{ s.average }}</td></tr>
       </tbody>
     </table>
+    </div>
   </section>
   <section class="box" aria-labelledby="fx-amount-title">
     <h2 id="fx-amount-title">금액별 환산 ({{ s.date[5:] }} 기준)</h2>
     <div class="fx-amounts">
+      <div class="table-scroll">
       <table class="data-table">
         <tbody>{% for r in to_won %}<tr><th scope="row">{% if r.url %}<a href="{{ r.url }}">{{ r.from }}</a>{% else %}{{ r.from }}{% endif %}</th><td class="num">{{ r.to }}</td></tr>{% endfor %}</tbody>
       </table>
+      </div>
+      <div class="table-scroll">
       <table class="data-table">
         <tbody>{% for r in from_won %}<tr><th scope="row">{{ r.from }}</th><td class="num">{{ r.to }}</td></tr>{% endfor %}</tbody>
       </table>
+      </div>
     </div>
   </section>
 </div>
 
 <section class="box" aria-labelledby="fx-recent-title">
   <h2 id="fx-recent-title">최근 {{ s.recent|length }}영업일 {{ c.label }} 환율</h2>
+  <div class="table-scroll">
   <table class="data-table fx-recent">
     <thead><tr><th scope="col">날짜</th><th scope="col" class="num">매매기준율 ({{ c.unit_label }})</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num">등락률</th></tr></thead>
     <tbody>
       {% for r in s.recent %}<tr><td>{{ r.date }}</td><td class="num">{{ r.rate }}</td>{% if r.change %}<td class="num fx-{{ r.change.dir }}">{{ r.change.diff }}</td><td class="num fx-{{ r.change.dir }}">{{ r.change.pct }}</td>{% else %}<td class="num">-</td><td class="num">-</td>{% endif %}</tr>{% endfor %}
     </tbody>
   </table>
+  </div>
   <p class="box-note">출처: <a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 ECOS</a> 주요국 통화의 대원화 환율(일별). 실시간 시세가 아니며 투자 권유가 아닙니다.</p>
 </section>
 {% else %}

@@ -59,6 +59,7 @@
 
 <section class="box" aria-labelledby="be-then-now">
   <h2 id="be-then-now">그때와 지금 <span class="more">{{ r.date_text }} vs 최근</span></h2>
+  <div class="table-scroll">
   <table class="data-table be-table">
     <thead><tr><th scope="col">항목</th><th scope="col" class="num">태어난 달</th><th scope="col" class="num">지금</th><th scope="col" class="num">변화</th></tr></thead>
     <tbody>
@@ -72,6 +73,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 
 <section class="box be-race" aria-labelledby="be-race-title">

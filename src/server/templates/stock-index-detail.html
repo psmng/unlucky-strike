@@ -36,6 +36,7 @@
   {{ period_table(s, "mk-period") }}
   <section class="box" aria-labelledby="mk-flow">
     <h2 id="mk-flow">수급 요약</h2>
+    <div class="table-scroll">
     <table class="data-table">
       <tbody>
         {% if card.foreign %}<tr><th scope="row">외국인 순매수 ({{ s.date[5:] }})</th><td class="num fx-{{ card.foreign.dir }}">{{ card.foreign.text }}원</td></tr>{% endif %}
@@ -43,6 +44,7 @@
         {% if card.value %}<tr><th scope="row">거래대금 ({{ s.date[5:] }})</th><td class="num">{{ card.value }}원</td></tr>{% endif %}
       </tbody>
     </table>
+    </div>
     <p class="box-note">외국인 순매수는 매수 금액 − 매도 금액입니다. ▲는 순매수, ▼는 순매도입니다.</p>
   </section>
 </div>

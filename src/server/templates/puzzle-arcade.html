@@ -39,6 +39,7 @@
 {% from "_tool_guide.html" import faq %}
 <section class="tool-guide" aria-labelledby="guide-title">
   <h2 id="guide-title">어떤 게임을 고를까</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>게임</th><th>한 판 시간</th><th>이런 분께</th></tr></thead>
     <tbody>
@@ -48,6 +49,7 @@
       <tr><td><a href="{{ url('game_solitaire') }}">솔리테어</a></td><td>5~15분</td><td>윈도우 카드 게임을 다시 해 보고 싶다면</td></tr>
     </tbody>
   </table>
+  </div>
   <p>모든 게임은 설치와 회원가입 없이 PC와 휴대폰 브라우저에서 바로 실행됩니다. 기록은 이 브라우저에만 저장되고 서버로 보내지 않습니다.</p>
 </section>
 {{ faq([

@@ -27,6 +27,7 @@
 
 <section class="box" aria-labelledby="fx-amount-summary">
   <h2 id="fx-amount-summary">{{ v.name }} 원화 환산 요약</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <tbody>
       <tr><th scope="row">매매기준율로 환산</th><td class="num"><strong>{{ v.won }}원</strong></td></tr>
@@ -38,6 +39,7 @@
       <tr><th scope="row">최근 1년 최저 <small class="muted">{{ v.year_low.date }}</small></th><td class="num">{{ v.year_low.won }}원</td></tr>
     </tbody>
   </table>
+  </div>
 </section>
 
 {{ fee_calc(c, per_unit * c.unit, spread, v.amount) }}

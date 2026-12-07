@@ -106,7 +106,7 @@
     {% endblock breadcrumb %}
 
     <main id="content" class="site-main">
-      {% if season %}<p class="season-strip"><strong>{{ season.label }}</strong>{% for l in season.links %}{% if l.url != request.path %}<a href="{{ l.url }}">{{ l.title }}</a>{% endif %}{% endfor %}</p>{% endif %}
+      {% include "_season_strip.html" %}
       {% block content %}
       {% endblock %}
       {% block content_ad %}

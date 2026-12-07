@@ -149,11 +149,13 @@ a:focus {
 .site-search {
   display: flex;
   flex: 1;
+  min-width: 0;
   max-width: 560px;
 }
 
 .site-search input {
   flex: 1;
+  width: 100%;
   min-width: 0;
   height: 34px;
   padding: 0 10px;
@@ -580,6 +582,22 @@ th {
   white-space: nowrap;
 }
 
+/* Wide tables scroll inside their box instead of widening the page. */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-scroll > table {
+  max-width: none;
+}
+
+.table-scroll th,
+.table-scroll td {
+  overflow-wrap: normal;
+}
+
 /* ---------- Forms ---------- */
 button,
 input,
@@ -817,6 +835,35 @@ blockquote {
 }
 
 /* ---------- Responsive ---------- */
+/* Home tool tiles: 4 columns only when the middle column is wide enough. */
+@media (max-width: 1080px) {
+  .tile-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tile:nth-child(n) {
+    border-right: 1px solid var(--line);
+  }
+
+  .tile:nth-child(3n) {
+    border-right: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .tile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tile:nth-child(3n) {
+    border-right: 1px solid var(--line);
+  }
+
+  .tile:nth-child(2n) {
+    border-right: 0;
+  }
+}
+
 @media (max-width: 960px) {
   .portal {
     grid-template-columns: minmax(0, 1fr) var(--side);
@@ -854,8 +901,7 @@ blockquote {
     max-width: none;
   }
 
-  .page,
-  .page:not(:has(> .site-side)) {
+  .page {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "crumb"
@@ -877,18 +923,6 @@ blockquote {
 
   .side-sticky {
     position: static;
-  }
-
-  .tile-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .tile:nth-child(4n) {
-    border-right: 1px solid var(--line);
-  }
-
-  .tile:nth-child(2n) {
-    border-right: 0;
   }
 
   .tool-list {
@@ -916,6 +950,13 @@ blockquote {
 
   .data-table {
     display: table;
+  }
+
+  /* iOS Safari zooms into form fields under 16px on focus and leaves the page zoomed in. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not([type="reset"]),
+  select,
+  textarea {
+    font-size: 16px !important;
   }
 }
 
@@ -1046,13 +1087,35 @@ blockquote {
 .next-form input[type="number"] { width: 7em; }
 .side-originals small { font-size: .85em; }
 
-/* Seasonal strip (연말정산, 새해). */
+/* Seasonal strip (연말정산, 새해): label + link list, wraps instead of overflowing. */
 .season-strip {
-  margin: 0 0 14px;
-  padding: 8px 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0 0 12px;
+  padding: 6px 10px;
   border: 1px solid var(--line);
   border-left: 4px solid var(--accent);
   background: #fffaf3;
 }
-.season-strip strong { margin-right: 6px; white-space: nowrap; }
-.season-strip a { margin-right: 10px; white-space: nowrap; }
+.season-label { flex: none; }
+.season-strip ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.season-strip li::before { content: "› "; color: var(--muted); }
+
+@media (max-width: 760px) {
+  .season-strip { display: block; padding: 6px 8px; }
+  .season-label { display: block; margin-bottom: 2px; }
+  .season-strip ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 8px;
+  }
+}

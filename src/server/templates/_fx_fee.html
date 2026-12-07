@@ -21,6 +21,7 @@
       <input id="fee-pref" type="number" min="0" max="100" step="5" value="0" inputmode="numeric">
     </label>
   </div>
+  <div class="table-scroll">
   <table class="data-table fx-fee-out">
     <tbody>
       <tr><th scope="row">적용 환율 ({{ c.unit_label }})</th><td class="num" id="fee-rate">-</td></tr>
@@ -29,6 +30,7 @@
       <tr><th scope="row">환전 수수료</th><td class="num" id="fee-cost">-</td></tr>
     </tbody>
   </table>
+  </div>
   <p class="box-note">현찰 살 때 환율 = 매매기준율 × (1 + 수수료율 × (1 − 우대율)). 기본값 1.75%는 시중은행의 달러 현찰 수수료율입니다. 다른 통화는 은행·통화마다 다르고 거래가 적은 통화일수록 높습니다. 정확한 값은 은행 고시 환율로 확인하세요.</p>
 </section>
 {% endmacro %}

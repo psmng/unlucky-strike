@@ -25,6 +25,7 @@
     <h2 id="oil-{{ o.key }}">{{ o.name }} <small class="muted">{{ o.about }}</small></h2>
     <p class="fx-now"><strong>{{ s.rate }}</strong> 달러
       {% if s.change %}<span class="fx-{{ s.change.dir }}">{% if s.change.dir == "up" %}▲{% elif s.change.dir == "down" %}▼{% endif %} {{ s.change.diff }} ({{ s.change.pct }})</span>{% endif %}</p>
+    <div class="table-scroll">
     <table class="data-table">
       <tbody>
         <tr><th scope="row">기준일</th><td class="num">{{ s.date }}</td></tr>
@@ -35,6 +36,7 @@
         {% for p in s.periods %}{% if p.label in ["1개월", "1년"] %}<tr><th scope="row">{{ p.label }} 전 대비</th><td class="num fx-{{ p.change.dir }}">{{ p.change.diff }} ({{ p.change.pct }})</td></tr>{% endif %}{% endfor %}
       </tbody>
     </table>
+    </div>
     {% if o.won %}<p class="box-note">원화 환산: 달러 환율 {{ o.won.rate }}원({{ o.won.rate_date }}) 적용, 1배럴 = {{ liters }}리터.</p>{% endif %}
   </section>
   {% endfor %}
@@ -44,12 +46,14 @@
 
 <section class="box" aria-labelledby="oil-days">
   <h2 id="oil-days">최근 {{ days|length }}일 국제유가 <span class="more">달러/배럴</span></h2>
+  <div class="table-scroll">
   <table class="data-table fx-recent">
     <thead><tr><th scope="col">날짜</th><th scope="col" class="num">WTI</th><th scope="col" class="num">브렌트유</th><th scope="col" class="num">브렌트−WTI</th></tr></thead>
     <tbody>
       {% for d in days %}<tr><td>{{ d.date }}</td><td class="num">{{ d.wti or "-" }}</td><td class="num">{{ d.brent or "-" }}</td><td class="num">{{ d.spread or "-" }}</td></tr>{% endfor %}
     </tbody>
   </table>
+  </div>
   <p class="box-note">출처: 미국 에너지정보청(EIA) 현물 가격, <a href="https://fred.stlouisfed.org/series/DCOILWTICO" target="_blank" rel="noopener noreferrer">FRED</a> 경유.{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 실시간 선물 시세가 아니며 투자 권유가 아닙니다.</p>
 </section>
 {% else %}

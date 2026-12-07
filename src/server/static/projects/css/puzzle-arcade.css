@@ -230,7 +230,7 @@
   }
 
   .board-mines {
-    --mine-size: 34px;
+    --mine-size: min(34px, calc((100vw - 44px) / 9));
   }
 
   .board-memory {

@@ -28,6 +28,7 @@
 
 <section class="box" aria-labelledby="jx-numbers">
   <h2 id="jx-numbers">비교 결과 <span class="more">{{ r.unit }}</span></h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th scope="col">구분</th><th scope="col" class="num">표본</th><th scope="col" class="num">평균</th><th scope="col" class="num">오른 비율</th></tr></thead>
     <tbody>
@@ -35,6 +36,7 @@
       <tr><th scope="row">{{ r.rest_label }}</th><td class="num">{{ r.rest.n }}</td><td class="num">{{ r.rest.mean_text }}</td><td class="num">{{ r.rest.up_text }}</td></tr>
     </tbody>
   </table>
+  </div>
   <p class="box-note">t 값 {{ r.t_text }} (웰치 t 검정, 징크스 방향으로 2 이상이면 '근거 있음'). 데이터 {{ first_year }}년~{{ last_date }}.</p>
 </section>
 

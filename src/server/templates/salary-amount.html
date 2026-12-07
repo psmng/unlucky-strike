@@ -22,6 +22,7 @@
 
 <section aria-labelledby="salary-breakdown">
   <h2 id="salary-breakdown">연봉 {{ label }}원 공제 내역</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>항목</th>{% for y in years %}<th class="num">{{ y.year }}년</th>{% endfor %}</tr></thead>
     <tbody>
@@ -37,11 +38,13 @@
       <tr><th scope="row">연 실수령액 (×12)</th>{% for y in years %}<td class="num">{{ y.pay.net_annual }}원</td>{% endfor %}</tr>
     </tbody>
   </table>
+  </div>
 </section>
 
 <section aria-labelledby="salary-family">
   <h2 id="salary-family">부양가족 수에 따른 실수령액 ({{ year }}년)</h2>
   <p>부양가족이 많을수록 매달 떼는 소득세가 줄어 실수령액이 늘어납니다. 자녀는 8~20세 기준입니다.</p>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>공제대상 가족</th><th class="num">소득세+지방세</th><th class="num">월 실수령액</th></tr></thead>
     <tbody>
@@ -50,10 +53,12 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 
 <section aria-labelledby="salary-cases">
   <h2 id="salary-cases">조건이 다를 때</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <tbody>
       <tr><th scope="row">퇴직금 포함 연봉 (÷13)</th><td class="num">월 세전 {{ severance.gross }}원 → 실수령액 {{ severance.net }}원</td></tr>
@@ -61,11 +66,13 @@
       <tr><th scope="row">시급으로 환산 (월 209시간)</th><td class="num">세전 약 {{ hourly }}원</td></tr>
     </tbody>
   </table>
+  </div>
   <p>상여금, 다른 비과세 수당, 부양가족을 직접 넣으려면 <a href="{{ url('salary_calculator') }}?annual={{ manwon * 10000 }}">연봉 실수령액 계산기</a>에서 계산하세요.</p>
 </section>
 
 <section aria-labelledby="salary-nearby">
   <h2 id="salary-nearby">비슷한 연봉의 실수령액</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th>연봉</th><th class="num">월 세전</th><th class="num">월 실수령액</th></tr></thead>
     <tbody>
@@ -74,6 +81,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   <p>{% if prev %}<a href="{{ prev.url }}">← 연봉 {{ prev.label }}원</a>{% endif %}{% if prev and next %} · {% endif %}{% if next %}<a href="{{ next.url }}">연봉 {{ next.label }}원 →</a>{% endif %} · <a href="{{ url('salary_table') }}">연봉별 실수령액 표 전체</a></p>
 </section>
 

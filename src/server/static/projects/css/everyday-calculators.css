@@ -275,11 +275,6 @@
   font-size: 1.6rem;
 }
 
-.table-scroll {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
 .salary-table td,
 .salary-table th {
   white-space: nowrap;

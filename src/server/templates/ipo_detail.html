@@ -21,6 +21,7 @@
 <div class="fh-grid">
   <section class="box" aria-labelledby="ipo-schedule">
     <h2 id="ipo-schedule">청약 일정</h2>
+    <div class="table-scroll">
     <table class="data-table">
       <tbody>
         {% if i.announcement %}<tr><th scope="row">청약공고일</th><td class="num">{{ i.announcement }}</td></tr>{% endif %}
@@ -29,12 +30,14 @@
         {% if i.payment %}<tr><th scope="row">납입일 (환불일)</th><td class="num">{{ i.payment }}</td></tr>{% endif %}
       </tbody>
     </table>
+    </div>
     <p class="box-note">상장일은 증권신고서에 없으며 거래소 공시로 확인하세요.</p>
   </section>
 
   <section class="box" aria-labelledby="ipo-offer">
     <h2 id="ipo-offer">공모 개요</h2>
     {% if i.securities %}
+    <div class="table-scroll">
     <table class="data-table">
       <tbody>
         {% for s in i.securities %}
@@ -47,6 +50,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     {% else %}
     <p class="box-body muted">증권신고서에 공모 개요가 아직 없습니다. 원문을 확인하세요.</p>
     {% endif %}
@@ -68,10 +72,12 @@
 {% if i.underwriters %}
 <section class="box" aria-labelledby="ipo-uw">
   <h2 id="ipo-uw">인수인 (청약 가능한 증권사)</h2>
+  <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th scope="col">구분</th><th scope="col">증권사</th><th scope="col" class="num">인수 주식 수</th><th scope="col" class="num fx-hide-sm">인수 금액(원)</th><th scope="col" class="fx-hide-sm">인수 방법</th></tr></thead>
     <tbody>{% for u in i.underwriters %}<tr><td>{{ u.role }}</td><th scope="row">{{ u.name }}</th><td class="num">{{ u.count }}</td><td class="num fx-hide-sm">{{ u.amount }}</td><td class="fx-hide-sm">{{ u.method }}</td></tr>{% endfor %}</tbody>
   </table>
+  </div>
   <p class="box-note">공모주는 인수(주관) 증권사 계좌로 청약합니다. 증권사별 배정 물량이 다르면 경쟁률도 달라집니다.</p>
 </section>
 {% endif %}
@@ -81,14 +87,18 @@
   {% if i.fund_usage %}
   <section class="box" aria-labelledby="ipo-fund">
     <h2 id="ipo-fund">자금 사용 목적</h2>
+    <div class="table-scroll">
     <table class="data-table"><tbody>{% for f in i.fund_usage %}<tr><th scope="row">{{ f.purpose }}</th><td class="num">{{ f.amount }}원</td></tr>{% endfor %}</tbody></table>
+    </div>
   </section>
   {% endif %}
   {% if i.sellers %}
   <section class="box" aria-labelledby="ipo-sellers">
     <h2 id="ipo-sellers">구주 매출</h2>
+    <div class="table-scroll">
     <table class="data-table"><thead><tr><th scope="col">보유자</th><th scope="col" class="num">매출 주식 수</th></tr></thead>
     <tbody>{% for s in i.sellers %}<tr><th scope="row">{{ s.holder }} <small class="muted">{{ s.relation }}</small></th><td class="num">{{ s.sold }}</td></tr>{% endfor %}</tbody></table>
+    </div>
   </section>
   {% endif %}
 </div>
