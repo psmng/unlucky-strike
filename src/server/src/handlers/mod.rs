@@ -15,6 +15,7 @@ pub mod rates;
 pub mod saju;
 pub mod salary;
 pub mod sitemap;
+pub mod system;
 
 use serde::Serialize;
 
@@ -61,6 +62,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "tools_index" => home::page(app, req, "tools_index.html").await,
         "tools_category" => projects::tools_category(app, req).await,
         "project_index" => home::page(app, req, "project_index.html").await,
+        "system_monitoring" => projects::system_monitoring_moved(),
         "project_detail" => projects::project_detail(app, req).await,
         "finance_dashboard" => finance::dashboard(app, req).await,
         "exchange_rate" => finance::exchange_rates(app, req).await,
@@ -89,8 +91,6 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "credit_loan_rates" => products::loans(app, req, &products::CREDIT).await,
         "etf" => finance::etf_list(app, req).await,
         "etf_detail" => finance::etf_detail(app, req).await,
-        "system_monitoring" => projects::system_monitoring(app, req).await,
-        "system_monitoring_api" => projects::system_monitoring_api(app, req).await,
         other => match projects::static_template(other) {
             Some(template) => home::page(app, req, template).await,
             None => Err(AppError::NotFound),

@@ -14,6 +14,8 @@ Unlucky Strike(https://unluckystrike.com)는 블로그, 갤러리, 그리고 무
 - DB: PostgreSQL 19. 테이블 이름과 스키마는 Django 시절과 같음(`auth_user`, `blog_post`, `projects_etf` ...)
 - 프론트: 서버 템플릿 + 페이지별 바닐라 JS(IIFE, `"use strict"`) + 페이지별 CSS. 번들러, npm, 프레임워크 없음
 - 관리자: `/admin/` (자체 구현, Django 계정/비밀번호 해시 그대로 사용), 본문 편집기 TinyMCE(`static/vendor/tinymce`, 로컬 서빙)
+- 서버 상태: 관리자 `/admin/system/`(`handlers/system.rs`, `sysinfo.rs`). 스케줄러가 5분마다 `server_metric`에 호스트 상태를,
+  작업마다 `scheduler_job_status`에 결과를 기록(`jobs/monitor.rs`). 공개 서버 상태 페이지는 없음(호스트 정보 비공개)
 - 외부 연동: OpenDART, 한국은행 ECOS, FRED, 금융감독원 금융상품 한눈에(finlife), Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM,
   GA4 Data API·Search Console API(서비스 계정, 관리자 `/admin/analytics/` 대시보드용, 설정은 `docs/analytics-setup.md`)
 

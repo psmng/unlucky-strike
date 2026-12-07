@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}관리{% endblock title %} - Unlucky Strike 관리</title>
   <link rel="icon" type="image/svg+xml" href="{{ static('images/logo.svg') }}">
-  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261207">
+  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261207b">
   {% block head %}{% endblock head %}
 </head>
 <body>
@@ -15,6 +15,7 @@
     {% if user.is_authenticated %}
     <nav class="adm-user">
       <a href="{{ url('admin:analytics') }}">방문 분석</a>
+      <a href="{{ url('admin:system') }}">서버 상태</a>
       <a href="/" target="_blank" rel="noopener">사이트 보기</a>
       <a href="{{ url('admin:password') }}">비밀번호 변경</a>
       <form method="post" action="{{ url('admin:logout') }}">{{ csrf_input() }}<button type="submit">로그아웃 ({{ user.username }})</button></form>

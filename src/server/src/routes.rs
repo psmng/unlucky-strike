@@ -92,8 +92,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("project_detail", "projects/<project>"),
     ("etf", "projects/etf/"),
     ("etf_detail", "projects/etf/<str:ticker>/"),
+    // Moved to /admin/system/ (admin only); kept as a 301, not in the sitemap.
     ("system_monitoring", "projects/system-monitoring/"),
-    ("system_monitoring_api", "projects/api/system-monitoring/"),
     // site
     ("tools_index", "tools/"),
     ("tools_category", "tools/<slug:category>/"),
@@ -110,6 +110,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("admin:password", "admin/password/"),
     ("admin:upload_image", "admin/upload-image/"),
     ("admin:analytics", "admin/analytics/"),
+    ("admin:system", "admin/system/"),
+    ("admin:system_live", "admin/system/live/"),
     ("admin:list", "admin/<slug:resource>/"),
     ("admin:add", "admin/<slug:resource>/add/"),
     ("admin:change", "admin/<slug:resource>/<int:pk>/change/"),
@@ -118,10 +120,13 @@ pub const ROUTES: &[(&str, &str)] = &[
 
 /// Pages under /projects/ that the sitemap lists: every named route without
 /// arguments, except API routes (same rule as the old ProjectViewSitemap).
+/// Old public URLs that only redirect now.
+const REDIRECT_ONLY: &[&str] = &["system_monitoring"];
+
 pub fn project_sitemap_routes() -> Vec<&'static str> {
     ROUTES
         .iter()
-        .filter(|(_, p)| p.starts_with("projects/") && !p.contains('<') && !p.starts_with("projects/api/"))
+        .filter(|(n, p)| p.starts_with("projects/") && !p.contains('<') && !p.starts_with("projects/api/") && !REDIRECT_ONLY.contains(n))
         .map(|(n, _)| *n)
         .collect()
 }
