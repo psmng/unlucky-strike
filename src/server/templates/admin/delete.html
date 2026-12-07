@@ -1,13 +1,19 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ resource.title }} 삭제{% endblock title %}
+{% block crumbs %}<span>{{ resource.group }}</span><a href="{{ url('admin:list', resource.slug) }}">{{ resource.title }}</a><a href="{{ url('admin:change', resource.slug, pk) }}">#{{ pk }}</a><span aria-current="page">삭제</span>{% endblock crumbs %}
 {% block content %}
-<h1>{{ resource.title }} 삭제</h1>
-<section class="adm-card">
-  <p>"{{ label }}" 항목을 삭제할까요? 연결된 댓글·사진 연결 등도 함께 지워지며 되돌릴 수 없습니다.</p>
-  <form method="post">
+<div class="adm-head"><h1>{{ resource.title }} 삭제</h1></div>
+<section class="adm-confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title">이 항목을 삭제할까요?</h2>
+  <p class="adm-confirm-target">{{ label|default('(이름 없음)') }} <span class="adm-help">#{{ pk }}</span></p>
+  <ul>
+    {% if cascade %}<li>{{ cascade }}</li>{% endif %}
+    <li><strong>삭제하면 되돌릴 수 없습니다.</strong> 필요하면 먼저 내용을 따로 보관하세요.</li>
+  </ul>
+  <form method="post" class="adm-actions">
     {{ csrf_input() }}
-    <button type="submit" class="adm-danger">삭제</button>
-    <a href="{{ url('admin:change', resource.slug, pk) }}">취소</a>
+    <button type="submit" class="adm-btn adm-danger">삭제</button>
+    <a class="adm-btn" href="{{ url('admin:change', resource.slug, pk) }}">취소</a>
   </form>
 </section>
 {% endblock content %}

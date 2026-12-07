@@ -35,6 +35,7 @@ pub fn build_env(config: &Config) -> Environment<'static> {
     env.add_function("blogposting_jsonld", blogposting_jsonld);
     env.add_function("breadcrumb_jsonld", breadcrumb_jsonld);
     env.add_function("faqpage_jsonld", faqpage_jsonld);
+    env.add_function("admin_nav", || Value::from(Serde(crate::handlers::admin::groups_json())));
 
     env.add_filter("date", date_filter);
     env.add_filter("default", default_filter);

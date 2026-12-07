@@ -440,7 +440,9 @@ async fn logout(_app: &Shared, mut req: Req) -> HandlerResult {
     Ok(response)
 }
 
-fn groups_json() -> Json {
+/// Sidebar menu: resources grouped as in `resources()`. Also a template
+/// global (`admin_nav()`), so every admin page shows the same menu.
+pub fn groups_json() -> Json {
     let mut groups: Vec<(String, Vec<Json>)> = Vec::new();
     for r in resources() {
         let entry = json!({"slug": r.slug, "title": r.title, "read_only": r.read_only});
@@ -452,8 +454,125 @@ fn groups_json() -> Json {
     Json::Array(groups.into_iter().map(|(g, items)| json!({"title": g, "items": items})).collect())
 }
 
+/// Dashboard: row counts per table, what needs attention (server alerts,
+/// failing jobs, a silent scheduler), last week's traffic and recent edits.
+/// Each query is small; a failing one only blanks its own panel.
 async fn index(app: &Shared, req: Req) -> HandlerResult {
-    render(app, &req, "admin/index.html", json!({"groups": groups_json()})).await
+    let all = resources();
+    let count_sql =
+        all.iter().map(|r| format!("SELECT '{}'::text, count(*)::int8 FROM {}", r.slug, r.table)).collect::<Vec<_>>().join(" UNION ALL ");
+    let counts: Vec<(String, i64)> = sqlx::query_as(AssertSqlSafe(count_sql.as_str())).fetch_all(&app.db).await.unwrap_or_default();
+    let count_of = |slug: &str| counts.iter().find(|(s, _)| s == slug).map(|(_, n)| *n);
+    let mut groups = Vec::new();
+    for g in groups_json().as_array().cloned().unwrap_or_default() {
+        let items: Vec<Json> = g["items"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|mut item| {
+                item["count"] = json!(count_of(item["slug"].as_str().unwrap_or("")));
+                item
+            })
+            .collect();
+        groups.push(json!({"title": g["title"], "items": items}));
+    }
+
+    let drafts: Option<(i64,)> =
+        sqlx::query_as("SELECT count(*)::int8 FROM blog_post WHERE status <> 1").fetch_optional(&app.db).await.ok().flatten();
+    let recent_posts: Vec<(i64, String, i32, String)> = sqlx::query_as(
+        "SELECT id::int8, title, status::int4, to_char(last_modified AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI')
+         FROM blog_post ORDER BY last_modified DESC, id DESC LIMIT 8",
+    )
+    .fetch_all(&app.db)
+    .await
+    .unwrap_or_default();
+    let recent_comments: Vec<(String, i64, String, String, String)> = sqlx::query_as(
+        "SELECT * FROM (
+           SELECT 'comments'::text AS kind, c.id::int8, c.author, left(c.body, 80),
+                  to_char(c.created_on AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI') AS at, c.created_on AS ts
+           FROM blog_comment c
+           UNION ALL
+           SELECT 'gallery-comments', g.id::int8, coalesce(u.username, ''), left(g.text, 80),
+                  to_char(g.created_at AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI'), g.created_at
+           FROM gallery_comment g LEFT JOIN auth_user u ON u.id = g.user_id
+         ) x ORDER BY ts DESC LIMIT 6",
+    )
+    .fetch_all(&app.db)
+    .await
+    .map(|rows: Vec<(String, i64, String, String, String, chrono::DateTime<chrono::Utc>)>| {
+        rows.into_iter().map(|(k, id, a, b, at, _)| (k, id, a, b, at)).collect()
+    })
+    .unwrap_or_default();
+
+    // Attention items, mirroring /admin/system/ and the alert job.
+    let alerts: Vec<(String,)> =
+        sqlx::query_as("SELECT title FROM server_alert ORDER BY started_at").fetch_all(&app.db).await.unwrap_or_default();
+    let failing: Vec<(String, i32)> = sqlx::query_as("SELECT job, failures FROM scheduler_job_status WHERE ok = false ORDER BY job")
+        .fetch_all(&app.db)
+        .await
+        .unwrap_or_default();
+    let heartbeat: Option<(Option<chrono::DateTime<chrono::Utc>>,)> =
+        sqlx::query_as("SELECT max(taken_at) FROM server_metric").fetch_optional(&app.db).await.ok().flatten();
+    let heartbeat = heartbeat.and_then(|h| h.0);
+    let scheduler_silent = heartbeat.map(|t| (chrono::Utc::now() - t).num_minutes() > 20);
+    let mut attention: Vec<Json> = Vec::new();
+    for (title,) in &alerts {
+        attention.push(json!({"level": "error", "text": format!("서버 알림: {title}"), "url": "/admin/system/"}));
+    }
+    for (job, failures) in &failing {
+        attention.push(json!({"level": "warn", "text": format!("수집 작업 {job} 실패 {failures}회 연속"), "url": "/admin/system/"}));
+    }
+    if scheduler_silent == Some(true) {
+        attention.push(json!({"level": "error", "text": "스케줄러 기록이 20분 넘게 없습니다", "url": "/admin/system/"}));
+    }
+
+    // Last 7 days with data (GA4 lags a day, Search Console 2-3 days).
+    let traffic: Option<(Option<chrono::NaiveDate>, i64, i64, Option<f64>, Option<String>)> = sqlx::query_as(
+        "SELECT max(date), coalesce(sum(views), 0)::int8, coalesce(sum(users), 0)::int8, sum(ad_revenue)::float8,
+                max(nullif(currency, ''))::text
+         FROM analytics_ga_daily WHERE date > (SELECT max(date) FROM analytics_ga_daily) - 7",
+    )
+    .fetch_optional(&app.db)
+    .await
+    .ok()
+    .flatten();
+    let search: Option<(Option<chrono::NaiveDate>, i64, i64)> = sqlx::query_as(
+        "SELECT max(date), coalesce(sum(clicks), 0)::int8, coalesce(sum(impressions), 0)::int8
+         FROM analytics_gsc_daily WHERE date > (SELECT max(date) FROM analytics_gsc_daily) - 7",
+    )
+    .fetch_optional(&app.db)
+    .await
+    .ok()
+    .flatten();
+    use crate::handlers::analytics::{group as thousands, money};
+    let traffic = match (traffic, search) {
+        (Some((Some(end), views, users, revenue, currency)), gsc) => Some(json!({
+            "end": end.format("%m-%d").to_string(),
+            "views": thousands(views),
+            "users": thousands(users),
+            "revenue": revenue.map(|r| money(r, currency.as_deref().unwrap_or(""))),
+            "clicks": gsc.as_ref().map(|g| thousands(g.1)),
+            "impressions": gsc.as_ref().map(|g| thousands(g.2)),
+        })),
+        _ => None,
+    };
+
+    render(
+        app,
+        &req,
+        "admin/index.html",
+        json!({
+            "groups": groups,
+            "drafts": drafts.map(|d| d.0).unwrap_or(0),
+            "recent_posts": recent_posts.into_iter().map(|(id, title, status, at)| json!({"id": id, "title": title, "public": status == 1, "at": at})).collect::<Vec<_>>(),
+            "recent_comments": recent_comments.into_iter().map(|(kind, id, author, body, at)| json!({"kind": kind, "id": id, "author": author, "body": body, "at": at})).collect::<Vec<_>>(),
+            "attention": attention,
+            "scheduler_known": heartbeat.is_some(),
+            "traffic": traffic,
+        }),
+    )
+    .await
 }
 
 async fn password(app: &Shared, mut req: Req, user: auth::User) -> HandlerResult {
@@ -484,7 +603,7 @@ async fn password(app: &Shared, mut req: Req, user: auth::User) -> HandlerResult
     if req.get("done").is_some() {
         message = "비밀번호를 바꿨습니다.";
     }
-    render(app, &req, "admin/password.html", json!({"error": error, "message": message, "groups": groups_json()})).await
+    render(app, &req, "admin/password.html", json!({"error": error, "message": message})).await
 }
 
 /// Image upload endpoint for the TinyMCE editor (replaces /ckeditor/upload/).
@@ -533,20 +652,62 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
     }
     let rows = lq.fetch_all(&app.db).await?;
     let rows: Vec<Json> = rows.into_iter().map(|(id, cells)| json!({"id": id, "cells": cells})).collect();
+    let first = if count == 0 { 0 } else { page.offset(per_page) + 1 };
+    let last = (page.offset(per_page) + per_page).min(count);
+    let flash = if req.get("saved").is_some() {
+        "저장했습니다."
+    } else if req.get("deleted").is_some() {
+        "삭제했습니다."
+    } else {
+        ""
+    };
     render(
         app,
         &req,
         "admin/list.html",
         json!({
-            "resource": {"slug": r.slug, "title": r.title, "read_only": r.read_only, "searchable": !r.search.is_empty()},
-            "headers": r.columns.iter().map(|c| c.0).collect::<Vec<_>>(),
+            "resource": {"slug": r.slug, "title": r.title, "group": r.group, "read_only": r.read_only, "searchable": !r.search.is_empty()},
+            "headers": r.columns.iter().map(|c| json!({"label": c.0, "class": column_class(c.0, c.1)})).collect::<Vec<_>>(),
             "rows": rows,
             "page": page,
+            "pages": page_window(page.number, page.num_pages),
+            "first": first,
+            "last": last,
             "q": q,
-            "groups": groups_json(),
+            "flash": flash,
         }),
     )
     .await
+}
+
+/// Table cell style for a list column: dates and short status words stay on
+/// one line, numbers line up on the right, the rest wraps.
+fn column_class(label: &str, expr: &str) -> &'static str {
+    const TAGS: [&str; 5] = ["상태", "공개", "사용", "숨김", "조건"];
+    if TAGS.contains(&label) {
+        "c-tag"
+    } else if expr.contains("to_char(") || expr.contains("_date") || expr.contains("observed_on") || label.ends_with('일') {
+        "c-date"
+    } else if ["번호", "사진", "게시물", "금액", "기준값", "값"].contains(&label) {
+        "c-num"
+    } else if ["slug", "티커", "코드", "지표"].contains(&label) {
+        "c-code"
+    } else {
+        ""
+    }
+}
+
+/// Page numbers around the current one, 0 for a gap: 1 … 4 5 [6] 7 8 … 20.
+fn page_window(current: i64, total: i64) -> Vec<i64> {
+    let mut out = Vec::new();
+    for n in 1..=total {
+        if n == 1 || n == total || (n - current).abs() <= 2 {
+            out.push(n);
+        } else if out.last() != Some(&0) {
+            out.push(0);
+        }
+    }
+    out
 }
 
 async fn load_options(app: &Shared, options: &Options) -> anyhow::Result<Vec<(String, String)>> {
@@ -847,14 +1008,14 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
         &req,
         "admin/form.html",
         json!({
-            "resource": {"slug": r.slug, "title": r.title, "photos": r.photos},
+            "resource": {"slug": r.slug, "title": r.title, "group": r.group, "photos": r.photos},
+            "has_html": r.fields.iter().any(|f| matches!(f.kind, Kind::Html)),
             "pk": pk,
             "fields": form_fields,
             "errors": errors,
             "photos": photos,
             "public_url": public_url,
             "saved": req.get("saved").is_some(),
-            "groups": groups_json(),
         }),
     )
     .await
@@ -905,6 +1066,21 @@ async fn save_photos(
     Ok(())
 }
 
+/// What `before_delete` also removes, in words for the confirm page.
+fn cascade_text(slug: &str) -> &'static str {
+    match slug {
+        "posts" => "이 글의 댓글과 분류 연결도 함께 지워집니다.",
+        "categories" => "글과의 분류 연결이 지워집니다. 글 자체는 남습니다.",
+        "galleries" => "이 앨범의 사진 게시물은 남고, 앨범 없음으로 바뀝니다.",
+        "gallery-posts" => "사진 기록, 태그 연결, 좋아요, 댓글도 함께 지워집니다.",
+        "tags" => "게시물과의 태그 연결이 지워집니다. 게시물은 남습니다.",
+        "etfs" => "이 ETF의 배당 기록도 함께 지워집니다.",
+        "currencies" => "이 통화로 적은 배당 기록도 함께 지워집니다.",
+        "macro-rules" => "이 규칙의 알림 발송 기록도 함께 지워집니다.",
+        _ => "",
+    }
+}
+
 async fn delete(app: &Shared, mut req: Req) -> HandlerResult {
     let r = find_resource(req.route.param("resource"))?;
     if r.read_only {
@@ -933,10 +1109,10 @@ async fn delete(app: &Shared, mut req: Req) -> HandlerResult {
         &req,
         "admin/delete.html",
         json!({
-            "resource": {"slug": r.slug, "title": r.title},
+            "resource": {"slug": r.slug, "title": r.title, "group": r.group},
             "pk": pk,
             "label": label.0,
-            "groups": groups_json(),
+            "cascade": cascade_text(r.slug),
         }),
     )
     .await
@@ -950,6 +1126,16 @@ mod tests {
     fn slugs() {
         assert_eq!(slugify("Hello World 2026!"), "hello-world-2026");
         assert_eq!(slugify("라즈베리파이 설치기"), "라즈베리파이-설치기");
+    }
+
+    #[test]
+    fn list_helpers() {
+        assert_eq!(page_window(1, 1), [1]);
+        assert_eq!(page_window(1, 7), [1, 2, 3, 0, 7]);
+        assert_eq!(page_window(6, 20), [1, 0, 4, 5, 6, 7, 8, 0, 20]);
+        assert_eq!(column_class("상태", "CASE t.status WHEN 1 THEN '공개' ELSE '임시저장' END"), "c-tag");
+        assert_eq!(column_class("작성", "to_char(t.created_on AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')"), "c-date");
+        assert_eq!(column_class("제목", "t.title"), "");
     }
 
     #[test]
