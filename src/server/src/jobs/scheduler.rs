@@ -3,7 +3,8 @@
 //! Korean business hours, and the exchange rate job also at
 //! 01:00 and 07:00 UTC (10:00 and 16:00 KST) so rate pages show the day's
 //! rate (interest rates and market indices too). GA4 / Search Console
-//! analytics for the admin dashboard run with the daily jobs. A failed job is retried every hour until it succeeds.
+//! analytics for the admin dashboard run with the daily jobs, and new or
+//! changed sitemap URLs go to IndexNow at 19:00 UTC (04:00 KST). A failed job is retried every hour until it succeeds.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,6 +30,8 @@ const DAILY: &[&str] = &[
 ];
 const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures"];
 const DISCLOSURES: &[&str] = &["sync_disclosures"];
+/// An hour after the daily data jobs, so sitemap lastmod values are fresh.
+const INDEXNOW: &[&str] = &["sync_indexnow"];
 const SCHEDULE: &[(u32, &[&str])] = &[
     (0, DISCLOSURES),
     (1, INTRADAY),
@@ -43,6 +46,7 @@ const SCHEDULE: &[(u32, &[&str])] = &[
     (10, DISCLOSURES),
     (11, DISCLOSURES),
     (18, DAILY),
+    (19, INDEXNOW),
     (22, DISCLOSURES),
     (23, DISCLOSURES),
 ];
@@ -85,6 +89,7 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
         "sync_history_data" => super::history::sync(db, http, &config.ecos_api_key, &config.fred_api_key).await,
         "sync_disclosures" => super::dart::sync(db, http, &config.dart_api_key).await,
         "sync_analytics" => super::analytics::sync(db, config, super::analytics::DAILY_DAYS).await,
+        "sync_indexnow" => super::indexnow::sync(db, http, config).await,
         "sync_macro_data" => {
             let keys =
                 super::macro_data::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key, discord: &config.discord_webhook_url };
@@ -146,12 +151,13 @@ mod tests {
         let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
         assert_eq!(next_run_after(t("2026-12-06T06:30:00Z")), t("2026-12-06T07:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T18:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T22:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T19:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T22:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
         assert_eq!(jobs_at(18).len(), 8);
         assert_eq!(jobs_at(1), ["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures"]);
         assert_eq!(jobs_at(5), ["sync_disclosures"]);
         assert!(jobs_at(15).is_empty());
-        assert_eq!(all_jobs().len(), 9);
+        assert_eq!(all_jobs().len(), 10);
     }
 }

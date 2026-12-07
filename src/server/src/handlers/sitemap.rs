@@ -1,36 +1,68 @@
-//! /sitemap.xml with the same sections, order and priorities as the old
-//! Django sitemaps (blog, category, static, projects, tools).
+//! /sitemap.xml is a sitemap index that points to one sitemap per section
+//! (/sitemap-<section>.xml), so Search Console and 네이버 서치어드바이저 report
+//! indexing per section (blog, tools, finance, templated pages ...). The URLs,
+//! priorities and lastmod values are the same as the old single sitemap.
+//! [`collect`] is also what the IndexNow job submits.
 
 use chrono::{DateTime, Utc};
+use sqlx::PgPool;
 
-use crate::app::{HandlerResult, Req, Shared, text};
+use crate::app::{AppError, HandlerResult, Req, Shared, text};
 use crate::catalog;
 use crate::routes::{self, encode_path};
 use crate::util::{KST, escape_html};
 
-struct Entry {
-    loc: String,
-    lastmod: Option<String>,
+/// Sitemap sections in index order: (slug in /sitemap-<slug>.xml, what it holds).
+pub const SECTIONS: &[(&str, &str)] = &[
+    ("pages", "home, about, tool and category indexes"),
+    ("blog", "blog posts and blog categories"),
+    ("tools", "tool and finance pages without arguments"),
+    ("finance", "per-currency exchange rates, stock indices, IPOs"),
+    ("exchange-amounts", "per-amount exchange rate pages"),
+    ("salary", "per-salary take-home pay pages"),
+    ("originals", "saju types and jinx pages"),
+    ("birth-years", "경제 출생증명서 per year"),
+    ("jinx-days", "징크스 연구소 per calendar day"),
+];
+
+pub struct Entry {
+    pub section: &'static str,
+    pub loc: String,
+    pub lastmod: Option<String>,
     changefreq: &'static str,
     priority: &'static str,
 }
 
-pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
-    let site = &app.config.site_url;
+impl Entry {
+    /// An entry with the default change frequency and priority (tests).
+    pub fn new(section: &'static str, loc: String, lastmod: Option<String>) -> Self {
+        Entry { section, loc, lastmod, changefreq: "weekly", priority: "0.5" }
+    }
+}
+
+/// Every sitemap URL, in sitemap order, tagged with its section.
+pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = Vec::new();
     let day = |t: &Option<DateTime<Utc>>| t.map(|t| t.with_timezone(&*KST).format("%Y-%m-%d").to_string());
 
     let posts: Vec<(i64, Option<DateTime<Utc>>)> =
         sqlx::query_as("SELECT id::int8, last_modified FROM blog_post WHERE status = 1 ORDER BY created_on DESC, id DESC")
-            .fetch_all(&app.db)
+            .fetch_all(db)
             .await?;
     for (id, modified) in &posts {
-        entries.push(Entry { loc: format!("{site}/blog/{id}"), lastmod: day(modified), changefreq: "weekly", priority: "0.6" });
+        entries.push(Entry {
+            section: "blog",
+            loc: format!("{site}/blog/{id}"),
+            lastmod: day(modified),
+            changefreq: "weekly",
+            priority: "0.6",
+        });
     }
     let categories: Vec<(String, Option<DateTime<Utc>>)> =
-        sqlx::query_as("SELECT name, last_modified FROM blog_category ORDER BY id").fetch_all(&app.db).await?;
+        sqlx::query_as("SELECT name, last_modified FROM blog_category ORDER BY id").fetch_all(db).await?;
     for (name, modified) in &categories {
         entries.push(Entry {
+            section: "blog",
             loc: format!("{site}/blog/{}", encode_path(name)),
             lastmod: day(modified),
             changefreq: "weekly",
@@ -41,6 +73,7 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
         ["home_index", "home_about", "home_contact", "home_privacy", "project_index", "tools_index", "blog_index", "gallery:gallery_index"]
     {
         entries.push(Entry {
+            section: "pages",
             loc: format!("{site}{}", routes::reverse(name, &[]).unwrap()),
             lastmod: None,
             changefreq: "daily",
@@ -50,6 +83,7 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
     // project_index is already listed above.
     for name in routes::project_sitemap_routes().into_iter().filter(|n| *n != "project_index") {
         entries.push(Entry {
+            section: "tools",
             loc: format!("{site}{}", routes::reverse(name, &[]).unwrap()),
             lastmod: None,
             changefreq: "weekly",
@@ -59,11 +93,12 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
     // Per-currency exchange rate pages that have data (empty ones are noindex).
     let rates: Vec<(String, chrono::NaiveDate)> =
         sqlx::query_as("SELECT metric, max(observed_on) FROM projects_macroobservation WHERE metric LIKE 'fx\\_%' GROUP BY metric")
-            .fetch_all(&app.db)
+            .fetch_all(db)
             .await?;
     for cur in crate::fx::CURRENCIES {
         if let Some((_, latest)) = rates.iter().find(|(m, _)| *m == cur.metric()) {
             entries.push(Entry {
+                section: "finance",
                 loc: format!("{site}{}", cur.view().url),
                 lastmod: Some(latest.to_string()),
                 changefreq: "daily",
@@ -71,6 +106,7 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
             });
             for amount in cur.amounts {
                 entries.push(Entry {
+                    section: "exchange-amounts",
                     loc: format!("{site}{}", cur.amount_url(*amount)),
                     lastmod: Some(latest.to_string()),
                     changefreq: "daily",
@@ -83,11 +119,12 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
     let indices: Vec<(String, chrono::NaiveDate)> = sqlx::query_as(
         "SELECT metric, max(observed_on) FROM projects_macroobservation WHERE metric IN ('mk_kospi', 'mk_kosdaq') GROUP BY metric",
     )
-    .fetch_all(&app.db)
+    .fetch_all(db)
     .await?;
     for ix in crate::handlers::markets::INDICES {
         if let Some((_, latest)) = indices.iter().find(|(m, _)| m == ix.metric) {
             entries.push(Entry {
+                section: "finance",
                 loc: format!("{site}{}", routes::reverse("stock_index_detail", &[ix.slug.to_string()]).unwrap()),
                 lastmod: Some(latest.to_string()),
                 changefreq: "daily",
@@ -98,10 +135,11 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
     // One page per stored IPO (kept after the subscription ends).
     let ipos: Vec<(String, DateTime<Utc>)> =
         sqlx::query_as("SELECT corp_code, max(updated_at) FROM projects_ipoevent GROUP BY corp_code ORDER BY corp_code")
-            .fetch_all(&app.db)
+            .fetch_all(db)
             .await?;
     for (corp_code, updated) in &ipos {
         entries.push(Entry {
+            section: "finance",
             loc: format!("{site}{}", routes::reverse("ipo_detail", &[corp_code.clone()]).unwrap()),
             lastmod: day(&Some(*updated)),
             changefreq: "weekly",
@@ -111,6 +149,7 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
     // One page per salary ("연봉 4000 실수령액"), computed without data.
     for manwon in crate::salary::page_amounts() {
         entries.push(Entry {
+            section: "salary",
             loc: format!("{site}{}", crate::salary::page_url(manwon)),
             lastmod: None,
             changefreq: "monthly",
@@ -120,6 +159,7 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
     // One page per 사주 type (일간).
     for dm in &crate::saju::DAY_MASTERS {
         entries.push(Entry {
+            section: "originals",
             loc: format!("{site}{}", routes::reverse("saju_type", &[dm.slug.to_string()]).unwrap()),
             lastmod: None,
             changefreq: "monthly",
@@ -130,11 +170,12 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
     let years: Vec<(i32,)> = sqlx::query_as(
         "SELECT DISTINCT extract(year FROM observed_on)::int4 FROM projects_macroobservation WHERE metric = 'lh_cpi' ORDER BY 1",
     )
-    .fetch_all(&app.db)
+    .fetch_all(db)
     .await?;
     let today = crate::util::today_kst();
     for (year,) in years.into_iter().filter(|(y,)| crate::birth::years(today).contains(y)) {
         entries.push(Entry {
+            section: "birth-years",
             loc: format!("{site}{}", routes::reverse("birth_economy_year", &[year.to_string()]).unwrap()),
             lastmod: None,
             changefreq: "monthly",
@@ -145,11 +186,12 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
     let kospi_days: Option<(chrono::NaiveDate,)> =
         sqlx::query_as("SELECT max(observed_on) FROM projects_macroobservation WHERE metric = $1 HAVING max(observed_on) IS NOT NULL")
             .bind(crate::jinx::DAILY_METRIC)
-            .fetch_optional(&app.db)
+            .fetch_optional(db)
             .await?;
     if let Some((latest,)) = kospi_days {
         for j in crate::jinx::JINXES {
             entries.push(Entry {
+                section: "originals",
                 loc: format!("{site}{}", routes::reverse("jinx_detail", &[j.slug.to_string()]).unwrap()),
                 lastmod: Some(latest.to_string()),
                 changefreq: "weekly",
@@ -158,6 +200,7 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
         }
         for (m, d) in crate::jinx::all_days() {
             entries.push(Entry {
+                section: "jinx-days",
                 loc: format!("{site}{}", routes::reverse("jinx_day", &[crate::jinx::day_slug(m, d)]).unwrap()),
                 lastmod: None,
                 changefreq: "monthly",
@@ -166,13 +209,50 @@ pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
         }
     }
     for category in catalog::CATEGORIES {
-        entries.push(Entry { loc: format!("{site}{}", category.url()), lastmod: None, changefreq: "weekly", priority: "0.6" });
+        entries.push(Entry {
+            section: "pages",
+            loc: format!("{site}{}", category.url()),
+            lastmod: None,
+            changefreq: "weekly",
+            priority: "0.6",
+        });
     }
 
-    let mut xml = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n",
-    );
-    for e in entries {
+    Ok(entries)
+}
+
+const XML_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+
+/// /sitemap.xml: the index of the section sitemaps, each with its newest lastmod.
+pub async fn sitemap(app: &Shared, _req: Req) -> HandlerResult {
+    let site = &app.config.site_url;
+    let entries = collect(&app.db, site).await?;
+    let mut xml = format!("{XML_HEAD}<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
+    for (slug, _) in SECTIONS {
+        let in_section = entries.iter().filter(|e| e.section == *slug);
+        if in_section.clone().next().is_none() {
+            continue;
+        }
+        xml.push_str(&format!("<sitemap><loc>{site}/sitemap-{slug}.xml</loc>"));
+        if let Some(lastmod) = in_section.filter_map(|e| e.lastmod.as_deref()).max() {
+            xml.push_str(&format!("<lastmod>{lastmod}</lastmod>"));
+        }
+        xml.push_str("</sitemap>\n");
+    }
+    xml.push_str("</sitemapindex>\n");
+    Ok(text("application/xml", xml))
+}
+
+/// /sitemap-<section>.xml
+pub async fn section(app: &Shared, req: Req) -> HandlerResult {
+    let slug = req.route.param("section");
+    let Some((slug, _)) = SECTIONS.iter().find(|(s, _)| *s == slug) else {
+        return Err(AppError::NotFound);
+    };
+    let entries = collect(&app.db, &app.config.site_url).await?;
+    let mut xml =
+        format!("{XML_HEAD}<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n");
+    for e in entries.into_iter().filter(|e| e.section == *slug) {
         xml.push_str("<url><loc>");
         xml.push_str(&escape_html(&e.loc));
         xml.push_str("</loc>");
