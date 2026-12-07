@@ -289,7 +289,6 @@ fn alert_rules() -> Vec<Json> {
         json!({"name": "스왑", "rule": format!("15분 평균 {}", pair(SWAP, "%"))}),
         json!({"name": "디스크", "rule": pair(DISK, "%")}),
         json!({"name": "CPU 부하", "rule": format!("코어당 5분 부하 15분 평균 {:.1} 이상 (풀림 {:.1} 미만)", LOAD.0, LOAD.1)}),
-        json!({"name": "전원", "rule": "저전압 감지".to_string()}),
         json!({"name": "수집 작업", "rule": format!("{JOB_FAILURES}회 연속 실패")}),
         json!({"name": "웹 서버, Nginx", "rule": format!("{DOWN_CHECKS}회 연속 (5분 간격) 응답 없음")}),
         json!({"name": "HTTPS 인증서", "rule": format!("만료 {}일 전 (1시간마다 확인)", TLS_DAYS.0)}),
