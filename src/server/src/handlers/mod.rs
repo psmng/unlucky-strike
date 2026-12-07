@@ -34,6 +34,14 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "robots_txt" => home::plain(app, "robots.txt", "text/plain"),
         "ads_txt" => home::plain(app, "ads.txt", "text/plain"),
         "sitemap" => sitemap::sitemap(app, req).await,
+        "sitemap_section" => sitemap::section(app, req).await,
+        "indexnow_key" => {
+            if req.route.param("key") == app.config.indexnow_key {
+                Ok(crate::app::text("text/plain; charset=utf-8", app.config.indexnow_key.clone()))
+            } else {
+                Err(AppError::NotFound)
+            }
+        }
 
         "blog_index" => blog::list(app, req, None).await,
         "blog_category" => {

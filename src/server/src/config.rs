@@ -33,6 +33,9 @@ pub struct Config {
     /// Search Console property (`sc-domain:...` or URL prefix); empty = pick
     /// the one matching SITE_URL.
     pub search_console_site: String,
+    /// IndexNow key, served at /<key>.txt and sent by the IndexNow job.
+    /// INDEXNOW_KEY, or derived from SECRET_KEY and SITE_URL when unset.
+    pub indexnow_key: String,
     pub vmstat_log: PathBuf,
     /// AdSense ad unit (data-ad-slot) per placement, see [`AD_PLACEMENTS`].
     pub ad_slots: BTreeMap<String, String>,
@@ -66,6 +69,20 @@ pub fn ad_slots_from(get: impl Fn(&str) -> String) -> BTreeMap<String, String> {
     slots
 }
 
+/// The configured IndexNow key if it is valid (8-128 of a-z, A-Z, 0-9, '-'),
+/// else 32 hex digits of SHA-256 over the secret key and site URL: stable
+/// across restarts and the same in the web and scheduler processes (same env
+/// file), without revealing the secret.
+pub fn indexnow_key(configured: &str, secret_key: &str, site_url: &str) -> String {
+    let valid = (8..=128).contains(&configured.len()) && configured.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if valid {
+        return configured.to_string();
+    }
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(format!("indexnow\n{secret_key}\n{site_url}").as_bytes());
+    digest.iter().take(16).map(|b| format!("{b:02x}")).collect()
+}
+
 fn var(name: &str) -> String {
     env::var(name).unwrap_or_default().trim().to_string()
 }
@@ -94,10 +111,13 @@ impl Config {
             }
         };
         let debug = matches!(var_or("DEBUG", "0").as_str(), "1" | "true" | "True");
+        let secret_key = var_or("SECRET_KEY", "dev");
+        let site_url = var_or("SITE_URL", "https://unluckystrike.com").trim_end_matches('/').to_string();
+        let indexnow_key = indexnow_key(&var("INDEXNOW_KEY"), &secret_key, &site_url);
         Config {
             database_url,
-            secret_key: var_or("SECRET_KEY", "dev"),
-            site_url: var_or("SITE_URL", "https://unluckystrike.com").trim_end_matches('/').to_string(),
+            secret_key,
+            site_url,
             debug,
             bind: var_or("BIND", "0.0.0.0:8000"),
             template_dir: PathBuf::from(var_or("TEMPLATE_DIR", "templates")),
@@ -112,6 +132,7 @@ impl Config {
             ga4_property_id: var("GA4_PROPERTY_ID"),
             google_service_account_json: var("GOOGLE_SERVICE_ACCOUNT_JSON"),
             search_console_site: var("SEARCH_CONSOLE_SITE"),
+            indexnow_key,
             vmstat_log: PathBuf::from(var_or("VMSTAT_LOG", "/JLOG/vmstat.log")),
             ad_slots: ad_slots_from(var),
         }
@@ -121,6 +142,16 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn indexnow_key_is_configured_or_derived() {
+        assert_eq!(indexnow_key("abcd-1234", "s", "https://x"), "abcd-1234");
+        let derived = indexnow_key("", "s", "https://x");
+        assert_eq!(derived.len(), 32);
+        assert!(derived.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_eq!(derived, indexnow_key("bad key!", "s", "https://x"));
+        assert_ne!(derived, indexnow_key("", "other", "https://x"));
+    }
 
     #[test]
     fn ad_slots_fall_back_to_default() {

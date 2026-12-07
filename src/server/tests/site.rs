@@ -482,8 +482,30 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("연차 꿀팁") && body.contains("대체공휴일(설날)") && body.contains("href=\"/tools/calculators/\""));
 
-    // Sitemap, robots, ads.txt.
-    let (_, body, _) = get(&app, "/sitemap.xml").await;
+    // Sitemap index and section sitemaps, robots, ads.txt, IndexNow key.
+    let (status, index, _) = get(&app, "/sitemap.xml").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(index.contains("<sitemapindex"), "sitemap.xml is an index");
+    let mut body = String::new();
+    for (slug, _) in unluckystrike::handlers::sitemap::SECTIONS {
+        let loc = format!("https://unluckystrike.com/sitemap-{slug}.xml");
+        assert!(index.contains(&format!("<loc>{loc}</loc>")), "index lists {slug}");
+        let (status, section, _) = get(&app, &format!("/sitemap-{slug}.xml")).await;
+        assert_eq!(status, StatusCode::OK, "sitemap-{slug}.xml");
+        assert!(section.contains("<urlset") && section.contains("<url><loc>"), "sitemap-{slug}.xml has URLs");
+        body.push_str(&section);
+    }
+    let (_, section, _) = get(&app, "/sitemap-jinx-days.xml").await;
+    assert!(section.contains("/projects/jinx-lab/day/12-06/<") && !section.contains("/blog/"), "jinx days section");
+    let (_, section, _) = get(&app, "/sitemap-exchange-amounts.xml").await;
+    assert!(section.contains("/projects/exchange-rate/jpy/10000/<") && !section.contains("/projects/exchange-rate/jpy/<"));
+    let (status, _, _) = get(&app, "/sitemap-nope.xml").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let key = Config::from_env().indexnow_key;
+    let (status, key_body, _) = get(&app, &format!("/{key}.txt")).await;
+    assert_eq!((status, key_body.as_str()), (StatusCode::OK, key.as_str()), "IndexNow key file");
+    let (status, _, _) = get(&app, "/0000000000000000.txt").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     for loc in [
         "/blog/1<",
         "/blog/%ED%8C%8C%EC%9D%B4%EC%8D%AC<",

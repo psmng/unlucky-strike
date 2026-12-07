@@ -101,6 +101,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("sitemap", "sitemap.xml"),
     ("robots_txt", "robots.txt"),
     ("ads_txt", "ads.txt"),
+    ("sitemap_section", "sitemap-<slug:section>.xml"),
+    ("indexnow_key", "<slug:key>.txt"),
     // admin (replaces Django admin)
     ("admin:index", "admin/"),
     ("admin:login", "admin/login/"),
