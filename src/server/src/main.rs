@@ -18,6 +18,7 @@ commands:
   sync-history-data         fetch long-run FX/CPI/KOSPI/rate history (ECOS, FRED) now (backfills from 1964)
   sync-analytics            fetch GA4 and Search Console data for the last 5 days now
   sync-indexnow             send new/changed sitemap URLs to IndexNow (Bing, Naver) now
+  send-test-alert           post a test message to the server alert Discord webhook
   backfill-analytics [days] fetch GA4 and Search Console data for the last N days (default 90, max 480)
   create-user <username>    create an admin user (password from stdin)
   set-password <username>   change a user's password (password from stdin)
@@ -51,6 +52,7 @@ async fn main() -> anyhow::Result<()> {
                 tracing::warn!("SECRET_KEY is not set; login cookies are signed with a default key");
             }
             let db = connect(&config).await?;
+            tokio::spawn(jobs::alerts::watch_scheduler(db.clone(), config.clone()));
             let bind = config.bind.clone();
             let app = router(state(config, db));
             let listener = tokio::net::TcpListener::bind(&bind).await?;
@@ -79,6 +81,13 @@ async fn main() -> anyhow::Result<()> {
             let db = connect(&config).await?;
             let job = command.replace('-', "_");
             jobs::monitor::run_recorded(&job, &db, &jobs::http_client(), &config).await?;
+        }
+        "send-test-alert" => {
+            let lines = ["🧪 테스트 알림입니다. 서버에 문제가 생기면 이 채널로 알려 드립니다.".to_string()];
+            jobs::alerts::post(&jobs::http_client(), &config.server_alert_webhook_url, &config.site_url, &lines)
+                .await
+                .map_err(|e| anyhow::anyhow!(e))?;
+            println!("Test alert sent.");
         }
         "backfill-analytics" => {
             let days = match args.get(1) {

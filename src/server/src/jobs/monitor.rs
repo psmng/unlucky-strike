@@ -45,16 +45,89 @@ pub async fn sample(db: &sqlx::PgPool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Sample at every 5-minute mark until the process ends.
-pub async fn sample_forever(db: sqlx::PgPool) {
+/// Sample at every 5-minute mark until the process ends, then run the
+/// Discord alert checks. When the database itself fails twice in a row
+/// (alert state lives there), that is posted straight away.
+pub async fn sample_forever(db: sqlx::PgPool, config: Config) {
+    let http = super::http_client();
+    let mut checker = super::alerts::Checker::default();
+    let mut db_failures = 0u32;
+    let mut db_alerted = false;
     loop {
         let step = SAMPLE_EVERY.as_secs() as i64;
         let now = Utc::now().timestamp();
         let wait = step - now.rem_euclid(step);
         tokio::time::sleep(Duration::from_secs(wait as u64)).await;
-        if let Err(e) = sample(&db).await {
-            tracing::warn!("server sample failed: {e:#}");
+        match sample(&db).await {
+            Ok(()) => {
+                if db_alerted
+                    && super::alerts::post(&http, &config.server_alert_webhook_url, &config.site_url, &["✅ 해결 DB 기록 실패".into()])
+                        .await
+                        .is_ok()
+                {
+                    db_alerted = false;
+                }
+                db_failures = 0;
+                super::alerts::scheduler_round(&db, &http, &config, &mut checker).await;
+            }
+            Err(e) => {
+                tracing::warn!("server sample failed: {e:#}");
+                db_failures += 1;
+                if db_failures >= super::alerts::DOWN_CHECKS && !db_alerted {
+                    let line = format!("🔴 DB 기록 실패: {} ({db_failures}회 연속)", scrub(&format!("{e:#}"), &secrets(&config)));
+                    db_alerted = super::alerts::post(&http, &config.server_alert_webhook_url, &config.site_url, &[line]).await.is_ok();
+                }
+            }
         }
+    }
+}
+
+pub fn site_host(site_url: &str) -> String {
+    let rest = site_url.split_once("://").map(|(_, r)| r).unwrap_or(site_url);
+    rest.split(['/', ':']).next().unwrap_or("").to_string()
+}
+
+/// Connect time to another container, or why it failed.
+pub async fn reach(addr: &str) -> Result<u128, String> {
+    let start = Instant::now();
+    match tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect(addr)).await {
+        Ok(Ok(_)) => Ok(start.elapsed().as_millis()),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::ConnectionRefused => Err("연결 거부 (컨테이너는 있으나 포트가 닫힘)".into()),
+        Ok(Err(_)) => Err("컨테이너를 찾을 수 없음 (꺼져 있거나 이름이 다름)".into()),
+        Err(_) => Err("2초 안에 응답 없음".into()),
+    }
+}
+
+/// Days until the certificate nginx serves for `host` expires, and its
+/// expiry date. The chain is not verified: only the dates are read.
+fn tls_expiry(addr: &str, host: &str) -> Result<(i32, String), String> {
+    use openssl::asn1::Asn1Time;
+    use openssl::ssl::{SslConnector, SslMethod, SslVerifyMode};
+    use std::net::ToSocketAddrs;
+    let sock = addr.to_socket_addrs().ok().and_then(|mut a| a.next()).ok_or("nginx 컨테이너를 찾을 수 없음")?;
+    let tcp = std::net::TcpStream::connect_timeout(&sock, Duration::from_secs(2)).map_err(|_| "nginx 443 포트에 연결할 수 없음")?;
+    let _ = tcp.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = tcp.set_write_timeout(Some(Duration::from_secs(3)));
+    let mut builder = SslConnector::builder(SslMethod::tls_client()).map_err(|e| e.to_string())?;
+    builder.set_verify(SslVerifyMode::NONE);
+    let config = builder.build().configure().map_err(|e| e.to_string())?.verify_hostname(false);
+    let stream = config.connect(host, tcp).map_err(|_| "TLS 연결 실패")?;
+    let cert = stream.ssl().peer_certificate().ok_or("인증서를 받지 못함")?;
+    let now = Asn1Time::days_from_now(0).map_err(|e| e.to_string())?;
+    let diff = now.diff(cert.not_after()).map_err(|e| e.to_string())?;
+    let not_after = cert.not_after().to_string();
+    let date = chrono::NaiveDateTime::parse_from_str(&not_after.replace("  ", " "), "%b %d %H:%M:%S %Y GMT")
+        .map(|d| d.and_utc().with_timezone(&chrono_tz::Asia::Seoul).format("%Y-%m-%d").to_string())
+        .unwrap_or(not_after);
+    Ok((diff.days, date))
+}
+
+pub async fn tls_check(addr: &'static str, site_url: &str) -> Result<(i32, String), String> {
+    let host = site_host(site_url);
+    let task = tokio::task::spawn_blocking(move || tls_expiry(addr, &host));
+    match tokio::time::timeout(Duration::from_secs(5), task).await {
+        Ok(Ok(result)) => result,
+        _ => Err("5초 안에 응답 없음".into()),
     }
 }
 
@@ -71,13 +144,14 @@ pub fn scrub(message: &str, secrets: &[&str]) -> String {
     crate::util::truncate_chars(&text, 500)
 }
 
-fn secrets(config: &Config) -> [&str; 7] {
+fn secrets(config: &Config) -> [&str; 8] {
     [
         &config.dart_api_key,
         &config.ecos_api_key,
         &config.fred_api_key,
         &config.finlife_api_key,
         &config.discord_webhook_url,
+        &config.server_alert_webhook_url,
         &config.google_service_account_json,
         &config.secret_key,
     ]
@@ -135,5 +209,7 @@ mod tests {
         let msg = "ECOS request failed: https://ecos.bok.or.kr/api/StatisticSearch/ABCDEF1234/json/kr/1/10 status 500 (key ABCDEF1234)";
         assert_eq!(super::scrub(msg, &["ABCDEF1234", ""]), "ECOS request failed: https://ecos.bok.or.kr/… status 500 (key ***)");
         assert_eq!(super::scrub("x?crtfc_key=1 http://a.b?k=v", &[]), "x?crtfc_key=1 http://a.b/…");
+        assert_eq!(super::site_host("https://unluckystrike.com"), "unluckystrike.com");
+        assert_eq!(super::site_host("http://localhost:8000/x"), "localhost");
     }
 }
