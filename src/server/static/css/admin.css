@@ -56,3 +56,35 @@ button, .adm-primary, .adm-danger { display: inline-block; padding: 6px 14px; bo
 .adm-photo-list img { width: 150px; height: 150px; object-fit: cover; display: block; border: 1px solid #ddd; }
 .adm-photo-list figcaption { display: flex; justify-content: space-between; font-size: 12px; margin-top: 4px; }
 @media (max-width: 760px) { .adm-wrap { flex-direction: column; } .adm-side { flex: none; } }
+/* /admin/analytics/ */
+.an-periods { display: flex; gap: 4px; }
+.an-periods a { padding: 4px 10px; border: 1px solid #bbb; border-radius: 3px; background: #fff; text-decoration: none; color: #333; }
+.an-periods a[aria-current="page"] { background: #2b2b2b; border-color: #2b2b2b; color: #fff; }
+.an-status p { margin: 0 0 6px; }
+.an-status .adm-help { margin-left: 8px; }
+.an-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 4px; }
+.an-tile { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.an-label { font-size: 12px; color: #666; }
+.an-value { font-size: 20px; font-variant-numeric: tabular-nums; color: #191919; }
+.an-sub { font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+.an-up { color: #1a7f37; }
+.an-down { color: #b42318; }
+.an-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; margin: 12px 0; }
+.an-chart { margin: 0; background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 10px 12px; }
+.an-chart figcaption { font-weight: 600; margin-bottom: 6px; }
+.an-chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.an-chart text { font-size: 11px; fill: #666; }
+.an-bar { fill: #257de0; }
+.an-bar:hover { fill: #1a5fae; }
+.an-grid { stroke: #eee; }
+.an-base { stroke: #bbb; }
+.an-details { margin-bottom: 16px; }
+.an-details summary { cursor: pointer; margin-bottom: 8px; }
+.an-h { font-size: 16px; margin: 20px 0 8px; }
+.an-h small { font-weight: normal; font-size: 12px; }
+.an-num td:not(:first-child), .an-num th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.an-page { min-width: 200px; }
+.an-page small { display: block; color: #888; font-size: 11px; word-break: break-all; }
+.an-two > section { min-width: 0; }
+.an-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 16px; }
+.table-scroll { overflow-x: auto; }

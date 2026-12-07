@@ -26,6 +26,13 @@ pub struct Config {
     /// 금융감독원 '금융상품 한눈에' open API key.
     pub finlife_api_key: String,
     pub discord_webhook_url: String,
+    /// GA4 property id (digits, not the G-... measurement id).
+    pub ga4_property_id: String,
+    /// Google service account key file content (JSON, or base64 of it).
+    pub google_service_account_json: String,
+    /// Search Console property (`sc-domain:...` or URL prefix); empty = pick
+    /// the one matching SITE_URL.
+    pub search_console_site: String,
     pub vmstat_log: PathBuf,
     /// AdSense ad unit (data-ad-slot) per placement, see [`AD_PLACEMENTS`].
     pub ad_slots: BTreeMap<String, String>,
@@ -102,6 +109,9 @@ impl Config {
             fred_api_key: var("FRED_API_KEY"),
             finlife_api_key: var("FINLIFE_API_KEY"),
             discord_webhook_url: var("DISCORD_WEBHOOK_URL"),
+            ga4_property_id: var("GA4_PROPERTY_ID"),
+            google_service_account_json: var("GOOGLE_SERVICE_ACCOUNT_JSON"),
+            search_console_site: var("SEARCH_CONSOLE_SITE"),
             vmstat_log: PathBuf::from(var_or("VMSTAT_LOG", "/JLOG/vmstat.log")),
             ad_slots: ad_slots_from(var),
         }

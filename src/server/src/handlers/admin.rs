@@ -383,6 +383,7 @@ pub async fn route(app: &Shared, req: Req, name: &str) -> HandlerResult {
         "logout" => logout(app, req).await,
         "password" => password(app, req, user).await,
         "upload_image" => upload_image(app, req).await,
+        "analytics" => crate::handlers::analytics::dashboard(app, req).await,
         "list" => list(app, req).await,
         "add" => edit(app, req, user, None).await,
         "change" => {

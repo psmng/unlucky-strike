@@ -1,0 +1,135 @@
+{% extends "admin/base.html" %}
+{% block title %}방문 분석{% endblock title %}
+{% block content %}
+<div class="adm-head">
+  <h1>방문·검색·광고 분석 <small>{{ start }} ~ {{ end }} (KST)</small></h1>
+  <nav class="an-periods" aria-label="기간">
+    {% for p in periods %}<a href="?days={{ p }}"{% if p == days %} aria-current="page"{% endif %}>{{ p }}일</a>{% endfor %}
+  </nav>
+</div>
+
+<section class="an-status" aria-label="수집 상태">
+  {% for s in status %}
+  <p class="{% if s.ok %}adm-ok{% else %}adm-error{% endif %}">
+    <strong>{{ s.name }}</strong>
+    {% if s.ok %}정상{% else %}확인 필요{% endif %}:
+    {{ s.message }}
+    {% if s.success %}<span class="adm-help">마지막 성공 {{ s.success|date("Y-m-d H:i") }}</span>{% endif %}
+    {% if s.run and not s.ok %}<span class="adm-help">마지막 시도 {{ s.run|date("Y-m-d H:i") }}</span>{% endif %}
+  </p>
+  {% endfor %}
+  <p class="adm-help">매일 03:00(KST)에 최근 5일을 다시 받아 갱신합니다. 데이터는 하루 늦게 들어오고, Search Console은 2~3일 뒤에 확정됩니다.
+    최근 데이터: GA4 {{ latest_ga or "없음" }}, Search Console {{ latest_gsc or "없음" }}.</p>
+</section>
+
+{% if not has_data %}
+<p class="adm-card">이 기간에 저장된 데이터가 없습니다. 설정을 마친 뒤 서버에서 <code>docker-compose run --rm scheduler backfill-analytics 90</code>을 한 번 실행하면 지난 90일이 채워집니다.</p>
+{% endif %}
+
+<section class="an-tiles" aria-label="요약">
+  {% for t in tiles %}
+  <div class="an-tile">
+    <span class="an-label">{{ t.label }}</span>
+    <strong class="an-value">{{ t.value }}</strong>
+    <span class="an-sub">
+      {% if t.delta is not none %}<span class="{% if t.good %}an-up{% elif t.delta == 0 %}{% else %}an-down{% endif %}">{% if t.delta > 0 %}▲ {{ t.delta }}%{% elif t.delta < 0 %}▼ {{ -t.delta }}%{% else %}0%{% endif %}</span>{% else %}<span class="adm-help">비교 없음</span>{% endif %}
+      {% if t.note %}<span class="adm-help">{{ t.note }}</span>{% endif %}
+    </span>
+  </div>
+  {% endfor %}
+</section>
+<p class="adm-help">▲▼는 바로 앞 {{ days }}일({{ prev_start }} ~ {{ prev_end }})과 비교한 변화입니다.{% if gsc_shifted %} 검색 지표와 검색어·검색 클릭 열은 Search Console 데이터가 있는 {{ gsc_start }} ~ {{ gsc_end }} 기준입니다.{% endif %}{% if not has_ads %} 광고 수익은 GA4에 AdSense가 연결되면 표시됩니다.{% endif %}</p>
+
+<div class="an-charts">
+  {% for c in charts %}
+  <figure class="an-chart">
+    <figcaption>일별 {{ c.label }} <span class="adm-help">최대 {{ c.max }}</span></figcaption>
+    <svg viewBox="0 0 720 160" role="img" aria-label="일별 {{ c.label }} 막대 그래프, 표는 아래 '일별 표'에 있습니다">
+      <line class="an-grid" x1="0" y1="12" x2="720" y2="12"></line>
+      <line class="an-base" x1="0" y1="140" x2="720" y2="140"></line>
+      {% for b in c.bars %}<rect class="an-bar" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="2"><title>{{ b.tip }}</title></rect>{% endfor %}
+      <text x="0" y="156">{{ c.first }}</text>
+      <text x="720" y="156" text-anchor="end">{{ c.last }}</text>
+    </svg>
+  </figure>
+  {% endfor %}
+</div>
+<details class="an-details">
+  <summary>일별 표</summary>
+  <div class="table-scroll">
+  <table class="adm-table an-num">
+    <thead><tr><th scope="col">날짜</th><th scope="col">페이지뷰</th><th scope="col">사용자</th><th scope="col">검색 클릭</th><th scope="col">검색 노출</th>{% if has_ads %}<th scope="col">광고 수익</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for r in daily %}<tr><td>{{ r.date }}</td><td>{{ r.views }}</td><td>{{ r.users }}</td><td>{{ r.clicks }}</td><td>{{ r.impressions }}</td>{% if has_ads %}<td>{{ r.revenue or "-" }}</td>{% endif %}</tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</details>
+
+<h2 class="an-h">인기 페이지 <small class="adm-help">GA4 페이지뷰 순, 검색 클릭·노출은 Search Console</small></h2>
+<div class="table-scroll">
+<table class="adm-table an-num">
+  <thead><tr><th scope="col">페이지</th><th scope="col">페이지뷰</th><th scope="col">사용자</th><th scope="col">사용자당 참여</th><th scope="col">검색 클릭</th><th scope="col">검색 노출</th>{% if has_ads %}<th scope="col">광고 수익</th><th scope="col">RPM</th>{% endif %}</tr></thead>
+  <tbody>
+    {% for p in pages %}
+    <tr>
+      <td class="an-page"><a href="{{ p.path }}" target="_blank" rel="noopener">{{ p.title or p.path }}</a><small>{{ p.path }}</small></td>
+      <td>{{ p.views }}</td><td>{{ p.users }}</td><td>{{ p.engagement }}</td><td>{{ p.clicks }}</td><td>{{ p.impressions }}</td>
+      {% if has_ads %}<td>{{ p.revenue or "-" }}</td><td>{{ p.rpm or "-" }}</td>{% endif %}
+    </tr>
+    {% else %}<tr><td colspan="8" class="adm-help">데이터 없음</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2 class="an-h">유입 경로 <small class="adm-help">세션 기준 소스 / 매체</small></h2>
+<div class="table-scroll">
+<table class="adm-table an-num">
+  <thead><tr><th scope="col">소스 / 매체</th><th scope="col">세션</th><th scope="col">비중</th><th scope="col">참여율</th><th scope="col">페이지뷰</th></tr></thead>
+  <tbody>
+    {% for s in sources %}<tr><td>{{ s.source }} / {{ s.medium }}</td><td>{{ s.sessions }}</td><td>{{ s.share }}</td><td>{{ s.engaged }}</td><td>{{ s.views }}</td></tr>
+    {% else %}<tr><td colspan="5" class="adm-help">데이터 없음</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+
+<div class="an-two">
+  <section>
+    <h2 class="an-h">검색어 <small class="adm-help">클릭 순 상위 50</small></h2>
+    <div class="table-scroll">
+    <table class="adm-table an-num">
+      <thead><tr><th scope="col">검색어</th><th scope="col">클릭</th><th scope="col">노출</th><th scope="col">CTR</th><th scope="col">순위</th></tr></thead>
+      <tbody>
+        {% for q in queries %}<tr><td>{{ q.key }}</td><td>{{ q.clicks }}</td><td>{{ q.impressions }}</td><td>{{ q.ctr }}</td><td>{{ q.position }}</td></tr>
+        {% else %}<tr><td colspan="5" class="adm-help">데이터 없음</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+  <section>
+    <h2 class="an-h">개선 기회 검색어 <small class="adm-help">4~20위, 노출 20회 이상, CTR 5% 미만</small></h2>
+    <p class="adm-help">이미 1~2페이지에 보이지만 클릭이 적은 검색어입니다. 해당 페이지 제목·설명을 검색어에 맞추거나 전용 글/도구를 만들면 클릭이 늘 수 있습니다.</p>
+    <div class="table-scroll">
+    <table class="adm-table an-num">
+      <thead><tr><th scope="col">검색어</th><th scope="col">클릭</th><th scope="col">노출</th><th scope="col">CTR</th><th scope="col">순위</th></tr></thead>
+      <tbody>
+        {% for q in chances %}<tr><td>{{ q.key }}</td><td>{{ q.clicks }}</td><td>{{ q.impressions }}</td><td>{{ q.ctr }}</td><td>{{ q.position }}</td></tr>
+        {% else %}<tr><td colspan="5" class="adm-help">해당 없음</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+</div>
+
+<h2 class="an-h">검색 유입 페이지 <small class="adm-help">Search Console 클릭 순</small></h2>
+<div class="table-scroll">
+<table class="adm-table an-num">
+  <thead><tr><th scope="col">페이지</th><th scope="col">클릭</th><th scope="col">노출</th><th scope="col">CTR</th><th scope="col">순위</th></tr></thead>
+  <tbody>
+    {% for q in gsc_pages %}<tr><td class="an-page"><a href="{{ q.key }}" target="_blank" rel="noopener">{{ q.key }}</a></td><td>{{ q.clicks }}</td><td>{{ q.impressions }}</td><td>{{ q.ctr }}</td><td>{{ q.position }}</td></tr>
+    {% else %}<tr><td colspan="5" class="adm-help">데이터 없음</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="adm-help">출처: Google Analytics 4 Data API, Google Search Console API. 서버가 매일 모아 둔 값을 보여 줍니다.</p>
+{% endblock content %}

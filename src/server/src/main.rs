@@ -16,6 +16,8 @@ commands:
   sync-financial-products   fetch deposit/savings/loan products (FSS finlife) now
   sync-disclosures          fetch the latest OpenDART disclosures now
   sync-history-data         fetch long-run FX/CPI/KOSPI/rate history (ECOS, FRED) now (backfills from 1964)
+  sync-analytics            fetch GA4 and Search Console data for the last 5 days now
+  backfill-analytics [days] fetch GA4 and Search Console data for the last N days (default 90, max 480)
   create-user <username>    create an admin user (password from stdin)
   set-password <username>   change a user's password (password from stdin)
   check-templates           load every template (used in tests/CI)";
@@ -70,10 +72,20 @@ async fn main() -> anyhow::Result<()> {
         | "sync-market-data"
         | "sync-financial-products"
         | "sync-disclosures"
-        | "sync-history-data" => {
+        | "sync-history-data"
+        | "sync-analytics" => {
             let db = connect(&config).await?;
             let job = command.replace('-', "_");
             jobs::scheduler::run_job(&job, &db, &jobs::http_client(), &config).await?;
+        }
+        "backfill-analytics" => {
+            let days = match args.get(1) {
+                Some(n) => n.parse::<i64>().map_err(|_| anyhow::anyhow!("days must be a number\n\n{USAGE}"))?,
+                None => jobs::analytics::BACKFILL_DAYS,
+            };
+            anyhow::ensure!((1..=jobs::analytics::MAX_DAYS).contains(&days), "days must be 1-{}", jobs::analytics::MAX_DAYS);
+            let db = connect(&config).await?;
+            jobs::analytics::sync(&db, &config, days).await?;
         }
         "create-user" | "set-password" => {
             let username = args.get(1).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?;

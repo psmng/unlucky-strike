@@ -1,7 +1,9 @@
+pub mod analytics;
 pub mod dart;
 pub mod dart_calendar;
 pub mod finlife;
 pub mod fx;
+pub mod google;
 pub mod history;
 pub mod macro_data;
 pub mod markets;

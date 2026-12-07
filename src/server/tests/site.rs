@@ -79,6 +79,21 @@ async fn app() -> Option<axum::Router> {
                  '[{\"crdt_lend_rate_type\": \"A\", \"crdt_grad_1\": 4.5, \"crdt_grad_avg\": 5.9}]', now())",
         "INSERT INTO projects_disclosure (receipt_no, corp_code, corp_cls, company_name, report_name, receipt_date, fetched_at)
          VALUES ('20261205000123', '00126380', 'Y', '삼성전자', '주요사항보고서', current_date, now())",
+        "INSERT INTO analytics_ga_daily (date, users, new_users, sessions, engaged_sessions, views, engagement_seconds, ad_revenue, ad_impressions, ad_clicks, currency, fetched_at)
+         SELECT d::date, 100, 60, 120, 80, 300, 9000, 1500.5, 900, 3, 'KRW', now() FROM generate_series(current_date - 60, current_date - 1, interval '1 day') d",
+        "INSERT INTO analytics_ga_page (date, page_path, title, views, users, sessions, engagement_seconds, ad_revenue, ad_impressions)
+         SELECT d::date, '/projects/loan-calculator/', '대출 이자 계산기', 200, 70, 80, 6000, 1000, 600 FROM generate_series(current_date - 60, current_date - 1, interval '1 day') d",
+        "INSERT INTO analytics_ga_source (date, source, medium, sessions, engaged_sessions, users, views)
+         SELECT d::date, 'google', 'organic', 90, 60, 80, 250 FROM generate_series(current_date - 60, current_date - 1, interval '1 day') d",
+        "INSERT INTO analytics_gsc_daily (date, clicks, impressions, position, fetched_at)
+         SELECT d::date, 40, 2000, 8.5, now() FROM generate_series(current_date - 60, current_date - 3, interval '1 day') d",
+        "INSERT INTO analytics_gsc_query (date, query, clicks, impressions, position)
+         SELECT d::date, q, c, i, p FROM (VALUES ('대출 이자 계산기', 30, 400, 3.2), ('원리금균등 계산', 1, 300, 9.4)) AS t(q, c, i, p),
+           generate_series(current_date - 60, current_date - 3, interval '1 day') d",
+        "INSERT INTO analytics_gsc_page (date, page, clicks, impressions, position)
+         SELECT d::date, 'https://unluckystrike.com/projects/loan-calculator/', 31, 700, 6.0 FROM generate_series(current_date - 60, current_date - 3, interval '1 day') d",
+        "INSERT INTO analytics_sync_status (source, last_run_at, last_success_at, ok, message)
+         VALUES ('ga4', now(), now(), true, '수집 완료.'), ('search_console', now(), NULL, false, 'Search Console API 오류: HTTP 403 PERMISSION_DENIED')",
     ] {
         sqlx::query(stmt).execute(&db).await.expect("seed");
     }
@@ -551,6 +566,103 @@ async fn site_end_to_end() {
     let (status, _, location) = get(&app, "/admin/").await;
     assert_eq!(status, StatusCode::FOUND);
     assert_eq!(location.as_deref(), Some("/admin/login/?next=/admin/"));
+    // Analytics dashboard: login required; renders stored GA4 / Search Console data.
+    let (status, _, location) = get(&app, "/admin/analytics/").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some("/admin/login/?next=/admin/analytics/")));
+    let admin = unluckystrike::auth::User {
+        id: 1,
+        username: "jo".into(),
+        is_staff: true,
+        is_superuser: true,
+        password: "pbkdf2_sha256$1000$salt1234$oFH9SHn1+HNLrYclRBe3YReZy/9STPF7fs8JtOh8qVI=".into(),
+    };
+    let cookie =
+        format!("{}={}", unluckystrike::auth::SESSION_COOKIE, unluckystrike::auth::session_value(&Config::from_env().secret_key, &admin));
+    for (path, expect) in [
+        (
+            "/admin/analytics/",
+            vec!["방문·검색·광고 분석", "8,400", "대출 이자 계산기", "google / organic", "₩42,014", "PERMISSION_DENIED", "원리금균등 계산"],
+        ),
+        ("/admin/analytics/?days=7", vec!["2,100", "일별 페이지뷰"]),
+        ("/admin/", vec!["/admin/analytics/"]),
+    ] {
+        let response = app.clone().oneshot(Request::get(path).header(header::COOKIE, &cookie).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        for text in expect {
+            assert!(body.contains(text), "{path} should contain {text}");
+        }
+    }
+
+    // The analytics job's storage, with parsed API responses (no network).
+    let mut config = Config::from_env();
+    config.database_url = std::env::var("TEST_DATABASE_URL").unwrap();
+    let db = unluckystrike::connect(&config).await.unwrap();
+    use unluckystrike::jobs::analytics::{GaData, parse_ga_report, store_ga, store_gsc};
+    let report =
+        |rows: serde_json::Value| parse_ga_report(&serde_json::json!({"rows": rows, "metadata": {"currencyCode": "KRW"}})).unwrap();
+    let row = |dims: &[&str], metrics: &[&str]| {
+        serde_json::json!({
+            "dimensionValues": dims.iter().map(|d| serde_json::json!({"value": d})).collect::<Vec<_>>(),
+            "metricValues": metrics.iter().map(|m| serde_json::json!({"value": m})).collect::<Vec<_>>(),
+        })
+    };
+    let (d1, d2) = (chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(), chrono::NaiveDate::from_ymd_opt(2020, 1, 2).unwrap());
+    for with_ads in [true, false] {
+        let data = GaData {
+            totals: report(serde_json::json!([
+                row(&["20200101"], &["10", "4", "12", "8", "30", "456.7"]),
+                row(&["20200102"], &["5", "1", "6", "3", "9", "60"])
+            ])),
+            pages: report(serde_json::json!([
+                row(&["20200101", "/projects/a/", "A 계산기"], &["20", "8", "9", "300"]),
+                row(&["20200101", "/projects/a/", "A"], &["1", "1", "1", "5"]),
+                row(&["20200101", "/", "홈"], &["10", "6", "6", "100"]),
+            ])),
+            sources: report(serde_json::json!([row(&["20200101", "google", "organic"], &["7", "5", "6", "20"])])),
+            daily_ads: Some(report(if with_ads {
+                serde_json::json!([row(&["20200101"], &["123.4567", "50", "2"])])
+            } else {
+                serde_json::json!([])
+            })),
+            page_ads: with_ads.then(|| report(serde_json::json!([row(&["20200101", "/projects/a/"], &["100", "30", "1"])]))),
+        };
+        store_ga(&db, d1, d2, &data).await.unwrap();
+    }
+    let rows: Vec<(chrono::NaiveDate, i64, Option<rust_decimal::Decimal>, String)> =
+        sqlx::query_as("SELECT date, views, ad_revenue, currency FROM analytics_ga_daily WHERE date <= $1 ORDER BY date")
+            .bind(d2)
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(rows.len(), 2, "re-run replaces the range");
+    assert_eq!((rows[0].1, rows[0].2, rows[0].3.as_str()), (30, None, "KRW"), "no ad rows -> NULL, not 0");
+    let pages: Vec<(String, String, i64)> =
+        sqlx::query_as("SELECT page_path, title, views FROM analytics_ga_page WHERE date = $1 ORDER BY page_path")
+            .bind(d1)
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(pages, vec![("/".into(), "홈".into(), 10), ("/projects/a/".into(), "A 계산기".into(), 21)]);
+    let gsc = |date: &str, key: &str, c: i64, i: i64, p: f64| (vec![date.to_string(), key.to_string()], c, i, p);
+    store_gsc(
+        &db,
+        d1,
+        d2,
+        vec![(vec!["2020-01-01".into()], 5, 100, 7.5)],
+        vec![gsc("2020-01-01", "대출 계산기", 3, 40, 4.0), gsc("2020-01-02", "대출 계산기", 1, 10, 9.0)],
+        vec![gsc("2020-01-01", "https://unluckystrike.com/projects/a/", 5, 100, 7.5)],
+    )
+    .await
+    .unwrap();
+    let (clicks, impressions): (i64, i64) =
+        sqlx::query_as("SELECT sum(clicks)::int8, sum(impressions)::int8 FROM analytics_gsc_query WHERE date <= $1")
+            .bind(d2)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!((clicks, impressions), (4, 50));
+
     let response = app
         .clone()
         .oneshot(

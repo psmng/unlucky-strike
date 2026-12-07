@@ -107,6 +107,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("admin:logout", "admin/logout/"),
     ("admin:password", "admin/password/"),
     ("admin:upload_image", "admin/upload-image/"),
+    ("admin:analytics", "admin/analytics/"),
     ("admin:list", "admin/<slug:resource>/"),
     ("admin:add", "admin/<slug:resource>/add/"),
     ("admin:change", "admin/<slug:resource>/<int:pk>/change/"),
