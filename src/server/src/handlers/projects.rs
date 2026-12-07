@@ -1,9 +1,8 @@
 use serde_json::json;
 
-use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, redirect, render};
+use crate::app::{AppError, HandlerResult, Req, Shared, redirect, render};
 use crate::catalog;
 use crate::handlers::{finance, home};
-use crate::sysinfo;
 
 /// Route name -> template for pages without server-side data.
 pub fn static_template(name: &str) -> Option<&'static str> {
@@ -61,7 +60,7 @@ pub async fn project_detail(app: &Shared, req: Req) -> HandlerResult {
         "open-webcam-test" => moved("webcam_test"),
         "exchange-rate" => moved("exchange_rate"),
         "etf" => finance::etf_list(app, req).await,
-        "system-monitoring" => system_monitoring(app, req).await,
+        "system-monitoring" => system_monitoring_moved(),
         _ => Err(AppError::NotFound),
     }
 }
@@ -75,37 +74,9 @@ pub async fn tools_category(app: &Shared, req: Req) -> HandlerResult {
     render(app, &req, "tools_category.html", json!({"category": category.view()})).await
 }
 
-pub async fn system_monitoring(app: &Shared, req: Req) -> HandlerResult {
-    let s = sysinfo::snapshot(&app.config.vmstat_log);
-    render(
-        app,
-        &req,
-        "system-monitoring.html",
-        json!({
-            "cpu_percent": sysinfo::round(s.cpu_percent, 1),
-            "memory_percent": sysinfo::round(s.memory_percent, 1),
-            "memory_used": sysinfo::round(s.memory_used_gb, 2),
-            "memory_total": sysinfo::round(s.memory_total_gb, 2),
-            "disk_percent": sysinfo::round(s.disk_percent, 1),
-            "disk_used": sysinfo::round(s.disk_used_gb, 2),
-            "disk_total": sysinfo::round(s.disk_total_gb, 2),
-            "net_sent": sysinfo::round(s.net_sent_mb, 2),
-            "net_recv": sysinfo::round(s.net_recv_mb, 2),
-            "uptime": s.uptime,
-        }),
-    )
-    .await
-}
-
-pub async fn system_monitoring_api(app: &Shared, _req: Req) -> HandlerResult {
-    let s = sysinfo::snapshot(&app.config.vmstat_log);
-    Ok(json_response(&json!({
-        "cpu_percent": sysinfo::round(s.cpu_percent, 2),
-        "memory_percent": sysinfo::round(s.memory_percent, 2),
-        "memory_used": sysinfo::round(s.memory_used_gb, 2),
-        "disk_percent": sysinfo::round(s.disk_percent, 2),
-        "disk_used": sysinfo::round(s.disk_used_gb, 2),
-        "net_sent": sysinfo::round(s.net_sent_mb, 2),
-        "net_recv": sysinfo::round(s.net_recv_mb, 2),
-    })))
+/// The old public server status page now lives in the admin
+/// (/admin/system/), so host details are no longer public. Visitors and
+/// search engines go to the Raspberry Pi project page instead.
+pub fn system_monitoring_moved() -> HandlerResult {
+    Ok(redirect("/projects/raspberry-pi-lab", true))
 }

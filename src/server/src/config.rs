@@ -36,7 +36,9 @@ pub struct Config {
     /// IndexNow key, served at /<key>.txt and sent by the IndexNow job.
     /// INDEXNOW_KEY, or derived from SECRET_KEY and SITE_URL when unset.
     pub indexnow_key: String,
-    pub vmstat_log: PathBuf,
+    /// Where the host's database dumps (src/backups, written by backup.sh)
+    /// are mounted read-only, for the admin server page.
+    pub backup_dir: PathBuf,
     /// AdSense ad unit (data-ad-slot) per placement, see [`AD_PLACEMENTS`].
     pub ad_slots: BTreeMap<String, String>,
 }
@@ -133,7 +135,7 @@ impl Config {
             google_service_account_json: var("GOOGLE_SERVICE_ACCOUNT_JSON"),
             search_console_site: var("SEARCH_CONSOLE_SITE"),
             indexnow_key,
-            vmstat_log: PathBuf::from(var_or("VMSTAT_LOG", "/JLOG/vmstat.log")),
+            backup_dir: PathBuf::from(var_or("BACKUP_DIR", "/srv/backups")),
             ad_slots: ad_slots_from(var),
         }
     }

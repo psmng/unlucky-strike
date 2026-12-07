@@ -31,7 +31,8 @@ services:
     command: ["serve"]
     volumes:
       - media_volume:/srv/media
-      - /JLOG:/JLOG:ro
+      # DB dumps from backup.sh, listed on /admin/system/.
+      - ./backups:/srv/backups:ro
     expose:
       - 8000
     restart: always

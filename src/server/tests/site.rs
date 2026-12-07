@@ -131,7 +131,6 @@ async fn site_end_to_end() {
         "/projects/",
         "/projects/finance/",
         "/projects/etf/",
-        "/projects/system-monitoring/",
         "/projects/lotto-number-generator/",
         "/projects/webcam-test/",
         "/projects/puzzle-arcade/2048/",
@@ -578,10 +577,14 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(body.contains("<html lang=\"ko\">"), "404 page renders");
 
+    // The public server status page moved to /admin/system/.
+    for path in ["/projects/system-monitoring/", "/projects/system-monitoring"] {
+        let (status, _, location) = get(&app, path).await;
+        assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/raspberry-pi-lab")), "{path}");
+    }
+    assert_eq!(get(&app, "/projects/api/system-monitoring/").await.0, StatusCode::NOT_FOUND);
+
     // API JSON.
-    let (status, body, _) = get(&app, "/projects/api/system-monitoring/").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.starts_with("{\"cpu_percent\": "));
     assert_eq!(get(&app, "/gallery/api/photos/").await.1, "[]");
 
     // Admin needs a login; POST without CSRF is refused.
@@ -591,6 +594,26 @@ async fn site_end_to_end() {
     // Analytics dashboard: login required; renders stored GA4 / Search Console data.
     let (status, _, location) = get(&app, "/admin/analytics/").await;
     assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some("/admin/login/?next=/admin/analytics/")));
+    for path in ["/admin/system/", "/admin/system/live/"] {
+        let (status, _, location) = get(&app, path).await;
+        assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some(format!("/admin/login/?next={path}").as_str())), "{path}");
+    }
+    // Server status: host samples and job outcomes as the scheduler writes them.
+    let seed = {
+        let mut config = Config::from_env();
+        config.database_url = std::env::var("TEST_DATABASE_URL").unwrap();
+        unluckystrike::connect(&config).await.unwrap()
+    };
+    for stmt in [
+        "INSERT INTO server_metric (taken_at, cpu_percent, load1, load5, load15, mem_used, mem_total, swap_used, swap_total, disk_used, disk_total, temp_c)
+         SELECT now() - make_interval(mins => n * 5), 20 + n % 30, 0.5, 0.6, 0.7, 1000000000, 4000000000, 0, 0, 10000000000, 30000000000, 48.5 + n % 10
+         FROM generate_series(0, 300) n",
+        "INSERT INTO scheduler_job_status (job, last_started_at, last_finished_at, last_success_at, ok, duration_ms, failures, message) VALUES
+           ('sync_exchange_rates', now() - interval '1 hour', now() - interval '59 minutes', now() - interval '59 minutes', true, 1234, 0, '완료'),
+           ('sync_disclosures', now() - interval '30 minutes', now() - interval '29 minutes', now() - interval '3 days', false, 800, 3, 'OpenDART request failed.')",
+    ] {
+        sqlx::query(stmt).execute(&seed).await.expect("seed server status");
+    }
     let admin = unluckystrike::auth::User {
         id: 1,
         username: "jo".into(),
@@ -606,7 +629,27 @@ async fn site_end_to_end() {
             vec!["방문·검색·광고 분석", "8,400", "대출 이자 계산기", "google / organic", "₩42,014", "PERMISSION_DENIED", "원리금균등 계산"],
         ),
         ("/admin/analytics/?days=7", vec!["2,100", "일별 페이지뷰"]),
-        ("/admin/", vec!["/admin/analytics/"]),
+        ("/admin/", vec!["/admin/analytics/", "/admin/system/"]),
+        (
+            "/admin/system/",
+            vec![
+                "서버 상태",
+                "확인이 필요한 항목",
+                "환율 (ECOS)",
+                "매일 03·10·16시",
+                "1.2초",
+                "실패 3회 연속",
+                "OpenDART request failed.",
+                "SoC 온도",
+                "평균",
+                "Grafana",
+                "큰 테이블",
+                "server_metric",
+                "admin-system.js",
+            ],
+        ),
+        ("/admin/system/?hours=168", vec!["aria-current=\"page\">7일", "<polyline class=\"sm-line\" points=\""]),
+        ("/admin/system/live/", vec!["\"time\": ", "\"cpu_total\": "]),
     ] {
         let response = app.clone().oneshot(Request::get(path).header(header::COOKIE, &cookie).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK, "{path}");

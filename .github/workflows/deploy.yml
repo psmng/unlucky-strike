@@ -38,7 +38,11 @@ jobs:
       # OpenSSL is vendored (native-tls, same TLS stack the Django app used).
       # Zig ships the atomics in compiler-rt, so an empty libatomic.a
       # satisfies OpenSSL's -latomic for armv7.
+      # BUILD_SHA / BUILD_PR are compiled in and shown on /admin/system/.
       - name: Cross-build
+        env:
+          BUILD_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          BUILD_PR: ${{ github.event.pull_request.number }}
         run: |
           mkdir -p /tmp/stub && ar rcs /tmp/stub/libatomic.a
           export RUSTFLAGS="-L /tmp/stub"

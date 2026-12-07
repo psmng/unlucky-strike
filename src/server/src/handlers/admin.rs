@@ -384,6 +384,8 @@ pub async fn route(app: &Shared, req: Req, name: &str) -> HandlerResult {
         "password" => password(app, req, user).await,
         "upload_image" => upload_image(app, req).await,
         "analytics" => crate::handlers::analytics::dashboard(app, req).await,
+        "system" => crate::handlers::system::page(app, req).await,
+        "system_live" => crate::handlers::system::live(app, req).await,
         "list" => list(app, req).await,
         "add" => edit(app, req, user, None).await,
         "change" => {

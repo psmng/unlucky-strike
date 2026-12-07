@@ -154,11 +154,10 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "developer",
         title: "개발 도구",
-        description: "정규식 테스트, 웹캠 확인, 서버 상태 모니터링처럼 개발과 점검에 쓰는 도구입니다.",
+        description: "정규식 테스트, 웹캠·마이크 확인처럼 개발과 점검에 쓰는 도구입니다.",
         tools: &[
             tool("regex_tester", "정규식 테스터", "정규표현식 매칭·치환 확인", "정규식 정규표현식 regex 테스트 매칭"),
             new(tool("webcam_test", "웹캠 테스트", "카메라·마이크 작동 확인", "웹캠 카메라 마이크 테스트 확인 캠 화상")),
-            tool("system_monitoring", "시스템 모니터링", "라즈베리파이 서버 상태", "시스템 모니터링 cpu 메모리 서버 라즈베리파이"),
         ],
     },
     ToolCategory {

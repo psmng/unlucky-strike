@@ -3,6 +3,7 @@
 {% block content %}
 <h1>관리</h1>
 <p class="adm-card"><a href="{{ url('admin:analytics') }}"><strong>방문·검색·광고 분석</strong></a> <span class="adm-help">GA4와 Search Console에서 매일 모은 페이지별 방문, 유입 경로, 검색어, 광고 수익</span></p>
+<p class="adm-card"><a href="{{ url('admin:system') }}"><strong>서버 상태</strong></a> <span class="adm-help">라즈베리파이 CPU·온도·메모리·디스크, 컨테이너와 DB, 데이터 수집 작업, 인증서, 백업</span></p>
 <div class="adm-grid">
   {% for group in groups %}
   <section class="adm-card">

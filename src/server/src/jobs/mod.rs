@@ -8,6 +8,7 @@ pub mod history;
 pub mod indexnow;
 pub mod macro_data;
 pub mod markets;
+pub mod monitor;
 pub mod rates;
 pub mod scheduler;
 

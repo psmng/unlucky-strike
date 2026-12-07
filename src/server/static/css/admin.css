@@ -88,3 +88,35 @@ button, .adm-primary, .adm-danger { display: inline-block; padding: 6px 14px; bo
 .an-two > section { min-width: 0; }
 .an-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 16px; }
 .table-scroll { overflow-x: auto; }
+/* /admin/system/ */
+.sm-clock { margin: 0; display: flex; align-items: center; gap: 8px; }
+.sm-pause { padding: 2px 8px; font-size: 12px; }
+.sm-summary { border-radius: 4px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid #b9e0c3; background: #e9f6ec; }
+.sm-summary.sm-warn { background: #fff7e0; border-color: #f0d68a; color: #222; }
+.sm-summary.sm-error { background: #fdecea; border-color: #f5c2c0; color: #222; }
+.sm-summary ul { margin: 6px 0 0; padding-left: 4px; list-style: none; }
+.sm-summary li { margin: 2px 0; }
+.sm-ok { color: #1a7f37; }
+.sm-warn { color: #9a6700; }
+.sm-error { color: #b42318; }
+.sm-unknown { color: #777; }
+.sm-summary.sm-ok, .sm-summary.sm-unknown { color: #222; }
+.sm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #1a7f37; vertical-align: 0; }
+.sm-dot.sm-warn { background: #d4a017; }
+.sm-dot.sm-error { background: #b42318; }
+.sm-dot.sm-unknown { background: #aaa; }
+.sm-tiles .an-value { font-size: 18px; }
+.sm-live svg { height: 80px; }
+.sm-line { fill: none; stroke: #257de0; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.sm-temp { stroke: #c2410c; }
+.sm-key::before { content: ""; display: inline-block; width: 12px; height: 2px; margin: 0 4px 3px 6px; background: #257de0; vertical-align: middle; }
+.sm-key-temp::before { background: #c2410c; }
+.sm-limit { stroke: #b42318; stroke-dasharray: 4 3; stroke-width: 1; }
+.sm-axis { fill: #999; }
+.sm-h { margin-top: 8px; }
+.sm-h .an-h { margin: 12px 0 8px; }
+.sm-table td, .sm-table th { font-size: 13px; }
+.sm-table th[scope="row"] { width: 80px; background: #efeeea; }
+.sm-table meter { width: 90px; vertical-align: middle; }
+.sm-msg { display: block; max-width: 420px; font-size: 12px; color: #8a1c1c; word-break: break-word; }
+.sm-jobs { min-width: 760px; }

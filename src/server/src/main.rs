@@ -78,7 +78,7 @@ async fn main() -> anyhow::Result<()> {
         | "sync-indexnow" => {
             let db = connect(&config).await?;
             let job = command.replace('-', "_");
-            jobs::scheduler::run_job(&job, &db, &jobs::http_client(), &config).await?;
+            jobs::monitor::run_recorded(&job, &db, &jobs::http_client(), &config).await?;
         }
         "backfill-analytics" => {
             let days = match args.get(1) {

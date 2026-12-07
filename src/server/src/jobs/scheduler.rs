@@ -5,6 +5,8 @@
 //! rate (interest rates and market indices too). GA4 / Search Console
 //! analytics for the admin dashboard run with the daily jobs, and new or
 //! changed sitemap URLs go to IndexNow at 19:00 UTC (04:00 KST). A failed job is retried every hour until it succeeds.
+//! Every run is recorded in `scheduler_job_status`, and the host is sampled
+//! every 5 minutes into `server_metric` (see `monitor.rs`, /admin/system/).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -52,7 +54,7 @@ const SCHEDULE: &[(u32, &[&str])] = &[
 ];
 
 /// Every job name in the schedule, once.
-fn all_jobs() -> Vec<&'static str> {
+pub fn all_jobs() -> Vec<&'static str> {
     let mut names: Vec<&'static str> = SCHEDULE.iter().flat_map(|(_, jobs)| jobs.iter().copied()).collect();
     names.sort_unstable();
     names.dedup();
@@ -67,6 +69,24 @@ pub fn next_run_after(now: DateTime<Utc>) -> DateTime<Utc> {
         .filter(|t| *t > now)
         .min()
         .expect("schedule is not empty")
+}
+
+/// UTC hours at which `job` is scheduled, in order.
+pub fn hours_of(job: &str) -> Vec<u32> {
+    SCHEDULE.iter().filter(|(_, jobs)| jobs.contains(&job)).map(|(h, _)| *h).collect()
+}
+
+/// Longest wait between two scheduled runs of `job`, in hours (24 for a
+/// daily job). A job whose last success is older than this (plus some
+/// slack) has missed a run.
+pub fn longest_gap_hours(job: &str) -> u32 {
+    let hours = hours_of(job);
+    if hours.is_empty() {
+        return 24;
+    }
+    let mut gaps: Vec<u32> = hours.windows(2).map(|w| w[1] - w[0]).collect();
+    gaps.push(24 - hours[hours.len() - 1] + hours[0]);
+    gaps.into_iter().max().unwrap_or(24)
 }
 
 fn jobs_at(hour: u32) -> &'static [&'static str] {
@@ -108,7 +128,7 @@ async fn run_with_retry(name: &'static str, db: sqlx::PgPool, http: reqwest::Cli
     };
     loop {
         println!("Running {name}.");
-        match run_job(name, &db, &http, &config).await {
+        match super::monitor::run_recorded(name, &db, &http, &config).await {
             Ok(()) => {
                 println!("{name} completed successfully.");
                 return;
@@ -123,6 +143,7 @@ async fn run_with_retry(name: &'static str, db: sqlx::PgPool, http: reqwest::Cli
 
 pub async fn run_forever(db: sqlx::PgPool, config: Config) -> anyhow::Result<()> {
     let http = super::http_client();
+    tokio::spawn(super::monitor::sample_forever(db.clone()));
     let locks: Vec<(&'static str, Arc<Mutex<()>>)> = all_jobs().into_iter().map(|n| (n, Arc::new(Mutex::new(())))).collect();
     loop {
         let now = Utc::now();
@@ -159,5 +180,9 @@ mod tests {
         assert_eq!(jobs_at(5), ["sync_disclosures"]);
         assert!(jobs_at(15).is_empty());
         assert_eq!(all_jobs().len(), 10);
+        assert_eq!(hours_of("sync_analytics"), [18]);
+        assert_eq!(longest_gap_hours("sync_analytics"), 24);
+        assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);
+        assert_eq!(longest_gap_hours("sync_disclosures"), 11);
     }
 }

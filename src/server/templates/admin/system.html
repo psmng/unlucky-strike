@@ -1,0 +1,170 @@
+{% extends "admin/base.html" %}
+{% block title %}서버 상태{% endblock title %}
+{% block content %}
+<div class="adm-head">
+  <h1>서버 상태 <small>{{ host.model }}</small></h1>
+  <p class="adm-help sm-clock">갱신 <span data-live="time">{{ live.time }}</span> <button type="button" class="sm-pause" aria-pressed="false">자동 갱신 멈춤</button></p>
+</div>
+
+<section class="sm-summary sm-{{ overall }}" aria-label="요약">
+  {% if problems %}
+  <strong>확인이 필요한 항목 {{ problems|length }}개</strong>
+  <ul>{% for c in problems %}<li><span class="sm-dot sm-{{ c.level }}" aria-hidden="true"></span>{{ c.name }}: {{ c.value }}{% if c.note %} <span class="adm-help">{{ c.note }}</span>{% endif %}</li>{% endfor %}</ul>
+  {% else %}
+  <strong>모든 항목 정상</strong> <span class="adm-help">온도, 전원, 부하, 메모리, 디스크, DB, Nginx, Grafana, 스케줄러, 수집 작업, 인증서, 백업</span>
+  {% endif %}
+</section>
+
+<section class="an-tiles sm-tiles" aria-label="실시간 상태">
+  <div class="an-tile"><span class="an-label">CPU 사용률</span><strong class="an-value sm-{{ cpu_level or 'unknown' }}" data-live="cpu">{{ cpu_now ~ '%' if cpu_now else '-' }}</strong><span class="an-sub adm-help" data-live="freq">{{ live.freq or '' }}</span></div>
+  <div class="an-tile"><span class="an-label">SoC 온도</span><strong class="an-value sm-{{ live.temp_level or 'unknown' }}" data-live="temp">{{ live.temp ~ '°C' if live.temp is not none else '-' }}</strong><span class="an-sub adm-help">80°C부터 스로틀링</span></div>
+  <div class="an-tile"><span class="an-label">부하 1·5·15분</span><strong class="an-value sm-{{ live.load_level or 'unknown' }}" data-live="load">{{ live.load or '-' }}</strong><span class="an-sub adm-help">코어 {{ host.cores }}개 · <span data-live="tasks">{{ live.tasks or '' }}</span></span></div>
+  <div class="an-tile"><span class="an-label">메모리</span><strong class="an-value sm-{{ live.mem_level or 'unknown' }}" data-live="mem_percent">{{ live.mem_percent ~ '%' if live.mem_percent is not none else '-' }}</strong><span class="an-sub adm-help"><span data-live="mem">{{ live.mem or '' }}</span> · 스왑 <span data-live="swap">{{ live.swap or '-' }}</span></span></div>
+  <div class="an-tile"><span class="an-label">가동 시간</span><strong class="an-value" data-live="uptime">{{ live.uptime or '-' }}</strong><span class="an-sub adm-help">부팅 {{ host.boot or '-' }}</span></div>
+</section>
+<figure class="an-chart sm-live">
+  <figcaption>최근 5분 <span class="adm-help">5초마다, 이 창을 연 동안만 · <span class="sm-key sm-key-cpu">CPU %</span> <span class="sm-key sm-key-temp">온도 °C</span></span></figcaption>
+  <svg viewBox="0 0 720 100" preserveAspectRatio="none" role="img" aria-label="최근 5분 CPU 사용률과 온도 선 그래프">
+    <line class="an-grid" x1="0" y1="50" x2="720" y2="50"></line>
+    <line class="an-base" x1="0" y1="100" x2="720" y2="100"></line>
+    <polyline class="sm-line sm-cpu" data-spark="cpu" points=""></polyline>
+    <polyline class="sm-line sm-temp" data-spark="temp" points=""></polyline>
+  </svg>
+</figure>
+
+<div class="adm-head sm-h">
+  <h2 class="an-h">추이 <small class="adm-help">스케줄러가 5분마다 기록, 14일 보관 · {{ history.samples }}개 구간</small></h2>
+  <nav class="an-periods" aria-label="기간">
+    {% for p in periods %}<a href="?hours={{ p.hours }}"{% if p.hours == hours %} aria-current="page"{% endif %}>{{ p.label }}</a>{% endfor %}
+  </nav>
+</div>
+{% if not history.samples %}
+<p class="adm-card">아직 기록이 없습니다. 이 버전을 배포하면 scheduler 컨테이너가 5분마다 CPU, 부하, 메모리, 디스크, 온도를 기록합니다.</p>
+{% endif %}
+<div class="an-charts">
+  {% for c in history.charts %}
+  <figure class="an-chart">
+    <figcaption>{{ c.label }} <span class="adm-help">평균 {{ c.avg }} · 최고 {{ c.max }}{% if c.limit %} · 기준선 {{ c.limit }}{% endif %}</span></figcaption>
+    <svg viewBox="0 0 720 160" role="img" aria-label="{{ c.label }} 추이 선 그래프, 평균 {{ c.avg }}, 최고 {{ c.max }}">
+      <line class="an-grid" x1="0" y1="0" x2="720" y2="0"></line>
+      <line class="an-base" x1="0" y1="140" x2="720" y2="140"></line>
+      {% if c.limit_y %}<line class="sm-limit" x1="0" y1="{{ c.limit_y }}" x2="720" y2="{{ c.limit_y }}"></line>{% endif %}
+      {% for points in c.lines %}<polyline class="sm-line" points="{{ points }}"></polyline>{% endfor %}
+      <text x="0" y="156">{{ history.start }}</text>
+      <text x="360" y="156" text-anchor="middle">{{ history.mid }}</text>
+      <text x="720" y="156" text-anchor="end">{{ history.end }}</text>
+      <text class="sm-axis" x="716" y="12" text-anchor="end">{{ c.hi }}</text>
+    </svg>
+  </figure>
+  {% endfor %}
+</div>
+
+<div class="an-two">
+<section aria-label="서비스">
+  <h2 class="an-h">서비스</h2>
+  <div class="table-scroll">
+  <table class="adm-table sm-table">
+    <thead><tr><th scope="col">서비스</th><th scope="col">상태</th><th scope="col">내용</th></tr></thead>
+    <tbody>
+      <tr><td>웹 (Rust)</td><td><span class="sm-dot sm-ok" aria-hidden="true"></span>실행 중 {{ web.running or '' }}</td>
+        <td>메모리 {{ web.rss }}, 스레드 {{ web.threads }}{% if web.net %}<br><span class="adm-help">컨테이너 네트워크 {{ web.net }}</span>{% endif %}
+          <br><span class="adm-help">배포 {% if web.commit %}<a href="{{ web.commit.url }}" target="_blank" rel="noopener">{{ web.commit.short }}</a>{% else %}로컬 빌드{% endif %}{% if web.pr %} · <a href="{{ web.pr.url }}" target="_blank" rel="noopener">PR #{{ web.pr.number }}</a>{% endif %}</span></td></tr>
+      <tr><td>PostgreSQL</td>
+        {% if db %}<td><span class="sm-dot sm-ok" aria-hidden="true"></span>응답 {{ db.ping }}ms</td>
+        <td>버전 {{ db.version }}, 크기 {{ db.size }}, 연결 {{ db.connections }}/{{ db.max_connections }}<br><span class="adm-help">가동 {{ db.uptime }} · 캐시 적중 {{ db.hit_rate }}{% if db.migration %} · 마이그레이션 {{ db.migration }}{% endif %}</span></td>
+        {% else %}<td><span class="sm-dot sm-error" aria-hidden="true"></span>오류</td><td>{{ db_error }}</td>{% endif %}</tr>
+      <tr><td>스케줄러</td>
+        <td><span class="sm-dot sm-{{ scheduler.level }}" aria-hidden="true"></span>{{ scheduler.value }}</td><td class="adm-help">{{ scheduler.note }}</td></tr>
+      <tr><td>Nginx</td>
+        {% if nginx %}<td><span class="sm-dot sm-ok" aria-hidden="true"></span>응답 {{ nginx }}ms</td><td class="adm-help">80/443 포트, /static/ /media/ 직접 서빙</td>
+        {% else %}<td><span class="sm-dot sm-error" aria-hidden="true"></span>연결 실패</td><td>{{ nginx_error }}</td>{% endif %}</tr>
+      <tr><td>Grafana</td>
+        {% if grafana %}<td><span class="sm-dot sm-ok" aria-hidden="true"></span>응답 {{ grafana }}ms</td><td><a href="/grafana/" target="_blank" rel="noopener">Grafana 열기</a></td>
+        {% else %}<td><span class="sm-dot sm-error" aria-hidden="true"></span>연결 실패</td><td>{{ grafana_error }}</td>{% endif %}</tr>
+      <tr><td>HTTPS 인증서</td>
+        {% if tls %}<td><span class="sm-dot sm-{% if tls.days < 14 %}error{% elif tls.days < 30 %}warn{% else %}ok{% endif %}" aria-hidden="true"></span>{{ tls.days }}일 남음</td><td>{{ tls.date }} 만료 <span class="adm-help">certbot이 30일 전부터 자동 갱신</span></td>
+        {% else %}<td><span class="sm-dot sm-unknown" aria-hidden="true"></span>확인 못함</td><td>{{ tls_error }}</td>{% endif %}</tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section aria-label="디스크와 하드웨어">
+  <h2 class="an-h">디스크</h2>
+  <div class="table-scroll">
+  <table class="adm-table sm-table">
+    <thead><tr><th scope="col">용도</th><th scope="col">사용</th><th scope="col">남은 공간</th></tr></thead>
+    <tbody>
+      {% for d in disks %}
+      <tr><td>{{ d.label }}<br><span class="adm-help">{{ d.path }}</span></td>
+        <td><meter min="0" max="100" low="80" high="90" optimum="0" value="{{ d.percent }}">{{ d.percent }}%</meter> <span class="sm-{{ d.level }}">{{ d.percent }}%</span><br><span class="adm-help">{{ d.used }} / {{ d.total }}</span></td>
+        <td>{{ d.available }}</td></tr>
+      {% else %}<tr><td colspan="3" class="adm-help">읽을 수 없음</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <h2 class="an-h">하드웨어</h2>
+  <table class="adm-table sm-table">
+    <tbody>
+      <tr><th scope="row">모델</th><td>{{ host.model }}</td></tr>
+      <tr><th scope="row">CPU</th><td>{{ host.cores }}코어 · {{ host.arch }}{% if live.freq %} · <span data-live="freq">{{ live.freq }}</span>{% endif %}</td></tr>
+      <tr><th scope="row">커널</th><td>{{ host.kernel or '-' }}</td></tr>
+      <tr><th scope="row">전원</th><td>{% if power %}<span class="sm-dot sm-{{ power.level }}" aria-hidden="true"></span>{{ power.value }}{% else %}<span class="adm-help">저전압 센서 없음</span>{% endif %}</td></tr>
+    </tbody>
+  </table>
+</section>
+</div>
+
+<h2 class="an-h">데이터 수집 작업 <small class="adm-help">scheduler 컨테이너, 실패하면 1시간마다 다시 시도 · 시각은 KST</small></h2>
+<div class="table-scroll">
+<table class="adm-table sm-table sm-jobs">
+  <thead><tr><th scope="col">작업</th><th scope="col">주기</th><th scope="col">상태</th><th scope="col">마지막 실행</th><th scope="col">걸린 시간</th><th scope="col">마지막 성공</th></tr></thead>
+  <tbody>
+    {% for j in jobs %}
+    <tr>
+      <td>{{ j.label }}<br><code class="adm-help">{{ j.name }}</code></td>
+      <td>{{ j.schedule }}</td>
+      <td><span class="sm-dot sm-{{ j.level }}" aria-hidden="true"></span>{{ j.status }}{% if j.message %}<br><span class="sm-msg">{{ j.message }}</span>{% endif %}{% if j.note %}<br><span class="adm-help">{{ j.note }}</span>{% endif %}</td>
+      <td>{{ j.started or '-' }}</td>
+      <td>{{ j.duration or '-' }}</td>
+      <td>{{ j.success or '-' }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="adm-help">수동 실행: 서버의 <code>src</code>에서 <code>docker-compose run --rm scheduler sync-exchange-rates</code>처럼 작업 이름의 _를 -로 바꿔 실행합니다. 수동 실행도 이 표에 기록됩니다.</p>
+
+<div class="an-two">
+<section aria-label="DB 백업">
+  <h2 class="an-h">DB 백업 <small class="adm-help">배포 때 backup.sh가 pg_dump, 최근 14개 보관</small></h2>
+  {% if backups %}
+  <p>{{ backups.count }}개, 합계 {{ backups.total }}</p>
+  <div class="table-scroll">
+  <table class="adm-table sm-table">
+    <thead><tr><th scope="col">파일</th><th scope="col">크기</th><th scope="col">만든 때</th></tr></thead>
+    <tbody>{% for b in backups.recent %}<tr><td><code>{{ b.name }}</code></td><td>{{ b.size }}</td><td>{{ b.when }}</td></tr>{% else %}<tr><td colspan="3" class="adm-help">백업 파일 없음</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="adm-help">백업이 같은 SD 카드에 있어 카드가 고장 나면 함께 잃습니다. 가끔 다른 곳으로 복사해 두세요.</p>
+  {% else %}
+  <p class="adm-card">백업 폴더({{ backup_dir }})가 웹 컨테이너에 연결되어 있지 않습니다. docker-compose.yml의 web 볼륨에 <code>./backups:/srv/backups:ro</code>가 있어야 합니다.</p>
+  {% endif %}
+</section>
+
+<section aria-label="DB 테이블">
+  <h2 class="an-h">큰 테이블 <small class="adm-help">인덱스 포함 크기, 행 수는 추정</small></h2>
+  {% if db %}
+  <div class="table-scroll">
+  <table class="adm-table an-num">
+    <thead><tr><th scope="col">테이블</th><th scope="col">행</th><th scope="col">크기</th></tr></thead>
+    <tbody>{% for t in db.tables %}<tr><td><code>{{ t.name }}</code></td><td>{{ t.rows }}</td><td>{{ t.size }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}<p class="adm-error">{{ db_error }}</p>{% endif %}
+</section>
+</div>
+
+<p class="adm-help">CPU, 부하, 메모리, 온도, 가동 시간은 라즈베리파이 전체 값입니다(컨테이너가 호스트 커널을 함께 씀). 네트워크 송수신은 웹 컨테이너 것만 보입니다. 이 화면은 관리자만 볼 수 있습니다.</p>
+<script src="{{ static('js/admin-system.js') }}?v=20261207" defer></script>
+{% endblock content %}
