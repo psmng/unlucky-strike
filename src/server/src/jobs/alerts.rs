@@ -1,5 +1,5 @@
 //! Discord alerts for server problems. The scheduler checks the host every
-//! 5 minutes after its sample (temperature, power, memory, swap, disk, load,
+//! 5 minutes after its sample (temperature, memory, swap, disk, load,
 //! failing jobs, web and nginx reachability, HTTPS certificate); the web
 //! process watches the scheduler's samples so a stopped scheduler is also
 //! reported. Each problem is posted once when it starts, again every
@@ -240,9 +240,7 @@ pub async fn scheduler_outcomes(
             format!("코어당 5분 부하 {v:.2} (코어 {cores:.0}개, 기준 {:.1})", LOAD.0)
         });
     }
-    if let Some(low) = sysinfo::undervoltage() {
-        out.push(("power".into(), if low { finding("전원 저전압", "어댑터·케이블 전류 부족, SD 카드 손상 위험".into()) } else { None }));
-    }
+    // Under-voltage is shown on /admin/system/ only, not alerted (Jo's choice).
 
     let jobs: Vec<(String, Option<bool>, i32, String)> =
         sqlx::query_as("SELECT job, ok, failures, message FROM scheduler_job_status").fetch_all(db).await?;
