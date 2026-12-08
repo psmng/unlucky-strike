@@ -159,7 +159,7 @@
 
 <div class="an-two">
 <section aria-label="DB 백업">
-  <h2 class="an-h">DB 백업 <small class="adm-help">배포 때 backup.sh가 pg_dump, 최근 14개 보관</small></h2>
+  <h2 class="an-h">DB 백업 <small class="adm-help">매일 04:30 daily-* (14일 보관), 배포 때 db-* (최근 14개)</small></h2>
   {% if backups %}
   <p>{{ backups.count }}개, 합계 {{ backups.total }}</p>
   <div class="table-scroll">
@@ -168,7 +168,7 @@
     <tbody>{% for b in backups.recent %}<tr><td><code>{{ b.name }}</code></td><td>{{ b.size }}</td><td>{{ b.when }}</td></tr>{% else %}<tr><td colspan="3" class="adm-help">백업 파일 없음</td></tr>{% endfor %}</tbody>
   </table>
   </div>
-  <p class="adm-help">백업이 같은 SD 카드에 있어 카드가 고장 나면 함께 잃습니다. 가끔 다른 곳으로 복사해 두세요.</p>
+  <p class="adm-help">이 파일들은 SD 카드에 있습니다. 카드 고장에 대비해 Mac이 매일 daily-* 파일을 받아 갑니다(docs/backup.md).</p>
   {% else %}
   <p class="adm-empty">백업 폴더({{ backup_dir }})가 웹 컨테이너에 연결되어 있지 않습니다. docker-compose.yml의 web 볼륨에 <code>./backups:/srv/backups:ro</code>가 있어야 합니다.</p>
   {% endif %}
