@@ -256,7 +256,10 @@ async fn database(app: &Shared) -> anyhow::Result<Json> {
     .fetch_one(&app.db)
     .await?;
     let tables: Vec<(String, i64, i64)> = sqlx::query_as(
-        "SELECT relname::text, n_live_tup, pg_total_relation_size(relid) FROM pg_stat_user_tables ORDER BY 3 DESC, 1 LIMIT 12",
+        // n_live_tup is reset when PostgreSQL recovers from a crash (power
+        // loss), so fall back to the planner's estimate in pg_class.
+        "SELECT s.relname::text, GREATEST(s.n_live_tup, c.reltuples::int8, 0), pg_total_relation_size(s.relid)
+         FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid ORDER BY 3 DESC, 1 LIMIT 12",
     )
     .fetch_all(&app.db)
     .await?;
