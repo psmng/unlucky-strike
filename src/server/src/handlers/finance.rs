@@ -19,10 +19,15 @@ pub struct Observation {
 
 /// Every macro metric with its latest stored observation (or none).
 pub async fn macro_metrics_with_latest(db: &PgPool) -> anyhow::Result<Vec<serde_json::Value>> {
+    // One index lookup per metric (unique index on metric, observed_on)
+    // instead of sorting the whole table: this runs on every home page view.
     let rows: Vec<(String, NaiveDate, Decimal, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT DISTINCT ON (metric) metric, observed_on, value, fetched_at
-         FROM projects_macroobservation ORDER BY metric, observed_on DESC",
+        "SELECT m.metric, o.observed_on, o.value, o.fetched_at
+         FROM unnest($1::text[]) AS m(metric)
+         CROSS JOIN LATERAL (SELECT observed_on, value, fetched_at FROM projects_macroobservation
+                             WHERE metric = m.metric ORDER BY observed_on DESC LIMIT 1) o",
     )
+    .bind(MACRO_METRICS.iter().map(|m| m.code.to_string()).collect::<Vec<_>>())
     .fetch_all(db)
     .await?;
     Ok(MACRO_METRICS
@@ -45,10 +50,11 @@ pub async fn macro_metrics_with_latest(db: &PgPool) -> anyhow::Result<Vec<serde_
 /// their latest observation and the change from the one before.
 async fn macro_with_change(db: &PgPool) -> anyhow::Result<Vec<serde_json::Value>> {
     let rows: Vec<(String, NaiveDate, Decimal, i64)> = sqlx::query_as(
-        "SELECT metric, observed_on, value, rn FROM (
-           SELECT metric, observed_on, value, row_number() OVER (PARTITION BY metric ORDER BY observed_on DESC) AS rn
-           FROM projects_macroobservation WHERE metric = ANY($1)) t
-         WHERE rn <= 2",
+        "SELECT m.metric, o.observed_on, o.value, o.rn
+         FROM unnest($1::text[]) AS m(metric)
+         CROSS JOIN LATERAL (SELECT observed_on, value, row_number() OVER (ORDER BY observed_on DESC) AS rn
+                             FROM (SELECT observed_on, value FROM projects_macroobservation
+                                   WHERE metric = m.metric ORDER BY observed_on DESC LIMIT 2) last2) o",
     )
     .bind(MACRO_METRICS.iter().map(|m| m.code.to_string()).collect::<Vec<_>>())
     .fetch_all(db)
