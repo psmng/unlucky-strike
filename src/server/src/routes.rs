@@ -6,7 +6,8 @@
 //! and bare `<x>` (= str). Matching runs on the percent-decoded path, as in
 //! Django, and `reverse` percent-encodes arguments like `django.urls.reverse`.
 
-use std::sync::LazyLock;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use regex::Regex;
@@ -228,14 +229,38 @@ pub fn encode_path(s: &str) -> String {
     utf8_percent_encode(s, REVERSE_ENCODE).to_string()
 }
 
-/// Build the URL path for a route name, like Django's reverse().
+/// `<converter:name>` placeholders in a route pattern.
+static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<(?:\w+:)?\w+>").unwrap());
+
+/// Results of [`reverse`] by (name, args). The route table is fixed, so a
+/// result never changes. Every page asks for dozens of URLs (menu, catalog,
+/// footer) and building one costs a full `resolve`, which on the Raspberry Pi
+/// added up to most of the page time. Capped so URLs built from arbitrary
+/// arguments cannot grow it without bound.
+static REVERSE_CACHE: LazyLock<Mutex<HashMap<(String, Vec<String>), Option<String>>>> = LazyLock::new(Default::default);
+const REVERSE_CACHE_MAX: usize = 4096;
+
+/// Django's `reverse()`: the URL for a route name and its positional
+/// arguments, or None when they do not match the pattern.
 pub fn reverse(name: &str, args: &[String]) -> Option<String> {
+    let key = (name.to_string(), args.to_vec());
+    if let Some(hit) = REVERSE_CACHE.lock().unwrap().get(&key) {
+        return hit.clone();
+    }
+    let url = reverse_uncached(name, args);
+    let mut cache = REVERSE_CACHE.lock().unwrap();
+    if cache.len() < REVERSE_CACHE_MAX {
+        cache.insert(key, url.clone());
+    }
+    url
+}
+
+fn reverse_uncached(name: &str, args: &[String]) -> Option<String> {
     let (_, pattern) = ROUTES.iter().find(|(n, _)| *n == name)?;
-    let token = Regex::new(r"<(?:\w+:)?\w+>").unwrap();
     let mut out = String::from("/");
     let mut last = 0;
     let mut i = 0;
-    for m in token.find_iter(pattern) {
+    for m in TOKEN.find_iter(pattern) {
         out.push_str(&pattern[last..m.start()]);
         out.push_str(&encode_path(args.get(i)?));
         i += 1;
