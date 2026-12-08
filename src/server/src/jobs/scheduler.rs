@@ -17,6 +17,7 @@ use tokio::sync::Mutex;
 use crate::config::Config;
 
 const RETRY_DELAY: Duration = Duration::from_secs(60 * 60);
+const CATCH_UP_DELAY: Duration = Duration::from_secs(2 * 60);
 
 /// UTC hours the scheduler wakes at, and the jobs it runs then. Disclosures
 /// run hourly from 07:00 to 20:00 KST (22:00-11:00 UTC).
@@ -89,6 +90,33 @@ pub fn longest_gap_hours(job: &str) -> u32 {
     gaps.into_iter().max().unwrap_or(24)
 }
 
+/// The latest scheduled run of `job` at or before `now`.
+pub fn last_due(job: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    let day = now.date_naive();
+    hours_of(job)
+        .into_iter()
+        .flat_map(|h| [0, 1].map(|d| (day - chrono::Duration::days(d)).and_hms_opt(h, 0, 0).unwrap().and_utc()))
+        .filter(|t| *t <= now)
+        .max()
+}
+
+/// Jobs whose last scheduled run has not succeeded since it was due, e.g.
+/// because a deploy or reboot restarted the scheduler while the run (or its
+/// hourly retries) was in progress. Jobs that never ran are left alone.
+pub fn missed(now: DateTime<Utc>, last_success: &[(String, Option<DateTime<Utc>>)]) -> Vec<&'static str> {
+    all_jobs()
+        .into_iter()
+        .filter(|job| {
+            let Some((_, success)) = last_success.iter().find(|(name, _)| name == job) else { return false };
+            match (last_due(job, now), success) {
+                (Some(due), Some(at)) => *at < due,
+                (Some(_), None) => true,
+                (None, _) => false,
+            }
+        })
+        .collect()
+}
+
 fn jobs_at(hour: u32) -> &'static [&'static str] {
     SCHEDULE.iter().find(|(h, _)| *h == hour).map(|(_, jobs)| *jobs).unwrap_or(&[])
 }
@@ -145,6 +173,22 @@ pub async fn run_forever(db: sqlx::PgPool, config: Config) -> anyhow::Result<()>
     let http = super::http_client();
     tokio::spawn(super::monitor::sample_forever(db.clone(), config.clone()));
     let locks: Vec<(&'static str, Arc<Mutex<()>>)> = all_jobs().into_iter().map(|n| (n, Arc::new(Mutex::new(())))).collect();
+    // Catch up on runs missed while the scheduler was down, after a short
+    // pause so a deploy can finish restarting the other containers.
+    {
+        let (db, http, config, locks) = (db.clone(), http.clone(), config.clone(), locks.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(CATCH_UP_DELAY).await;
+            let rows: Vec<(String, Option<DateTime<Utc>>)> =
+                sqlx::query_as("SELECT job, last_success_at FROM scheduler_job_status").fetch_all(&db).await.unwrap_or_default();
+            for name in missed(Utc::now(), &rows) {
+                println!("Catching up on {name} (missed while the scheduler was down).");
+                if let Some((_, lock)) = locks.iter().find(|(n, _)| *n == name) {
+                    tokio::spawn(run_with_retry(name, db.clone(), http.clone(), config.clone(), lock.clone()));
+                }
+            }
+        });
+    }
     loop {
         let now = Utc::now();
         let next = next_run_after(now);
@@ -184,5 +228,22 @@ mod tests {
         assert_eq!(longest_gap_hours("sync_analytics"), 24);
         assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);
         assert_eq!(longest_gap_hours("sync_disclosures"), 11);
+    }
+
+    #[test]
+    fn finds_missed_runs() {
+        let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+        assert_eq!(last_due("sync_analytics", t("2026-12-07T17:59:00Z")), Some(t("2026-12-06T18:00:00Z")));
+        assert_eq!(last_due("sync_analytics", t("2026-12-07T18:00:00Z")), Some(t("2026-12-07T18:00:00Z")));
+        assert_eq!(last_due("sync_exchange_rates", t("2026-12-07T05:00:00Z")), Some(t("2026-12-07T01:00:00Z")));
+        let now = t("2026-12-07T18:20:00Z");
+        let rows = vec![
+            // Restarted during the 18:00 run: last success was yesterday.
+            ("sync_analytics".to_string(), Some(t("2026-12-06T18:00:08Z"))),
+            ("sync_indexnow".to_string(), Some(t("2026-12-06T19:00:10Z"))),
+            ("sync_disclosures".to_string(), Some(t("2026-12-07T11:00:01Z"))),
+            ("sync_history_data".to_string(), None),
+        ];
+        assert_eq!(missed(now, &rows), ["sync_analytics", "sync_history_data"]);
     }
 }

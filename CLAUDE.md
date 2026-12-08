@@ -10,7 +10,7 @@ Unlucky Strike(https://unluckystrike.com)는 블로그, 갤러리, 그리고 무
 - Rust(edition 2024) 단일 바이너리 `unluckystrike`: axum 0.8, minijinja(Jinja/Django 호환 템플릿), sqlx(PostgreSQL),
   reqwest(native-tls, OpenSSL 내장), tokio
 - 운영: 라즈베리파이(ARM32v7). GitHub Actions가 `armv7-unknown-linux-musleabihf`로 크로스 빌드해 서버에 복사.
-  Docker Compose(web, scheduler, db, nginx, certbot). Nginx가 `/static/`, `/media/`를 직접 서빙
+  Docker Compose(web, scheduler, db, nginx, certbot, backup: 매일 04:30 KST pg_dump, `docs/backup.md`). Nginx가 `/static/`, `/media/`를 직접 서빙
 - DB: PostgreSQL 19. 테이블 이름과 스키마는 Django 시절과 같음(`auth_user`, `blog_post`, `projects_etf` ...)
 - 프론트: 서버 템플릿 + 페이지별 바닐라 JS(IIFE, `"use strict"`) + 페이지별 CSS. 번들러, npm, 프레임워크 없음
 - 관리자: `/admin/` (자체 구현, Django 계정/비밀번호 해시 그대로 사용), 본문 편집기 TinyMCE(`static/vendor/tinymce`, 로컬 서빙)

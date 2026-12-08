@@ -92,14 +92,16 @@ struct Backup {
     modified: DateTime<Utc>,
 }
 
-/// `db-*.sql.gz` dumps in `dir`, newest first; None when the folder is not mounted.
+/// Database dumps in `dir`, newest first: `daily-*.sql.gz` (backup service,
+/// every day) and `db-*.sql.gz` (backup.sh, every deploy). None when the
+/// folder is not mounted.
 fn backups(dir: &Path) -> Option<Vec<Backup>> {
     let mut out: Vec<Backup> = std::fs::read_dir(dir)
         .ok()?
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
-            if !(name.starts_with("db-") && name.ends_with(".sql.gz")) {
+            if !((name.starts_with("db-") || name.starts_with("daily-")) && name.ends_with(".sql.gz")) {
                 return None;
             }
             let meta = e.metadata().ok()?;
@@ -256,7 +258,10 @@ async fn database(app: &Shared) -> anyhow::Result<Json> {
     .fetch_one(&app.db)
     .await?;
     let tables: Vec<(String, i64, i64)> = sqlx::query_as(
-        "SELECT relname::text, n_live_tup, pg_total_relation_size(relid) FROM pg_stat_user_tables ORDER BY 3 DESC, 1 LIMIT 12",
+        // n_live_tup is reset when PostgreSQL recovers from a crash (power
+        // loss), so fall back to the planner's estimate in pg_class.
+        "SELECT s.relname::text, GREATEST(s.n_live_tup, c.reltuples::int8, 0), pg_total_relation_size(s.relid)
+         FROM pg_stat_user_tables s JOIN pg_class c ON c.oid = s.relid ORDER BY 3 DESC, 1 LIMIT 12",
     )
     .fetch_all(&app.db)
     .await?;
@@ -460,18 +465,18 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
         Some(list) => match list.first() {
             None => check("DB 백업", "warn", "백업 파일 없음".into(), ""),
             Some(b) => {
-                let days = (Utc::now() - b.modified).num_days();
+                let hours = (Utc::now() - b.modified).num_hours();
                 check(
                     "DB 백업",
-                    if days > 14 {
+                    if hours > 7 * 24 {
                         "error"
-                    } else if days > 7 {
+                    } else if hours > 2 * 24 {
                         "warn"
                     } else {
                         "ok"
                     },
                     format!("마지막 {}", ago(&b.modified)),
-                    "백업은 배포할 때만 만들어집니다.",
+                    "backup 컨테이너가 매일 04:30에 만듭니다. 이틀 넘게 새 파일이 없으면 서버의 src에서 docker-compose logs backup을 확인하세요.",
                 )
             }
         },

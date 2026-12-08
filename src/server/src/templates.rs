@@ -17,6 +17,10 @@ use crate::util::{self, KST};
 pub fn build_env(config: &Config) -> Environment<'static> {
     let mut env = Environment::new();
     env.set_loader(minijinja::path_loader(config.template_dir.clone()));
+    // Templates are baked into the production image, so checking every file's
+    // mtime on each lookup (minijinja's default) is wasted work there. Local
+    // development (DEBUG, templates mounted) still picks up edits.
+    env.set_auto_reload(config.debug);
     env.set_syntax(minijinja::syntax::SyntaxConfig::builder().keep_trailing_newline(true).build().expect("syntax"));
     env.set_auto_escape_callback(|name| if name.ends_with(".html") { AutoEscape::Html } else { AutoEscape::None });
     env.set_formatter(django_formatter);

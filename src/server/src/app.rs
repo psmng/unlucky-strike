@@ -4,7 +4,7 @@
 
 use minijinja::value::Serde;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use axum::body::Body;
 use axum::extract::{FromRequest, Multipart, State};
@@ -142,6 +142,13 @@ fn reverse_or_root(name: &str) -> String {
     crate::routes::reverse(name, &[]).unwrap_or_else(|| "/".into())
 }
 
+/// The tool menu (every category with its tools) as a template value. The
+/// catalog is fixed at build time, so it is converted once, not per request.
+static TOOL_CATEGORIES: LazyLock<Value> = LazyLock::new(|| {
+    let categories: Vec<catalog::CategoryView> = catalog::CATEGORIES.iter().map(|c| c.view()).collect();
+    Value::from(Serde(&categories))
+});
+
 /// Context shared by every page (Django context processors).
 async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
     let mut ctx = BTreeMap::new();
@@ -165,8 +172,7 @@ async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
         }))),
     );
 
-    let categories: Vec<catalog::CategoryView> = catalog::CATEGORIES.iter().map(|c| c.view()).collect();
-    ctx.insert("tool_categories".into(), Value::from(Serde(&categories)));
+    ctx.insert("tool_categories".into(), TOOL_CATEGORIES.clone());
     let found = catalog::find_tool(req.route.url_name(), &req.route.args);
     let mut current_category = found.map(|(_, c)| c);
     if current_category.is_none() && req.route.name == "tools_category" {

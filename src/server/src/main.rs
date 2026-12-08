@@ -66,7 +66,12 @@ async fn main() -> anyhow::Result<()> {
         }
         "scheduler" => {
             let db = connect(&config).await?;
-            jobs::scheduler::run_forever(db, config).await?;
+            // Stop at once on SIGTERM; a job cut off here is picked up again
+            // by the catch-up run after the restart.
+            tokio::select! {
+                result = jobs::scheduler::run_forever(db, config) => result?,
+                _ = shutdown() => {}
+            }
         }
         "sync-finance-calendar"
         | "sync-macro-data"
@@ -146,6 +151,27 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Resolves on Ctrl-C or SIGTERM. `docker stop` (and so every deploy) sends
+/// SIGTERM; as PID 1 the process would otherwise ignore it and be killed
+/// after 10 seconds with requests still in flight.
 async fn shutdown() {
-    let _ = tokio::signal::ctrl_c().await;
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = term => {},
+    }
+    tracing::info!("shutting down");
 }

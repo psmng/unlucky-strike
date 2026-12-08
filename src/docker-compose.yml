@@ -13,6 +13,12 @@ services:
       - 443:443
     depends_on:
       - web
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   certbot:
     build: ./certbot
@@ -22,6 +28,12 @@ services:
     volumes:
       - ./data/certbot/conf:/etc/letsencrypt
       - /var/run/docker.sock:/var/run/docker.sock
+    restart: always
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   # Rust web server (src/server). The image only holds the prebuilt binary
   # and templates; see server/Dockerfile and .github/workflows/deploy.yml.
@@ -40,6 +52,11 @@ services:
       - ./unluckystrike/.env.prod
     depends_on:
       - db
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   # Daily OpenDART/ECOS/FRED sync at 18:00 UTC (03:00 KST), same binary.
   scheduler:
@@ -51,6 +68,11 @@ services:
     depends_on:
       - db
       - web
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   db:
     image: postgres:19
@@ -58,6 +80,33 @@ services:
       - postgres_data_v19_migration:/var/lib/postgresql
     env_file:
       - ./unluckystrike/.env.prod.db
+    restart: always
+    # Time for a clean shutdown (checkpoint) instead of crash recovery.
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Daily pg_dump at 04:30 KST into src/backups (daily-*.sql.gz, 14 days),
+  # see sh/daily-backup.sh. Same image as db, so pg_dump matches the server.
+  backup:
+    image: postgres:19
+    entrypoint: ["bash", "/scripts/daily-backup.sh"]
+    volumes:
+      - ./backups:/backups
+      - ./sh/daily-backup.sh:/scripts/daily-backup.sh:ro
+    env_file:
+      - ./unluckystrike/.env.prod.db
+    restart: always
+    depends_on:
+      - db
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 volumes:
   postgres_data_v19_migration:
   static_volume:
