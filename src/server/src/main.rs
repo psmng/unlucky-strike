@@ -22,7 +22,8 @@ commands:
   backfill-analytics [days] fetch GA4 and Search Console data for the last N days (default 90, max 480)
   create-user <username>    create an admin user (password from stdin)
   set-password <username>   change a user's password (password from stdin)
-  check-templates           load every template (used in tests/CI)";
+  check-templates           load every template (used in tests/CI)
+  strip-photo-location      remove GPS location from photos already under MEDIA_DIR";
 
 fn read_password() -> anyhow::Result<String> {
     if let Ok(p) = std::env::var("NEW_PASSWORD") {
@@ -103,6 +104,10 @@ async fn main() -> anyhow::Result<()> {
             let db = connect(&config).await?;
             jobs::analytics::sync(&db, &config, days).await?;
         }
+        "strip-photo-location" => {
+            let (checked, cleaned) = strip_media_location(&config.media_dir)?;
+            println!("Checked {checked} images, removed location from {cleaned}.");
+        }
         "create-user" | "set-password" => {
             let username = args.get(1).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?;
             let db = connect(&config).await?;
@@ -174,4 +179,34 @@ async fn shutdown() {
         _ = term => {},
     }
     tracing::info!("shutting down");
+}
+
+/// Remove GPS data from every image under the media folder (photos stored
+/// before uploads were cleaned). Files are rewritten only when they change,
+/// through a temporary file so a crash never leaves half a photo.
+fn strip_media_location(root: &std::path::Path) -> anyhow::Result<(usize, usize)> {
+    let (mut checked, mut cleaned) = (0, 0);
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let ext = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).unwrap_or_default();
+            if !["jpg", "jpeg", "png", "webp"].contains(&ext.as_str()) {
+                continue;
+            }
+            checked += 1;
+            if let Some(out) = unluckystrike::photometa::strip_location(&std::fs::read(&path)?) {
+                let tmp = path.with_extension(format!("{ext}.tmp"));
+                std::fs::write(&tmp, out)?;
+                std::fs::rename(&tmp, &path)?;
+                cleaned += 1;
+                println!("cleaned {}", path.display());
+            }
+        }
+    }
+    Ok((checked, cleaned))
 }

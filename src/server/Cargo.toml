@@ -6,10 +6,11 @@ publish = false
 
 [dependencies]
 anyhow = "1"
-axum = { version = "0.8", features = ["multipart", "macros"] }
+axum = { version = "0.8", features = ["macros"] }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 chrono-tz = "0.10"
+crc32fast = "1"
 hmac = "0.12"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 html-escape = "0.2"
@@ -17,6 +18,7 @@ fancy-regex = "0.14"
 libc = "0.2"
 openssl = "0.10"
 minijinja = { version = "3", features = ["json", "urlencode", "speedups", "serde", "loop_controls"] }
+multer = "3"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 percent-encoding = "2"
 rand = "0.9"

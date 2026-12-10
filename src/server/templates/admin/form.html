@@ -116,4 +116,4 @@
   {% endif %}
 </form>
 {% endblock content %}
-{% block scripts %}<script src="{{ static('js/admin-form.js') }}?v=20261207u" defer></script>{% endblock scripts %}
+{% block scripts %}{% if resource.photos %}<script src="{{ static('js/photo-prep.js') }}?v=20261210b" defer></script>{% endif %}<script src="{{ static('js/admin-form.js') }}?v=20261210b" defer></script>{% endblock scripts %}

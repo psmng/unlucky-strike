@@ -16,6 +16,7 @@ async fn app() -> Option<axum::Router> {
     config.template_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/templates").into();
     config.site_url = "https://unluckystrike.com".into();
     config.dart_api_key = String::new();
+    config.media_dir = std::env::temp_dir().join("us-test-media");
     let db = unluckystrike::connect(&config).await.expect("db");
     for stmt in ["DROP SCHEMA public CASCADE", "CREATE SCHEMA public"] {
         sqlx::query(stmt).execute(&db).await.expect("reset");
@@ -782,6 +783,8 @@ async fn site_end_to_end() {
             .unwrap();
     assert_eq!((clicks, impressions), (4, 50));
 
+    gallery_upload_checks(&app, &db, &cookie).await;
+
     let response = app
         .clone()
         .oneshot(
@@ -793,4 +796,172 @@ async fn site_end_to_end() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+/// A small valid PNG padded to `size` bytes: phone-photo sized without
+/// encoding a real photo. The server only reads the header.
+fn padded_png(size: usize) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(4, 3).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    let mut bytes = out.into_inner();
+    bytes.resize(size.max(bytes.len()), 0);
+    bytes
+}
+
+fn multipart_body(fields: &[(&str, &str)], files: &[(&str, &[u8])]) -> (String, Vec<u8>) {
+    let boundary = "----usTestBoundary7MA4YWxkTrZu0gW";
+    let mut body = Vec::new();
+    for (name, value) in fields {
+        body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
+    }
+    for (filename, data) in files {
+        body.extend(
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"images\"; filename=\"{filename}\"\r\nContent-Type: image/jpeg\r\n\r\n")
+                .as_bytes(),
+        );
+        body.extend(*data);
+        body.extend(b"\r\n");
+    }
+    body.extend(format!("--{boundary}--\r\n").as_bytes());
+    (format!("multipart/form-data; boundary={boundary}"), body)
+}
+
+/// /gallery/upload/ the way phones use it: photos well over axum's 2 MB
+/// default (the cause of the failed uploads), JSON answers for the page's
+/// script, clear errors for HEIC and oversized files, nothing stored on error.
+async fn gallery_upload_checks(app: &axum::Router, db: &sqlx::PgPool, session_cookie: &str) {
+    let csrf = "abcdefghijklmnopqrstuvwxyz0123456789ABCD";
+    let cookies = format!("{session_cookie}; csrftoken={csrf}");
+    let post = |content_type: String, body: Vec<u8>, ajax: bool, with_login: bool| {
+        let mut request = Request::post("/gallery/upload/").header(header::CONTENT_TYPE, content_type);
+        request = request.header(header::COOKIE, if with_login { cookies.clone() } else { format!("csrftoken={csrf}") });
+        if ajax {
+            request = request.header("x-requested-with", "XMLHttpRequest");
+        }
+        let app = app.clone();
+        async move {
+            let response = app.oneshot(request.body(Body::from(body)).unwrap()).await.unwrap();
+            let status = response.status();
+            let location = response.headers().get(header::LOCATION).map(|v| v.to_str().unwrap().to_string());
+            let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+            (status, body, location)
+        }
+    };
+    let posts = || async { sqlx::query_as::<_, (i64,)>("SELECT count(*) FROM gallery_post").fetch_one(db).await.unwrap().0 };
+
+    // The form page.
+    let response =
+        app.clone().oneshot(Request::get("/gallery/upload/").header(header::COOKIE, &cookies).body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let page = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    for text in [
+        "<h1>사진 올리기</h1>",
+        "photo-prep.js",
+        "photo-upload.js",
+        "noindex",
+        "한 장 40MB",
+        "id=\"id_shrink\"",
+        "data-max-file=\"41943040\"",
+    ] {
+        assert!(page.contains(text), "upload page should contain {text}");
+    }
+
+    // A 6 MB camera photo through the page's script: saved, JSON answer.
+    let photo = padded_png(6 * 1024 * 1024);
+    let fields = [
+        ("csrfmiddlewaretoken", csrf),
+        ("caption", "바다"),
+        ("taken_date", "2026-12-01"),
+        ("tags_text", "여행, 바다"),
+        ("is_public", "on"),
+    ];
+    let (ct, body) = multipart_body(&fields, &[("IMG_0001.JPG", &photo)]);
+    let (status, body, _) = post(ct, body, true, true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(json["ok"], true);
+    let url = json["url"].as_str().unwrap().to_string();
+    assert!(url.starts_with("/gallery/post/"), "{url}");
+    let (image,): (String,) = sqlx::query_as("SELECT image FROM gallery_photo ORDER BY id DESC LIMIT 1").fetch_one(db).await.unwrap();
+    let stored = std::env::temp_dir().join("us-test-media").join(&image);
+    assert_eq!(std::fs::metadata(&stored).unwrap().len(), photo.len() as u64, "{image}");
+    assert!(image.starts_with("gallery/") && image.ends_with(".jpg"), "{image}");
+    assert_eq!(get(app, &url).await.0, StatusCode::OK);
+
+    // A camera JPEG with GPS: stored at original quality without the location.
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(64, 48, image::Rgb([200, 100, 50])).write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+    let jpeg = jpeg.into_inner();
+    let mut tiff = b"II*\0\x08\0\0\0\x02\0".to_vec();
+    tiff.extend([0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0]); // Orientation 6
+    tiff.extend([0x25, 0x88, 4, 0, 1, 0, 0, 0, 38, 0, 0, 0]); // GPS IFD at 38
+    tiff.extend([0, 0, 0, 0]);
+    tiff.extend([1, 0, 0x02, 0, 5, 0, 3, 0, 0, 0, 56, 0, 0, 0, 0, 0, 0, 0]); // GPSLatitude
+    tiff.extend([37, 0, 0, 0, 1, 0, 0, 0, 33, 0, 0, 0, 1, 0, 0, 0, 12, 0, 0, 0, 1, 0, 0, 0]);
+    let mut with_gps = jpeg[..2].to_vec();
+    with_gps.extend([0xff, 0xe1]);
+    with_gps.extend(((tiff.len() + 8) as u16).to_be_bytes());
+    with_gps.extend(b"Exif\0\0");
+    with_gps.extend(&tiff);
+    with_gps.extend(&jpeg[2..]);
+    assert!(unluckystrike::photometa::has_location(&with_gps));
+    let (ct, body) = multipart_body(&fields, &[("IMG_0005.JPG", &with_gps)]);
+    let (status, body, _) = post(ct, body, true, true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (image,): (String,) = sqlx::query_as("SELECT image FROM gallery_photo ORDER BY id DESC LIMIT 1").fetch_one(db).await.unwrap();
+    let stored = std::fs::read(std::env::temp_dir().join("us-test-media").join(&image)).unwrap();
+    assert_eq!(stored.len(), with_gps.len(), "same size: only the GPS block is zeroed");
+    assert!(!unluckystrike::photometa::has_location(&stored), "GPS removed");
+    assert_eq!(&stored[stored.len() - 200..], &with_gps[with_gps.len() - 200..], "picture data untouched");
+    assert_eq!(image::load_from_memory(&stored).unwrap().width(), 64);
+
+    // Plain form post (no script): several photos, redirect to the post.
+    let (ct, body) = multipart_body(&fields, &[("a.png", &padded_png(3 * 1024 * 1024)), ("b.png", &padded_png(100))]);
+    let (status, _, location) = post(ct, body, false, true).await;
+    assert_eq!(status, StatusCode::FOUND);
+    let location = location.unwrap();
+    let pk: i64 = location.trim_start_matches("/gallery/post/").trim_end_matches('/').parse().unwrap();
+    let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM gallery_photo WHERE post_id = $1").bind(pk).fetch_one(db).await.unwrap();
+    assert_eq!(n, 2);
+
+    // HEIC (Galaxy/iPhone "high efficiency"), and a non-image next to a good
+    // photo: clear message, nothing saved.
+    let before = posts().await;
+    let mut heic = vec![0, 0, 0, 24];
+    heic.extend(b"ftypheic\0\0\0\0mif1heic");
+    heic.resize(4096, 0);
+    let (ct, body) = multipart_body(&fields, &[("ok.png", &padded_png(100)), ("IMG_0002.HEIC", &heic), ("memo.txt", b"hello")]);
+    let (status, body, _) = post(ct, body, true, true).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let errors = json["errors"].to_string();
+    assert!(errors.contains("IMG_0002.HEIC: HEIC/AVIF") && errors.contains("memo.txt: 이미지 파일이 아닙니다"), "{errors}");
+    assert_eq!(posts().await, before);
+
+    // Without the script, errors come back on the form with the values kept.
+    let (ct, body) = multipart_body(&fields, &[("IMG_0002.HEIC", &heic)]);
+    let (status, body, _) = post(ct, body, false, true).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("HEIC/AVIF 사진은 올릴 수 없습니다") && body.contains(">바다</textarea>"), "form re-rendered");
+
+    // One file over the per-file limit.
+    let (ct, body) = multipart_body(&fields, &[("huge.png", &padded_png(41 * 1024 * 1024))]);
+    let (status, body, _) = post(ct, body, true, true).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.contains("사진 한 장이 너무 큽니다"), "{body}");
+    assert_eq!(posts().await, before);
+
+    // No photo, or a signed-out phone: answers the script can show.
+    let (ct, body) = multipart_body(&fields, &[]);
+    let (status, body, _) = post(ct, body, true, true).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body.contains("사진을 한 장 이상 고르세요"), "{body}");
+    let (ct, body) = multipart_body(&fields, &[("a.png", &padded_png(100))]);
+    let (status, body, _) = post(ct, body, true, false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(body.contains("로그인"), "{body}");
+    // Wrong CSRF token is still refused.
+    let (ct, body) = multipart_body(&[("csrfmiddlewaretoken", "wrong")], &[("a.png", &padded_png(100))]);
+    assert_eq!(post(ct, body, true, true).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(posts().await, before);
 }

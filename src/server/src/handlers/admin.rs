@@ -13,7 +13,7 @@ use serde_json::{Value as Json, json};
 
 use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, redirect, render};
 use crate::auth;
-use crate::handlers::gallery::{media_url, save_image};
+use crate::handlers::gallery::{check_image, media_url, save_image};
 use crate::jobs::macro_data::MACRO_METRICS;
 
 #[derive(Clone)]
@@ -613,10 +613,14 @@ async fn upload_image(app: &Shared, mut req: Req) -> HandlerResult {
     }
     req.check_csrf(None)?;
     let mut multipart = req.multipart().await?;
-    while let Ok(Some(field)) = multipart.next_field().await {
+    let read_error = |e: multer::Error| {
+        tracing::warn!("editor image upload failed: {e}");
+        AppError::BadRequest(crate::app::upload_error_message(&e))
+    };
+    while let Some(field) = multipart.next_field().await.map_err(read_error)? {
         if field.name() == Some("file") {
             let filename = field.file_name().unwrap_or("image").to_string();
-            let data = field.bytes().await.map_err(|_| AppError::BadRequest("upload failed".into()))?;
+            let data = field.bytes().await.map_err(read_error)?;
             let path = save_image(&app.config.media_dir, "uploads", &data, &filename).await?;
             return Ok(json_response(&json!({"location": media_url(&path)})));
         }
@@ -735,15 +739,19 @@ async fn read_submission(req: &mut Req) -> Result<Submitted, AppError> {
     let mut multipart = req.multipart().await?;
     let mut fields: HashMap<String, Vec<String>> = HashMap::new();
     let mut files: HashMap<String, Vec<(String, Vec<u8>)>> = HashMap::new();
-    while let Ok(Some(f)) = multipart.next_field().await {
+    let read_error = |e: multer::Error| {
+        tracing::warn!("admin form upload failed: {e}");
+        AppError::BadRequest(crate::app::upload_error_message(&e))
+    };
+    while let Some(f) = multipart.next_field().await.map_err(read_error)? {
         let name = f.name().unwrap_or("").to_string();
         if let Some(filename) = f.file_name().map(String::from) {
-            let data = f.bytes().await.map_err(|_| AppError::BadRequest("upload failed".into()))?;
+            let data = f.bytes().await.map_err(read_error)?;
             if !data.is_empty() {
                 files.entry(name).or_default().push((filename, data.to_vec()));
             }
         } else {
-            let value = f.text().await.unwrap_or_default();
+            let value = f.text().await.map_err(read_error)?;
             fields.entry(name).or_default().push(value);
         }
     }
@@ -833,6 +841,16 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
                     }
                     values.insert(f.name.into(), vec![value.clone()]);
                     assignments.push((f.name, value, f.cast));
+                }
+            }
+        }
+
+        // New gallery photos are checked before anything is written, so a
+        // bad file is reported on the form instead of failing the save.
+        if r.photos {
+            for (filename, data) in submitted.files.get("new_images").map(Vec::as_slice).unwrap_or_default() {
+                if let Err(msg) = check_image(data, filename) {
+                    errors.push(msg);
                 }
             }
         }
