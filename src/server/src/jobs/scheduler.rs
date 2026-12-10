@@ -3,7 +3,8 @@
 //! Korean business hours, and the exchange rate job also at
 //! 01:00 and 07:00 UTC (10:00 and 16:00 KST) so rate pages show the day's
 //! rate (interest rates and market indices too). GA4 / Search Console
-//! analytics for the admin dashboard run with the daily jobs, and new or
+//! analytics for the admin dashboard run with the daily jobs (청약 notices also
+//! with the intraday ones), apartment trades at 17:00 UTC (02:00 KST), and new or
 //! changed sitemap URLs go to IndexNow at 19:00 UTC (04:00 KST). A failed job is retried every hour until it succeeds.
 //! Every run is recorded in `scheduler_job_status`, and the host is sampled
 //! every 5 minutes into `server_metric` (see `monitor.rs`, /admin/system/).
@@ -30,8 +31,12 @@ const DAILY: &[&str] = &[
     "sync_financial_products",
     "sync_history_data",
     "sync_analytics",
+    "sync_apt_subscriptions",
 ];
-const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures"];
+const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"];
+/// Apartment trades alone at 02:00 KST: thousands of calls, done before the
+/// 03:00 KST daily jobs and the 04:30 KST backup.
+const APT_TRADES: &[&str] = &["sync_apt_trades"];
 const DISCLOSURES: &[&str] = &["sync_disclosures"];
 /// An hour after the daily data jobs, so sitemap lastmod values are fresh.
 const INDEXNOW: &[&str] = &["sync_indexnow"];
@@ -48,6 +53,7 @@ const SCHEDULE: &[(u32, &[&str])] = &[
     (9, DISCLOSURES),
     (10, DISCLOSURES),
     (11, DISCLOSURES),
+    (17, APT_TRADES),
     (18, DAILY),
     (19, INDEXNOW),
     (22, DISCLOSURES),
@@ -138,6 +144,8 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
         "sync_disclosures" => super::dart::sync(db, http, &config.dart_api_key).await,
         "sync_analytics" => super::analytics::sync(db, config, super::analytics::DAILY_DAYS).await,
         "sync_indexnow" => super::indexnow::sync(db, http, config).await,
+        "sync_apt_subscriptions" => super::applyhome::sync(db, http, &config.data_go_kr_api_key).await,
+        "sync_apt_trades" => super::apt_trade::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_macro_data" => {
             let keys =
                 super::macro_data::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key, discord: &config.discord_webhook_url };
@@ -215,15 +223,20 @@ mod tests {
     fn schedules_next_run() {
         let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
         assert_eq!(next_run_after(t("2026-12-06T06:30:00Z")), t("2026-12-06T07:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T18:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T17:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T17:00:00Z")), t("2026-12-06T18:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T19:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T22:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 8);
-        assert_eq!(jobs_at(1), ["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures"]);
+        assert_eq!(jobs_at(18).len(), 9);
+        assert_eq!(jobs_at(17), ["sync_apt_trades"]);
+        assert_eq!(
+            jobs_at(1),
+            ["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"]
+        );
         assert_eq!(jobs_at(5), ["sync_disclosures"]);
         assert!(jobs_at(15).is_empty());
-        assert_eq!(all_jobs().len(), 10);
+        assert_eq!(all_jobs().len(), 12);
         assert_eq!(hours_of("sync_analytics"), [18]);
         assert_eq!(longest_gap_hours("sync_analytics"), 24);
         assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);

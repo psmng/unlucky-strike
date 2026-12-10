@@ -25,6 +25,9 @@ pub struct Config {
     pub fred_api_key: String,
     /// 금융감독원 '금융상품 한눈에' open API key.
     pub finlife_api_key: String,
+    /// 공공데이터포털(data.go.kr) 일반 인증키: 청약홈 분양정보·경쟁률,
+    /// 국토교통부 아파트 매매 실거래가, 행정안전부 법정동코드.
+    pub data_go_kr_api_key: String,
     pub discord_webhook_url: String,
     /// Discord webhook for server alerts (jobs/alerts.rs):
     /// DISCORD_SERVER_WEBHOOK_URL, else DISCORD_WEBHOOK_URL.
@@ -133,6 +136,7 @@ impl Config {
             ecos_api_key: var("ECOS_API_KEY"),
             fred_api_key: var("FRED_API_KEY"),
             finlife_api_key: var("FINLIFE_API_KEY"),
+            data_go_kr_api_key: var("DATA_GO_KR_API_KEY"),
             discord_webhook_url: var("DISCORD_WEBHOOK_URL"),
             server_alert_webhook_url: Some(var("DISCORD_SERVER_WEBHOOK_URL"))
                 .filter(|v| !v.is_empty())
