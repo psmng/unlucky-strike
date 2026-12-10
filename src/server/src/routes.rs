@@ -34,6 +34,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     // projects (order matters: `<project>` has no trailing slash)
     ("project_index", "projects/"),
     ("finance_dashboard", "projects/finance/"),
+    // Merged into the hub; kept as a 301, not in the sitemap.
     ("finance_monitor", "projects/finance/monitor/"),
     ("puzzle_arcade", "projects/puzzle-arcade/"),
     ("gathering_tools", "projects/gathering-tools/"),
@@ -128,7 +129,7 @@ pub const ROUTES: &[(&str, &str)] = &[
 /// Pages under /projects/ that the sitemap lists: every named route without
 /// arguments, except API routes (same rule as the old ProjectViewSitemap).
 /// Old public URLs that only redirect now.
-const REDIRECT_ONLY: &[&str] = &["system_monitoring"];
+const REDIRECT_ONLY: &[&str] = &["system_monitoring", "finance_monitor"];
 
 pub fn project_sitemap_routes() -> Vec<&'static str> {
     ROUTES

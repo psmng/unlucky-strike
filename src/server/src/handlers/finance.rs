@@ -46,44 +46,6 @@ pub async fn macro_metrics_with_latest(db: &PgPool) -> anyhow::Result<Vec<serde_
         .collect())
 }
 
-/// Macro metrics (except the won/dollar rate, which the FX quotes cover) with
-/// their latest observation and the change from the one before.
-async fn macro_with_change(db: &PgPool) -> anyhow::Result<Vec<serde_json::Value>> {
-    let rows: Vec<(String, NaiveDate, Decimal, i64)> = sqlx::query_as(
-        "SELECT m.metric, o.observed_on, o.value, o.rn
-         FROM unnest($1::text[]) AS m(metric)
-         CROSS JOIN LATERAL (SELECT observed_on, value, row_number() OVER (ORDER BY observed_on DESC) AS rn
-                             FROM (SELECT observed_on, value FROM projects_macroobservation
-                                   WHERE metric = m.metric ORDER BY observed_on DESC LIMIT 2) last2) o",
-    )
-    .bind(MACRO_METRICS.iter().map(|m| m.code.to_string()).collect::<Vec<_>>())
-    .fetch_all(db)
-    .await?;
-    let num = |d: &Decimal| d.to_string().parse::<f64>().unwrap_or(0.0);
-    Ok(MACRO_METRICS
-        .iter()
-        .filter(|m| m.code != "usd_krw")
-        .map(|m| {
-            let latest = rows.iter().find(|r| r.0 == m.code && r.3 == 1);
-            let previous = rows.iter().find(|r| r.0 == m.code && r.3 == 2);
-            json!({
-                "name": m.name, "unit": m.unit, "provider": m.provider, "source_url": m.source_url,
-                "url": match m.code {
-                    "bok_base_rate" => crate::routes::reverse("interest_rates", &[]),
-                    "wti_oil" | "brent_oil" => crate::routes::reverse("oil_price", &[]),
-                    _ => None,
-                },
-                "value": latest.map(|r| fx::fmt_num(num(&r.2), 2)),
-                "date": latest.map(|r| r.1.to_string()),
-                "change": match (latest, previous) {
-                    (Some(l), Some(p)) => Some(fx::change_of(num(&p.2), num(&l.2))),
-                    _ => None,
-                },
-            })
-        })
-        .collect())
-}
-
 /// Latest stored disclosures and when they were collected (KST).
 async fn stored_disclosures(db: &PgPool) -> anyhow::Result<(Vec<dart::Disclosure>, Option<String>)> {
     let rows: Vec<(String, String, String, String, String, NaiveDate)> = sqlx::query_as(
@@ -192,19 +154,18 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     } else {
         "not_configured"
     };
-    let page = json!({
-        "disclosure_state": disclosure_state,
-        "disclosures": disclosures,
-        "disclosure_retrieved_at": disclosures_at.unwrap_or_default(),
-        "calendar_events": calendar_events,
-        "calendar_synced_at": calendar_synced_at,
-        "calendar_state": calendar_state,
-        "macro_metrics": macro_with_change(&app.db).await?,
-        "fx_quotes": fx_quotes(&app.db).await?.into_iter().take(8).collect::<Vec<_>>(),
-        "market_cards": crate::handlers::markets::index_quotes(&app.db).await?,
-        "seoul_subs": crate::handlers::realestate::open_in_area(&app.db, "서울", 8).await?,
-        "today": today.to_string(),
-    });
+    let mut page = crate::handlers::monitor::context(&app.db, today).await?;
+    for (key, value) in [
+        ("disclosure_state", json!(disclosure_state)),
+        ("disclosures", json!(disclosures)),
+        ("disclosure_retrieved_at", json!(disclosures_at.unwrap_or_default())),
+        ("calendar_events", json!(calendar_events)),
+        ("calendar_synced_at", json!(calendar_synced_at)),
+        ("calendar_state", json!(calendar_state)),
+        ("today", json!(today.to_string())),
+    ] {
+        page.insert(key.to_string(), value);
+    }
     render(app, &req, "finance-dashboard.html", page).await
 }
 

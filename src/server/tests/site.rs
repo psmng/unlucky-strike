@@ -242,7 +242,6 @@ async fn site_end_to_end() {
         "/projects/apt-subscription/2026000101/",
         "/projects/apt-subscription/2026000050/",
         "/projects/apt-subscription/seoul/",
-        "/projects/finance/monitor/",
         "/projects/apt-trade/",
         "/projects/apt-trade/11680/",
     ] {
@@ -267,8 +266,8 @@ async fn site_end_to_end() {
 
     // Finance hub: dense dashboard with FX quotes, no placeholder cards.
     let (_, body, _) = get(&app, "/projects/finance/").await;
-    assert!(body.contains("id=\"fh-fx\"") && body.contains("href=\"/projects/exchange-rate/usd/\">달러</a>"));
-    assert!(body.contains("한국은행 기준금리") && body.contains("id=\"fh-dart\""));
+    assert!(body.contains("id=\"mm-fx\"") && body.contains("href=\"/projects/exchange-rate/usd/\">USD/KRW</a>"));
+    assert!(body.contains("한국 기준금리") && body.contains("id=\"fh-dart\""));
     assert!(!body.contains("EARLY ACCESS") && !body.contains("sync_finance_calendar") && !body.contains("AI BRIEF"));
     assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
 
@@ -303,17 +302,18 @@ async fn site_end_to_end() {
     assert!(body.contains("id=\"as-competition\"") && body.contains("1,234") && body.contains("최저 69점"));
     assert_eq!(get(&app, "/projects/apt-subscription/9999/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/apt-subscription/a-b/").await.0, StatusCode::NOT_FOUND);
-    // Market monitor: headline strip, FX/equity/rate panels, spreads, curve, Seoul block, link from the hub.
-    let (status, body, _) = get(&app, "/projects/finance/monitor/").await;
+    // Hub as one market screen: headline strip, FX/equity/rate panels, spreads, curve, Seoul block.
+    // The short-lived /projects/finance/monitor/ page redirects here.
+    let (status, body, _) = get(&app, "/projects/finance/").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("<h1>금융 시장 모니터</h1>") && !body.contains("noindex") && !body.contains("class=\"site-side\""));
+    assert!(body.contains("<h1>금융 정보 허브</h1>") && !body.contains("noindex") && !body.contains("class=\"site-side\""));
     assert!(body.contains("class=\"mm-tile\"") && body.contains("1,400.00") && body.contains("USD/KRW"));
     assert!(body.contains("한미 기준금리 차") && body.contains("국고채 10년") && body.contains("국채 10년"));
     assert!(body.contains("class=\"mm-c0\"") && body.contains("━ 미국 국채"));
     assert!(body.contains("id=\"mm-seoul\"") && body.contains("테스트 자이"));
-    assert!(body.contains("WTI") && body.contains("리터당 약"));
-    let (_, body, _) = get(&app, "/projects/finance/").await;
-    assert!(body.contains("href=\"/projects/finance/monitor/\"><strong>금융 시장 모니터 ›</strong>"));
+    assert!(body.contains("WTI") && body.contains("리터당 약") && body.contains("id=\"calendar\""));
+    let (status, _, location) = get(&app, "/projects/finance/monitor/").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/finance/")));
     // Area pages (Seoul only here), area links, and the Seoul block on the finance hub.
     let (status, body, _) = get(&app, "/projects/apt-subscription/seoul/").await;
     assert_eq!(status, StatusCode::OK);
@@ -410,7 +410,7 @@ async fn site_end_to_end() {
     // Dashboard and home read stored quotes and disclosures.
     let (_, body, _) = get(&app, "/projects/finance/").await;
     assert!(body.contains("href=\"/projects/stock-index/kospi/\">코스피</a>") && body.contains("주요사항보고서"));
-    assert!(body.contains("href=\"/projects/deposit-rates/\"") && body.contains("href=\"/projects/oil-price/\">WTI 원유</a>"));
+    assert!(body.contains("href=\"/projects/deposit-rates/\"") && body.contains("href=\"/projects/oil-price/\">WTI</a>"));
     let (_, body, _) = get(&app, "/").await;
     assert!(
         body.contains("href=\"/projects/exchange-rate/usd/\">달러 환율</a>")
