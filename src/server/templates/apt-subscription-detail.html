@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}{{ s.name }} 청약 일정{% if s.rate %} · 경쟁률 {{ s.rate }}:1{% endif %}{% if s.price_range %} · 분양가 {{ s.price_range }}{% endif %}{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ s.name }}({{ s.area }}) {{ s.kind_label }} 청약{% if s.first %} 접수 {{ s.first }}{% if s.last and s.last != s.first %}~{{ s.last }}{% endif %}{% endif %}{% if s.winner %}, 당첨자 발표 {{ s.winner }}{% endif %}.{% if s.total_supply %} 공급 {{ s.total_supply }}세대,{% endif %} 주택형별 분양가{% if s.competition %}, 청약 경쟁률{% endif %}{% if s.scores %}, 당첨 가점{% endif %}을 청약홈 자료로 정리했습니다.">
+{% endblock meta %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('apt_subscription') }}">아파트 청약 일정</a> › <span aria-current="page">{{ s.name }}</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ s.name }} <small class="muted">{{ s.kind_label }}</small></h1>
+<p class="ipo-status ipo-{{ s.state }}"><strong>{{ s.state_label }}{% if s.days %} · D-{{ s.days }}{% endif %}</strong>{% if s.first %} · 접수 {{ s.first }}{% if s.last and s.last != s.first %} ~ {{ s.last }}{% endif %}{% endif %}{% if s.winner %} · 당첨자 발표 {{ s.winner }}{% endif %}</p>
+{% if s.address %}<p>{{ s.address }}{% if region %} · <a href="{{ region.url }}">{{ region.name }} 아파트 실거래가 ›</a>{% endif %}</p>{% endif %}
+
+<div class="fh-grid">
+  <section class="box" aria-labelledby="as-schedule">
+    <h2 id="as-schedule">청약 일정</h2>
+    <div class="table-scroll">
+    <table class="data-table">
+      <tbody>
+        {% if s.notice %}<tr><th scope="row">입주자모집공고일</th><td class="num">{{ s.notice }}</td></tr>{% endif %}
+        {% if s.special_start %}<tr><th scope="row">특별공급 접수</th><td class="num">{{ s.special_start }}{% if s.special_end and s.special_end != s.special_start %} ~ {{ s.special_end }}{% endif %}</td></tr>{% endif %}
+        {% if s.rank1_local %}<tr><th scope="row">1순위 (해당지역)</th><td class="num"><strong>{{ s.rank1_local }}</strong></td></tr>{% endif %}
+        {% if s.rank1_other %}<tr><th scope="row">1순위 (기타지역)</th><td class="num">{{ s.rank1_other }}</td></tr>{% endif %}
+        {% if s.rank2_local %}<tr><th scope="row">2순위</th><td class="num">{{ s.rank2_local }}</td></tr>{% endif %}
+        {% if not s.rank1_local and s.receipt_start %}<tr><th scope="row">청약 접수</th><td class="num"><strong>{{ s.receipt_start }}{% if s.receipt_end and s.receipt_end != s.receipt_start %} ~ {{ s.receipt_end }}{% endif %}</strong></td></tr>{% endif %}
+        {% if s.winner %}<tr><th scope="row">당첨자 발표</th><td class="num">{{ s.winner }}</td></tr>{% endif %}
+        {% if s.contract_start %}<tr><th scope="row">계약</th><td class="num">{{ s.contract_start }}{% if s.contract_end and s.contract_end != s.contract_start %} ~ {{ s.contract_end }}{% endif %}</td></tr>{% endif %}
+        {% if s.move_in %}<tr><th scope="row">입주 예정</th><td class="num">{{ s.move_in }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="box" aria-labelledby="as-overview">
+    <h2 id="as-overview">단지 개요</h2>
+    <div class="table-scroll">
+    <table class="data-table">
+      <tbody>
+        <tr><th scope="row">공급 지역</th><td>{{ s.area or "-" }}</td></tr>
+        {% if s.house_kind %}<tr><th scope="row">주택 구분</th><td>{{ s.house_kind }}{% if s.supply_kind %} · {{ s.supply_kind }}{% endif %}</td></tr>{% endif %}
+        {% if s.total_supply %}<tr><th scope="row">공급 규모</th><td class="num">{{ s.total_supply }}세대</td></tr>{% endif %}
+        {% if s.builder %}<tr><th scope="row">시공사</th><td>{{ s.builder }}</td></tr>{% endif %}
+        {% if s.developer %}<tr><th scope="row">사업 주체</th><td>{{ s.developer }}</td></tr>{% endif %}
+        {% if s.phone %}<tr><th scope="row">문의</th><td class="num">{{ s.phone }}</td></tr>{% endif %}
+        {% if s.flags %}<tr><th scope="row">규제</th><td>{{ s.flags|join(", ") }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+    </div>
+    <p class="box-note"><a href="{{ s.notice_url }}" target="_blank" rel="noopener noreferrer">청약홈 공고 보기</a>{% if s.homepage %} · <a href="{{ s.homepage }}" target="_blank" rel="noopener noreferrer nofollow">분양 홈페이지</a>{% endif %}</p>
+  </section>
+</div>
+
+<section class="box" aria-labelledby="as-models">
+  <h2 id="as-models">주택형별 공급 · 분양가 <span class="more">분양가는 최고 금액, 만원</span></h2>
+  {% if s.models %}
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">주택형</th><th scope="col" class="num fx-hide-sm">공급면적(㎡)</th><th scope="col" class="num">일반공급</th><th scope="col" class="num">특별공급</th><th scope="col" class="num">분양가</th></tr></thead>
+    <tbody>
+      {% for m in s.models %}
+      <tr><th scope="row">{{ m.type }}</th><td class="num fx-hide-sm">{{ m.area or "-" }}</td><td class="num">{{ m.general if m.general is not none else "-" }}</td><td class="num">{{ m.special if m.special is not none else "-" }}</td><td class="num">{{ m.price or "-" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="box-body muted">주택형별 공급 정보를 아직 수집하지 못했습니다. 다음 수집 때 표시됩니다.</p>
+  {% endif %}
+</section>
+
+{% if s.competition %}
+<section class="box" aria-labelledby="as-competition">
+  <h2 id="as-competition">청약 경쟁률{% if s.rate %} <span class="more">1순위 평균 {{ s.rate }} : 1</span>{% endif %}</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">주택형</th><th scope="col">순위</th><th scope="col" class="fx-hide-sm">거주 지역</th><th scope="col" class="num">공급</th><th scope="col" class="num">접수</th><th scope="col" class="num">경쟁률</th></tr></thead>
+    <tbody>
+      {% for c in s.competition %}
+      <tr><th scope="row">{{ c.type }}</th><td>{{ c.rank ~ "순위" if c.rank else "-" }}</td><td class="fx-hide-sm">{{ c.area or "-" }}</td><td class="num">{{ c.supply or "-" }}</td><td class="num">{{ c.applications or "-" }}</td><td class="num{% if c.short %} fx-down{% endif %}">{{ c.rate }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">(△숫자)는 그만큼 미달된 세대 수입니다.{% if s.results_fetched %} 수집 {{ s.results_fetched }}{% endif %}</p>
+</section>
+{% endif %}
+
+{% if s.scores %}
+<section class="box" aria-labelledby="as-scores">
+  <h2 id="as-scores">당첨 가점{% if s.low_score %} <span class="more">최저 {{ s.low_score }}점</span>{% endif %}</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">주택형</th><th scope="col">거주 지역</th><th scope="col" class="num">최저</th><th scope="col" class="num">최고</th><th scope="col" class="num">평균</th></tr></thead>
+    <tbody>
+      {% for c in s.scores %}
+      <tr><th scope="row">{{ c.type }}</th><td>{{ c.area or "-" }}</td><td class="num"><strong>{{ c.low }}</strong></td><td class="num">{{ c.high or "-" }}</td><td class="num">{{ c.avg or "-" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+{% if others %}
+<section class="box" aria-labelledby="as-others">
+  <h2 id="as-others">다른 청약 일정 <a class="more" href="{{ url('apt_subscription') }}">전체 일정 ›</a></h2>
+  <ul class="inline-list">{% for o in others %}<li><a href="{{ o.url }}">{{ o.name }}</a> <small class="muted">{{ o.area }} {{ o.first[5:] if o.first else "" }}</small></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>{{ s.name }} 청약 전에 확인할 것</h2>
+  <ul>
+    <li>입주자모집공고에서 <strong>거주지 요건</strong>(해당지역·기타지역)과 <strong>무주택·청약통장 조건</strong>을 확인하세요.</li>
+    <li>분양가 외에 발코니 확장·옵션 비용과 중도금 대출 조건이 따로 있습니다. <a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>로 세금도 미리 계산해 보세요.</li>
+    <li>{% if region %}<a href="{{ region.url }}">{{ region.name }} 실거래가</a>로 주변 아파트 시세와 비교하면 분양가 수준을 가늠할 수 있습니다.{% else %}주변 아파트 실거래가와 비교하면 분양가 수준을 가늠할 수 있습니다.{% endif %}</li>
+  </ul>
+</section>
+
+{{ faq([
+  {"q": s.name ~ " 청약은 언제인가요?", "a": (("접수는 " ~ s.first ~ ((" ~ " ~ s.last) if s.last and s.last != s.first else "") ~ "이고") if s.first else "접수일은 공고를 확인하세요.") ~ ((" 당첨자 발표는 " ~ s.winner ~ "입니다.") if s.winner else "")},
+  {"q": s.name ~ " 분양가는 얼마인가요?", "a": ("주택형별 최고 분양가는 " ~ s.price_range ~ "입니다. 층·향에 따라 달라지니 입주자모집공고를 확인하세요.") if s.price_range else "주택형별 분양가는 입주자모집공고에서 확인하세요."},
+  {"q": "경쟁률과 당첨 가점은 언제 나오나요?", "a": "경쟁률은 접수 마감일 저녁에, 당첨 가점은 당첨자 발표일에 청약홈에 공개되며 다음 수집 때 이 페이지에 표시됩니다. 이 정보는 참고용이며 투자 권유가 아닙니다."}
+]) }}
+{% endblock content %}

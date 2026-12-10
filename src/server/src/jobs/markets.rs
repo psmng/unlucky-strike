@@ -1,5 +1,6 @@
-//! Market data job: KOSPI/KOSDAQ daily series from Bank of Korea ECOS and
-//! crude oil spot prices from FRED (EIA, public domain), stored as
+//! Market data job: KOSPI/KOSDAQ daily series from Bank of Korea ECOS,
+//! crude oil spot prices (EIA) and US policy/Treasury rates (Federal Reserve
+//! H.15) from FRED, all public domain, stored as
 //! `projects_macroobservation` rows. New series backfill 2 years; later runs
 //! refresh the last two weeks.
 
@@ -46,6 +47,16 @@ pub static MARKET_SERIES: &[MarketSeries] = &[
     ecos("mk_kospi_cap", "유가증권시장 시가총액", "0183000"),
     MarketSeries { metric: "wti_oil", name: "WTI 원유", source: Source::Fred("DCOILWTICO") },
     MarketSeries { metric: "brent_oil", name: "Brent 원유", source: Source::Fred("DCOILBRENTEU") },
+    // US rates for /projects/us-interest-rates/ (Board of Governors, public domain).
+    MarketSeries { metric: "us_fed_upper", name: "연방기금금리 목표 상단", source: Source::Fred("DFEDTARU") },
+    MarketSeries { metric: "us_fed_lower", name: "연방기금금리 목표 하단", source: Source::Fred("DFEDTARL") },
+    MarketSeries { metric: "us_effr", name: "실효 연방기금금리", source: Source::Fred("DFF") },
+    MarketSeries { metric: "us_t3m", name: "미국 국채 3개월", source: Source::Fred("DGS3MO") },
+    MarketSeries { metric: "us_t1y", name: "미국 국채 1년", source: Source::Fred("DGS1") },
+    MarketSeries { metric: "us_t2y", name: "미국 국채 2년", source: Source::Fred("DGS2") },
+    MarketSeries { metric: "us_t5y", name: "미국 국채 5년", source: Source::Fred("DGS5") },
+    MarketSeries { metric: "us_t10y", name: "미국 국채 10년", source: Source::Fred("DGS10") },
+    MarketSeries { metric: "us_t30y", name: "미국 국채 30년", source: Source::Fred("DGS30") },
 ];
 
 pub struct Keys<'a> {

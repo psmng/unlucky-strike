@@ -37,12 +37,14 @@ const JOB_LABELS: &[(&str, &str)] = &[
     ("sync_finance_calendar", "공모주 청약 일정 (OpenDART)"),
     ("sync_exchange_rates", "환율 (ECOS)"),
     ("sync_interest_rates", "금리 (ECOS)"),
-    ("sync_market_data", "코스피·코스닥·유가 (ECOS, FRED)"),
+    ("sync_market_data", "코스피·코스닥·유가·미국 금리 (ECOS, FRED)"),
     ("sync_macro_data", "거시지표·알림 (ECOS, FRED)"),
     ("sync_financial_products", "예금·적금·대출 상품 (금감원)"),
     ("sync_history_data", "장기 시계열 (ECOS, FRED)"),
     ("sync_analytics", "방문 분석 (GA4, Search Console)"),
     ("sync_indexnow", "IndexNow 제출"),
+    ("sync_apt_subscriptions", "아파트 청약 (청약홈)"),
+    ("sync_apt_trades", "아파트 실거래가 (국토교통부)"),
 ];
 
 /// "ok", "warn" or "error" for a value against two thresholds.

@@ -20,6 +20,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("finance", "per-currency exchange rates, stock indices, IPOs"),
     ("exchange-amounts", "per-amount exchange rate pages"),
     ("salary", "per-salary take-home pay pages"),
+    ("real-estate", "apartment subscription notices and per-district trade prices"),
     ("originals", "saju types and jinx pages"),
     ("birth-years", "경제 출생증명서 per year"),
     ("jinx-days", "징크스 연구소 per calendar day"),
@@ -143,6 +144,36 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
             loc: format!("{site}{}", routes::reverse("ipo_detail", &[corp_code.clone()]).unwrap()),
             lastmod: day(&Some(*updated)),
             changefreq: "weekly",
+            priority: "0.6",
+        });
+    }
+    // One page per 청약 notice (kept after it closes).
+    let subs: Vec<(String, DateTime<Utc>)> =
+        sqlx::query_as("SELECT pblanc_no, fetched_at FROM projects_aptsubscription ORDER BY notice_date DESC NULLS LAST, pblanc_no")
+            .fetch_all(db)
+            .await?;
+    for (id, fetched) in &subs {
+        entries.push(Entry {
+            section: "real-estate",
+            loc: format!("{site}{}", routes::reverse("apt_subscription_detail", std::slice::from_ref(id)).unwrap()),
+            lastmod: day(&Some(*fetched)),
+            changefreq: "weekly",
+            priority: "0.6",
+        });
+    }
+    // One page per 시군구 with trades (empty ones are noindex).
+    let districts: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT m.region_code, max(m.fetched_at) FROM projects_apttrade_month m JOIN projects_region r ON r.code = m.region_code
+         WHERE m.trades > 0 GROUP BY m.region_code ORDER BY m.region_code",
+    )
+    .fetch_all(db)
+    .await?;
+    for (code, fetched) in &districts {
+        entries.push(Entry {
+            section: "real-estate",
+            loc: format!("{site}{}", routes::reverse("apt_trade_region", std::slice::from_ref(code)).unwrap()),
+            lastmod: day(&Some(*fetched)),
+            changefreq: "daily",
             priority: "0.6",
         });
     }

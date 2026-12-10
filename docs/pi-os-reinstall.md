@@ -211,6 +211,14 @@ systemctl is-active ssh.socket                  # active면: sudo systemctl daem
 (이미 연결된 세션은 재시작해도 끊기지 않으니, 실패하면 그 창에서 고칩니다).
 ssh가 아예 안 뜨면 모니터(마이크로 HDMI)와 키보드로 로그인해서 고칩니다.
 
+새 OS의 OpenSSH 10은 `PerSourcePenalties`(로그인 없이 끊는 주소를 잠시 차단)가 기본으로 켜져 있어, GitHub Actions 배포 접속이
+`ssh: handshake failed: connection reset by peer`로 끊긴 적이 있습니다(2026-12-10). 옛 OS처럼 끕니다.
+
+```sh
+echo 'PerSourcePenalties no' | sudo tee /etc/ssh/sshd_config.d/20-penalties.conf
+sudo sshd -t && sudo systemctl restart ssh
+```
+
 파이에 고정 IP를 직접 넣었었다면(trixie는 dhcpcd 대신 NetworkManager):
 
 ```sh
