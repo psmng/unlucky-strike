@@ -1,6 +1,7 @@
 // /gallery/upload/: pick photos (several picks add up), preview and remove
-// them, shrink them in the browser (photo-prep.js), fill the date taken
-// from EXIF, then upload with a progress bar. Errors stay on the page with
+// them, send them at original size (or shrunk in the browser when "용량
+// 줄여서 올리기" is on, photo-prep.js), fill the date taken from EXIF, then
+// upload with a progress bar. The server removes GPS location on save. Errors stay on the page with
 // the selection kept, so a retry is one tap. Without JS the plain form posts.
 (function () {
   "use strict";
@@ -13,7 +14,9 @@
   var dropzone = document.getElementById("dropzone");
   var list = document.getElementById("photo-list");
   var summary = document.getElementById("photo-summary");
-  var keepOriginal = document.getElementById("id_keep_original");
+  var shrink = document.getElementById("id_shrink");
+  var maxFile = Number(form.getAttribute("data-max-file")) || Infinity;
+  var maxTotal = Number(form.getAttribute("data-max-total")) || Infinity;
   var takenDate = document.getElementById("id_taken_date");
   var takenHint = document.getElementById("taken-hint");
   var submit = document.getElementById("upload-submit");
@@ -138,12 +141,14 @@
     working = (function next() {
       var it = items.filter(function (x) { return x.state === "preparing"; })[0];
       if (!it) { working = null; return Promise.resolve(); }
-      return prep.prepare(it.original, { keepOriginal: keepOriginal && keepOriginal.checked }).then(function (r) {
+      return prep.prepare(it.original, { keepOriginal: !(shrink && shrink.checked) }).then(function (r) {
         if (items.indexOf(it) !== -1) {
+          var error = r.error || (r.file.size > maxFile
+            ? "한 장에 " + prep.formatBytes(maxFile) + "까지 올릴 수 있습니다. '용량 줄여서 올리기'를 켜세요." : "");
           it.file = r.file;
           it.changed = r.changed;
-          it.state = r.error ? "error" : "ready";
-          it.message = r.error || "";
+          it.state = error ? "error" : "ready";
+          it.message = error;
           setCaption(it);
           updateSummary();
         }
@@ -162,8 +167,8 @@
     if (input.files && input.files.length) { addFiles(input.files); }
   });
 
-  if (keepOriginal) {
-    keepOriginal.addEventListener("change", function () {
+  if (shrink) {
+    shrink.addEventListener("change", function () {
       items.forEach(function (it) {
         if (it.state !== "error") { it.state = "preparing"; setCaption(it); }
       });
@@ -221,6 +226,12 @@
     data.delete("images");
     ready.forEach(function (it) { data.append("images", it.file, it.file.name); });
     var total = ready.reduce(function (n, it) { return n + it.file.size; }, 0);
+    if (total > maxTotal) {
+      showErrors(["한 번에 " + prep.formatBytes(maxTotal) + "까지 올릴 수 있습니다(지금 " + prep.formatBytes(total) +
+        "). 몇 장씩 나눠 올리거나 '용량 줄여서 올리기'를 켜세요."]);
+      setUploading(false);
+      return;
+    }
 
     var xhr = new XMLHttpRequest();
     xhr.open("POST", form.getAttribute("action") || window.location.pathname);

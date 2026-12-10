@@ -7,13 +7,13 @@
 {% block content %}
 <section class="photo-upload" aria-label="사진 올리기">
   <h1>사진 올리기</h1>
-  <p class="lead">여러 장을 한 게시물로 올립니다. 휴대폰 사진은 올리기 전에 긴 변 2560px로 줄여 빠르게 올라갑니다.</p>
+  <p class="lead">여러 장을 한 게시물로 올립니다. 사진은 원본 화질 그대로 올라가고, 촬영 위치(GPS) 정보는 저장할 때 지웁니다.</p>
 
   <div id="upload-alert" class="upload-alert" role="alert"{% if not errors %} hidden{% endif %}>
     {% for error in errors %}<p>{{ error }}</p>{% endfor %}
   </div>
 
-  <form method="post" enctype="multipart/form-data" id="upload-form" class="upload-form">
+  <form method="post" enctype="multipart/form-data" id="upload-form" class="upload-form" data-max-file="{{ max_file_mb * 1024 * 1024 }}" data-max-total="{{ max_mb * 1024 * 1024 }}">
     {{ csrf_input() }}
 
     <div class="field">
@@ -25,7 +25,7 @@
       <p id="photo-summary" class="photo-summary" aria-live="polite"></p>
       <ul id="photo-list" class="photo-list"></ul>
       <p class="hint">JPG, PNG, GIF, WebP. 한 장 {{ max_file_mb }}MB, 한 번에 {{ max_mb }}MB까지.</p>
-      <label class="check js-only"><input type="checkbox" id="id_keep_original"> 원본 크기 그대로 올리기 <span class="hint">(느릴 수 있음)</span></label>
+      <label class="check js-only"><input type="checkbox" id="id_shrink"> 용량 줄여서 올리기 <span class="hint">(긴 변 2560px, 데이터가 느릴 때)</span></label>
     </div>
 
     <div class="field">
@@ -68,8 +68,8 @@
     </div>
   </form>
 </section>
-<script src="{{ static('js/photo-prep.js') }}?v=20261210" defer></script>
-<script src="{{ static('js/photo-upload.js') }}?v=20261210" defer></script>
+<script src="{{ static('js/photo-prep.js') }}?v=20261210b" defer></script>
+<script src="{{ static('js/photo-upload.js') }}?v=20261210b" defer></script>
 {% endblock %}
 
 {# An upload form for the owner: no ads (own impressions) and no sidebar. #}

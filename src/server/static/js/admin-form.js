@@ -60,8 +60,9 @@
     });
   }
 
-  // Gallery post photos: shrink phone photos before the form is sent
-  // (photo-prep.js), and fill the date taken from EXIF.
+  // Gallery post photos: originals are sent (HEIC converted where the
+  // browser can; photo-prep.js), and the date taken comes from EXIF. The
+  // server removes GPS location on save.
   var newImages = document.getElementById("id_new_images");
   var preparing = null;
   if (newImages && window.PhotoPrep && window.DataTransfer) {
@@ -77,15 +78,13 @@
         window.PhotoPrep.readExifDate(files[0]).then(function (d) { if (d && !newTaken.value) { newTaken.value = d; } });
       }
       var out = [];
-      var before = 0;
       var after = 0;
       var problems = [];
       preparing = files.reduce(function (chain, file, i) {
         return chain.then(function () {
           prepStatus.textContent = "사진 준비 중 " + (i + 1) + "/" + files.length;
-          return window.PhotoPrep.prepare(file).then(function (r) {
+          return window.PhotoPrep.prepare(file, { keepOriginal: true }).then(function (r) {
             if (r.error) { problems.push(file.name + ": " + r.error); return; }
-            before += file.size;
             after += r.file.size;
             out.push(r.file);
           }, function () { out.push(file); });
@@ -94,8 +93,8 @@
         var dt = new DataTransfer();
         out.forEach(function (f) { dt.items.add(f); });
         newImages.files = dt.files;
-        prepStatus.textContent = out.length + "장 준비됨 (" + window.PhotoPrep.formatBytes(before) + " → " +
-          window.PhotoPrep.formatBytes(after) + ")" + (problems.length ? " · 제외: " + problems.join(" / ") : "");
+        prepStatus.textContent = out.length + "장 준비됨 (" + window.PhotoPrep.formatBytes(after) + ", 위치 정보는 저장할 때 지움)" +
+          (problems.length ? " · 제외: " + problems.join(" / ") : "");
         preparing = null;
       });
     });

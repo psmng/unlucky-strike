@@ -1,9 +1,10 @@
 // Prepares photos in the browser before upload (gallery upload page and the
-// admin gallery post form). Phone camera photos are 3-15 MB; they are
-// shrunk to at most 2560 px on the long edge as JPEG, which makes uploads
-// over mobile data 5-10x faster, applies the EXIF rotation and drops the
-// GPS position. Small images, GIFs and anything the browser cannot decode
-// are sent as they are (the server checks them again).
+// admin gallery post form). By default (keepOriginal) photos go up as they
+// are; HEIC is converted to JPEG where the browser can read it. When asked
+// to shrink, phone photos (3-15 MB) become JPEG of at most 2560 px on the
+// long edge, 5-10x faster over mobile data. Small images, GIFs and anything
+// the browser cannot decode are always sent as they are. The server checks
+// every file again and removes GPS location when it stores it.
 // Exposes window.PhotoPrep = { prepare, readExifDate, formatBytes, isHeif }.
 (function () {
   "use strict";

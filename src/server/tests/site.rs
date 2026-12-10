@@ -854,7 +854,15 @@ async fn gallery_upload_checks(app: &axum::Router, db: &sqlx::PgPool, session_co
         app.clone().oneshot(Request::get("/gallery/upload/").header(header::COOKIE, &cookies).body(Body::empty()).unwrap()).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let page = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
-    for text in ["<h1>사진 올리기</h1>", "photo-prep.js", "photo-upload.js", "noindex", "한 장 40MB"] {
+    for text in [
+        "<h1>사진 올리기</h1>",
+        "photo-prep.js",
+        "photo-upload.js",
+        "noindex",
+        "한 장 40MB",
+        "id=\"id_shrink\"",
+        "data-max-file=\"41943040\"",
+    ] {
         assert!(page.contains(text), "upload page should contain {text}");
     }
 
@@ -879,6 +887,33 @@ async fn gallery_upload_checks(app: &axum::Router, db: &sqlx::PgPool, session_co
     assert_eq!(std::fs::metadata(&stored).unwrap().len(), photo.len() as u64, "{image}");
     assert!(image.starts_with("gallery/") && image.ends_with(".jpg"), "{image}");
     assert_eq!(get(app, &url).await.0, StatusCode::OK);
+
+    // A camera JPEG with GPS: stored at original quality without the location.
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(64, 48, image::Rgb([200, 100, 50])).write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+    let jpeg = jpeg.into_inner();
+    let mut tiff = b"II*\0\x08\0\0\0\x02\0".to_vec();
+    tiff.extend([0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0]); // Orientation 6
+    tiff.extend([0x25, 0x88, 4, 0, 1, 0, 0, 0, 38, 0, 0, 0]); // GPS IFD at 38
+    tiff.extend([0, 0, 0, 0]);
+    tiff.extend([1, 0, 0x02, 0, 5, 0, 3, 0, 0, 0, 56, 0, 0, 0, 0, 0, 0, 0]); // GPSLatitude
+    tiff.extend([37, 0, 0, 0, 1, 0, 0, 0, 33, 0, 0, 0, 1, 0, 0, 0, 12, 0, 0, 0, 1, 0, 0, 0]);
+    let mut with_gps = jpeg[..2].to_vec();
+    with_gps.extend([0xff, 0xe1]);
+    with_gps.extend(((tiff.len() + 8) as u16).to_be_bytes());
+    with_gps.extend(b"Exif\0\0");
+    with_gps.extend(&tiff);
+    with_gps.extend(&jpeg[2..]);
+    assert!(unluckystrike::photometa::has_location(&with_gps));
+    let (ct, body) = multipart_body(&fields, &[("IMG_0005.JPG", &with_gps)]);
+    let (status, body, _) = post(ct, body, true, true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (image,): (String,) = sqlx::query_as("SELECT image FROM gallery_photo ORDER BY id DESC LIMIT 1").fetch_one(db).await.unwrap();
+    let stored = std::fs::read(std::env::temp_dir().join("us-test-media").join(&image)).unwrap();
+    assert_eq!(stored.len(), with_gps.len(), "same size: only the GPS block is zeroed");
+    assert!(!unluckystrike::photometa::has_location(&stored), "GPS removed");
+    assert_eq!(&stored[stored.len() - 200..], &with_gps[with_gps.len() - 200..], "picture data untouched");
+    assert_eq!(image::load_from_memory(&stored).unwrap().width(), 64);
 
     // Plain form post (no script): several photos, redirect to the post.
     let (ct, body) = multipart_body(&fields, &[("a.png", &padded_png(3 * 1024 * 1024)), ("b.png", &padded_png(100))]);
