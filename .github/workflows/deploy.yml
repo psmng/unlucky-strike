@@ -74,8 +74,9 @@ jobs:
           port: ${{ secrets.UNLUCKYSTRIKE_PORT }}
           username: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
           password: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
-          script_stop: true
+          # ssh-action ignores script_stop now, so set -e stops at the first error.
           script: |
+            set -e
             cd ${{ secrets.UNLUCKYSTRIKE_PATH }} && git pull
             cd ./src
             mkdir -p server/bin
@@ -103,9 +104,9 @@ jobs:
           port: ${{ secrets.UNLUCKYSTRIKE_PORT }}
           username: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
           password: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
-          script_stop: true
           command_timeout: 30m
           script: |
+            set -e
             cd ${{ secrets.UNLUCKYSTRIKE_PATH }}/src
             chmod +x server/bin/unluckystrike
             docker-compose build web nginx
