@@ -125,7 +125,10 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO analytics_sync_status (source, last_run_at, last_success_at, ok, message)
          VALUES ('ga4', now(), now(), true, '수집 완료.'), ('search_console', now(), NULL, false, 'Search Console API 오류: HTTP 403 PERMISSION_DENIED')",
     ] {
-        sqlx::query(stmt).execute(&db).await.expect("seed");
+        // Pages count days in KST (util::today_kst); seed with the KST date too,
+        // or the test fails while the UTC date is still yesterday (00-09 KST).
+        let stmt = stmt.replace("current_date", "(now() AT TIME ZONE 'Asia/Seoul')::date");
+        sqlx::query(sqlx::AssertSqlSafe(stmt)).execute(&db).await.expect("seed");
     }
     Some(router(state(config, db)))
 }
