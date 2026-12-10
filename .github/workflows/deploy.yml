@@ -66,56 +66,77 @@ jobs:
           name: unluckystrike-aarch64
           path: bin
 
-      - name: Pull code and back up the database
-        uses: appleboy/ssh-action@master
-        with:
-          host: ${{ secrets.UNLUCKYSTRIKE_HOST }}
-          port: ${{ secrets.UNLUCKYSTRIKE_PORT }}
-          username: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
-          password: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
-          # ssh-action ignores script_stop now, so set -e stops at the first error.
-          script: |
-            set -e
-            cd ${{ secrets.UNLUCKYSTRIKE_PATH }} && git pull
-            cd ./src
-            mkdir -p server/bin
-            sh backup.sh
-
-      - name: Copy binary to the server
-        uses: appleboy/scp-action@master
-        with:
-          host: ${{ secrets.UNLUCKYSTRIKE_HOST }}
-          port: ${{ secrets.UNLUCKYSTRIKE_PORT }}
-          username: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
-          password: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
-          source: bin/unluckystrike
-          target: ${{ secrets.UNLUCKYSTRIKE_PATH }}/src/server
-          overwrite: true
-
-      # Checks the Pi is arm64, builds the small runtime image,
-      # applies pending SQL migrations
-      # (CREATE TABLE IF NOT EXISTS, a no-op on the existing database),
-      # then recreates web, scheduler and nginx. No --remove-orphans, so containers
-      # started outside this compose file are never removed.
-      - name: Build image, migrate, restart
-        uses: appleboy/ssh-action@master
-        with:
-          host: ${{ secrets.UNLUCKYSTRIKE_HOST }}
-          port: ${{ secrets.UNLUCKYSTRIKE_PORT }}
-          username: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
-          password: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
-          command_timeout: 30m
-          script: |
-            set -e
-            cd ${{ secrets.UNLUCKYSTRIKE_PATH }}/src
-            arch=$(docker version --format '{{.Server.Arch}}')
-            if [ "$arch" != arm64 ]; then
-              echo "Docker is $arch, but this deploy builds only arm64 (aarch64)." >&2
-              exit 1
+      # One SSH connection for the whole deploy (OpenSSH ControlMaster), opened
+      # with retries. The appleboy actions opened 4 connections back to back,
+      # and the Pi's sshd (OpenSSH 10, internet-facing) sometimes reset one of
+      # them during the handshake, failing the deploy halfway.
+      # Password auth as before (SSH_ASKPASS, no extra packages); the host key
+      # is not pinned, same as the appleboy actions.
+      - name: Deploy over one SSH connection
+        timeout-minutes: 45
+        env:
+          SSHPASS: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
+          HOST: ${{ secrets.UNLUCKYSTRIKE_HOST }}
+          PORT: ${{ secrets.UNLUCKYSTRIKE_PORT }}
+          USER_NAME: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
+          DEPLOY_PATH: ${{ secrets.UNLUCKYSTRIKE_PATH }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/askpass <<'EOF'
+          #!/bin/sh
+          printf '%s\n' "$SSHPASS"
+          EOF
+          chmod 700 /tmp/askpass
+          export SSH_ASKPASS=/tmp/askpass SSH_ASKPASS_REQUIRE=force DISPLAY=none
+          opts=(-p "$PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+                -o LogLevel=ERROR -o ConnectTimeout=20 -o ServerAliveInterval=30
+                -o ServerAliveCountMax=6 -o PubkeyAuthentication=no
+                -o PreferredAuthentications=password,keyboard-interactive
+                -o ControlPath=/tmp/ssh-deploy)
+          for i in 1 2 3 4 5; do
+            if ssh "${opts[@]}" -o ControlMaster=yes -o ControlPersist=50m -N -f "$USER_NAME@$HOST"; then
+              break
             fi
-            rm -f server/bin/unluckystrike-armv7 server/bin/unluckystrike-aarch64
-            chmod +x server/bin/unluckystrike
-            docker compose build web nginx
-            docker compose run --rm --no-deps web migrate
-            docker compose up -d
-            docker image prune -f
+            if [ "$i" = 5 ]; then echo "SSH connection failed 5 times" >&2; exit 1; fi
+            echo "SSH connection failed (try $i), retrying in $((i * 15))s"
+            sleep $((i * 15))
+          done
+          remote() { ssh "${opts[@]}" -o ControlMaster=no "$USER_NAME@$HOST" "$@"; }
+          dir=$(printf '%q' "$DEPLOY_PATH")
+
+          echo "::group::Pull code and back up the database"
+          remote "bash -se $dir" <<'EOF'
+          cd "$1" && git pull
+          cd ./src
+          mkdir -p server/bin
+          sh backup.sh
+          EOF
+          echo "::endgroup::"
+
+          echo "::group::Copy binary to the server"
+          remote "cat > $dir/src/server/bin/unluckystrike.new" < bin/unluckystrike
+          echo "::endgroup::"
+
+          # Checks the Pi is arm64, builds the small runtime image, applies
+          # pending SQL migrations (CREATE TABLE IF NOT EXISTS, a no-op on the
+          # existing database), then recreates web, scheduler and nginx.
+          # No --remove-orphans, so containers started outside this compose
+          # file are never removed.
+          echo "::group::Build image, migrate, restart"
+          remote "bash -se $dir" <<'EOF'
+          cd "$1/src"
+          arch=$(docker version --format '{{.Server.Arch}}')
+          if [ "$arch" != arm64 ]; then
+            echo "Docker is $arch, but this deploy builds only arm64 (aarch64)." >&2
+            rm -f server/bin/unluckystrike.new
+            exit 1
+          fi
+          mv server/bin/unluckystrike.new server/bin/unluckystrike
+          chmod +x server/bin/unluckystrike
+          docker compose build web nginx
+          docker compose run --rm --no-deps web migrate
+          docker compose up -d
+          docker image prune -f
+          EOF
+          echo "::endgroup::"
+          ssh "${opts[@]}" -O exit "$USER_NAME@$HOST" 2>/dev/null || true
