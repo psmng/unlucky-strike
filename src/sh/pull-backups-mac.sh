@@ -7,7 +7,7 @@
 # Settings: ~/.config/unluckystrike/backup.env
 #   PI=pi@192.168.0.10          ssh user@host of the Raspberry Pi
 #   PI_PORT=22
-#   PI_BACKUPS=/home/pi/unlucky-strike/src/backups
+#   PI_BACKUPS=/J-Framework/unlucky-strike/src/backups
 #   DEST="$HOME/Backups/unluckystrike"
 #   KEEP_DAYS=60                days of dumps kept on the Mac
 set -eu

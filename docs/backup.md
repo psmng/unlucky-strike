@@ -29,7 +29,7 @@ sh src/sh/install-backup-pull-mac.sh
 
 - **Pi ssh address**: 파이에 ssh로 접속하는 주소, 예: `pi@192.168.0.10` (집 밖에서도 받으려면 외부 주소)
 - **Pi ssh port**: 보통 `22`
-- **Backup folder on the Pi**: 파이의 저장소 경로 + `/src/backups`, 예: `/home/pi/unlucky-strike/src/backups`
+- **Backup folder on the Pi**: 파이의 저장소 경로 + `/src/backups`, 예: `/J-Framework/unlucky-strike/src/backups`
 - **Folder on this Mac**: 기본 `~/Backups/unluckystrike`
 - **Days to keep**: 기본 60
 
