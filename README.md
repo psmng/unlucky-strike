@@ -106,8 +106,8 @@ Merging a `develop` → `master` pull request runs
 1. Cross-compile the ARMv7 binary in GitHub Actions.
 2. On the Pi: `git pull`, then `backup.sh` (gzip'd `pg_dump` in `src/backups/`, last 14 kept).
 3. Copy the binary to `src/server/bin/unluckystrike`.
-4. `docker-compose build web nginx`, `docker-compose run --rm --no-deps web migrate`,
-   `docker-compose up -d --remove-orphans`.
+4. `docker compose build web nginx`, `docker compose run --rm --no-deps web migrate`,
+   `docker compose up -d` (Compose v2; never `--remove-orphans`, it removes containers started outside this file).
 
 `.github/workflows/ci.yml` runs formatting, unit and end-to-end tests and the
 template check on every pull request.

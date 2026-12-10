@@ -131,7 +131,7 @@
   </tbody>
 </table>
 </div>
-<p class="adm-help">수동 실행: 서버의 <code>src</code>에서 <code>docker-compose run --rm scheduler sync-exchange-rates</code>처럼 작업 이름의 _를 -로 바꿔 실행합니다. 수동 실행도 이 표에 기록됩니다.</p>
+<p class="adm-help">수동 실행: 서버의 <code>src</code>에서 <code>docker compose run --rm scheduler sync-exchange-rates</code>처럼 작업 이름의 _를 -로 바꿔 실행합니다. 수동 실행도 이 표에 기록됩니다.</p>
 
 <h2 class="an-h">Discord 알림 <small class="adm-help">문제가 생길 때, {{ remind_hours }}시간마다 계속, 해결될 때 한 번씩 보냅니다</small></h2>
 {% if not webhook %}<p class="adm-error">Discord 웹훅이 없어 알림을 보내지 못합니다. <code>.env.prod</code>에 <code>DISCORD_SERVER_WEBHOOK_URL</code>(또는 <code>DISCORD_WEBHOOK_URL</code>)을 넣고 web, scheduler를 다시 만드세요.</p>{% endif %}
@@ -146,7 +146,7 @@
     </tbody>
   </table>
   </div>
-  <p class="adm-help">테스트: 서버의 <code>src</code>에서 <code>docker-compose run --rm scheduler send-test-alert</code></p>
+  <p class="adm-help">테스트: 서버의 <code>src</code>에서 <code>docker compose run --rm scheduler send-test-alert</code></p>
 </section>
 <section aria-label="알림 기준">
   <table class="adm-table sm-table">

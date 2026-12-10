@@ -25,7 +25,7 @@
 </section>
 
 {% if not has_data %}
-<p class="adm-empty">이 기간에 저장된 데이터가 없습니다. 설정을 마친 뒤 서버에서 <code>docker-compose run --rm scheduler backfill-analytics 90</code>을 한 번 실행하면 지난 90일이 채워집니다.</p>
+<p class="adm-empty">이 기간에 저장된 데이터가 없습니다. 설정을 마친 뒤 서버에서 <code>docker compose run --rm scheduler backfill-analytics 90</code>을 한 번 실행하면 지난 90일이 채워집니다.</p>
 {% endif %}
 
 <section class="an-tiles" aria-label="요약">

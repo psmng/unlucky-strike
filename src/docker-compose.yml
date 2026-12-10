@@ -1,7 +1,4 @@
-version: '3'
-# Keep: the Pi deploys with docker-compose 1.25, which needs this line.
-# Compose v2 (docker compose) prints an "obsolete" warning; it is harmless.
-
+# Run with Docker Compose v2 (`docker compose`), not the old docker-compose 1.x.
 services:
   nginx:
     build: ./nginx

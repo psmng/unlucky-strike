@@ -109,7 +109,7 @@ jobs:
             set -e
             cd ${{ secrets.UNLUCKYSTRIKE_PATH }}/src
             chmod +x server/bin/unluckystrike
-            docker-compose build web nginx
-            docker-compose run --rm --no-deps web migrate
-            docker-compose up -d
+            docker compose build web nginx
+            docker compose run --rm --no-deps web migrate
+            docker compose up -d
             docker image prune -f
