@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% macro subrow(i) %}
+<tr>
+  <td class="num">{{ i.first[5:] if i.first else "-" }}{% if i.last and i.last != i.first %}~{{ i.last[5:] }}{% endif %}</td>
+  <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th>
+  <td>{{ i.area or "-" }}</td>
+  <td class="num fx-hide-sm">{{ i.total_supply or "-" }}</td>
+  <td class="num fx-hide-sm">{{ i.price_range or "-" }}</td>
+  <td class="num fx-hide-sm">{{ i.winner[5:] if i.winner else "-" }}</td>
+  <td class="ipo-{{ i.state }}">{{ i.state_label }}{% if i.days %} D-{{ i.days }}{% endif %}</td>
+</tr>
+{% endmacro %}
+
+{% block title %}아파트 청약 일정 - 이번 주 분양 일정, 청약 경쟁률·당첨 가점{% endblock title %}
+{% block meta %}
+<meta name="description" content="이번 주와 다음 달 아파트 청약 일정(특별공급·1순위·2순위 접수일, 당첨자 발표일)과 분양가, 최근 청약 경쟁률과 당첨 가점, 무순위·잔여세대 공고를 청약홈 공공데이터로 매일 정리합니다.">
+{% if not open and not recent and not remndr %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("아파트 청약 일정", "아파트 청약 일정과 분양가, 경쟁률, 당첨 가점을 정리한 표", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">{% endblock page_head %}
+
+{% block content %}
+<h1>아파트 청약 일정</h1>
+<p>접수 중이거나 접수 예정인 아파트 분양 공고와 최근 마감한 청약의 경쟁률·당첨 가점입니다. 단지 이름을 누르면 주택형별 분양가와 상세 일정을 볼 수 있습니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+
+<section class="box" aria-labelledby="as-open">
+  <h2 id="as-open">접수 예정 · 접수 중 <span class="more">{{ open|length }}건</span></h2>
+  {% if open %}
+  <div class="table-scroll">
+  <table class="data-table fh-calendar">
+    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col">지역</th><th scope="col" class="num fx-hide-sm">공급 세대</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th><th scope="col" class="num fx-hide-sm">발표</th><th scope="col">상태</th></tr></thead>
+    <tbody>{% for i in open %}{{ subrow(i) }}{% endfor %}</tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="box-body muted">{% if synced_at %}지금 접수 예정인 아파트 청약이 없습니다.{% elif has_key %}청약 일정 데이터를 준비하고 있습니다.{% else %}청약 일정을 가져오려면 공공데이터포털 인증키(<code>DATA_GO_KR_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+  {% endif %}
+  <p class="box-note">접수일은 특별공급 시작일부터 일반공급(1·2순위) 마지막 날까지입니다. 분양가는 주택형별 최고 금액(만원)입니다.</p>
+</section>
+
+{% if remndr %}
+<section class="box" aria-labelledby="as-remndr">
+  <h2 id="as-remndr">무순위 · 잔여세대 <span class="more">{{ remndr|length }}건</span></h2>
+  <div class="table-scroll">
+  <table class="data-table fh-calendar">
+    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col">지역</th><th scope="col" class="num fx-hide-sm">공급 세대</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th><th scope="col" class="num fx-hide-sm">발표</th><th scope="col">상태</th></tr></thead>
+    <tbody>{% for i in remndr %}{{ subrow(i) }}{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="box-note">무순위(줍줍)·잔여세대·계약취소 주택은 청약통장 없이 신청할 수 있는 경우가 많지만 거주지·무주택 조건은 공고마다 다릅니다.</p>
+</section>
+{% endif %}
+
+{% if recent %}
+<section class="box" aria-labelledby="as-recent">
+  <h2 id="as-recent">최근 마감한 청약 <span class="more">경쟁률은 1순위 접수 건수 ÷ 일반공급 세대</span></h2>
+  <div class="table-scroll">
+  <table class="data-table fh-calendar">
+    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col">지역</th><th scope="col" class="num">1순위 경쟁률</th><th scope="col" class="num">최저 가점</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th></tr></thead>
+    <tbody>
+      {% for i in recent %}
+      <tr>
+        <td class="num">{{ i.first or "-" }}</td>
+        <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th>
+        <td>{{ i.area or "-" }}</td>
+        <td class="num">{% if i.rate %}{{ i.rate }} : 1{% else %}-{% endif %}</td>
+        <td class="num">{{ i.low_score ~ "점" if i.low_score else "-" }}</td>
+        <td class="num fx-hide-sm">{{ i.price_range or "-" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>아파트 청약 순서</h2>
+  <ol>
+    <li><strong>입주자모집공고 확인</strong>: 공급 지역, 주택형별 분양가, 거주지 요건, 전매 제한과 재당첨 제한을 확인합니다.</li>
+    <li><strong>특별공급</strong>: 신혼부부·생애최초·다자녀·노부모부양 등 자격이 있으면 일반공급보다 하루 먼저 신청합니다.</li>
+    <li><strong>일반공급 1순위·2순위</strong>: 해당지역 1순위부터 접수하고, 미달이면 기타지역과 2순위로 넘어갑니다.</li>
+    <li><strong>당첨자 발표와 계약</strong>: 발표일에 청약홈에서 당첨 여부를 확인하고, 계약 기간에 계약금을 냅니다.</li>
+  </ol>
+  <p>관련 도구: <a href="{{ url('apt_trade') }}">아파트 실거래가</a>(주변 시세 비교), <a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>, <a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>, <a href="{{ url('pyeong_calculator') }}">평수 계산기</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "청약 일정은 어디서 가져오나요?", "a": "한국부동산원 청약홈이 공공데이터포털에 공개하는 APT 분양정보와 청약 경쟁률·당첨 가점 자료를 매일 수집합니다. 일정은 사업 주체 사정으로 바뀔 수 있으니 신청 전에 청약홈의 입주자모집공고를 꼭 확인하세요."},
+  {"q": "경쟁률은 어떻게 계산하나요?", "a": "1순위 접수 건수 합계를 일반공급 세대 수 합계로 나눈 평균 경쟁률입니다. 주택형·거주지역별 경쟁률은 단지 상세 페이지에서 볼 수 있으며, (△숫자)는 그만큼 미달됐다는 뜻입니다."},
+  {"q": "당첨 가점은 언제 나오나요?", "a": "당첨자 발표일에 공개되며, 발표 후 다음 수집 때 단지 페이지에 주택형별 최저·최고·평균 가점이 표시됩니다. 가점제는 무주택 기간(32점), 부양가족 수(35점), 청약통장 가입 기간(17점)으로 최고 84점입니다."},
+  {"q": "이 정보는 투자 권유인가요?", "a": "아닙니다. 공공데이터를 모아 보여 주는 참고 자료입니다. 분양가와 주변 시세, 대출 가능 금액을 함께 확인하세요."}
+]) }}
+{% endblock content %}

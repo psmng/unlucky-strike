@@ -1,0 +1,600 @@
+//! Real estate pages, from tables filled by `jobs::applyhome` and
+//! `jobs::apt_trade`:
+//! - /projects/apt-subscription/ 아파트 청약 일정 and one page per notice
+//! - /projects/apt-trade/ 아파트 실거래가 by 시군구 and one page per 시군구
+
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use rust_decimal::Decimal;
+use serde_json::{Value, json};
+
+use crate::app::{AppError, HandlerResult, Req, Shared, render};
+use crate::fx::fmt_num;
+use crate::jobs::apt_trade::month_start;
+use crate::util::{KST, today_kst};
+
+/// 만원 as Korean text: 125000 -> "12억 5,000", 9000 -> "9,000", 130000 -> "13억".
+pub fn eok(manwon: i64) -> String {
+    let (eok, rest) = (manwon / 10000, manwon % 10000);
+    match (eok, rest) {
+        (0, r) => fmt_num(r as f64, 0),
+        (e, 0) => format!("{}억", fmt_num(e as f64, 0)),
+        (e, r) => format!("{}억 {}", fmt_num(e as f64, 0), fmt_num(r as f64, 0)),
+    }
+}
+
+/// 만원 as a sentence amount: "12억 5,000만원", "13억원", "9,000만원".
+pub fn won_text(manwon: i64) -> String {
+    if manwon >= 10000 && manwon % 10000 == 0 { format!("{}원", eok(manwon)) } else { format!("{}만원", eok(manwon)) }
+}
+
+fn kst(t: &DateTime<Utc>) -> String {
+    t.with_timezone(&*KST).format("%Y-%m-%d %H:%M").to_string()
+}
+
+/// "202903" -> "2029년 3월".
+fn year_month(text: &str) -> String {
+    match (text.get(..4), text.get(4..6).and_then(|m| m.parse::<u32>().ok())) {
+        (Some(y), Some(m)) if text.len() == 6 => format!("{y}년 {m}월"),
+        _ => text.to_string(),
+    }
+}
+
+// ---------------------------------------------------------------- 청약
+
+#[derive(sqlx::FromRow)]
+struct Sub {
+    pblanc_no: String,
+    category: String,
+    house_name: String,
+    area_name: String,
+    address: String,
+    house_kind: String,
+    supply_kind: String,
+    total_supply: Option<i32>,
+    notice_date: Option<NaiveDate>,
+    special_start: Option<NaiveDate>,
+    special_end: Option<NaiveDate>,
+    receipt_start: Option<NaiveDate>,
+    receipt_end: Option<NaiveDate>,
+    rank1_local: Option<NaiveDate>,
+    rank1_other: Option<NaiveDate>,
+    rank2_local: Option<NaiveDate>,
+    winner_date: Option<NaiveDate>,
+    contract_start: Option<NaiveDate>,
+    contract_end: Option<NaiveDate>,
+    move_in: String,
+    builder: String,
+    developer: String,
+    phone: String,
+    homepage: String,
+    notice_url: String,
+    flags: String,
+    models: Option<String>,
+    competition: Option<String>,
+    scores: Option<String>,
+    results_fetched_at: Option<DateTime<Utc>>,
+    fetched_at: DateTime<Utc>,
+}
+
+macro_rules! select_sub {
+    ($rest:literal) => {
+        concat!(
+            "SELECT pblanc_no, category, house_name, area_name, address, house_kind, supply_kind, total_supply, notice_date,
+             special_start, special_end, receipt_start, receipt_end, rank1_local, rank1_other, rank2_local, winner_date,
+             contract_start, contract_end, move_in, builder, developer, phone, homepage, notice_url, flags::text AS flags,
+             models::text AS models, competition::text AS competition, scores::text AS scores, results_fetched_at, fetched_at
+             FROM projects_aptsubscription ",
+            $rest
+        )
+    };
+}
+
+/// 접수 예정 / 접수 중 / 발표 대기 / 마감, with days until receipts start.
+pub fn sub_status(
+    first: Option<NaiveDate>,
+    last: Option<NaiveDate>,
+    winner: Option<NaiveDate>,
+    today: NaiveDate,
+) -> (&'static str, &'static str, Option<i64>) {
+    match (first, last) {
+        (Some(f), _) if today < f => ("upcoming", "접수 예정", Some((f - today).num_days())),
+        (Some(_), Some(l)) if today <= l => ("open", "접수 중", None),
+        _ if winner.is_some_and(|w| today <= w) => ("waiting", "당첨자 발표 예정", None),
+        _ => ("closed", "마감", None),
+    }
+}
+
+fn parse_json(text: &Option<String>) -> Value {
+    text.as_deref().and_then(|t| serde_json::from_str(t).ok()).unwrap_or(Value::Null)
+}
+
+/// 1순위 applications over general supply ("평균 경쟁률"), and the lowest
+/// winning score, from the stored results.
+pub fn summary(models: &Value, competition: &Value, scores: &Value) -> (Option<f64>, Option<f64>) {
+    let empty = Vec::new();
+    let comp = competition.as_array().unwrap_or(&empty);
+    let applications: i64 = comp.iter().filter(|r| r["rank"] == "1").filter_map(|r| r["applications"].as_i64()).sum();
+    let supply: i64 = models.as_array().unwrap_or(&empty).iter().filter_map(|m| m["general"].as_i64()).sum();
+    let rate = (applications > 0 && supply > 0).then(|| applications as f64 / supply as f64);
+    let low = scores
+        .as_array()
+        .unwrap_or(&empty)
+        .iter()
+        .filter_map(|s| s["low"].as_str().and_then(|v| v.parse::<f64>().ok()))
+        .filter(|v| *v > 0.0)
+        .fold(None, |acc: Option<f64>, v| Some(acc.map_or(v, |a| a.min(v))));
+    (rate, low)
+}
+
+fn day(d: Option<NaiveDate>) -> Option<String> {
+    d.map(|d| d.to_string())
+}
+
+fn sub_view(s: &Sub, today: NaiveDate) -> Value {
+    let first = s.special_start.or(s.receipt_start);
+    let last = s.receipt_end.or(s.receipt_start).or(s.special_end);
+    let (state, state_label, days) = sub_status(first, last, s.winner_date, today);
+    let models = parse_json(&s.models);
+    let competition = parse_json(&s.competition);
+    let scores = parse_json(&s.scores);
+    let (rate, low) = summary(&models, &competition, &scores);
+    let prices: Vec<i64> =
+        models.as_array().map(|m| m.iter().filter_map(|r| r["price"].as_i64()).filter(|p| *p > 0).collect()).unwrap_or_default();
+    let price_range = match (prices.iter().min(), prices.iter().max()) {
+        (Some(lo), Some(hi)) if lo == hi => Some(won_text(*lo)),
+        (Some(lo), Some(hi)) => Some(format!("{}~{}", eok(*lo), won_text(*hi))),
+        _ => None,
+    };
+    let models_view: Vec<Value> = models
+        .as_array()
+        .map(|m| {
+            m.iter()
+                .map(|r| {
+                    json!({
+                        "type": r["type"], "area": r["area"], "general": r["general"], "special": r["special"],
+                        "price": r["price"].as_i64().filter(|p| *p > 0).map(eok),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let competition_view: Vec<Value> = competition
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .map(|r| {
+                    let rate = r["rate"].as_str().unwrap_or("");
+                    json!({
+                        "type": r["type"], "rank": r["rank"], "area": r["area"],
+                        "supply": r["supply"].as_i64().map(|v| fmt_num(v as f64, 0)),
+                        "applications": r["applications"].as_i64().map(|v| fmt_num(v as f64, 0)),
+                        "rate": if rate.is_empty() { "-".to_string() } else { rate.to_string() },
+                        "short": rate.contains('△'),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let scores_view: Vec<Value> = scores
+        .as_array()
+        .map(|rows| {
+            rows.iter().filter(|r| r["low"].as_str().and_then(|v| v.parse::<f64>().ok()).is_some_and(|v| v > 0.0)).cloned().collect()
+        })
+        .unwrap_or_default();
+    let flags: Vec<String> = serde_json::from_str::<serde_json::Map<String, Value>>(&s.flags)
+        .map(|m| m.into_iter().filter(|(_, v)| v == &json!(true)).map(|(k, _)| k).collect())
+        .unwrap_or_default();
+    json!({
+        "id": s.pblanc_no,
+        "url": crate::routes::reverse("apt_subscription_detail", std::slice::from_ref(&s.pblanc_no)).unwrap_or_default(),
+        "category": s.category,
+        "kind_label": if s.category == "apt" { "APT 분양" } else { "무순위·잔여세대" },
+        "name": s.house_name,
+        "area": s.area_name,
+        "address": s.address,
+        "house_kind": s.house_kind,
+        "supply_kind": s.supply_kind,
+        "total_supply": s.total_supply,
+        "notice": day(s.notice_date),
+        "special_start": day(s.special_start),
+        "special_end": day(s.special_end),
+        "receipt_start": day(s.receipt_start),
+        "receipt_end": day(s.receipt_end),
+        "rank1_local": day(s.rank1_local),
+        "rank1_other": day(s.rank1_other),
+        "rank2_local": day(s.rank2_local),
+        "first": day(first),
+        "last": day(last),
+        "winner": day(s.winner_date),
+        "contract_start": day(s.contract_start),
+        "contract_end": day(s.contract_end),
+        "move_in": year_month(&s.move_in),
+        "builder": s.builder,
+        "developer": s.developer,
+        "phone": s.phone,
+        "homepage": s.homepage,
+        "notice_url": if s.notice_url.is_empty() { "https://www.applyhome.co.kr/".to_string() } else { s.notice_url.clone() },
+        "flags": flags,
+        "state": state,
+        "state_label": state_label,
+        "days": days,
+        "models": models_view,
+        "competition": competition_view,
+        "scores": scores_view,
+        "rate": rate.map(|r| fmt_num(r, 2)),
+        "low_score": low.map(|v| fmt_num(v, 0)),
+        "price_range": price_range,
+        "results_fetched": s.results_fetched_at.as_ref().map(kst),
+        "fetched": kst(&s.fetched_at),
+    })
+}
+
+pub async fn subscriptions(app: &Shared, req: Req) -> HandlerResult {
+    let today = today_kst();
+    let open: Vec<Sub> = sqlx::query_as(select_sub!(
+        "WHERE coalesce(receipt_end, receipt_start, special_end) >= $1
+         ORDER BY coalesce(special_start, receipt_start), house_name"
+    ))
+    .bind(today)
+    .fetch_all(&app.db)
+    .await?;
+    let recent: Vec<Sub> = sqlx::query_as(select_sub!(
+        "WHERE category = 'apt' AND coalesce(receipt_end, receipt_start) < $1 AND coalesce(receipt_end, receipt_start) >= $2
+         ORDER BY receipt_start DESC, house_name LIMIT 40"
+    ))
+    .bind(today)
+    .bind(today - Duration::days(90))
+    .fetch_all(&app.db)
+    .await?;
+    let synced: Option<(DateTime<Utc>,)> =
+        sqlx::query_as("SELECT max(fetched_at) FROM projects_aptsubscription HAVING max(fetched_at) IS NOT NULL")
+            .fetch_optional(&app.db)
+            .await?;
+    let views: Vec<Value> = open.iter().map(|s| sub_view(s, today)).collect();
+    let (apt, remndr): (Vec<Value>, Vec<Value>) = views.into_iter().partition(|v| v["category"] == "apt");
+    render(
+        app,
+        &req,
+        "apt-subscription.html",
+        json!({
+            "open": apt,
+            "remndr": remndr,
+            "recent": recent.iter().map(|s| sub_view(s, today)).collect::<Vec<_>>(),
+            "synced_at": synced.map(|(t,)| kst(&t)),
+            "has_key": !app.config.data_go_kr_api_key.is_empty(),
+        }),
+    )
+    .await
+}
+
+/// The 시군구 of an address ("서울특별시 강남구 개포동 …"), from the region list.
+pub fn region_of<'a>(address: &str, regions: &'a [(String, String, String)]) -> Option<&'a (String, String, String)> {
+    let in_sido: Vec<&(String, String, String)> = regions.iter().filter(|r| address.starts_with(&r.1)).collect();
+    in_sido
+        .iter()
+        .filter(|r| {
+            let rest = address[r.1.len()..].trim_start();
+            rest.starts_with(&r.2) && rest[r.2.len()..].chars().next().is_none_or(char::is_whitespace)
+        })
+        .max_by_key(|r| r.2.len())
+        .copied()
+        .or_else(|| (in_sido.len() == 1).then(|| in_sido[0]))
+}
+
+async fn regions(app: &Shared) -> anyhow::Result<Vec<(String, String, String)>> {
+    Ok(sqlx::query_as("SELECT code, sido, name FROM projects_region WHERE active ORDER BY code").fetch_all(&app.db).await?)
+}
+
+pub async fn subscription(app: &Shared, req: Req) -> HandlerResult {
+    let id = req.route.param("pblanc_no").to_string();
+    if id.is_empty() || id.len() > 20 || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(AppError::NotFound);
+    }
+    let today = today_kst();
+    let row: Sub =
+        sqlx::query_as(select_sub!("WHERE pblanc_no = $1")).bind(&id).fetch_optional(&app.db).await?.ok_or(AppError::NotFound)?;
+    let others: Vec<Sub> = sqlx::query_as(select_sub!(
+        "WHERE pblanc_no <> $1 AND coalesce(receipt_end, receipt_start, special_end) >= $2
+         ORDER BY (area_name = $3) DESC, coalesce(special_start, receipt_start) LIMIT 8"
+    ))
+    .bind(&id)
+    .bind(today)
+    .bind(&row.area_name)
+    .fetch_all(&app.db)
+    .await?;
+    let regions = regions(app).await?;
+    let region = region_of(&row.address, &regions).map(|(code, sido, name)| {
+        json!({"url": crate::routes::reverse("apt_trade_region", std::slice::from_ref(code)).unwrap_or_default(), "name": format!("{} {}", short_sido(sido), name)})
+    });
+    render(
+        app,
+        &req,
+        "apt-subscription-detail.html",
+        json!({
+            "s": sub_view(&row, today),
+            "others": others.iter().map(|s| sub_view(s, today)).collect::<Vec<_>>(),
+            "region": region,
+        }),
+    )
+    .await
+}
+
+// ---------------------------------------------------------------- 실거래가
+
+/// "서울특별시" -> "서울", "충청북도" -> "충북"; unknown names unchanged.
+pub fn short_sido(sido: &str) -> String {
+    const MAP: &[(&str, &str)] = &[
+        ("서울", "서울"),
+        ("부산", "부산"),
+        ("대구", "대구"),
+        ("인천", "인천"),
+        ("광주광역시", "광주"),
+        ("대전", "대전"),
+        ("울산", "울산"),
+        ("세종", "세종"),
+        ("경기", "경기"),
+        ("강원", "강원"),
+        ("충청북", "충북"),
+        ("충청남", "충남"),
+        ("전라북", "전북"),
+        ("전북", "전북"),
+        ("전라남", "전남"),
+        ("경상북", "경북"),
+        ("경상남", "경남"),
+        ("제주", "제주"),
+    ];
+    MAP.iter().find(|(prefix, _)| sido.starts_with(prefix)).map(|(_, s)| s.to_string()).unwrap_or_else(|| sido.to_string())
+}
+
+fn pyeong(area: f64) -> String {
+    fmt_num(area / 3.3058, 1)
+}
+
+fn num(d: &Decimal) -> f64 {
+    d.to_string().parse().unwrap_or(0.0)
+}
+
+type TradeRow = (NaiveDate, String, String, Decimal, Option<i16>, i32, Option<i16>, bool, bool);
+
+fn trade_view(t: &TradeRow) -> Value {
+    let (date, apt, dong, area, floor, price, built, cancelled, direct) = t;
+    json!({
+        "date": date.to_string(), "apt": apt, "dong": dong,
+        "area": fmt_num(num(area), 2), "pyeong": pyeong(num(area)),
+        "floor": floor, "price": eok(*price as i64), "built": built,
+        "cancelled": cancelled, "direct": direct,
+    })
+}
+
+fn month_label(d: NaiveDate) -> String {
+    d.format("%Y.%m").to_string()
+}
+
+pub async fn trades_hub(app: &Shared, req: Req) -> HandlerResult {
+    let today = today_kst();
+    let (this_month, last_month) = (month_start(today, 0), month_start(today, 1));
+    #[allow(clippy::type_complexity)]
+    let rows: Vec<(String, String, String, Option<i32>, Option<i32>, Option<i32>, Option<i32>)> = sqlx::query_as(
+        "SELECT r.code, r.sido, r.name, l.trades, l.median_price, l.median_pyeong_price, c.trades
+         FROM projects_region r
+         LEFT JOIN projects_apttrade_month l ON l.region_code = r.code AND l.deal_month = $1
+         LEFT JOIN projects_apttrade_month c ON c.region_code = r.code AND c.deal_month = $2
+         WHERE r.active ORDER BY r.code",
+    )
+    .bind(last_month)
+    .bind(this_month)
+    .fetch_all(&app.db)
+    .await?;
+    let mut groups: Vec<(String, Vec<Value>)> = Vec::new();
+    for (code, sido, name, trades, median, per_pyeong, current) in &rows {
+        let row = json!({
+            "url": crate::routes::reverse("apt_trade_region", std::slice::from_ref(code)).unwrap_or_default(),
+            "name": name,
+            "trades": trades.map(|v| fmt_num(v as f64, 0)),
+            "median": median.map(|v| eok(v as i64)),
+            "per_pyeong": per_pyeong.map(|v| fmt_num(v as f64, 0)),
+            "current": current.map(|v| fmt_num(v as f64, 0)),
+        });
+        match groups.iter_mut().find(|(g, _)| g == sido) {
+            Some((_, list)) => list.push(row),
+            None => groups.push((sido.clone(), vec![row])),
+        }
+    }
+    let monthly: Vec<(NaiveDate, i64, i64)> = sqlx::query_as(
+        "SELECT deal_month, sum(trades)::int8, count(*) FROM projects_apttrade_month WHERE deal_month >= $1 GROUP BY 1 ORDER BY 1 DESC",
+    )
+    .bind(month_start(today, 12))
+    .fetch_all(&app.db)
+    .await?;
+    let region_count = rows.len() as i64;
+    let top: Vec<(String, String, String, NaiveDate, String, String, Decimal, Option<i16>, i32)> = sqlx::query_as(
+        "SELECT t.region_code, r.sido, r.name, t.deal_date, t.apt_name, t.dong, t.area, t.floor, t.price
+         FROM projects_apttrade t JOIN projects_region r ON r.code = t.region_code
+         WHERE t.deal_date >= $1 AND NOT t.cancelled ORDER BY t.price DESC, t.deal_date DESC LIMIT 10",
+    )
+    .bind(today - Duration::days(30))
+    .fetch_all(&app.db)
+    .await?;
+    let synced: Option<(DateTime<Utc>,)> =
+        sqlx::query_as("SELECT max(fetched_at) FROM projects_apttrade_month HAVING max(fetched_at) IS NOT NULL")
+            .fetch_optional(&app.db)
+            .await?;
+    render(
+        app,
+        &req,
+        "apt-trade.html",
+        json!({
+            "groups": groups.into_iter().map(|(g, rows)| json!({"name": g, "short": short_sido(&g), "rows": rows})).collect::<Vec<_>>(),
+            "last_month": month_label(last_month),
+            "this_month": month_label(this_month),
+            "monthly": monthly.iter().map(|(m, n, regions)| json!({
+                "month": month_label(*m), "trades": fmt_num(*n as f64, 0), "partial": *regions < region_count || *m == this_month,
+            })).collect::<Vec<_>>(),
+            "top": top.iter().map(|(code, sido, name, date, apt, dong, area, floor, price)| json!({
+                "url": crate::routes::reverse("apt_trade_region", std::slice::from_ref(code)).unwrap_or_default(),
+                "region": format!("{} {}", short_sido(sido), name), "date": date.to_string(), "apt": apt, "dong": dong,
+                "area": fmt_num(num(area), 2), "pyeong": pyeong(num(area)), "floor": floor, "price": eok(*price as i64),
+            })).collect::<Vec<_>>(),
+            "synced_at": synced.map(|(t,)| kst(&t)),
+            "has_data": synced.is_some(),
+            "has_key": !app.config.data_go_kr_api_key.is_empty(),
+        }),
+    )
+    .await
+}
+
+pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
+    let code = req.route.param("code").to_string();
+    if code.len() != 5 || !code.chars().all(|c| c.is_ascii_digit()) {
+        return Err(AppError::NotFound);
+    }
+    let today = today_kst();
+    let (sido, name, active): (String, String, bool) = sqlx::query_as("SELECT sido, name, active FROM projects_region WHERE code = $1")
+        .bind(&code)
+        .fetch_optional(&app.db)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let months: Vec<(NaiveDate, i32, Option<i32>, Option<i32>, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT deal_month, trades, median_price, median_pyeong_price, fetched_at FROM projects_apttrade_month
+         WHERE region_code = $1 ORDER BY deal_month DESC",
+    )
+    .bind(&code)
+    .fetch_all(&app.db)
+    .await?;
+    let recent: Vec<TradeRow> = sqlx::query_as(
+        "SELECT deal_date, apt_name, dong, area, floor, price, build_year, cancelled, direct FROM projects_apttrade
+         WHERE region_code = $1 ORDER BY deal_date DESC, id DESC LIMIT 100",
+    )
+    .bind(&code)
+    .fetch_all(&app.db)
+    .await?;
+    let since = today - Duration::days(92);
+    let top_price: Vec<TradeRow> = sqlx::query_as(
+        "SELECT deal_date, apt_name, dong, area, floor, price, build_year, cancelled, direct FROM projects_apttrade
+         WHERE region_code = $1 AND deal_date >= $2 AND NOT cancelled ORDER BY price DESC, deal_date DESC LIMIT 10",
+    )
+    .bind(&code)
+    .bind(since)
+    .fetch_all(&app.db)
+    .await?;
+    let complexes: Vec<(String, String, i64, f64, i32, NaiveDate)> = sqlx::query_as(
+        "SELECT apt_name, dong, count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY price), max(price), max(deal_date)
+         FROM projects_apttrade WHERE region_code = $1 AND deal_date >= $2 AND NOT cancelled
+         GROUP BY apt_name, dong ORDER BY count(*) DESC, max(price) DESC LIMIT 15",
+    )
+    .bind(&code)
+    .bind(since)
+    .fetch_all(&app.db)
+    .await?;
+    let has_data = months.iter().any(|m| m.1 > 0);
+    let latest_full = months.iter().find(|m| m.0 < month_start(today, 0) && m.1 > 0);
+    let short = short_sido(&sido);
+    let open_subs: Vec<(String, String, Option<NaiveDate>, String)> = sqlx::query_as(
+        "SELECT pblanc_no, house_name, coalesce(special_start, receipt_start), address FROM projects_aptsubscription
+         WHERE coalesce(receipt_end, receipt_start, special_end) >= $1 AND address LIKE $2 || '%'
+         ORDER BY coalesce(special_start, receipt_start) LIMIT 10",
+    )
+    .bind(today)
+    .bind(&sido)
+    .fetch_all(&app.db)
+    .await?;
+    let all_regions = regions(app).await?;
+    let subs: Vec<Value> = open_subs
+        .iter()
+        .filter(|(_, _, _, address)| region_of(address, &all_regions).is_some_and(|r| r.0 == code))
+        .map(|(id, house, start, _)| {
+            json!({"url": crate::routes::reverse("apt_subscription_detail", std::slice::from_ref(id)).unwrap_or_default(), "name": house, "start": day(*start)})
+        })
+        .collect();
+    let neighbors: Vec<Value> = all_regions
+        .iter()
+        .filter(|r| r.1 == sido && r.0 != code)
+        .map(|r| json!({"url": crate::routes::reverse("apt_trade_region", std::slice::from_ref(&r.0)).unwrap_or_default(), "name": r.2}))
+        .collect();
+    render(
+        app,
+        &req,
+        "apt-trade-region.html",
+        json!({
+            "code": code,
+            "sido": sido,
+            "short_sido": short,
+            "name": name,
+            "active": active,
+            "has_data": has_data,
+            "latest": latest_full.map(|m| json!({
+                "month": month_label(m.0), "trades": fmt_num(m.1 as f64, 0),
+                "median": m.2.map(|v| won_text(v as i64)), "per_pyeong": m.3.map(|v| fmt_num(v as f64, 0)),
+            })),
+            "months": months.iter().take(24).map(|(m, n, median, per_pyeong, _)| json!({
+                "month": month_label(*m), "trades": fmt_num(*n as f64, 0),
+                "median": median.map(|v| eok(v as i64)), "per_pyeong": per_pyeong.map(|v| fmt_num(v as f64, 0)),
+                "partial": *m == month_start(today, 0),
+            })).collect::<Vec<_>>(),
+            "recent": recent.iter().map(trade_view).collect::<Vec<_>>(),
+            "top_price": top_price.iter().map(trade_view).collect::<Vec<_>>(),
+            "complexes": complexes.iter().map(|(apt, dong, n, median, max, last)| json!({
+                "apt": apt, "dong": dong, "count": n, "median": eok(median.round() as i64), "max": eok(*max as i64), "last": last.to_string(),
+            })).collect::<Vec<_>>(),
+            "subscriptions": subs,
+            "neighbors": neighbors,
+            "synced_at": months.iter().map(|m| m.4).max().as_ref().map(kst),
+            "has_key": !app.config.data_go_kr_api_key.is_empty(),
+        }),
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_prices_and_months() {
+        assert_eq!(eok(125000), "12억 5,000");
+        assert_eq!(eok(9000), "9,000");
+        assert_eq!(eok(130000), "13억");
+        assert_eq!(won_text(130000), "13억원");
+        assert_eq!(won_text(125000), "12억 5,000만원");
+        assert_eq!(won_text(9000), "9,000만원");
+        assert_eq!(year_month("202903"), "2029년 3월");
+        assert_eq!(year_month(""), "");
+        assert_eq!(short_sido("서울특별시"), "서울");
+        assert_eq!(short_sido("전북특별자치도"), "전북");
+        assert_eq!(short_sido("충청남도"), "충남");
+        assert_eq!(short_sido("광주광역시"), "광주");
+        assert_eq!(short_sido("경기도"), "경기");
+    }
+
+    #[test]
+    fn subscription_status_and_summary() {
+        let d = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok();
+        let today = d("2026-12-10").unwrap();
+        assert_eq!(sub_status(d("2026-12-14"), d("2026-12-16"), d("2026-12-23"), today), ("upcoming", "접수 예정", Some(4)));
+        assert_eq!(sub_status(d("2026-12-08"), d("2026-12-10"), d("2026-12-17"), today).0, "open");
+        assert_eq!(sub_status(d("2026-12-01"), d("2026-12-03"), d("2026-12-10"), today).0, "waiting");
+        assert_eq!(sub_status(d("2026-12-01"), d("2026-12-03"), d("2026-12-09"), today).0, "closed");
+        let models = json!([{"general": 40}, {"general": 10}]);
+        let comp = json!([{"rank": "1", "applications": 500}, {"rank": "1", "applications": 100}, {"rank": "2", "applications": 50}]);
+        let scores = json!([{"low": "62"}, {"low": "0"}, {"low": "-"}, {"low": "55"}]);
+        assert_eq!(summary(&models, &comp, &scores), (Some(12.0), Some(55.0)));
+        assert_eq!(summary(&Value::Null, &Value::Null, &Value::Null), (None, None));
+    }
+
+    #[test]
+    fn finds_the_region_of_an_address() {
+        let r = |c: &str, s: &str, n: &str| (c.to_string(), s.to_string(), n.to_string());
+        let regions = vec![
+            r("11140", "서울특별시", "중구"),
+            r("11680", "서울특별시", "강남구"),
+            r("41111", "경기도", "수원시 장안구"),
+            r("41590", "경기도", "화성시"),
+            r("36110", "세종특별자치시", "세종시"),
+        ];
+        assert_eq!(region_of("서울특별시 강남구 개포동 1", &regions).unwrap().0, "11680");
+        assert_eq!(region_of("경기도 수원시 장안구 정자동", &regions).unwrap().0, "41111");
+        assert_eq!(region_of("세종특별자치시 산울동 1", &regions).unwrap().0, "36110");
+        assert!(region_of("경기도 성남시 분당구", &regions).is_none());
+        assert!(region_of("부산광역시 중구", &regions).is_none());
+    }
+}

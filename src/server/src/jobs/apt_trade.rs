@@ -71,11 +71,7 @@ fn int(text: &str) -> Option<i64> {
 
 pub fn parse_trade(item: &str) -> Option<Trade> {
     let get = |name: &str| tag(item, name).map(|v| v.into_owned()).unwrap_or_default();
-    let deal_date = NaiveDate::from_ymd_opt(
-        int(&get("dealYear"))? as i32,
-        int(&get("dealMonth"))? as u32,
-        int(&get("dealDay"))? as u32,
-    )?;
+    let deal_date = NaiveDate::from_ymd_opt(int(&get("dealYear"))? as i32, int(&get("dealMonth"))? as u32, int(&get("dealDay"))? as u32)?;
     let price = i32::try_from(int(&get("dealAmount"))?).ok().filter(|p| *p > 0)?;
     let area: Decimal = get("excluUseAr").parse().ok()?;
     let apt_name = get("aptNm");
@@ -257,7 +253,9 @@ pub fn parse_regions(payload: &Value) -> Vec<(String, String, String)> {
 /// Number of rows in a 법정동코드 answer (all levels).
 fn count_rows(v: &Value) -> usize {
     match v {
-        Value::Object(map) => map.iter().map(|(k, c)| if k == "row" { c.as_array().map(Vec::len).unwrap_or(0) } else { count_rows(c) }).sum(),
+        Value::Object(map) => {
+            map.iter().map(|(k, c)| if k == "row" { c.as_array().map(Vec::len).unwrap_or(0) } else { count_rows(c) }).sum()
+        }
         Value::Array(list) => list.iter().map(count_rows).sum(),
         _ => 0,
     }
@@ -360,7 +358,10 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
     let regions: Vec<(String,)> = sqlx::query_as("SELECT code FROM projects_region WHERE active ORDER BY code").fetch_all(db).await?;
     let regions: Vec<String> = regions.into_iter().map(|r| r.0).collect();
     let fetched: Vec<(String, NaiveDate)> =
-        sqlx::query_as("SELECT region_code, deal_month FROM projects_apttrade_month WHERE deal_month >= $1").bind(oldest).fetch_all(db).await?;
+        sqlx::query_as("SELECT region_code, deal_month FROM projects_apttrade_month WHERE deal_month >= $1")
+            .bind(oldest)
+            .fetch_all(db)
+            .await?;
     let mut saved_months = 0;
     let mut saved_trades = 0;
     let mut failures_in_row = 0;

@@ -320,6 +320,7 @@ CREATE TABLE IF NOT EXISTS projects_apttrade (
     direct boolean NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS projects_apttrade_region_date_idx ON projects_apttrade (region_code, deal_date DESC);
+CREATE INDEX IF NOT EXISTS projects_apttrade_date_idx ON projects_apttrade (deal_date);
 
 -- What was fetched per 시군구 and month, with that month's statistics
 -- (cancelled deals excluded) for the hub page.

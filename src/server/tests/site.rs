@@ -44,6 +44,35 @@ async fn app() -> Option<axum::Router> {
          SELECT 'ir_mortgage', (date_trunc('month', current_date) - make_interval(months => n))::date, 4.0 - n / 100.0, now()
          FROM generate_series(1, 24) n",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT m, d::date, v + (d::date - current_date) / 1000.0, now()
+         FROM (VALUES ('us_fed_upper', 3.75), ('us_fed_lower', 3.5), ('us_effr', 3.64), ('us_t3m', 3.7), ('us_t1y', 3.6),
+                      ('us_t2y', 3.5), ('us_t5y', 3.7), ('us_t10y', 4.1), ('us_t30y', 4.7)) AS t(m, v),
+              generate_series(current_date - 399, current_date, interval '1 day') d",
+        "INSERT INTO projects_aptsubscription (pblanc_no, house_manage_no, category, house_name, area_name, address, house_kind, supply_kind,
+           total_supply, notice_date, special_start, special_end, receipt_start, receipt_end, rank1_local, winner_date, move_in, builder,
+           flags, models)
+         VALUES ('2026000101', '2026000101', 'apt', '테스트 자이', '서울', '서울특별시 강남구 개포동 1', '민영', '분양주택', 120,
+           current_date - 5, current_date + 3, current_date + 3, current_date + 3, current_date + 5, current_date + 4, current_date + 12,
+           '202903', 'GS건설', '{\"투기과열지구\": true}',
+           '[{\"type\": \"84.98A\", \"area\": \"112.5\", \"general\": 40, \"special\": 20, \"price\": 125000}]'),
+                ('2026000102', '2026000102', 'remndr', '잔여 힐스', '경기', '경기도 화성시 동탄동 1', '무순위/잔여세대', '',
+           5, current_date - 2, NULL, NULL, current_date + 1, current_date + 1, NULL, current_date + 6, '', '', '{}', NULL)",
+        "INSERT INTO projects_aptsubscription (pblanc_no, house_manage_no, category, house_name, area_name, address, notice_date,
+           receipt_start, receipt_end, rank1_local, winner_date, models, competition, scores, results_fetched_at)
+         VALUES ('2026000050', '2026000050', 'apt', '지난 래미안', '서울', '서울특별시 강남구 대치동 1', current_date - 40,
+           current_date - 30, current_date - 28, current_date - 29, current_date - 21,
+           '[{\"type\": \"59.99A\", \"general\": 10, \"price\": 90000}]',
+           '[{\"type\": \"59.99A\", \"supply\": 10, \"rank\": \"1\", \"area\": \"해당지역\", \"applications\": 1234, \"rate\": \"123.4\"}]',
+           '[{\"type\": \"59.99A\", \"area\": \"해당지역\", \"low\": \"69\", \"high\": \"79\", \"avg\": \"72.5\"}]', now())",
+        "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
+         VALUES ('11680', current_date - 3, '은마', '대치동', '316', 84.43, 7, 285000, 1979, false, false),
+                ('11680', current_date - 40, '래미안대치팰리스', '대치동', '1', 84.97, 20, 420000, 2015, false, false),
+                ('11680', current_date - 41, '은마', '대치동', '316', 76.79, 3, 250000, 1979, true, false)",
+        "INSERT INTO projects_apttrade_month (region_code, deal_month, trades, median_price, median_pyeong_price, fetched_at)
+         VALUES ('11680', date_trunc('month', current_date)::date, 1, 285000, 11166, now()),
+                ('11680', (date_trunc('month', current_date) - interval '1 month')::date, 1, 420000, 16337, now()),
+                ('11680', (date_trunc('month', current_date) - interval '2 month')::date, 0, NULL, NULL, now())",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_usd', d::date, 1400 + (d::date - current_date) / 10.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_jpy', d::date, 900.5, now() FROM generate_series(current_date - 2, current_date, interval '1 day') d",
@@ -208,6 +237,12 @@ async fn site_end_to_end() {
         "/projects/mortgage-rates/",
         "/projects/jeonse-loan-rates/",
         "/projects/credit-loan-rates/",
+        "/projects/us-interest-rates/",
+        "/projects/apt-subscription/",
+        "/projects/apt-subscription/2026000101/",
+        "/projects/apt-subscription/2026000050/",
+        "/projects/apt-trade/",
+        "/projects/apt-trade/11680/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");
@@ -242,6 +277,47 @@ async fn site_end_to_end() {
     assert!(body.contains("id=\"ir-curve\"") && body.contains("30년<br><b>3.10</b>"));
     assert!(body.contains("주택담보대출") && body.contains("<strong>3.99</strong>"));
     assert!(body.contains("CD 91일") && body.contains("수집된 데이터 없음") && !body.contains("noindex"));
+
+    // US rates: Fed range, Treasury curve, spreads against Korea.
+    let (status, body, _) = get(&app, "/projects/us-interest-rates/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>미국 금리 - 미국 기준금리 3.50~3.75%"), "us title");
+    assert!(body.contains("id=\"us-curve\"") && body.contains("30년<br><b>4.70</b>"));
+    assert!(body.contains("한미 기준금리 차") && body.contains("<strong>-0.50</strong>") && body.contains("<strong>0.60</strong>"));
+    assert!(!body.contains("noindex"));
+
+    // 청약: open notices, 무순위, recent results; detail pages with types, results and the district link.
+    let (status, body, _) = get(&app, "/projects/apt-subscription/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("href=\"/projects/apt-subscription/2026000101/\">테스트 자이</a>") && body.contains("12억 5,000만원"));
+    assert!(body.contains("id=\"as-remndr\"") && body.contains("잔여 힐스"));
+    assert!(body.contains("지난 래미안") && body.contains("123.40 : 1") && body.contains("69점"));
+    let (status, body, _) = get(&app, "/projects/apt-subscription/2026000101/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>테스트 자이 청약 일정 · 분양가 12억 5,000만원"));
+    assert!(body.contains("접수 예정") && body.contains("투기과열지구") && body.contains("2029년 3월"));
+    assert!(body.contains("href=\"/projects/apt-trade/11680/\">서울 강남구 아파트 실거래가"));
+    let (_, body, _) = get(&app, "/projects/apt-subscription/2026000050/").await;
+    assert!(body.contains("id=\"as-competition\"") && body.contains("1,234") && body.contains("최저 69점"));
+    assert_eq!(get(&app, "/projects/apt-subscription/9999/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/apt-subscription/a-b/").await.0, StatusCode::NOT_FOUND);
+
+    // 실거래가: hub by 시도 and a district page; districts without data are noindex.
+    let (status, body, _) = get(&app, "/projects/apt-trade/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("href=\"/projects/apt-trade/11680/\">서울 강남구</a>") && body.contains("42억"));
+    assert!(body.contains("경기도") && body.contains("수원시 장안구"));
+    let (status, body, _) = get(&app, "/projects/apt-trade/11680/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>서울 강남구 아파트 실거래가 - "), "trade title");
+    assert!(body.contains("은마") && body.contains("28억 5,000") && body.contains("<s>25억</s>"));
+    assert!(body.contains("테스트 자이") && body.contains("href=\"/projects/apt-trade/11650/\">서초구</a>"));
+    assert!(!body.contains("noindex"));
+    let (status, body, _) = get(&app, "/projects/apt-trade/11110/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("noindex"));
+    assert_eq!(get(&app, "/projects/apt-trade/99999/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/apt-trade/abc/").await.0, StatusCode::NOT_FOUND);
 
     // IPO calendar and per-offering pages (past offerings stay).
     let (_, body, _) = get(&app, "/projects/ipo/").await;
@@ -551,12 +627,19 @@ async fn site_end_to_end() {
         "/projects/public-holidays/<",
         "/projects/year-end-tax-calculator/<",
         "/projects/car-tax-calculator/<",
+        "/projects/us-interest-rates/<",
+        "/projects/apt-subscription/<",
+        "/projects/apt-subscription/2026000101/<",
+        "/projects/apt-subscription/2026000050/<",
+        "/projects/apt-trade/<",
+        "/projects/apt-trade/11680/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }
     assert_eq!(body.matches("https://unluckystrike.com/projects/<").count(), 1, "project index listed once");
     assert!(!body.contains("/projects/api/"));
     assert!(!body.contains("/projects/exchange-rate/eur/"), "currency without data in sitemap");
+    assert!(!body.contains("/projects/apt-trade/11110/"), "district without trades in sitemap");
     assert!(!body.contains("/blog/2<"), "draft in sitemap");
     let (_, body, _) = get(&app, "/robots.txt").await;
     assert!(body.contains("Disallow: /admin/") && body.contains("Sitemap: https://unluckystrike.com/sitemap.xml"));

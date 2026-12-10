@@ -18,7 +18,7 @@ Unlucky Strike(https://unluckystrike.com)는 블로그, 갤러리, 그리고 무
 - 서버 상태: 관리자 `/admin/system/`(`handlers/system.rs`, `sysinfo.rs`). 스케줄러가 5분마다 `server_metric`에 호스트 상태를,
   작업마다 `scheduler_job_status`에 결과를 기록(`jobs/monitor.rs`). 공개 서버 상태 페이지는 없음(호스트 정보 비공개)
   서버 문제 Discord 알림은 `jobs/alerts.rs`(스케줄러가 5분마다 점검, 열린 알림은 `server_alert`, 웹훅 `DISCORD_SERVER_WEBHOOK_URL` 또는 `DISCORD_WEBHOOK_URL`)
-- 외부 연동: OpenDART, 한국은행 ECOS, FRED, 금융감독원 금융상품 한눈에(finlife), Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM,
+- 외부 연동: OpenDART, 한국은행 ECOS, FRED, 금융감독원 금융상품 한눈에(finlife), 공공데이터포털(청약홈·국토부 실거래가·법정동코드, `DATA_GO_KR_API_KEY`), Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM,
   GA4 Data API·Search Console API(서비스 계정, 관리자 `/admin/analytics/` 대시보드용, 설정은 `docs/analytics-setup.md`)
 
 ## 구조

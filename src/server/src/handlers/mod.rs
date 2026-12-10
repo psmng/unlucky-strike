@@ -12,6 +12,7 @@ pub mod markets;
 pub mod products;
 pub mod projects;
 pub mod rates;
+pub mod realestate;
 pub mod saju;
 pub mod salary;
 pub mod sitemap;
@@ -82,6 +83,10 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "us_interest_rates" => rates::us_page(app, req).await,
         "ipo" => ipo::index(app, req).await,
         "ipo_detail" => ipo::detail(app, req).await,
+        "apt_subscription" => realestate::subscriptions(app, req).await,
+        "apt_subscription_detail" => realestate::subscription(app, req).await,
+        "apt_trade" => realestate::trades_hub(app, req).await,
+        "apt_trade_region" => realestate::trades_region(app, req).await,
         "stock_index" => markets::stock_index(app, req).await,
         "stock_index_detail" => markets::stock_index_detail(app, req).await,
         "oil_price" => markets::oil_price(app, req).await,

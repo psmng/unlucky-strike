@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}아파트 실거래가 조회 - 시군구별 매매 실거래가, 거래량, 평당가{% endblock title %}
+{% block meta %}
+<meta name="description" content="전국 시군구별 아파트 매매 실거래가와 월별 거래량, 중위 거래가, 평당가, 최근 고가 거래를 국토교통부 실거래가 공개 자료로 매일 정리합니다. 지역을 골라 최근 거래 내역을 확인하세요.">
+{% if not has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("아파트 실거래가 조회", "시군구별 아파트 매매 실거래가와 거래량", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">{% endblock page_head %}
+
+{% block content %}
+<h1>아파트 실거래가</h1>
+<p>시군구를 고르면 최근 아파트 매매 실거래 내역과 월별 거래량, 중위 가격을 볼 수 있습니다. 가격은 만원 단위, 평당가는 전용면적 3.3㎡ 기준입니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+
+{% if not has_data %}
+<p class="fx-empty" role="status">{% if has_key %}실거래가 데이터를 준비하고 있습니다. 첫 수집 뒤에 거래량과 가격이 표시됩니다.{% else %}실거래가를 가져오려면 공공데이터포털 인증키(<code>DATA_GO_KR_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+{% if top %}
+<section class="box" aria-labelledby="at-top">
+  <h2 id="at-top">최근 30일 최고가 거래</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">계약일</th><th scope="col">지역</th><th scope="col">아파트</th><th scope="col" class="num fx-hide-sm">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th></tr></thead>
+    <tbody>
+      {% for t in top %}
+      <tr><td class="num">{{ t.date[5:] }}</td><td><a href="{{ t.url }}">{{ t.region }}</a></td><th scope="row">{{ t.apt }} <small class="muted">{{ t.dong }}</small></th><td class="num fx-hide-sm">{{ t.area }} ({{ t.pyeong }})</td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num"><strong>{{ t.price }}</strong></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+{% for g in groups %}
+<section class="box" aria-labelledby="at-{{ loop.index }}">
+  <h2 id="at-{{ loop.index }}">{{ g.name }} <span class="more">{{ last_month }} 거래 기준</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">시군구</th><th scope="col" class="num">{{ last_month }} 거래</th><th scope="col" class="num">중위 거래가</th><th scope="col" class="num fx-hide-sm">평당 중위가</th><th scope="col" class="num fx-hide-sm">{{ this_month }} (진행 중)</th></tr></thead>
+    <tbody>
+      {% for r in g.rows %}
+      <tr><th scope="row"><a href="{{ r.url }}">{{ g.short }} {{ r.name }}</a></th><td class="num">{{ r.trades or "-" }}</td><td class="num">{{ r.median or "-" }}</td><td class="num fx-hide-sm">{{ r.per_pyeong or "-" }}</td><td class="num fx-hide-sm">{{ r.current or "-" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endfor %}
+
+{% if monthly %}
+<section class="box" aria-labelledby="at-monthly">
+  <h2 id="at-monthly">전국 월별 아파트 매매 거래량</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">계약 월</th><th scope="col" class="num">거래 건수</th></tr></thead>
+    <tbody>{% for m in monthly %}<tr><th scope="row">{{ m.month }}</th><td class="num">{{ m.trades }}{% if m.partial %} <small class="muted">(집계 중)</small>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="box-note">실거래 신고는 계약 후 30일 안에 하므로 최근 두 달은 건수가 계속 늘어납니다. 해제된 거래는 뺐습니다.</p>
+</section>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>실거래가 보는 법</h2>
+  <ul>
+    <li><strong>계약일 기준</strong>입니다. 신고 기한이 계약 후 30일이라 이번 달과 지난달 거래는 며칠마다 늘어납니다.</li>
+    <li><strong>중위 거래가</strong>는 그달 거래 가격을 줄 세웠을 때 가운데 값으로, 평균보다 초고가 거래의 영향을 덜 받습니다.</li>
+    <li><strong>해제 거래</strong>는 계약이 취소된 건으로, 상세 페이지에서 따로 표시하고 통계에서는 뺍니다.</li>
+  </ul>
+  <p>관련 도구: <a href="{{ url('apt_subscription') }}">아파트 청약 일정</a>, <a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>, <a href="{{ url('brokerage_fee_calculator') }}">부동산 중개수수료 계산기</a>, <a href="{{ url('pyeong_calculator') }}">평수 계산기</a>, <a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "실거래가는 어디서 가져오나요?", "a": "국토교통부가 공공데이터포털에 공개하는 아파트 매매 실거래가 자료를 매일 새벽 시군구별로 수집합니다. 최근 2년치를 보여 줍니다."},
+  {"q": "평당가는 어떻게 계산하나요?", "a": "거래가를 전용면적(㎡)을 3.3058로 나눈 평 수로 나눈 값입니다. 분양 광고의 평당가는 보통 공급면적 기준이라 이 값보다 낮게 나옵니다."},
+  {"q": "이 가격으로 거래할 수 있나요?", "a": "실거래가는 이미 체결된 계약의 기록이며 현재 호가나 시세와 다를 수 있습니다. 참고용 정보이며 투자 권유가 아닙니다."}
+]) }}
+{% endblock content %}

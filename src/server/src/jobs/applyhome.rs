@@ -312,11 +312,7 @@ async fn sync_list(db: &PgPool, http: &reqwest::Client, key: &str, kind: &Kind, 
             http,
             key,
             kind.list,
-            &[
-                ("page", page.to_string()),
-                ("perPage", PER_PAGE.to_string()),
-                ("cond[RCRIT_PBLANC_DE::GTE]", since.to_string()),
-            ],
+            &[("page", page.to_string()), ("perPage", PER_PAGE.to_string()), ("cond[RCRIT_PBLANC_DE::GTE]", since.to_string())],
         )
         .await?;
         let rows = data(&payload);
