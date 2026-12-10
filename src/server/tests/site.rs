@@ -241,6 +241,7 @@ async fn site_end_to_end() {
         "/projects/apt-subscription/",
         "/projects/apt-subscription/2026000101/",
         "/projects/apt-subscription/2026000050/",
+        "/projects/apt-subscription/seoul/",
         "/projects/apt-trade/",
         "/projects/apt-trade/11680/",
     ] {
@@ -301,6 +302,28 @@ async fn site_end_to_end() {
     assert!(body.contains("id=\"as-competition\"") && body.contains("1,234") && body.contains("최저 69점"));
     assert_eq!(get(&app, "/projects/apt-subscription/9999/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/apt-subscription/a-b/").await.0, StatusCode::NOT_FOUND);
+    // Area pages (Seoul only here), area links, and the Seoul block on the finance hub.
+    let (status, body, _) = get(&app, "/projects/apt-subscription/seoul/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>서울 아파트 청약 일정") && body.contains("<h1>서울 아파트 청약 일정</h1>"));
+    assert!(body.contains("테스트 자이") && body.contains("지난 래미안") && !body.contains("잔여 힐스"));
+    assert!(body.contains("<strong aria-current=\"page\">서울</strong>") && !body.contains("noindex"));
+    assert!(body.contains("› <span aria-current=\"page\">서울</span>"));
+    let (_, body, _) = get(&app, "/projects/apt-subscription/gyeonggi/").await;
+    assert!(body.contains("잔여 힐스") && !body.contains("테스트 자이"));
+    let (status, body, _) = get(&app, "/projects/apt-subscription/jeju/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("noindex") && body.contains("지금 접수 예정인 제주 아파트 청약이 없습니다."));
+    let (_, body, _) = get(&app, "/projects/apt-subscription/").await;
+    assert!(body.contains("href=\"/projects/apt-subscription/seoul/\">서울</a> <small class=\"muted\">(1)</small>"));
+    let (_, body, _) = get(&app, "/projects/apt-subscription/2026000101/").await;
+    assert!(body.contains("href=\"/projects/apt-subscription/seoul/\">서울 청약 일정 ›</a>"));
+    let (_, body, _) = get(&app, "/projects/finance/").await;
+    assert!(body.contains("id=\"fh-seoul-apt\"") && body.contains("href=\"/projects/apt-subscription/2026000101/\">테스트 자이</a>"));
+    assert!(!body[body.find("fh-seoul-apt").unwrap()..].split("</section>").next().unwrap().contains("잔여 힐스"));
+    let (_, section, _) = get(&app, "/sitemap-real-estate.xml").await;
+    assert!(section.contains("/projects/apt-subscription/seoul/</loc>") && section.contains("/projects/apt-subscription/gyeonggi/</loc>"));
+    assert!(!section.contains("/projects/apt-subscription/jeju/</loc>"));
 
     // 실거래가: hub by 시도 and a district page; districts without data are noindex.
     let (status, body, _) = get(&app, "/projects/apt-trade/").await;

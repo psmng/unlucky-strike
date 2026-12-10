@@ -110,7 +110,7 @@
 
 {% if others %}
 <section class="box" aria-labelledby="as-others">
-  <h2 id="as-others">다른 청약 일정 <a class="more" href="{{ url('apt_subscription') }}">전체 일정 ›</a></h2>
+  <h2 id="as-others">다른 청약 일정 <span class="more">{% if area_page %}<a href="{{ area_page.url }}">{{ area_page.name }} 청약 일정 ›</a> · {% endif %}<a href="{{ url('apt_subscription') }}">전체 일정 ›</a></span></h2>
   <ul class="inline-list">{% for o in others %}<li><a href="{{ o.url }}">{{ o.name }}</a> <small class="muted">{{ o.area }} {{ o.first[5:] if o.first else "" }}</small></li>{% endfor %}</ul>
 </section>
 {% endif %}
