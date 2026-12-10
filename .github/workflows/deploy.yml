@@ -102,15 +102,24 @@ jobs:
             sleep $((i * 15))
           done
           remote() { ssh "${opts[@]}" -o ControlMaster=no "$USER_NAME@$HOST" "$@"; }
+          # Runs a script on the Pi with $1 = deploy path. The script goes in
+          # as an argument and stdin is /dev/null (-n): with the script on
+          # stdin, `docker compose run` swallowed the rest of it, so
+          # `up -d` never ran.
+          run_script() {
+            ssh "${opts[@]}" -n -o ControlMaster=no "$USER_NAME@$HOST" \
+              "bash -ec $(printf '%q' "$1") deploy $dir"
+          }
           dir=$(printf '%q' "$DEPLOY_PATH")
 
           echo "::group::Pull code and back up the database"
-          remote "bash -se $dir" <<'EOF'
+          run_script "$(cat <<'EOF'
           cd "$1" && git pull
           cd ./src
           mkdir -p server/bin
           sh backup.sh
           EOF
+          )"
           echo "::endgroup::"
 
           echo "::group::Copy binary to the server"
@@ -123,7 +132,7 @@ jobs:
           # No --remove-orphans, so containers started outside this compose
           # file are never removed.
           echo "::group::Build image, migrate, restart"
-          remote "bash -se $dir" <<'EOF'
+          run_script "$(cat <<'EOF'
           cd "$1/src"
           arch=$(docker version --format '{{.Server.Arch}}')
           if [ "$arch" != arm64 ]; then
@@ -134,9 +143,11 @@ jobs:
           mv server/bin/unluckystrike.new server/bin/unluckystrike
           chmod +x server/bin/unluckystrike
           docker compose build web nginx
-          docker compose run --rm --no-deps web migrate
+          docker compose run -T --rm --no-deps web migrate
           docker compose up -d
+          docker compose ps --format '{{.Name}} {{.Status}}'
           docker image prune -f
           EOF
+          )"
           echo "::endgroup::"
           ssh "${opts[@]}" -O exit "$USER_NAME@$HOST" 2>/dev/null || true
