@@ -196,14 +196,20 @@ sudo reboot
 
 ### 6. ssh 포트와 고정 IP (F단계 기록이 22번/공유기 예약이면 건너뜀)
 
-ssh 포트가 22가 아니었다면:
+ssh 포트가 22가 아니었다면(지금은 바깥 10001번) 22번과 그 포트를 **둘 다** 엽니다.
+공유기가 바깥 10001번을 파이의 22번으로 넘기는 경우도 있어서, 22번만 닫으면 바깥에서 접속이 끊깁니다.
+`<포트>`는 숫자로 바꿔 넣습니다(그대로 넣으면 설정 오류로 ssh가 뜨지 않습니다).
 
 ```sh
-echo "Port <포트>" | sudo tee /etc/ssh/sshd_config.d/10-port.conf
-sudo systemctl restart ssh
+printf 'Port 22\nPort <포트>\n' | sudo tee /etc/ssh/sshd_config.d/10-port.conf
+sudo sshd -t && sudo systemctl restart ssh     # sshd -t가 아무것도 출력하지 않으면 정상
+sudo ss -tlnp | grep sshd                       # :22, :<포트> 둘 다
+systemctl is-active ssh.socket                  # active면: sudo systemctl daemon-reload && sudo systemctl restart ssh.socket
 ```
 
-지금 연결을 끊기 전에 Mac의 새 터미널에서 `ssh -p <포트> johyukjun@<파이주소>`가 되는지 확인합니다.
+지금 연결을 끊기 전에 Mac의 새 터미널에서 바깥 주소와 내부 주소 둘 다 접속되는지 확인합니다
+(이미 연결된 세션은 재시작해도 끊기지 않으니, 실패하면 그 창에서 고칩니다).
+ssh가 아예 안 뜨면 모니터(마이크로 HDMI)와 키보드로 로그인해서 고칩니다.
 
 파이에 고정 IP를 직접 넣었었다면(trixie는 dhcpcd 대신 NetworkManager):
 
