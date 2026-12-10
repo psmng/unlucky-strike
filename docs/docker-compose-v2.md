@@ -118,4 +118,4 @@ PR을 머지하기 전까지 `version is obsolete` 경고가 한 번 더 보이�
 ## 나중에 (선택)
 
 bullseye는 지원이 끝났고 Docker 29부터 32비트 패키지가 없습니다. 오래 쓰려면 64비트 Raspberry Pi OS
-(bookworm 이상)로 새로 설치하고 배포 빌드를 arm64로 바꾸는 작업이 필요합니다(따로 계획).
+(bookworm 이상)로 새로 설치하고 배포 빌드를 arm64로 바꾸는 작업이 필요합니다. 순서는 `docs/pi-os-reinstall.md`에 있습니다.
