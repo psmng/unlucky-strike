@@ -1,20 +1,20 @@
-//! /projects/finance/monitor/: one dense screen with the key figures from
-//! every finance page (FX, stock indices, oil, Korean and US rates, spreads,
-//! yield curves, bank rates, Seoul apartments, IPO and 청약 calendars).
-//! Reads only stored data (`projects_macroobservation` and the product,
-//! IPO and real-estate tables); the scheduler jobs fill them.
+//! Figures for the finance hub (/projects/finance/), laid out as one dense
+//! market screen: FX, stock indices, oil, Korean and US rates, spreads,
+//! yield curves, bank rates and Seoul apartments. Reads only stored data
+//! (`projects_macroobservation` and the product and real-estate tables);
+//! the scheduler jobs fill them. /projects/finance/monitor/ (briefly a page
+//! of its own) redirects to the hub.
 
 use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde_json::{Value, json};
 
-use crate::app::{HandlerResult, Req, Shared, render};
+use crate::app::{HandlerResult, redirect};
 use crate::fx::{self, fmt_num};
 use crate::handlers::markets::{self, LITERS_PER_BARREL, Series};
 use crate::handlers::realestate::{eok, open_in_area};
 use crate::jobs::apt_trade::month_start;
-use crate::util::today_kst;
 
 /// Days of history loaded: one year back plus room for "1년 전".
 const HISTORY_DAYS: i64 = 400;
@@ -280,33 +280,13 @@ async fn best_products(db: &sqlx::PgPool) -> anyhow::Result<Vec<Value>> {
     Ok(out)
 }
 
-async fn upcoming_ipos(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Vec<Value>> {
-    let rows: Vec<(String, String, NaiveDate, NaiveDate)> = sqlx::query_as(
-        "SELECT DISTINCT ON (corp_code) corp_code, company_name, subscription_start, subscription_end FROM projects_ipoevent
-         WHERE subscription_end >= $1 AND subscription_start <= $2 ORDER BY corp_code, subscription_start",
-    )
-    .bind(today)
-    .bind(today + Duration::days(30))
-    .fetch_all(db)
-    .await?;
-    let mut rows = rows;
-    rows.sort_by(|a, b| (a.2, &a.1).cmp(&(b.2, &b.1)));
-    Ok(rows
-        .iter()
-        .take(6)
-        .map(|(corp, name, start, end)| {
-            let (state, label, days) = crate::handlers::ipo::status(*start, *end, today);
-            json!({
-                "url": url("ipo_detail", &[corp]), "name": name,
-                "period": if start == end { start.format("%m-%d").to_string() } else { format!("{}~{}", start.format("%m-%d"), end.format("%m-%d")) },
-                "state": state, "state_label": label, "days": days,
-            })
-        })
-        .collect())
+/// /projects/finance/monitor/ -> the hub, which now shows this screen.
+pub fn moved() -> HandlerResult {
+    Ok(redirect(&url("finance_dashboard", &[]), true))
 }
 
-pub async fn page(app: &Shared, req: Req) -> HandlerResult {
-    let today = today_kst();
+/// Template values for the market screen on the hub.
+pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serde_json::Map<String, Value>> {
     let mut metrics: Vec<String> = FX_CODES.iter().map(|c| format!("fx_{c}")).collect();
     for m in ["mk_kospi", "mk_kosdaq", "mk_kospi_foreign", "mk_kosdaq_foreign", "mk_kospi_value", "mk_kosdaq_value", "wti_oil", "brent_oil"]
     {
@@ -321,7 +301,7 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
         }
     }
     let refs: Vec<&str> = metrics.iter().map(String::as_str).collect();
-    let data: HashMap<String, Series> = markets::load_series(&app.db, &refs, today - Duration::days(HISTORY_DAYS)).await?;
+    let data: HashMap<String, Series> = markets::load_series(db, &refs, today - Duration::days(HISTORY_DAYS)).await?;
     let get = |m: &str| -> &Series { &data[m] };
 
     // FX
@@ -423,15 +403,11 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
     let fetched: Option<(DateTime<Utc>,)> =
         sqlx::query_as("SELECT max(fetched_at) FROM projects_macroobservation WHERE metric = ANY($1) HAVING max(fetched_at) IS NOT NULL")
             .bind(&metrics)
-            .fetch_optional(&app.db)
+            .fetch_optional(db)
             .await?;
-    let seoul_subs = open_in_area(&app.db, "서울", 6).await?;
+    let seoul_subs = open_in_area(db, "서울", 6).await?;
     let has_data = fetched.is_some();
-    render(
-        app,
-        &req,
-        "finance-monitor.html",
-        json!({
+    let Value::Object(map) = json!({
             "headline": headline,
             "fx_rows": fx_rows,
             "equity_rows": equity_rows,
@@ -442,16 +418,15 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
             "spread_rows": spread_rows,
             "bank_rows": bank_rows,
             "curve": curve,
-            "products": best_products(&app.db).await?,
-            "seoul": seoul_trades(&app.db, today).await?,
+            "products": best_products(db).await?,
+            "seoul": seoul_trades(db, today).await?,
             "seoul_subs": seoul_subs,
-            "ipos": upcoming_ipos(&app.db, today).await?,
             "fetched_at": fetched.map(|(t,)| kst_text(&t)),
-            "today": today.to_string(),
             "has_data": has_data,
-        }),
-    )
-    .await
+    }) else {
+        unreachable!("json! object")
+    };
+    Ok(map)
 }
 
 /// "+1,234억" / "-567억" for net purchases (억원).

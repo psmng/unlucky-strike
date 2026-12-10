@@ -1,197 +1,299 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 
-{% block title %}금융 정보 허브 - 오늘 환율, 코스피, 공모주 청약 일정, 최신 공시, 예금·대출 금리{% endblock title %}
+{% macro chg(c) %}{% if c %}<td class="num fx-{{ c.dir }}">{{ c.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}{% endmacro %}
+{% macro sparkcell(points, d, cls="") %}<td class="mm-sparkcell{{ cls }}">{% if points %}<svg class="mm-spark mm-{{ d }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ points }}"/></svg>{% endif %}</td>{% endmacro %}
+{% macro quote_table(rows, caption, first="종목") %}
+<table class="mm-table">
+  <caption class="sr-only">{{ caption }}</caption>
+  <thead><tr><th scope="col">{{ first }}</th><th scope="col" class="num">현재</th><th scope="col" class="num">1D</th><th scope="col" class="num">1M</th><th scope="col" class="num mm-hide-sm">1Y</th><th scope="col" class="mm-hide-sm">52주 범위</th><th scope="col" class="mm-hide-sm">90일</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a>{% if r.sub %} <small class="muted">{{ r.sub }}</small>{% endif %}</th>
+      {% if r.value %}
+      <td class="num mm-val" title="기준일 {{ r.date }}">{{ r.value }}</td>
+      {{ chg(r.d1) }}{{ chg(r.m1) }}
+      {% if r.y1 %}<td class="num fx-{{ r.y1.dir }} mm-hide-sm">{{ r.y1.text }}</td>{% else %}<td class="num muted mm-hide-sm">-</td>{% endif %}
+      <td class="mm-hide-sm">{% if r.range %}<span class="mm-range" title="52주 {{ r.range.low }} ~ {{ r.range.high }}"><span class="mm-range-lo">{{ r.range.low }}</span><span class="mm-bar"><i style="left: {{ r.range.pos }}%"></i></span><span class="mm-range-hi">{{ r.range.high }}</span></span>{% endif %}</td>
+      {{ sparkcell(r.spark, r.dir, " mm-hide-sm") }}
+      {% else %}
+      <td class="num muted" colspan="6">수집된 데이터 없음</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+{% macro rate_table(rows, caption, first="만기") %}
+<table class="mm-table">
+  <caption class="sr-only">{{ caption }}</caption>
+  <thead><tr><th scope="col">{{ first }}</th><th scope="col" class="num">%</th><th scope="col" class="num">1D</th><th scope="col" class="num">1M</th><th scope="col" class="num">1Y</th><th scope="col" class="mm-hide-sm">1년</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a></th>
+      {% if r.value %}
+      <td class="num mm-val{% if r.negative %} fx-down{% endif %}" title="기준일 {{ r.date }}">{{ r.value }}</td>
+      {{ chg(r.d1) }}{{ chg(r.m1) }}{{ chg(r.y1) }}
+      {{ sparkcell(r.spark, r.dir, " mm-hide-sm") }}
+      {% else %}
+      <td class="num muted" colspan="5">수집된 데이터 없음</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% block title %}금융 정보 허브 - 오늘 환율·코스피·한미 금리·수익률 곡선·서울 아파트 한눈에{% endblock title %}
 {% block meta %}
-<meta name="description" content="오늘 달러·엔화·유로 환율, 코스피·코스닥 지수, 예금·적금·대출 금리 비교, 앞으로 90일 공모주 청약·배당 일정, OpenDART 최신 공시, 한국은행 기준금리와 WTI·브렌트 유가를 한 화면에서 확인합니다. 한국은행 ECOS, FRED, OpenDART 자료이며 투자 권유가 아닙니다.">
+<meta name="description" content="원/달러 환율, 코스피·코스닥, 한국 국고채·미국 국채 금리와 한미 금리차, 수익률 곡선, WTI 유가, 예금·대출 금리, 서울 아파트 실거래가·청약, 공모주 일정과 최신 공시를 금융 전문가 화면처럼 한 페이지에 모았습니다. 한국은행 ECOS, FRED, 금융감독원, 국토교통부 자료이며 투자 권유가 아닙니다.">
 {% endblock meta %}
-{% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "오늘 환율, 공모주 청약 일정, 최신 공시, 기준금리와 유가를 한 화면에서 확인하는 금융 정보 허브", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210b">
-<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">
-{% endblock page_head %}
+{% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "환율, 증시, 한미 금리, 수익률 곡선, 유가, 은행 금리, 서울 아파트, 공모주 일정과 공시를 한 화면에 모은 금융 정보 허브", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_class %} page-wide mm-page{% endblock page_class %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-monitor.css') }}?v=20261210b">{% endblock page_head %}
+{% block sidebar %}{% endblock sidebar %}
 
 {% block content %}
-<h1>금융 정보 허브</h1>
-<p>환율, 공모주·배당 일정, 최신 공시, 금리와 원자재 가격을 한 화면에 모았습니다. 공식 기관 자료를 매일 수집하며, 실시간 시세가 아닙니다. <small class="muted">기준 {{ today }}</small></p>
-<p class="fh-monitor-link"><a href="{{ url('finance_monitor') }}"><strong>금융 시장 모니터 ›</strong></a> 환율·증시·한미 금리·금리차·수익률 곡선·서울 아파트를 전문가용 한 화면으로 봅니다.</p>
+<header class="mm-head">
+  <h1>금융 정보 허브</h1>
+  <p class="mm-meta">기준 {{ today }}{% if fetched_at %} · 마지막 수집 {{ fetched_at }} KST{% endif %} · 일별 종가·고시 기준(실시간 아님) · 상승 <span class="fx-up">▲</span> 하락 <span class="fx-down">▼</span> · 금리 변동은 bp(0.01%p) · <a href="#tools">금리 비교·계산기</a></p>
+</header>
 
-<div class="fh-grid">
-  <section class="box" aria-labelledby="fh-fx">
-    <h2 id="fh-fx">주요 환율 <a class="more" href="{{ url('exchange_rate') }}">22개 통화 전체 ›</a></h2>
-    {% if fx_quotes %}
+<section class="mm-strip" aria-label="주요 지표">
+  {% for h in headline %}
+  <a class="mm-tile" href="{{ h.url }}">
+    <span class="mm-tile-label">{{ h.label }}{% if h.date %} <small>{{ h.date }}</small>{% endif %}</span>
+    {% if h.value %}
+    <strong class="mm-tile-value">{{ h.value }}</strong>
+    <span class="mm-tile-chg fx-{{ h.change.dir if h.change else 'flat' }}">{% if h.change %}{{ "▲" if h.change.dir == "up" else ("▼" if h.change.dir == "down" else "■") }} {{ h.change.text }}{% if h.kind == "rate" %}bp{% endif %}{% else %}-{% endif %}</span>
+    {% if h.spark %}<svg class="mm-spark mm-{{ h.dir }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ h.spark }}"/></svg>{% endif %}
+    {% else %}
+    <span class="mm-tile-value muted">-</span>
+    {% endif %}
+  </a>
+  {% endfor %}
+</section>
+
+<div class="mm-grid">
+  <section class="mm-panel mm-w6" aria-labelledby="mm-fx">
+    <h2 id="mm-fx">환율 <span class="mm-src">매매기준율 · 한국은행 ECOS</span> <a class="more" href="{{ url('exchange_rate') }}">22개 통화 ›</a></h2>
+    <div class="table-scroll">{{ quote_table(fx_rows, "주요 환율", "통화") }}</div>
+  </section>
+
+  <section class="mm-panel mm-w6" aria-labelledby="mm-eq">
+    <h2 id="mm-eq">증시 · 원자재 <span class="mm-src">ECOS · FRED(EIA)</span> <a class="more" href="{{ url('stock_index') }}">지수 ›</a></h2>
+    <div class="table-scroll">{{ quote_table(equity_rows + oil_rows, "증시와 유가", "지수") }}</div>
     <div class="table-scroll">
-    <table class="data-table fx-table">
-      <thead><tr><th scope="col">통화</th><th scope="col" class="num">매매기준율</th><th scope="col" class="num">전일 대비</th><th scope="col" class="fx-hide-sm">1개월</th></tr></thead>
+    <table class="mm-table mm-sub">
+      <caption class="sr-only">외국인 순매수와 거래대금</caption>
+      <thead><tr><th scope="col">수급</th><th scope="col" class="num">외국인 당일</th><th scope="col" class="num">외국인 5일</th><th scope="col" class="num">거래대금</th></tr></thead>
       <tbody>
-        {% for q in fx_quotes %}
+        {% for f in flows %}
         <tr>
-          <th scope="row"><a href="{{ q.currency.url }}">{{ q.currency.label }}</a> <small class="muted">{{ q.currency.unit_label }}</small></th>
-          <td class="num"><strong>{{ q.rate }}</strong></td>
-          {% if q.change %}<td class="num fx-{{ q.change.dir }}">{{ q.change.pct }}</td>{% else %}<td class="num">-</td>{% endif %}
-          <td class="fx-hide-sm">{% if q.sparkline %}<svg class="fx-spark fx-{{ q.change.dir if q.change else 'flat' }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ q.sparkline }}"/></svg>{% endif %}</td>
+          <th scope="row">{{ f.name }}</th>
+          {% if f.foreign %}<td class="num fx-{{ f.foreign.dir }}">{{ f.foreign.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}
+          {% if f.foreign5 %}<td class="num fx-{{ f.foreign5.dir }}">{{ f.foreign5.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}
+          <td class="num">{{ f.value or "-" }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
     </div>
-    <p class="box-note">한국은행 ECOS · 기준일 {{ fx_quotes[0].date }} · <a href="{{ url('exchange_rate') }}#fx-converter">환율 계산기</a></p>
+    <p class="mm-note">{% for o in oil_rows %}{% if o.won_per_liter %}{{ o.name }} 리터당 약 {{ o.won_per_liter }}원 {% endif %}{% endfor %}(현재 원/달러 환율로 환산, 세금·정제비 제외)</p>
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-kr">
+    <h2 id="mm-kr">한국 금리 <span class="mm-src">ECOS</span> <a class="more" href="{{ url('interest_rates') }}">상세 ›</a></h2>
+    <div class="table-scroll">{{ rate_table(kr_rows, "한국 금리") }}</div>
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-us">
+    <h2 id="mm-us">미국 금리 <span class="mm-src">FRED</span> <a class="more" href="{{ url('us_interest_rates') }}">상세 ›</a></h2>
+    <div class="table-scroll">{{ rate_table(us_rows, "미국 금리") }}</div>
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-curve">
+    <h2 id="mm-curve">수익률 곡선 <span class="mm-src">연 %</span></h2>
+    {% if curve %}
+    <figure class="mm-curve">
+      <svg viewBox="0 0 300 130" role="img" aria-label="한국 국고채와 미국 국채 수익률 곡선, 1년 전 비교">
+        <line class="mm-grid-line" x1="10" y1="10" x2="290" y2="10"/><line class="mm-grid-line" x1="10" y1="60" x2="290" y2="60"/><line class="mm-grid-line" x1="10" y1="110" x2="290" y2="110"/>
+        {% for t in curve.ticks %}<text x="{{ t.x }}" y="126" text-anchor="middle">{{ t.label }}</text>{% endfor %}
+        <text x="12" y="20" class="mm-axis">{{ curve.high }}</text><text x="12" y="106" class="mm-axis">{{ curve.low }}</text>
+        {% for l in curve.lines %}<polyline class="{{ l.class }}" points="{{ l.points }}"/>{% for p in l.dots %}<circle class="{{ l.class }}" cx="{{ p.x }}" cy="{{ p.y }}" r="2"/>{% endfor %}{% endfor %}
+      </svg>
+      <figcaption class="mm-legend">{% for l in curve.lines %}<span class="{{ l.class }}">━ {{ l.name }}</span> {% endfor %}</figcaption>
+    </figure>
     {% else %}
-    <p class="box-body muted">아직 수집된 환율 데이터가 없습니다.</p>
+    <p class="mm-note muted">수집된 국채 금리가 없습니다.</p>
+    {% endif %}
+    <div class="table-scroll">{{ rate_table(spread_rows, "금리차", "금리차(%p)") }}</div>
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-bank">
+    <h2 id="mm-bank">예금 · 대출 금리 <span class="mm-src">ECOS 신규취급 · 금감원</span></h2>
+    <div class="table-scroll">
+    <table class="mm-table">
+      <caption class="sr-only">은행 예금·대출 평균 금리</caption>
+      <thead><tr><th scope="col">평균 금리</th><th scope="col" class="num">%</th><th scope="col" class="num">전월</th><th scope="col" class="num">1Y</th><th scope="col" class="num">기준월</th></tr></thead>
+      <tbody>
+        {% for r in bank_rows %}
+        <tr>
+          <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a></th>
+          {% if r.value %}<td class="num mm-val">{{ r.value }}</td>{{ chg(r.d1) }}{{ chg(r.y1) }}<td class="num muted">{{ r.date }}</td>{% else %}<td class="num muted" colspan="4">수집된 데이터 없음</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if products %}
+    <table class="mm-table mm-sub">
+      <caption class="sr-only">은행 상품 최고·최저 금리</caption>
+      <tbody>
+        {% for p in products %}
+        <tr><th scope="row"><a href="{{ p.url }}">{{ p.label }}</a></th><td class="num mm-val">{{ p.value }}%</td><td class="mm-who">{{ p.who }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <p class="mm-note">평균 금리는 월간, 상품 금리는 은행 공시(최고 우대금리 기준)입니다.</p>
+  </section>
+
+  <section class="mm-panel mm-w4" id="fh-seoul-apt" aria-labelledby="mm-seoul">
+    <h2 id="mm-seoul">서울 아파트 <span class="mm-src">국토부 실거래가 · 청약홈</span> <a class="more" href="{{ url('apt_trade') }}">실거래가 ›</a></h2>
+    {% if seoul %}
+    <dl class="mm-kv">
+      <div><dt>{{ seoul.month }} 매매</dt><dd><strong>{{ seoul.count }}건</strong>{% if seoul.yoy %} <span class="fx-{{ seoul.yoy.dir }}">전년 동월 {{ seoul.yoy.text }}</span>{% endif %}</dd></div>
+      <div><dt>중위 거래가</dt><dd><strong>{{ seoul.median or "-" }}</strong></dd></div>
+      <div><dt>평당 중위가</dt><dd><strong>{{ seoul.per_pyeong or "-" }}</strong></dd></div>
+    </dl>
+    {% if seoul.districts %}
+    <table class="mm-table mm-sub">
+      <caption class="sr-only">중위 거래가 상위 자치구</caption>
+      <thead><tr><th scope="col">중위가 상위 구</th><th scope="col" class="num">거래</th><th scope="col" class="num">중위가</th></tr></thead>
+      <tbody>{% for g in seoul.districts %}<tr><th scope="row"><a href="{{ g.url }}">{{ g.name }}</a></th><td class="num">{{ g.trades }}</td><td class="num">{{ g.median or "-" }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+    {% else %}
+    <p class="mm-note muted">서울 실거래가 데이터를 준비하고 있습니다.</p>
+    {% endif %}
+    <h3 class="mm-h3">서울 청약 <a class="more" href="{{ url('apt_subscription_detail', 'seoul') }}">전체 ›</a></h3>
+    {% if seoul_subs %}
+    <table class="mm-table mm-sub">
+      <caption class="sr-only">서울 아파트 청약 일정</caption>
+      <tbody>
+        {% for i in seoul_subs %}
+        <tr><td class="num">{{ i.first[5:] if i.first else "-" }}</td><th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th><td class="ipo-{{ i.state }}">{{ i.state_label }}{% if i.days %} D-{{ i.days }}{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="mm-note muted">접수 예정이거나 접수 중인 서울 청약이 없습니다.</p>
     {% endif %}
   </section>
 
-  <section class="box" aria-labelledby="fh-macro">
-    <h2 id="fh-macro">증시 · 금리 · 원자재 <a class="more" href="{{ url('interest_rates') }}">국고채·예금·대출 금리 ›</a></h2>
+  <section class="mm-panel mm-w4" id="calendar" aria-labelledby="mm-cal">
+    <h2 id="mm-cal">공모주 · 배당 일정 <span class="mm-src">90일</span> <a class="more" href="{{ url('ipo') }}">공모주 전체 ›</a></h2>
+    {% if calendar_events %}
     <div class="table-scroll">
-    <table class="data-table">
-      <thead><tr><th scope="col">지표</th><th scope="col" class="num">값</th><th scope="col" class="num">변동</th><th scope="col" class="num">기준일</th></tr></thead>
+    <table class="mm-table">
+      <caption class="sr-only">공모주 청약과 배당 일정</caption>
+      <thead><tr><th scope="col">날짜</th><th scope="col">구분</th><th scope="col">종목</th></tr></thead>
       <tbody>
-        {% for q in market_cards %}
+        {% for e in calendar_events[:10] %}
         <tr>
-          <th scope="row"><a href="{{ q.index.url }}">{{ q.index.name }}</a></th>
-          <td class="num"><strong>{{ q.rate }}</strong></td>
-          {% if q.change %}<td class="num fx-{{ q.change.dir }}">{{ q.change.pct }}</td>{% else %}<td class="num">-</td>{% endif %}
-          <td class="num">{{ q.date[5:] }}</td>
-        </tr>
-        {% endfor %}
-        {% for m in macro_metrics %}
-        <tr>
-          <th scope="row">{% if m.url %}<a href="{{ m.url }}">{{ m.name }}</a>{% else %}<a href="{{ m.source_url }}" target="_blank" rel="noopener noreferrer">{{ m.name }}</a>{% endif %}</th>
-          {% if m.value %}
-          <td class="num"><strong>{{ m.value }}</strong> <small class="muted">{{ m.unit }}</small></td>
-          {% if m.change %}<td class="num fx-{{ m.change.dir }}">{{ m.change.diff }}</td>{% else %}<td class="num">-</td>{% endif %}
-          <td class="num">{{ m.date[5:] }}</td>
-          {% else %}
-          <td class="num muted" colspan="3">수집된 데이터 없음</td>
-          {% endif %}
+          <td class="num"><time datetime="{{ e.date }}">{{ e.date[5:] }}</time></td>
+          <td>{{ e.kind }}</td>
+          <th scope="row">{% if e.url %}<a href="{{ e.url }}">{{ e.title }}</a>{% else %}<a href="{{ e.source_url }}">{{ e.title }}</a>{% endif %}{% if e.period_start and e.period_end != e.period_start %} <small class="muted">~{{ e.period_end[5:] }}</small>{% elif e.amount %} <small class="muted">{{ e.amount }} {{ e.currency }}</small>{% endif %}</th>
         </tr>
         {% endfor %}
       </tbody>
     </table>
     </div>
-    <p class="box-note">한국은행 ECOS, FRED(EIA) 일별 관측값. 발표 시차가 있습니다. <a href="{{ url('stock_index') }}">코스피·코스닥</a> · <a href="{{ url('oil_price') }}">국제유가</a></p>
+    {% if calendar_events|length > 10 %}<p class="mm-note">외 {{ calendar_events|length - 10 }}건 · <a href="{{ url('ipo') }}">전체 일정</a></p>{% endif %}
+    {% else %}
+    <p class="mm-note muted">{% if calendar_state == "ready" %}앞으로 90일 안에 등록된 청약·배당 일정이 없습니다.{% else %}일정 데이터를 준비하고 있습니다.{% endif %}</p>
+    {% endif %}
+    <p class="mm-note">공모주: OpenDART 증권신고서{% if calendar_synced_at %}(수집 {{ calendar_synced_at[5:] }}){% endif %}. 배당: 등록된 <a href="{{ url('etf') }}">ETF 배당 데이터</a>.</p>
+  </section>
+
+  <section class="mm-panel mm-w8" id="disclosures" aria-labelledby="fh-dart">
+    <h2 id="fh-dart">최신 공시 <span class="mm-src">OpenDART 최근 7일{% if disclosure_retrieved_at %} · 수집 {{ disclosure_retrieved_at[5:] }}{% endif %}</span></h2>
+    {% if disclosures %}
+    <div class="table-scroll">
+    <table class="mm-table">
+      <caption class="sr-only">최신 공시</caption>
+      <thead><tr><th scope="col">접수일</th><th scope="col">회사</th><th scope="col" class="mm-hide-sm">시장</th><th scope="col">보고서</th></tr></thead>
+      <tbody>
+        {% for d in disclosures[:12] %}
+        <tr>
+          <td class="num">{{ d.receipt_date[5:] }}</td>
+          <th scope="row">{{ d.company_name }}</th>
+          <td class="muted mm-hide-sm">{{ d.market }}</td>
+          <td class="mm-report"><a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.report_name }}</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="mm-note muted" role="status">{% if disclosure_state == "empty" %}최근 7일 사이 접수된 공시가 없습니다.{% elif disclosure_state == "not_configured" %}공시를 가져오려면 OpenDART 인증키(<code>DART_API_KEY</code>) 설정이 필요합니다.{% else %}아직 수집된 공시가 없습니다. 평일 7시~20시 매시 정각에 수집합니다.{% endif %}</p>
+    {% endif %}
+    <p class="mm-note">공시 원문은 금융감독원 전자공시시스템(DART)으로 연결됩니다.</p>
+  </section>
+
+  <section class="mm-panel mm-w4" id="tools" aria-labelledby="fh-tools">
+    <h2 id="fh-tools">금리 비교 · 금융 계산기</h2>
+    <ul class="mm-links">
+      <li><a href="{{ url('exchange_rate') }}">환율 계산기</a></li>
+      <li><a href="{{ url('interest_rates') }}">오늘 금리</a></li>
+      <li><a href="{{ url('us_interest_rates') }}">미국 금리</a></li>
+      <li><a href="{{ url('stock_index') }}">코스피·코스닥 지수</a></li>
+      <li><a href="{{ url('oil_price') }}">국제유가</a></li>
+      <li><a href="{{ url('ipo') }}">공모주 청약 일정</a></li>
+      <li><a href="{{ url('deposit_rates') }}">예금 금리 비교</a></li>
+      <li><a href="{{ url('savings_rates') }}">적금 금리 비교</a></li>
+      <li><a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a></li>
+      <li><a href="{{ url('jeonse_loan_rates') }}">전세대출 금리 비교</a></li>
+      <li><a href="{{ url('credit_loan_rates') }}">신용대출 금리 비교</a></li>
+      <li><a href="{{ url('apt_subscription') }}">아파트 청약 일정</a></li>
+      <li><a href="{{ url('apt_trade') }}">아파트 실거래가</a></li>
+      <li><a href="{{ url('loan_calculator') }}">대출 이자 계산기</a></li>
+      <li><a href="{{ url('prepayment_fee_calculator') }}">중도상환수수료 계산기</a></li>
+      <li><a href="{{ url('savings_calculator') }}">적금 이자 계산기</a></li>
+      <li><a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a></li>
+      <li><a href="{{ url('year_end_tax_calculator') }}">연말정산 계산기</a></li>
+      <li><a href="{{ url('rent_conversion_calculator') }}">전월세 전환율 계산기</a></li>
+      <li><a href="{{ url('severance_calculator') }}">퇴직금 계산기</a></li>
+      <li><a href="{{ url('vat_calculator') }}">부가세 계산기</a></li>
+      <li><a href="{{ url('percentage_calculator') }}">퍼센트 계산기</a></li>
+    </ul>
   </section>
 </div>
 
-<section class="box" id="calendar" aria-labelledby="fh-calendar">
-  <h2 id="fh-calendar">공모주 청약 · 배당 일정 <a class="more" href="{{ url('ipo') }}">공모주 전체 일정 ›</a></h2>
-  {% if calendar_events %}
-  <div class="table-scroll">
-  <table class="data-table fh-calendar">
-    <thead><tr><th scope="col">날짜</th><th scope="col">구분</th><th scope="col">종목</th><th scope="col" class="fx-hide-sm">세부 일정</th><th scope="col">출처</th></tr></thead>
-    <tbody>
-      {% for e in calendar_events %}
-      <tr>
-        <td class="num"><time datetime="{{ e.date }}">{{ e.date[5:] }}</time></td>
-        <td>{{ e.kind }}</td>
-        <th scope="row">{% if e.url %}<a href="{{ e.url }}">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}</th>
-        <td class="fx-hide-sm">{% if e.period_start %}청약 {{ e.period_start[5:] }}{% if e.period_end != e.period_start %}~{{ e.period_end[5:] }}{% endif %}{% if e.payment_date %} · 납입 {{ e.payment_date[5:] }}{% endif %}{% if e.allotment_date %} · 배정공고 {{ e.allotment_date[5:] }}{% endif %}{% else %}{{ e.amount }} {{ e.currency }}{% endif %}</td>
-        <td><a href="{{ e.source_url }}"{% if e.source_url[:4] == "http" %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ "공시" if e.period_start else "배당" }}</a></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}
-  <p class="box-body muted">{% if calendar_state == "ready" %}앞으로 90일 안에 등록된 청약·배당 일정이 없습니다.{% else %}일정 데이터를 준비하고 있습니다.{% endif %}</p>
-  {% endif %}
-  <p class="box-note">앞으로 90일{% if calendar_synced_at %} · 수집 {{ calendar_synced_at }}{% endif %} · 공모주: OpenDART 증권신고서(매일 03시 수집). 배당: 등록된 <a href="{{ url('etf') }}">ETF 배당 데이터</a>.</p>
-</section>
-
-<section class="box" id="seoul-apt" aria-labelledby="fh-seoul-apt">
-  <h2 id="fh-seoul-apt">서울 아파트 청약 일정 <a class="more" href="{{ url('apt_subscription_detail', 'seoul') }}">서울 전체 일정 ›</a></h2>
-  {% if seoul_subs %}
-  <div class="table-scroll">
-  <table class="data-table fh-calendar">
-    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col" class="fx-hide-sm">구분</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th><th scope="col">상태</th></tr></thead>
-    <tbody>
-      {% for i in seoul_subs %}
-      <tr>
-        <td class="num">{{ i.first[5:] if i.first else "-" }}{% if i.last and i.last != i.first %}~{{ i.last[5:] }}{% endif %}</td>
-        <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th>
-        <td class="fx-hide-sm">{{ i.kind_label }}</td>
-        <td class="num fx-hide-sm">{{ i.price_range or "-" }}</td>
-        <td class="ipo-{{ i.state }}">{{ i.state_label }}{% if i.days %} D-{{ i.days }}{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}
-  <p class="box-body muted">지금 접수 예정이거나 접수 중인 서울 아파트 청약이 없습니다. <a href="{{ url('apt_subscription') }}">전국 청약 일정</a>을 확인해 보세요.</p>
-  {% endif %}
-  <p class="box-note">한국부동산원 청약홈 공공데이터, 매일 수집. 특별공급 시작일부터 일반공급 마지막 날까지입니다. <a href="{{ url('apt_subscription') }}">전국 아파트 청약 일정</a> · <a href="{{ url('apt_trade') }}">아파트 실거래가</a></p>
-</section>
-
-<section class="box" id="disclosures" aria-labelledby="fh-dart">
-  <h2 id="fh-dart">최신 공시 <span class="more">{% if disclosure_retrieved_at %}수집 {{ disclosure_retrieved_at[5:] }} · {% endif %}OpenDART 최근 7일</span></h2>
-  {% if disclosures %}
-  <div class="table-scroll">
-  <table class="data-table fh-dart">
-    <thead><tr><th scope="col">접수일</th><th scope="col">회사</th><th scope="col" class="fx-hide-sm">시장</th><th scope="col">보고서</th></tr></thead>
-    <tbody>
-      {% for d in disclosures %}
-      <tr>
-        <td class="num">{{ d.receipt_date[5:] }}</td>
-        <th scope="row">{{ d.company_name }}</th>
-        <td class="fx-hide-sm muted">{{ d.market }}</td>
-        <td><a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.report_name }}</a></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}
-  <p class="box-body muted" role="status">{% if disclosure_state == "empty" %}최근 7일 사이 접수된 공시가 없습니다.{% elif disclosure_state == "not_configured" %}공시를 가져오려면 OpenDART 인증키(<code>DART_API_KEY</code>) 설정이 필요합니다.{% else %}아직 수집된 공시가 없습니다. 평일 7시~20시 매시 정각에 수집합니다.{% endif %}</p>
-  {% endif %}
-  <p class="box-note">공시 원문은 금융감독원 전자공시시스템(DART)으로 연결됩니다. 7시~20시 매시 정각에 새로 수집합니다.</p>
-</section>
-
-<section class="box" aria-labelledby="fh-tools">
-  <h2 id="fh-tools">금리 비교 · 금융 계산기</h2>
-  <ul class="inline-list fh-tools">
-    <li><a href="{{ url('deposit_rates') }}">예금 금리 비교</a></li>
-    <li><a href="{{ url('savings_rates') }}">적금 금리 비교</a></li>
-    <li><a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a></li>
-    <li><a href="{{ url('jeonse_loan_rates') }}">전세대출 금리 비교</a></li>
-    <li><a href="{{ url('credit_loan_rates') }}">신용대출 금리 비교</a></li>
-    <li><a href="{{ url('stock_index') }}">코스피·코스닥 지수</a></li>
-    <li><a href="{{ url('oil_price') }}">국제유가</a></li>
-    <li><a href="{{ url('exchange_rate') }}">환율 계산기</a></li>
-    <li><a href="{{ url('ipo') }}">공모주 청약 일정</a></li>
-    <li><a href="{{ url('finance_monitor') }}">금융 시장 모니터</a></li>
-    <li><a href="{{ url('apt_subscription') }}">아파트 청약 일정</a></li>
-    <li><a href="{{ url('apt_subscription_detail', 'seoul') }}">서울 아파트 청약</a></li>
-    <li><a href="{{ url('apt_trade') }}">아파트 실거래가</a></li>
-    <li><a href="{{ url('interest_rates') }}">오늘 금리</a></li>
-    <li><a href="{{ url('us_interest_rates') }}">미국 금리</a></li>
-    <li><a href="{{ url('loan_calculator') }}">대출 이자 계산기</a></li>
-    <li><a href="{{ url('prepayment_fee_calculator') }}">중도상환수수료 계산기</a></li>
-    <li><a href="{{ url('savings_calculator') }}">적금 이자 계산기</a></li>
-    <li><a href="{{ url('salary_calculator') }}">연봉 실수령액 계산기</a></li>
-    <li><a href="{{ url('year_end_tax_calculator') }}">연말정산 계산기</a></li>
-    <li><a href="{{ url('rent_conversion_calculator') }}">전월세 전환율 계산기</a></li>
-    <li><a href="{{ url('severance_calculator') }}">퇴직금 계산기</a></li>
-    <li><a href="{{ url('vat_calculator') }}">부가세 계산기</a></li>
-    <li><a href="{{ url('percentage_calculator') }}">퍼센트 계산기</a></li>
-  </ul>
-</section>
-
 <section class="tool-guide">
+  <h2>화면 읽는 법</h2>
+  <ul>
+    <li><strong>1D·1M·1Y</strong>: 직전 관측일, 30일 전, 1년 전과 비교한 변화입니다. 환율·지수·유가는 %, 금리와 금리차는 bp(1bp = 0.01%p)로 표시합니다.</li>
+    <li><strong>52주 범위</strong>: 최근 1년 최저·최고 사이에서 현재 값의 위치입니다. 막대 표시가 오른쪽일수록 1년 고점에 가깝습니다.</li>
+    <li><strong>금리차</strong>: 한미 기준금리 차는 한국은행 기준금리에서 미국 기준금리 상단을 뺀 값, 장단기 금리차는 장기물에서 단기물을 뺀 값입니다. 음수는 역전을 뜻합니다. 신용 스프레드는 회사채 AA- 3년과 국고채 3년의 차이입니다.</li>
+    <li><strong>수익률 곡선</strong>: 만기별 국채 금리를 이은 선입니다. 점선은 1년 전 곡선입니다.</li>
+  </ul>
   <h2>데이터 출처와 갱신 시각</h2>
   <ul>
-    <li><strong>환율</strong>: 한국은행 ECOS 주요국 통화의 대원화 환율(매매기준율), 매일 10시·16시·03시 수집.</li>
-    <li><strong>기준금리·원자재</strong>: 한국은행 ECOS, 미국 FRED(EIA) 일별 관측값, 매일 03시 수집.</li>
-    <li><strong>공모주 청약 일정</strong>: OpenDART 증권신고서의 청약·납입·배정공고일, 매일 03시 수집.</li>
-    <li><strong>공시</strong>: OpenDART 공시검색, 최근 7일 접수분을 7시~20시 매시 정각에 수집.</li>
-    <li><strong>코스피·코스닥·국제유가</strong>: 한국은행 ECOS 주식시장(일), FRED(EIA) 원유 현물 가격, 매일 10시·16시·03시 수집.</li>
-    <li><strong>예금·적금·대출 금리</strong>: 금융감독원 금융상품 한눈에, 매일 03시 수집.</li>
+    <li><strong>환율·코스피·코스닥·한국 금리</strong>: 한국은행 ECOS, 매일 10시·16시·03시 수집(환율은 매매기준율).</li>
+    <li><strong>미국 금리·국제유가</strong>: 미국 FRED(연준, EIA) 일별 관측값, 한국 시간으로 하루 늦게 반영됩니다.</li>
+    <li><strong>예금·적금·대출 금리</strong>: 평균 금리는 한국은행 ECOS 월별 신규취급액 기준, 상품 금리는 금융감독원 금융상품 한눈에(매일 03시).</li>
+    <li><strong>서울 아파트</strong>: 국토교통부 아파트 매매 실거래가(매일 02시), 한국부동산원 청약홈 분양정보.</li>
+    <li><strong>공모주 일정·공시</strong>: OpenDART 증권신고서(매일 03시), 공시는 최근 7일 접수분을 7시~20시 매시 정각에 수집.</li>
   </ul>
 </section>
 
 {{ faq([
   {"q": "여기 환율이 은행 앱 환율과 다른 이유는?", "a": "이 페이지는 한국은행이 영업일마다 발표하는 매매기준율을 보여 줍니다. 은행 앱은 장중 실시간 환율에 환전 수수료를 더한 현찰 살 때·팔 때 환율을 보여 주므로 차이가 납니다."},
+  {"q": "한미 금리차가 왜 중요한가요?", "a": "미국 금리가 한국보다 높으면 달러 자산의 매력이 커져 원/달러 환율과 외국인 자금 흐름에 영향을 줄 수 있습니다. 다만 환율은 여러 요인으로 움직이므로 금리차만으로 판단하지 마세요."},
   {"q": "공모주 청약 일정은 어디서 가져오나요?", "a": "금융감독원 OpenDART에 제출된 증권신고서에서 청약 시작·종료일, 납입일, 배정공고일을 읽어 옵니다. 청약 전 정정신고서로 일정이 바뀔 수 있으니 공시 원문을 함께 확인하세요."},
   {"q": "이 정보로 투자해도 되나요?", "a": "이 페이지는 공개된 자료를 모아 보여 주는 참고용 정보이며 투자 권유가 아닙니다. 데이터에 지연이나 오류가 있을 수 있으니 중요한 판단은 공식 원문으로 확인하세요."}
 ]) }}
@@ -200,4 +302,4 @@
   <h2>투자 유의사항</h2>
   <p>이 서비스의 정보는 일반적인 정보 제공 목적이며, 투자 권유나 금융투자상품의 매매 추천이 아닙니다. 데이터의 지연·오류·누락이 있을 수 있으므로 중요한 판단은 반드시 공식 원문으로 확인하세요. <strong>투자 판단과 그에 따른 책임은 본인에게 있습니다.</strong></p>
 </aside>
-{% endblock %}
+{% endblock content %}
