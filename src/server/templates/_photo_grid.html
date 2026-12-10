@@ -1,13 +1,18 @@
-{# Shared thumbnail grid and pager for gallery album and tag pages. #}
-<div class="photo-grid">
+{# Photo grid and pager for the gallery, album and tag pages, plus the post
+   viewer it opens (static/js/gallery.js). Tiles are plain links to the post
+   page without JS. Include with post_list and posts (PageInfo). #}
+<ul class="gp-grid" aria-label="사진 게시물">
   {% for post in post_list %}
-  <a class="photo-grid-item" href="{{ url('gallery:post_detail', post.pk) }}">
-    {% if post.thumbnail %}<img src="{{ post.thumbnail.url }}" alt="{{ post.caption|default('사진') }}" loading="lazy">{% else %}<span class="muted">사진 없음</span>{% endif %}
-  </a>
-  {% else %}
-  <p class="muted">아직 사진이 없습니다.</p>
+  <li>
+    <a class="gp-tile" href="{{ url('gallery:post_detail', post.pk) }}" aria-label="{{ post.caption|default('사진 게시물') }}{% if post.photo_count > 1 %} (사진 {{ post.photo_count }}장){% endif %}">
+      {% if post.thumbnail %}<img src="{{ post.thumbnail.thumb }}" alt="" loading="{% if loop.index > 6 %}lazy{% else %}eager{% endif %}" decoding="async">{% else %}<span class="gp-noimg">사진 없음</span>{% endif %}
+      {% if post.photo_count > 1 %}<span class="gp-multi" aria-hidden="true">❐ {{ post.photo_count }}</span>{% endif %}
+      <span class="gp-tile-meta" aria-hidden="true">♥ <span class="gp-tile-likes">{{ post.likes_count }}</span>&nbsp;&nbsp;✎ {{ post.comment_count }}</span>
+    </a>
+  </li>
   {% endfor %}
-</div>
+</ul>
+{% if not post_list %}<p class="muted">아직 올린 사진이 없습니다.</p>{% endif %}
 {% if posts.has_other_pages %}
 <nav class="pager" aria-label="페이지">
   {% if posts.has_previous %}<a class="page-link" href="?page={{ posts.previous_page_number }}" rel="prev">‹ 이전</a>{% endif %}
@@ -15,8 +20,15 @@
   {% if posts.has_next %}<a class="page-link" href="?page={{ posts.next_page_number }}" rel="next">다음 ›</a>{% endif %}
 </nav>
 {% endif %}
-<style>
-.photo-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:4px; margin:12px 0; }
-.photo-grid-item { display:flex; align-items:center; justify-content:center; aspect-ratio:1; background:#eee; overflow:hidden; }
-.photo-grid-item img { width:100%; height:100%; object-fit:cover; }
-</style>
+
+<div class="gp-viewer" id="gp-viewer" role="dialog" aria-modal="true" aria-label="사진 게시물" data-auth="{% if user.is_authenticated %}1{% else %}0{% endif %}" hidden>
+  <div class="gp-frame">
+    <div class="gp-bar">
+      <button type="button" class="gp-close" aria-label="닫기">✕ 닫기</button>
+      <span class="gp-keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> 사진 · <kbd>Shift</kbd>+<kbd>→</kbd> 다음 글 · <kbd>Esc</kbd> 닫기</span>
+      <span class="gp-postnav"><button type="button" data-go="prev">‹ 이전 글</button><button type="button" data-go="next">다음 글 ›</button></span>
+    </div>
+    <div class="gp-slot"></div>
+  </div>
+</div>
+<script src="{{ static('js/gallery.js') }}?v=20261210" defer></script>

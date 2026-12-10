@@ -886,7 +886,23 @@ async fn gallery_upload_checks(app: &axum::Router, db: &sqlx::PgPool, session_co
     let stored = std::env::temp_dir().join("us-test-media").join(&image);
     assert_eq!(std::fs::metadata(&stored).unwrap().len(), photo.len() as u64, "{image}");
     assert!(image.starts_with("gallery/") && image.ends_with(".jpg"), "{image}");
-    assert_eq!(get(app, &url).await.0, StatusCode::OK);
+    let (status, html, _) = get(app, &url).await;
+    assert_eq!(status, StatusCode::OK);
+    for text in ["POST #", "gp-track", "바다", "#여행", "gallery.js", "summary_large_image", "갤러리 목록"] {
+        assert!(html.contains(text), "post page should contain {text}");
+    }
+    // The viewer's JSON for the same post.
+    let response =
+        app.clone().oneshot(Request::get(&url).header("x-requested-with", "XMLHttpRequest").body(Body::empty()).unwrap()).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    assert_eq!(json["url"], url.as_str());
+    assert_eq!(json["photos"].as_array().unwrap().len(), 1);
+    assert!(json["photos"][0]["original"].as_str().unwrap().starts_with("/media/gallery/"));
+    assert_eq!(json["comments"], serde_json::json!([]));
+    assert_eq!(json["tags"], serde_json::json!(["바다", "여행"]));
+    // The grid links to it, with the viewer.
+    let (_, grid, _) = get(app, "/gallery/").await;
+    assert!(grid.contains(&format!("class=\"gp-tile\" href=\"{url}\"")) && grid.contains("id=\"gp-viewer\""), "grid");
 
     // A camera JPEG with GPS: stored at original quality without the location.
     let mut jpeg = std::io::Cursor::new(Vec::new());
