@@ -1,7 +1,6 @@
 # Production runtime image. The binary is cross-compiled in GitHub Actions
-# (aarch64-unknown-linux-musl for a 64-bit Pi OS, armv7-unknown-linux-musleabihf
-# for 32-bit; statically linked) and copied to server/bin/unluckystrike before
-# `docker compose build`, so the Raspberry Pi
+# (aarch64-unknown-linux-musl, statically linked) and copied to
+# server/bin/unluckystrike before `docker compose build`, so the Raspberry Pi
 # never compiles Rust. ca-certificates is needed for outbound HTTPS
 # (OpenDART, ECOS, FRED, Discord).
 FROM debian:bookworm-slim

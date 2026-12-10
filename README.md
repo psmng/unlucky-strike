@@ -50,10 +50,9 @@ unluckystrike scheduler ──daily 18:00 UTC──> OpenDART / ECOS / FRED ─�
 - One binary with subcommands: `serve`, `migrate`, `scheduler`,
   `sync-finance-calendar`, `sync-macro-data`, `create-user`, `set-password`,
   `check-templates`.
-- Production runs on a Raspberry Pi 4. GitHub Actions cross-compiles static
-  `aarch64-unknown-linux-musl` (64-bit OS) and `armv7-unknown-linux-musleabihf`
-  (32-bit OS) binaries; the deploy uses the one matching the Pi's Docker
-  architecture, so the Pi never compiles Rust.
+- Production runs on a Raspberry Pi 4 with 64-bit Raspberry Pi OS. GitHub Actions
+  cross-compiles a static `aarch64-unknown-linux-musl` binary, so the Pi never
+  compiles Rust.
 
 ## Repository structure
 
@@ -105,9 +104,9 @@ With Docker: `cd src && docker compose -f docker-compose.dev.yml up --build`.
 Merging a `develop` → `master` pull request runs
 `.github/workflows/deploy.yml`:
 
-1. Cross-compile the aarch64 and ARMv7 binaries in GitHub Actions.
+1. Cross-compile the aarch64 binary in GitHub Actions.
 2. On the Pi: `git pull`, then `backup.sh` (gzip'd `pg_dump` in `src/backups/`, last 14 kept).
-3. Copy both binaries to `src/server/bin/` and use the one for the Pi's Docker architecture (`arm64` → aarch64, `arm` → ARMv7) as `src/server/bin/unluckystrike`.
+3. Copy the binary to `src/server/bin/unluckystrike` (the deploy stops if the Pi's Docker is not `arm64`).
 4. `docker compose build web nginx`, `docker compose run --rm --no-deps web migrate`,
    `docker compose up -d` (Compose v2; never `--remove-orphans`, it removes containers started outside this file).
 

@@ -9,8 +9,8 @@
   - 지금 OS는 32비트 bullseye(지원 종료)라 Docker 28.x가 마지막입니다. 64비트에서는 Docker 공식 Debian 저장소의
     최신 Docker(29 이상)와 Compose v2를 그대로 씁니다.
 - **Compose v2 전환(PR 230)은 이미 끝났습니다**(2026-12-10 배포 성공). 새 OS에서는 처음부터 v2로 띄우므로 따로 할 일이 없습니다.
-- **배포는 32/64비트 겸용**입니다(PR "Build the Pi binary for 32-bit and 64-bit OS"). Actions가 armv7과 aarch64 바이너리를 둘 다 만들고,
-  파이의 Docker가 `arm`이면 armv7, `arm64`면 aarch64를 씁니다. 그래서 **이 PR은 교체 전에 머지해도 되고**, 교체 뒤 첫 배포부터 64비트 바이너리가 돌아갑니다.
+- **배포**: 교체 동안은 32/64비트 겸용(PR 231)이었고, 2026-12-10 교체를 마친 뒤 **aarch64만 빌드**하도록 바꿨습니다(PR 233).
+  그래서 지금은 옛 32비트 카드로 되돌리면 배포가 실패합니다(아래 "되돌리기").
 - **배포 경로를 `/J-Framework/unlucky-strike`로 옮깁니다**(지금은 `~/Desktop/deploy/unlucky-strike`). Lite에는 Desktop 폴더가 없고,
   사용자 홈과 상관없는 고정 경로가 찾기 쉽습니다. 옛 카드에 같은 경로의 링크를 먼저 만들어 두므로 GitHub Secret을 미리 바꿔도
   옛 카드와 새 카드 모두 배포가 됩니다(C단계).
@@ -349,6 +349,10 @@ docker compose exec certbot docker ps --format '{{.Names}}' | head -3   # certbo
   교체 직전 상태로 돌아옵니다(1단계에서 멈춘 web, scheduler, backup, nginx는 `cd /J-Framework/unlucky-strike/src && docker compose up -d`).
 - **새 카드로 며칠 운영한 뒤 되돌릴 때**: 새 카드에서 `sh backup.sh`로 덤프를 받아 두고 옛 카드로 바꾼 뒤,
   `docs/backup.md`의 "복구"대로 옛 DB를 비우고 그 덤프를 붓습니다(덤프는 32/64비트 상관없음).
+- **배포**: 지금 배포는 aarch64만 빌드하고, 파이의 Docker가 `arm64`가 아니면 멈춥니다. 옛 카드로 되돌려 계속 운영하려면
+  PR 233("Deploy only the arm64 binary")을 되돌리는(revert) PR을 머지해야 32/64비트 겸용 배포로 돌아갑니다.
+  옛 카드에서 사이트가 도는 것 자체는 배포와 상관없습니다(옛 바이너리가 그대로 있음).
+- GitHub Secret `UNLUCKYSTRIKE_PATH`는 `/J-Framework/unlucky-strike`이고, 옛 카드에는 C단계의 링크가 있어 그대로 동작합니다.
 - 옛 카드는 최소 2주, 새 카드로 문제없이 돌 때까지 그대로 보관합니다.
 
 ## 참고
