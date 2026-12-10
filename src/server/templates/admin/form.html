@@ -89,7 +89,7 @@
       <ul class="adm-photo-list">
         {% for p in photos %}
         <li>
-          <a href="{{ p.url }}" target="_blank" rel="noopener"><img src="{{ p.url }}" alt="사진 {{ loop.index }}" loading="lazy" width="140" height="140"></a>
+          <a href="{{ p.url }}" target="_blank" rel="noopener"><img src="{{ p.thumb }}" alt="사진 {{ loop.index }}" loading="lazy" width="140" height="140"></a>
           <div class="adm-photo-meta">
             <label>순서 <input type="number" min="0" name="order_{{ p.id }}" value="{{ p.order }}"></label>
             <label class="adm-check adm-del"><input type="checkbox" name="delete_photo" value="{{ p.id }}"> 삭제</label>

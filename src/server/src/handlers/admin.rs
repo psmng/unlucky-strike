@@ -1006,7 +1006,7 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
         .await?;
         photos = rows
             .into_iter()
-            .map(|(pid, image, order, taken)| json!({"id": pid, "url": media_url(&image), "order": order, "taken_date": taken.map(|d| d.to_string()).unwrap_or_default()}))
+            .map(|(pid, image, order, taken)| json!({"id": pid, "url": media_url(&image), "thumb": crate::thumbs::url_or_original(&app.config.media_dir, &image, crate::thumbs::SMALL), "order": order, "taken_date": taken.map(|d| d.to_string()).unwrap_or_default()}))
             .collect();
     }
     let public_url = match (r.public_url, pk) {
@@ -1070,8 +1070,10 @@ async fn save_photos(
     let (max_order,): (Option<i32>,) =
         sqlx::query_as(r#"SELECT max("order") FROM gallery_photo WHERE post_id = $1"#).bind(post_id).fetch_one(&mut **tx).await?;
     let mut order = max_order.map(|o| o + 1).unwrap_or(0);
+    let mut stored = Vec::new();
     for (filename, data) in submitted.files.get("new_images").cloned().unwrap_or_default() {
         let path = save_image(&app.config.media_dir, "gallery", &data, &filename).await?;
+        stored.push(path.clone());
         sqlx::query(r#"INSERT INTO gallery_photo (post_id, image, "order", taken_date, created_at) VALUES ($1, $2, $3, $4, now())"#)
             .bind(post_id)
             .bind(&path)
@@ -1081,6 +1083,7 @@ async fn save_photos(
             .await?;
         order += 1;
     }
+    crate::thumbs::spawn(app.config.media_dir.clone(), stored);
     Ok(())
 }
 

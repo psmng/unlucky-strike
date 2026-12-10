@@ -16,6 +16,7 @@ pub mod saju;
 pub mod salary;
 pub mod sysinfo;
 pub mod templates;
+pub mod thumbs;
 pub mod util;
 
 use std::sync::Arc;
