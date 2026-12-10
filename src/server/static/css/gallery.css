@@ -1,0 +1,504 @@
+/* Gallery: photo grid, post viewer and post page (gallery.js).
+   Classic site theme: white, 1px grey rules, one accent, no rounded corners
+   or shadows; technical bits (ids, counters, keys) in monospace. */
+:root {
+  --gp-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
+}
+
+.gp-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gp-titlebar .btn {
+  flex: none;
+}
+
+/* ---------- Grid ---------- */
+.gp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gp-tile {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--soft);
+  color: #fff;
+}
+
+.gp-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gp-noimg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gp-multi {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 0 4px;
+  background: rgba(0, 0, 0, 0.55);
+  font: 11px/1.6 var(--gp-mono);
+}
+
+.gp-tile-meta {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  font: 700 14px var(--gp-mono);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.gp-tile:hover .gp-tile-meta,
+.gp-tile:focus-visible .gp-tile-meta {
+  opacity: 1;
+}
+
+.gp-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (hover: none) {
+  .gp-tile-meta {
+    display: none;
+  }
+}
+
+/* ---------- Post (viewer and page) ---------- */
+.gp-post {
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.gp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
+  font-size: 13px;
+}
+
+.gp-id,
+.gp-head time,
+.gp-count,
+.gp-spec,
+.gp-like-count,
+.gp-comments time,
+.gp-keys {
+  font-family: var(--gp-mono);
+}
+
+.gp-id {
+  font-weight: 700;
+}
+
+.gp-user {
+  font-weight: 700;
+}
+
+.gp-head time {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gp-badge {
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.gp-media {
+  --gp-ratio: 0.8;
+  position: relative;
+  background: #111;
+}
+
+.gp-track {
+  display: flex;
+  aspect-ratio: var(--gp-ratio);
+  max-height: 80vh;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.gp-track::-webkit-scrollbar {
+  display: none;
+}
+
+.gp-track:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.gp-slide {
+  flex: 0 0 100%;
+  margin: 0;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.gp-slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.gp-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #aaa;
+}
+
+.gp-nav {
+  position: absolute;
+  top: 50%;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 1px solid #333;
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.gp-nav.prev {
+  left: 8px;
+}
+
+.gp-nav.next {
+  right: 8px;
+}
+
+.gp-nav[hidden] {
+  display: none;
+}
+
+.gp-count {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 1px 6px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+}
+
+.gp-dots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 0 0;
+}
+
+.gp-dots span {
+  width: 6px;
+  height: 6px;
+  background: var(--line);
+  cursor: pointer;
+}
+
+.gp-dots span.on {
+  background: var(--accent);
+}
+
+.gp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 4px;
+}
+
+.gp-actions button,
+.gp-actions .gp-orig {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.gp-orig {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #999;
+  background: var(--soft);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.gp-like.on {
+  border-color: var(--accent-dark);
+  background: var(--accent);
+  color: #fff;
+}
+
+.gp-like-count {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.gp-body {
+  padding: 2px 10px 8px;
+}
+
+.gp-caption {
+  margin: 4px 0;
+  white-space: pre-line;
+}
+
+.gp-tags {
+  margin: 4px 0;
+}
+
+.gp-spec {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gp-comments {
+  padding: 8px 10px 10px;
+  border-top: 1px dotted var(--line);
+}
+
+.gp-comments h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.gp-comments ul {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.gp-comments li {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.gp-comments time {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.gp-comment-form {
+  display: flex;
+  gap: 6px;
+}
+
+.gp-comment-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- Post page ---------- */
+.gp-page {
+  max-width: 620px;
+}
+
+.gp-pagenav {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+/* ---------- Viewer ---------- */
+.gp-open,
+.gp-open body {
+  overflow: hidden;
+}
+
+.gp-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 20, 20, 0.86);
+}
+
+.gp-viewer[hidden] {
+  display: none;
+}
+
+.gp-frame {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+}
+
+.gp-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #999;
+  background: var(--nav);
+  color: #fff;
+}
+
+.gp-bar button {
+  min-height: 32px;
+  border-color: #666;
+  background: #3a3a3a;
+  color: #fff;
+  font-size: 13px;
+}
+
+.gp-bar button:hover {
+  background: #555;
+}
+
+.gp-bar button[disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.gp-keys {
+  flex: 1;
+  color: #bbb;
+  font-size: 11px;
+}
+
+.gp-keys kbd {
+  padding: 0 3px;
+  border: 1px solid #777;
+  font: inherit;
+}
+
+.gp-postnav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.gp-loading {
+  padding: 40px 12px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.gp-viewer .gp-post {
+  border: 0;
+}
+
+/* Phones: the post fills the screen like a feed post. */
+@media (max-width: 899px) {
+  .gp-keys {
+    display: none;
+  }
+
+  .gp-viewer .gp-track {
+    max-height: 72vh;
+  }
+}
+
+/* Wide screens: photo on the left, post details on the right. */
+@media (min-width: 900px) {
+  .gp-frame {
+    width: min(1180px, 94vw);
+    height: min(860px, 92vh);
+    border: 1px solid #999;
+    overflow: hidden;
+  }
+
+  .gp-slot {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .gp-viewer .gp-post {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: auto auto auto auto 1fr;
+    height: 100%;
+  }
+
+  .gp-viewer .gp-media {
+    display: flex;
+    grid-column: 1;
+    grid-row: 1 / -1;
+    min-height: 0;
+  }
+
+  .gp-viewer .gp-track {
+    flex: 1;
+    aspect-ratio: auto;
+    max-height: none;
+    height: 100%;
+  }
+
+  .gp-viewer .gp-head,
+  .gp-viewer .gp-actions,
+  .gp-viewer .gp-body,
+  .gp-viewer .gp-comments {
+    grid-column: 2;
+    border-left: 1px solid var(--line);
+  }
+
+  .gp-viewer .gp-head { grid-row: 1; }
+  .gp-viewer .gp-dots { display: none; }
+  .gp-viewer .gp-actions { grid-row: 3; }
+  .gp-viewer .gp-body { grid-row: 4; }
+
+  .gp-viewer .gp-comments {
+    grid-row: 5;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .gp-grid {
+    gap: 2px;
+  }
+
+  .gp-page .gp-post {
+    border-left: 0;
+    border-right: 0;
+  }
+}

@@ -23,7 +23,8 @@ commands:
   create-user <username>    create an admin user (password from stdin)
   set-password <username>   change a user's password (password from stdin)
   check-templates           load every template (used in tests/CI)
-  strip-photo-location      remove GPS location from photos already under MEDIA_DIR";
+  strip-photo-location      remove GPS location from photos already under MEDIA_DIR
+  make-thumbnails           make the missing 640/1440 px copies of gallery photos under MEDIA_DIR/gallery";
 
 fn read_password() -> anyhow::Result<String> {
     if let Ok(p) = std::env::var("NEW_PASSWORD") {
@@ -107,6 +108,36 @@ async fn main() -> anyhow::Result<()> {
         "strip-photo-location" => {
             let (checked, cleaned) = strip_media_location(&config.media_dir)?;
             println!("Checked {checked} images, removed location from {cleaned}.");
+        }
+        "make-thumbnails" => {
+            let root = config.media_dir.clone();
+            let mut stack = vec![root.join("gallery")];
+            let (mut photos, mut written, mut failed) = (0, 0, 0);
+            while let Some(dir) = stack.pop() {
+                let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+                for entry in entries {
+                    let path = entry?.path();
+                    if path.is_dir() {
+                        stack.push(path);
+                        continue;
+                    }
+                    let Some(relative) = path.strip_prefix(&root).ok().and_then(|p| p.to_str()).map(String::from) else { continue };
+                    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).unwrap_or_default();
+                    if unluckystrike::thumbs::is_variant(&relative) || !["jpg", "jpeg", "png", "gif", "webp", "bmp"].contains(&ext.as_str())
+                    {
+                        continue;
+                    }
+                    photos += 1;
+                    match unluckystrike::thumbs::make_variants(&root, &relative) {
+                        Ok(n) => written += n,
+                        Err(e) => {
+                            failed += 1;
+                            eprintln!("{relative}: {e:#}");
+                        }
+                    }
+                }
+            }
+            println!("Checked {photos} photos, wrote {written} copies, {failed} failed.");
         }
         "create-user" | "set-password" => {
             let username = args.get(1).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?;

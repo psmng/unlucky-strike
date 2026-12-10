@@ -22,7 +22,12 @@ pub fn media_url(path: &str) -> String {
 #[derive(Serialize)]
 pub struct PhotoView {
     pub id: i64,
+    /// The original file (download).
     pub url: String,
+    /// 640 px copy for grids, 1440 px copy for the viewer (the original
+    /// until the copy is made, see `thumbs`).
+    pub thumb: String,
+    pub large: String,
     pub taken_date: Option<String>,
 }
 
@@ -31,9 +36,12 @@ pub struct PostCard {
     pub pk: i64,
     pub caption: String,
     pub thumbnail: Option<PhotoView>,
+    pub photo_count: usize,
+    pub likes_count: i64,
+    pub comment_count: i64,
 }
 
-async fn photos_for(db: &PgPool, post_ids: &[i64]) -> anyhow::Result<Vec<(i64, PhotoView)>> {
+async fn photos_for(db: &PgPool, media_root: &Path, post_ids: &[i64]) -> anyhow::Result<Vec<(i64, PhotoView)>> {
     let rows: Vec<(i64, i64, String, Option<NaiveDate>)> = sqlx::query_as(
         r#"SELECT post_id::int8, id::int8, image, taken_date FROM gallery_photo
            WHERE post_id = ANY($1) ORDER BY "order", created_at, id"#,
@@ -43,7 +51,16 @@ async fn photos_for(db: &PgPool, post_ids: &[i64]) -> anyhow::Result<Vec<(i64, P
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(post, id, image, taken)| (post, PhotoView { id, url: media_url(&image), taken_date: taken.map(|d| d.to_string()) }))
+        .map(|(post, id, image, taken)| {
+            let view = PhotoView {
+                id,
+                url: media_url(&image),
+                thumb: crate::thumbs::url_or_original(media_root, &image, crate::thumbs::SMALL),
+                large: crate::thumbs::url_or_original(media_root, &image, crate::thumbs::LARGE),
+                taken_date: taken.map(|d| d.to_string()),
+            };
+            (post, view)
+        })
         .collect())
 }
 
@@ -59,7 +76,13 @@ async fn tags_for(db: &PgPool, post_ids: &[i64]) -> anyhow::Result<Vec<(i64, Str
 
 /// Cards for a filtered list of public posts. `filter` is an SQL condition
 /// on `p` with `$1` bound to `arg`.
-async fn post_cards(db: &PgPool, filter: &str, arg: Option<&str>, page_raw: Option<&str>) -> anyhow::Result<(Vec<PostCard>, PageInfo)> {
+async fn post_cards(
+    db: &PgPool,
+    media_root: &Path,
+    filter: &str,
+    arg: Option<&str>,
+    page_raw: Option<&str>,
+) -> anyhow::Result<(Vec<PostCard>, PageInfo)> {
     let count_sql = format!("SELECT count(*) FROM gallery_post p WHERE p.is_public AND {filter}");
     let mut count_q = sqlx::query_as::<_, (i64,)>(AssertSqlSafe(count_sql.as_str()));
     if let Some(a) = arg {
@@ -78,19 +101,30 @@ async fn post_cards(db: &PgPool, filter: &str, arg: Option<&str>, page_raw: Opti
     }
     let rows = list_q.fetch_all(db).await?;
     let ids: Vec<i64> = rows.iter().map(|r| r.0).collect();
-    let mut photos = photos_for(db, &ids).await?;
+    let mut photos = photos_for(db, media_root, &ids).await?;
+    let counts: Vec<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT p.id::int8,
+                (SELECT count(*) FROM gallery_post_likes l WHERE l.post_id = p.id),
+                (SELECT count(*) FROM gallery_comment c WHERE c.post_id = p.id AND NOT c.is_removed)
+         FROM gallery_post p WHERE p.id = ANY($1)",
+    )
+    .bind(&ids)
+    .fetch_all(db)
+    .await?;
     let cards = rows
         .into_iter()
         .map(|(pk, caption)| {
+            let photo_count = photos.iter().filter(|(post, _)| *post == pk).count();
             let thumbnail = photos.iter().position(|(post, _)| *post == pk).map(|i| photos.remove(i).1);
-            PostCard { pk, caption, thumbnail }
+            let (likes_count, comment_count) = counts.iter().find(|c| c.0 == pk).map(|c| (c.1, c.2)).unwrap_or((0, 0));
+            PostCard { pk, caption, thumbnail, photo_count, likes_count, comment_count }
         })
         .collect();
     Ok((cards, page))
 }
 
 pub async fn index(app: &Shared, req: Req) -> HandlerResult {
-    let (posts, page) = post_cards(&app.db, "TRUE", None, req.get("page")).await?;
+    let (posts, page) = post_cards(&app.db, &app.config.media_dir, "TRUE", None, req.get("page")).await?;
     render(app, &req, "gallery_index.html", json!({"posts": page, "post_list": posts})).await
 }
 
@@ -103,7 +137,7 @@ pub async fn album(app: &Shared, req: Req) -> HandlerResult {
         .ok_or(AppError::NotFound)?;
     let filter = "p.gallery_id = $1::int8";
     let id = gallery.0.to_string();
-    let (posts, page) = post_cards(&app.db, filter, Some(&id), req.get("page")).await?;
+    let (posts, page) = post_cards(&app.db, &app.config.media_dir, filter, Some(&id), req.get("page")).await?;
     render(
         app,
         &req,
@@ -126,7 +160,7 @@ pub async fn tagged(app: &Shared, req: Req) -> HandlerResult {
     }
     let filter =
         "EXISTS (SELECT 1 FROM gallery_post_tags pt JOIN gallery_tag t ON t.id = pt.tag_id WHERE pt.post_id = p.id AND t.name = $1)";
-    let (posts, page) = post_cards(&app.db, filter, Some(&name), req.get("page")).await?;
+    let (posts, page) = post_cards(&app.db, &app.config.media_dir, filter, Some(&name), req.get("page")).await?;
     render(app, &req, "tagged_photos.html", json!({"tag": {"name": name}, "posts": page, "post_list": posts})).await
 }
 
@@ -170,7 +204,7 @@ pub async fn post_detail(app: &Shared, mut req: Req) -> HandlerResult {
         return Ok(redirect(&format!("/gallery/post/{pk}/"), false));
     }
 
-    let photos: Vec<PhotoView> = photos_for(&app.db, &[pk]).await?.into_iter().map(|p| p.1).collect();
+    let photos: Vec<PhotoView> = photos_for(&app.db, &app.config.media_dir, &[pk]).await?.into_iter().map(|p| p.1).collect();
     let tags: Vec<String> = tags_for(&app.db, &[pk]).await?.into_iter().map(|t| t.1).collect();
     let (likes_count,): (i64,) =
         sqlx::query_as("SELECT count(*) FROM gallery_post_likes WHERE post_id = $1").bind(pk).fetch_one(&app.db).await?;
@@ -187,17 +221,6 @@ pub async fn post_detail(app: &Shared, mut req: Req) -> HandlerResult {
         None => false,
     };
 
-    if req.is_ajax() {
-        return Ok(json_response(&json!({
-            "id": post.id,
-            "photos": photos.iter().map(|p| json!({"src": p.url, "taken_date": p.taken_date})).collect::<Vec<_>>(),
-            "caption": post.caption,
-            "uploaded_by": post.username,
-            "likes_count": likes_count,
-            "tags": tags,
-        })));
-    }
-
     let comments: Vec<(String, DateTime<Utc>, Option<String>)> = sqlx::query_as(
         "SELECT c.text, c.created_at, u.username FROM gallery_comment c LEFT JOIN auth_user u ON u.id = c.user_id
          WHERE c.post_id = $1 AND NOT c.is_removed ORDER BY c.created_at, c.id",
@@ -209,6 +232,46 @@ pub async fn post_detail(app: &Shared, mut req: Req) -> HandlerResult {
         .into_iter()
         .map(|(text, created_at, username)| json!({"text": text, "created_at": kst(&created_at), "username": username}))
         .collect();
+    let taken_date = photos.iter().find_map(|p| p.taken_date.clone());
+    let url = format!("/gallery/post/{pk}/");
+
+    // The gallery viewer opens posts with this JSON.
+    if req.is_ajax() {
+        return Ok(json_response(&json!({
+            "id": post.id,
+            "url": url,
+            "photos": photos.iter().map(|p| json!({"src": p.large, "thumb": p.thumb, "original": p.url, "taken_date": p.taken_date})).collect::<Vec<_>>(),
+            "caption": post.caption,
+            "uploaded_by": post.username,
+            "created_at": kst(&post.created_at),
+            "taken_date": taken_date,
+            "is_public": post.is_public,
+            "likes_count": likes_count,
+            "liked": liked,
+            "tags": tags,
+            "comments": comments,
+        })));
+    }
+
+    // Newer and older public posts, for the links under the post.
+    let newer: Option<(i64,)> =
+        sqlx::query_as("SELECT id::int8 FROM gallery_post WHERE is_public AND (created_at, id) > ($1, $2) ORDER BY created_at, id LIMIT 1")
+            .bind(post.created_at)
+            .bind(pk)
+            .fetch_optional(&app.db)
+            .await?;
+    let older: Option<(i64,)> = sqlx::query_as(
+        "SELECT id::int8 FROM gallery_post WHERE is_public AND (created_at, id) < ($1, $2) ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(post.created_at)
+    .bind(pk)
+    .fetch_optional(&app.db)
+    .await?;
+    let og_image = photos.first().map(|p| format!("{}{}", app.config.site_url, p.large));
+    let clip = |n: usize| {
+        let one_line = post.caption.split_whitespace().collect::<Vec<_>>().join(" ");
+        if one_line.chars().count() > n { format!("{}…", one_line.chars().take(n).collect::<String>()) } else { one_line }
+    };
     render(
         app,
         &req,
@@ -216,15 +279,23 @@ pub async fn post_detail(app: &Shared, mut req: Req) -> HandlerResult {
         json!({
             "post": {
                 "pk": post.id,
+                "url": url,
                 "caption": post.caption,
+                "title_text": clip(40),
+                "desc_text": clip(110),
                 "created_at": kst(&post.created_at),
+                "taken_date": taken_date,
                 "username": post.username,
+                "is_public": post.is_public,
                 "photos": photos,
                 "tags": tags,
                 "likes_count": likes_count,
                 "liked_by_user": liked,
             },
             "comments": comments,
+            "newer": newer.map(|r| r.0),
+            "older": older.map(|r| r.0),
+            "og_image": og_image,
         }),
     )
     .await
@@ -511,6 +582,7 @@ pub async fn upload(app: &Shared, mut req: Req) -> HandlerResult {
     }
     tx.commit().await?;
     tracing::info!(user = %user.username, post_id, photos = stored.len(), bytes = received, "gallery upload saved");
+    crate::thumbs::spawn(app.config.media_dir.clone(), stored);
     let url = format!("/gallery/post/{post_id}/");
     if req.is_ajax() {
         return Ok(json_response(&json!({"ok": true, "url": url})));
