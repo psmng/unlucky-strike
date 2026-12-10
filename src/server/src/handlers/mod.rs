@@ -79,6 +79,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "jinx_detail" => jinx::detail(app, req).await,
         "jinx_day" => jinx::day(app, req).await,
         "interest_rates" => rates::page(app, req).await,
+        "us_interest_rates" => rates::us_page(app, req).await,
         "ipo" => ipo::index(app, req).await,
         "ipo_detail" => ipo::detail(app, req).await,
         "stock_index" => markets::stock_index(app, req).await,

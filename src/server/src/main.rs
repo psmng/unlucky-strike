@@ -12,7 +12,7 @@ commands:
   sync-macro-data           fetch ECOS/FRED observations and send alerts now
   sync-exchange-rates       fetch ECOS daily exchange rates now (backfills 2 years)
   sync-interest-rates       fetch ECOS interest rates now (backfills 2y daily, 10y monthly)
-  sync-market-data          fetch KOSPI/KOSDAQ (ECOS) and oil prices (FRED) now (backfills 2 years)
+  sync-market-data          fetch KOSPI/KOSDAQ (ECOS), oil and US rates (FRED) now (backfills 2 years)
   sync-financial-products   fetch deposit/savings/loan products (FSS finlife) now
   sync-disclosures          fetch the latest OpenDART disclosures now
   sync-history-data         fetch long-run FX/CPI/KOSPI/rate history (ECOS, FRED) now (backfills from 1964)

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% macro diffcell(d) %}{% if d %}<td class="num fx-{{ d.dir }}">{{ d.diff }}</td>{% else %}<td class="num">-</td>{% endif %}{% endmacro %}
+{% macro linechart(ch, title, id) %}
+<section class="box fx-chart" aria-labelledby="{{ id }}">
+  <h2 id="{{ id }}">{{ title }} <span class="more">{{ ch.note }}</span></h2>
+  <figure class="fx-figure">
+    <div class="fx-plot">
+      <span class="fx-axis fx-axis-hi">{{ ch.high }}</span>
+      <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="{{ title }}: {{ ch.start }} ~ {{ ch.end }}, {% for l in ch.lines %}{{ l.name }}{% if not loop.last %}, {% endif %}{% endfor %}">
+        <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
+        {% for l in ch.lines %}<polyline class="{{ l.class }}" points="{{ l.points }}"/>{% endfor %}
+      </svg>
+      <span class="fx-axis fx-axis-lo">{{ ch.low }}</span>
+    </div>
+    <figcaption><span>{{ ch.start }}</span> <span>{{ ch.end }}</span></figcaption>
+    <p class="box-note ir-legend">{% for l in ch.lines %}<span class="{{ l.class }}">━ {{ l.name }}</span> {% endfor %}</p>
+  </figure>
+</section>
+{% endmacro %}
+
+{% block title %}미국 금리 - 미국 기준금리{% if fed_range %} {{ fed_range }}%{% endif %}, 미국채 10년물 금리, 한미 금리차{% endblock title %}
+{% block meta %}
+<meta name="description" content="미국 연방준비제도(Fed) 기준금리{% if fed_range %}({{ fed_range }}%){% endif %}와 미국 국채 3개월·2년·10년·30년 금리의 전일 대비 변동, 수익률 곡선, 장단기 금리차, 한미 기준금리 차이를 FRED 자료로 매일 정리합니다.">
+{% if not has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("미국 금리", "미국 기준금리, 미국 국채 금리, 한미 금리차 추이", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">
+{% endblock page_head %}
+
+{% block content %}
+<h1>미국 금리</h1>
+<p>미국 기준금리(연방기금금리 목표 범위)와 미국 국채 금리, 한미 금리차입니다.{% if latest %} <strong>기준일 {{ latest }}</strong> (미국 날짜){% endif %}</p>
+
+{% if has_data %}
+{% if fed_range or t10 %}
+<p>
+  {% if fed_range %}미국 기준금리 <strong>연 {{ fed_range }}%</strong>{% endif %}{% if t10 %} · 미국채 10년물 <strong>{{ t10 }}%</strong>{% endif %}{% if korea_gap %} · 한미 기준금리 차 <strong>{{ korea_gap }}%p</strong>{% endif %}
+</p>
+{% endif %}
+<section class="box" aria-labelledby="us-daily">
+  <h2 id="us-daily">미국 기준금리 · 국채 금리 <span class="more">연 %, 변동은 %p</span></h2>
+  <div class="table-scroll">
+  <table class="data-table ir-table">
+    <thead><tr><th scope="col">금리</th><th scope="col" class="num">현재</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num fx-hide-sm">1개월</th><th scope="col" class="num">1년</th><th scope="col" class="num fx-hide-sm">52주 범위</th><th scope="col" class="num fx-hide-sm">기준일</th></tr></thead>
+    {% for g in groups %}
+    <tbody>
+      <tr class="ir-group"><th scope="rowgroup" colspan="7">{{ g.name }}</th></tr>
+      {% for r in g.rows %}
+      <tr>
+        <th scope="row">{{ r.name }}</th>
+        {% if r.value %}
+        <td class="num"><strong>{{ r.value }}</strong></td>{{ diffcell(r.day) }}<td class="num fx-hide-sm{% if r.month %} fx-{{ r.month.dir }}{% endif %}">{{ r.month.diff if r.month else "-" }}</td>{{ diffcell(r.year) }}
+        <td class="num fx-hide-sm">{{ r.low }} ~ {{ r.high }}</td><td class="num fx-hide-sm">{{ r.date[5:] }}</td>
+        {% else %}<td class="num muted" colspan="6">수집된 데이터 없음</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  </div>
+  <p class="box-note">출처: <a href="https://fred.stlouisfed.org/" target="_blank" rel="noopener noreferrer">FRED</a>(미국 연방준비제도 이사회 H.15 통계), 한국 기준금리는 한국은행 ECOS. 국채 금리는 만기 고정(constant maturity) 수익률입니다. This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+</section>
+
+<div class="fh-grid">
+  {% if curve %}
+  <section class="box fx-chart" aria-labelledby="us-curve">
+    <h2 id="us-curve">미국 국채 수익률 곡선 <span class="more">연 %</span></h2>
+    <figure class="fx-figure">
+      <div class="fx-plot">
+        <span class="fx-axis fx-axis-hi">{{ curve.high }}</span>
+        <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="미국 국채 만기별 금리: {% for l in curve.labels %}{{ l.label }} {{ l.value }}%{% if not loop.last %}, {% endif %}{% endfor %}">
+          <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
+          {% if curve.then %}<polyline class="ir-then" points="{{ curve.then }}"/>{% endif %}
+          <polyline class="ir-s0" points="{{ curve.now }}"/>
+        </svg>
+        <span class="fx-axis fx-axis-lo">{{ curve.low }}</span>
+      </div>
+      <figcaption class="ir-ticks">{% for l in curve.labels %}<span>{{ l.label }}<br><b>{{ l.value }}</b></span>{% endfor %}</figcaption>
+      <p class="box-note"><span class="ir-s0">━ 현재</span>{% if curve.then %} <span class="ir-then">┅ 1년 전</span>{% endif %} · 장기 금리가 단기보다 낮으면 역전된 곡선입니다.</p>
+    </figure>
+  </section>
+  {% endif %}
+  {% if trend_chart %}{{ linechart(trend_chart, "미국 기준금리와 국채 금리 추이", "us-trend") }}{% endif %}
+</div>
+{% if gap_chart %}{{ linechart(gap_chart, "한국·미국 기준금리 비교", "us-gap") }}{% endif %}
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 미국 금리 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}미국 금리 데이터를 가져오려면 FRED 인증키(<code>FRED_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>미국 금리 보는 법</h2>
+  <ul>
+    <li><strong>미국 기준금리</strong>는 연방공개시장위원회(FOMC)가 정하는 연방기금금리 목표 범위입니다. 보통 "4.25~4.50%"처럼 0.25%p 폭으로 발표하고, 뉴스에서는 상단 값을 많이 씁니다.</li>
+    <li><strong>미국채 2년물</strong>은 앞으로의 기준금리 예상을, <strong>10년물</strong>은 경기·물가 전망과 세계 장기 금리의 기준을 보여 줍니다. 국내 주택담보대출 고정금리와 환율에도 영향을 줍니다.</li>
+    <li><strong>한미 금리차</strong>는 한국 기준금리에서 미국 기준금리(상단)를 뺀 값입니다. 마이너스 폭이 크면 원화 약세(환율 상승) 압력 요인으로 꼽힙니다.</li>
+  </ul>
+  <p>함께 보기: <a href="{{ url('interest_rates') }}">오늘 금리(한국)</a>, <a href="{{ url('exchange_rate') }}">오늘 환율</a>, <a href="{{ url('stock_index') }}">코스피·코스닥 지수</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "지금 미국 기준금리는 몇 %인가요?", "a": ("FRED 기준 현재 미국 연방기금금리 목표 범위는 연 " ~ fed_range ~ "%입니다. FOMC 회의(연 8회)에서 바뀔 수 있습니다.") if fed_range else "아직 수집된 데이터가 없습니다."},
+  {"q": "한미 금리차는 어떻게 계산하나요?", "a": ("한국은행 기준금리에서 미국 기준금리 목표 범위 상단을 뺀 값입니다. 현재 " ~ korea_gap ~ "%p입니다.") if korea_gap else "한국은행 기준금리에서 미국 기준금리 목표 범위 상단을 뺀 값입니다."},
+  {"q": "장단기 금리차가 마이너스면 무슨 뜻인가요?", "a": "미국채 10년물 금리가 2년물보다 낮은 상태(수익률 곡선 역전)로, 시장이 앞으로 금리 인하나 경기 둔화를 예상한다는 신호로 해석되곤 합니다. 이 정보는 참고용이며 투자 권유가 아닙니다."}
+]) }}
+{% endblock content %}

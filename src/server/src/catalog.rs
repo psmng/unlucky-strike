@@ -210,6 +210,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "금리 기준금리 국고채 금리 cd금리 예금금리 대출금리 주담대 금리 신용대출 금리 회사채",
             )),
             new(tool(
+                "us_interest_rates",
+                "미국 금리",
+                "미국 기준금리, 미국채 10년물, 한미 금리차",
+                "미국 금리 미국 기준금리 연준 fomc 미국채 10년물 국채금리 한미 금리차 장단기 금리차 수익률 곡선",
+            )),
+            new(tool(
                 "ipo",
                 "공모주 청약 일정",
                 "공모가, 주관사, 청약·납입일",
@@ -387,7 +393,8 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("lotto_number_generator", &["jinx_lab", "saju_test", "percentage_calculator"]),
     ("exchange_rate", &["birth_economy", "stock_index", "interest_rates", "oil_price"]),
     ("stock_index", &["jinx_lab", "birth_economy", "exchange_rate", "ipo"]),
-    ("interest_rates", &["deposit_rates", "mortgage_rates", "loan_calculator", "birth_economy"]),
+    ("interest_rates", &["us_interest_rates", "deposit_rates", "mortgage_rates", "loan_calculator"]),
+    ("us_interest_rates", &["interest_rates", "exchange_rate", "stock_index", "mortgage_rates"]),
     ("deposit_rates", &["savings_rates", "savings_calculator", "interest_rates"]),
     ("savings_rates", &["deposit_rates", "savings_calculator", "interest_rates"]),
     ("mortgage_rates", &["loan_calculator", "acquisition_tax_calculator", "prepayment_fee_calculator"]),
