@@ -10,6 +10,16 @@ jobs:
     # Only merged PRs deploy (a closed-without-merge PR does nothing).
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+    # Both Raspberry Pi targets are built in parallel; the deploy step picks
+    # the one matching the Pi's Docker (arm = 32-bit OS, arm64 = 64-bit OS),
+    # so the same workflow serves the old 32-bit SD card and a 64-bit install.
+    strategy:
+      matrix:
+        include:
+          - arch: armv7
+            target: armv7-unknown-linux-musleabihf
+          - arch: aarch64
+            target: aarch64-unknown-linux-musl
     defaults:
       run:
         working-directory: ./src/server
@@ -17,10 +27,10 @@ jobs:
       - name: Check out Git repository
         uses: actions/checkout@v4
 
-      - name: Install Rust and the ARMv7 target
+      - name: Install Rust and the ${{ matrix.arch }} target
         run: |
           rustup toolchain install stable --profile minimal
-          rustup target add armv7-unknown-linux-musleabihf
+          rustup target add ${{ matrix.target }}
 
       - name: Install cargo-zigbuild
         run: pip install ziglang cargo-zigbuild
@@ -32,12 +42,12 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src/server/target
-          key: armv7-${{ hashFiles('src/server/Cargo.lock') }}
+          key: ${{ matrix.arch }}-${{ hashFiles('src/server/Cargo.lock') }}
 
-      # Static musl binary for the Raspberry Pi (ARM32v7); the Pi never compiles Rust.
+      # Static musl binary for the Raspberry Pi; the Pi never compiles Rust.
       # OpenSSL is vendored (native-tls, same TLS stack the Django app used).
       # Zig ships the atomics in compiler-rt, so an empty libatomic.a
-      # satisfies OpenSSL's -latomic for armv7.
+      # satisfies OpenSSL's -latomic for armv7 (harmless for aarch64).
       # BUILD_SHA / BUILD_PR are compiled in and shown on /admin/system/.
       - name: Cross-build
         env:
@@ -46,25 +56,26 @@ jobs:
         run: |
           mkdir -p /tmp/stub && ar rcs /tmp/stub/libatomic.a
           export RUSTFLAGS="-L /tmp/stub"
-          cargo zigbuild --release --locked --target armv7-unknown-linux-musleabihf
+          cargo zigbuild --release --locked --target ${{ matrix.target }}
           mkdir -p bin
-          cp target/armv7-unknown-linux-musleabihf/release/unluckystrike bin/unluckystrike
+          cp target/${{ matrix.target }}/release/unluckystrike bin/unluckystrike-${{ matrix.arch }}
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
-          name: unluckystrike-armv7
-          path: src/server/bin/unluckystrike
+          name: unluckystrike-${{ matrix.arch }}
+          path: src/server/bin/unluckystrike-${{ matrix.arch }}
           retention-days: 14
 
   deployment:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Download binary
+      - name: Download binaries
         uses: actions/download-artifact@v4
         with:
-          name: unluckystrike-armv7
+          pattern: unluckystrike-*
+          merge-multiple: true
           path: bin
 
       - name: Pull code and back up the database
@@ -82,18 +93,19 @@ jobs:
             mkdir -p server/bin
             sh backup.sh
 
-      - name: Copy binary to the server
+      - name: Copy binaries to the server
         uses: appleboy/scp-action@master
         with:
           host: ${{ secrets.UNLUCKYSTRIKE_HOST }}
           port: ${{ secrets.UNLUCKYSTRIKE_PORT }}
           username: ${{ secrets.UNLUCKYSTRIKE_USERNAME }}
           password: ${{ secrets.UNLUCKYSTRIKE_PASSWORD }}
-          source: bin/unluckystrike
+          source: bin/unluckystrike-armv7,bin/unluckystrike-aarch64
           target: ${{ secrets.UNLUCKYSTRIKE_PATH }}/src/server
           overwrite: true
 
-      # Builds the small runtime image, applies pending SQL migrations
+      # Picks the binary for the Pi's architecture, builds the small runtime
+      # image, applies pending SQL migrations
       # (CREATE TABLE IF NOT EXISTS, a no-op on the existing database),
       # then recreates web, scheduler and nginx. No --remove-orphans, so containers
       # started outside this compose file are never removed.
@@ -108,6 +120,14 @@ jobs:
           script: |
             set -e
             cd ${{ secrets.UNLUCKYSTRIKE_PATH }}/src
+            arch=$(docker version --format '{{.Server.Arch}}')
+            case "$arch" in
+              arm64) bin=aarch64 ;;
+              arm) bin=armv7 ;;
+              *) echo "unsupported Docker architecture: $arch" >&2; exit 1 ;;
+            esac
+            echo "Docker $arch: using unluckystrike-$bin"
+            cp "server/bin/unluckystrike-$bin" server/bin/unluckystrike
             chmod +x server/bin/unluckystrike
             docker compose build web nginx
             docker compose run --rm --no-deps web migrate

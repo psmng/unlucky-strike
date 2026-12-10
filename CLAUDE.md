@@ -9,7 +9,8 @@ Unlucky Strike(https://unluckystrike.com)는 블로그, 갤러리, 그리고 무
 
 - Rust(edition 2024) 단일 바이너리 `unluckystrike`: axum 0.8, minijinja(Jinja/Django 호환 템플릿), sqlx(PostgreSQL),
   reqwest(native-tls, OpenSSL 내장), tokio
-- 운영: 라즈베리파이(ARM32v7). GitHub Actions가 `armv7-unknown-linux-musleabihf`로 크로스 빌드해 서버에 복사.
+- 운영: 라즈베리파이 4. GitHub Actions가 `aarch64-unknown-linux-musl`(64비트 OS)과 `armv7-unknown-linux-musleabihf`(32비트 OS)를
+  함께 크로스 빌드해 서버에 복사하고, 배포 스크립트가 파이의 Docker 아키텍처(`arm64`/`arm`)에 맞는 쪽을 씁니다.
   Docker Compose v2(`docker compose`만 사용, 파이의 옛 `docker-compose` 1.x는 제거됨; web, scheduler, db, nginx, certbot, backup: 매일 04:30 KST pg_dump, `docs/backup.md`). Nginx가 `/static/`, `/media/`를 직접 서빙
 - DB: PostgreSQL 19. 테이블 이름과 스키마는 Django 시절과 같음(`auth_user`, `blog_post`, `projects_etf` ...)
 - 프론트: 서버 템플릿 + 페이지별 바닐라 JS(IIFE, `"use strict"`) + 페이지별 CSS. 번들러, npm, 프레임워크 없음
@@ -52,8 +53,8 @@ TEST_DATABASE_URL=postgres://user@localhost/us_test cargo test   # 통합 테스
 cargo fmt --check
 cargo run -- check-templates                 # 모든 템플릿 문법 확인
 DATABASE_URL=postgres://... DEBUG=1 cargo run -- serve       # 로컬 실행 (DEBUG면 /static, /media도 직접 서빙)
-cargo zigbuild --release --target armv7-unknown-linux-musleabihf   # 라즈베리파이용 빌드 (zig + cargo-zigbuild,
-                                             # 빈 libatomic.a를 -L로 넘겨야 함: deploy.yml 참고)
+cargo zigbuild --release --target aarch64-unknown-linux-musl   # 라즈베리파이(64비트 OS)용 빌드 (zig + cargo-zigbuild,
+                                             # 32비트는 armv7-unknown-linux-musleabihf + 빈 libatomic.a를 -L로: deploy.yml 참고)
 ```
 
 DB 연결은 `DATABASE_URL`, 없으면 Django 때와 같은 `SQL_USER/SQL_PASSWORD/SQL_HOST/SQL_PORT/SQL_DATABASE`로 만듭니다.
