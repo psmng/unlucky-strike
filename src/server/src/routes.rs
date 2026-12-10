@@ -34,6 +34,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     // projects (order matters: `<project>` has no trailing slash)
     ("project_index", "projects/"),
     ("finance_dashboard", "projects/finance/"),
+    ("finance_monitor", "projects/finance/monitor/"),
     ("puzzle_arcade", "projects/puzzle-arcade/"),
     ("gathering_tools", "projects/gathering-tools/"),
     ("game_2048", "projects/puzzle-arcade/2048/"),

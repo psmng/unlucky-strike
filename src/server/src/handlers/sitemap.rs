@@ -161,6 +161,24 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
             priority: "0.6",
         });
     }
+    // One page per 청약 공급지역 with a notice in the last year (others are noindex).
+    let areas: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT area_name, max(fetched_at) FROM projects_aptsubscription
+         WHERE coalesce(receipt_end, receipt_start, special_end) >= current_date - 365 GROUP BY area_name",
+    )
+    .fetch_all(db)
+    .await?;
+    for (slug, name) in crate::handlers::realestate::AREAS {
+        if let Some((_, fetched)) = areas.iter().find(|(n, _)| n == name) {
+            entries.push(Entry {
+                section: "real-estate",
+                loc: format!("{site}{}", routes::reverse("apt_subscription_detail", &[slug.to_string()]).unwrap()),
+                lastmod: day(&Some(*fetched)),
+                changefreq: "daily",
+                priority: "0.7",
+            });
+        }
+    }
     // One page per 시군구 with trades (empty ones are noindex).
     let districts: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
         "SELECT m.region_code, max(m.fetched_at) FROM projects_apttrade_month m JOIN projects_region r ON r.code = m.region_code

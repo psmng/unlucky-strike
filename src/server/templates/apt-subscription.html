@@ -13,17 +13,37 @@
 </tr>
 {% endmacro %}
 
-{% block title %}아파트 청약 일정 - 이번 주 분양 일정, 청약 경쟁률·당첨 가점{% endblock title %}
+{% block title %}{% if area %}{{ area }} 아파트 청약 일정 - {{ area }} 분양 일정, 청약 경쟁률·당첨 가점{% else %}아파트 청약 일정 - 이번 주 분양 일정, 청약 경쟁률·당첨 가점{% endif %}{% endblock title %}
 {% block meta %}
+{% if area %}
+<meta name="description" content="{{ area }} 아파트 청약 일정만 모았습니다. 접수 중·접수 예정인 {{ area }} 분양 공고의 특별공급·1순위 접수일, 당첨자 발표일, 분양가와 최근 1년 {{ area }} 청약 경쟁률·당첨 가점, 무순위·잔여세대를 청약홈 공공데이터로 매일 정리합니다.">
+{% else %}
 <meta name="description" content="이번 주와 다음 달 아파트 청약 일정(특별공급·1순위·2순위 접수일, 당첨자 발표일)과 분양가, 최근 청약 경쟁률과 당첨 가점, 무순위·잔여세대 공고를 청약홈 공공데이터로 매일 정리합니다.">
+{% endif %}
 {% if not open and not recent and not remndr %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
-{% block structured_data %}{{ webapp_jsonld("아파트 청약 일정", "아파트 청약 일정과 분양가, 경쟁률, 당첨 가점을 정리한 표", "FinanceApplication") }}{% endblock structured_data %}
+{% block structured_data %}{{ webapp_jsonld(prefix ~ "아파트 청약 일정", prefix ~ "아파트 청약 일정과 분양가, 경쟁률, 당첨 가점을 정리한 표", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">{% endblock page_head %}
 
+{% block breadcrumb %}
+{% if area %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('apt_subscription') }}">아파트 청약 일정</a> › <span aria-current="page">{{ area }}</span>
+</nav>
+{% else %}{{ super() }}{% endif %}
+{% endblock breadcrumb %}
+
 {% block content %}
-<h1>아파트 청약 일정</h1>
-<p>접수 중이거나 접수 예정인 아파트 분양 공고와 최근 마감한 청약의 경쟁률·당첨 가점입니다. 단지 이름을 누르면 주택형별 분양가와 상세 일정을 볼 수 있습니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+<h1>{{ prefix }}아파트 청약 일정</h1>
+<p>{% if area %}공급 지역이 {{ area }}인 아파트 분양 공고만 모았습니다. 접수 중이거나 접수 예정인 공고와 최근 1년 사이 마감한 청약의 경쟁률·당첨 가점입니다.{% else %}접수 중이거나 접수 예정인 아파트 분양 공고와 최근 마감한 청약의 경쟁률·당첨 가점입니다.{% endif %} 단지 이름을 누르면 주택형별 분양가와 상세 일정을 볼 수 있습니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+
+<nav class="box" aria-labelledby="as-areas">
+  <h2 id="as-areas">지역별 청약 일정 <span class="more">괄호는 접수 예정·접수 중 공고 수</span></h2>
+  <ul class="inline-list box-body">
+    {% if area %}<li><a href="{{ url('apt_subscription') }}">전국</a></li>{% endif %}
+    {% for a in areas %}<li>{% if a.current %}<strong aria-current="page">{{ a.name }}</strong>{% else %}<a href="{{ a.url }}">{{ a.name }}</a>{% endif %}{% if a.count %} <small class="muted">({{ a.count }})</small>{% endif %}</li>{% endfor %}
+  </ul>
+</nav>
 
 <section class="box" aria-labelledby="as-open">
   <h2 id="as-open">접수 예정 · 접수 중 <span class="more">{{ open|length }}건</span></h2>
@@ -35,7 +55,7 @@
   </table>
   </div>
   {% else %}
-  <p class="box-body muted">{% if synced_at %}지금 접수 예정인 아파트 청약이 없습니다.{% elif has_key %}청약 일정 데이터를 준비하고 있습니다.{% else %}청약 일정을 가져오려면 공공데이터포털 인증키(<code>DATA_GO_KR_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+  <p class="box-body muted">{% if synced_at %}지금 접수 예정인 {{ prefix }}아파트 청약이 없습니다.{% elif has_key %}청약 일정 데이터를 준비하고 있습니다.{% else %}청약 일정을 가져오려면 공공데이터포털 인증키(<code>DATA_GO_KR_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
   {% endif %}
   <p class="box-note">접수일은 특별공급 시작일부터 일반공급(1·2순위) 마지막 날까지입니다. 분양가는 주택형별 최고 금액(만원)입니다.</p>
 </section>
@@ -55,7 +75,7 @@
 
 {% if recent %}
 <section class="box" aria-labelledby="as-recent">
-  <h2 id="as-recent">최근 마감한 청약 <span class="more">경쟁률은 1순위 접수 건수 ÷ 일반공급 세대</span></h2>
+  <h2 id="as-recent">{{ "최근 1년" if area else "최근" }} 마감한 {{ prefix }}청약 <span class="more">경쟁률은 1순위 접수 건수 ÷ 일반공급 세대</span></h2>
   <div class="table-scroll">
   <table class="data-table fh-calendar">
     <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col">지역</th><th scope="col" class="num">1순위 경쟁률</th><th scope="col" class="num">최저 가점</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th></tr></thead>

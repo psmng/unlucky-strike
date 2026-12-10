@@ -213,7 +213,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "apt_subscription",
                 "아파트 청약 일정",
                 "청약 경쟁률·당첨 가점·분양가",
-                "아파트 청약 일정 청약홈 분양 일정 청약 경쟁률 당첨 가점 커트라인 분양가 무순위 줍줍 잔여세대 특별공급",
+                "아파트 청약 일정 서울 청약 일정 경기 청약 청약홈 분양 일정 청약 경쟁률 당첨 가점 커트라인 분양가 무순위 줍줍 잔여세대 특별공급",
             )),
             new(tool(
                 "apt_trade",
@@ -232,6 +232,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "공모주 청약 일정",
                 "공모가, 주관사, 청약·납입일",
                 "공모주 청약 일정 공모가 주관사 증권신고서 ipo 상장 균등배정 증거금",
+            )),
+            new(tool(
+                "finance_monitor",
+                "금융 시장 모니터",
+                "환율·증시·한미 금리·서울 아파트 한 화면",
+                "금융 시장 모니터 오늘의 시장 시황 환율 코스피 금리 국고채 미국채 한미 금리차 장단기 금리차 수익률 곡선 유가 서울 아파트 시황",
             )),
             tool(
                 "finance_dashboard",
@@ -409,6 +415,7 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("stock_index", &["jinx_lab", "birth_economy", "exchange_rate", "ipo"]),
     ("interest_rates", &["us_interest_rates", "deposit_rates", "mortgage_rates", "loan_calculator"]),
     ("us_interest_rates", &["interest_rates", "exchange_rate", "stock_index", "mortgage_rates"]),
+    ("finance_monitor", &["finance_dashboard", "interest_rates", "us_interest_rates", "exchange_rate"]),
     ("deposit_rates", &["savings_rates", "savings_calculator", "interest_rates"]),
     ("savings_rates", &["deposit_rates", "savings_calculator", "interest_rates"]),
     ("mortgage_rates", &["loan_calculator", "apt_trade", "acquisition_tax_calculator", "prepayment_fee_calculator"]),

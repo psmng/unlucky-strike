@@ -9,6 +9,7 @@ pub mod home;
 pub mod ipo;
 pub mod jinx;
 pub mod markets;
+pub mod monitor;
 pub mod products;
 pub mod projects;
 pub mod rates;
@@ -66,6 +67,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "system_monitoring" => projects::system_monitoring_moved(),
         "project_detail" => projects::project_detail(app, req).await,
         "finance_dashboard" => finance::dashboard(app, req).await,
+        "finance_monitor" => monitor::page(app, req).await,
         "exchange_rate" => finance::exchange_rates(app, req).await,
         "exchange_rate_currency" => finance::exchange_rate(app, req).await,
         "exchange_rate_amount" => finance::exchange_rate_amount(app, req).await,

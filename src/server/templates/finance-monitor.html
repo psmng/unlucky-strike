@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% macro chg(c) %}{% if c %}<td class="num fx-{{ c.dir }}">{{ c.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}{% endmacro %}
+{% macro sparkcell(points, d, cls="") %}<td class="mm-sparkcell{{ cls }}">{% if points %}<svg class="mm-spark mm-{{ d }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ points }}"/></svg>{% endif %}</td>{% endmacro %}
+{% macro quote_table(rows, caption, first="종목") %}
+<table class="mm-table">
+  <caption class="sr-only">{{ caption }}</caption>
+  <thead><tr><th scope="col">{{ first }}</th><th scope="col" class="num">현재</th><th scope="col" class="num">1D</th><th scope="col" class="num">1M</th><th scope="col" class="num mm-hide-sm">1Y</th><th scope="col" class="mm-hide-sm">52주 범위</th><th scope="col" class="mm-hide-sm">90일</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a>{% if r.sub %} <small class="muted">{{ r.sub }}</small>{% endif %}</th>
+      {% if r.value %}
+      <td class="num mm-val" title="기준일 {{ r.date }}">{{ r.value }}</td>
+      {{ chg(r.d1) }}{{ chg(r.m1) }}
+      {% if r.y1 %}<td class="num fx-{{ r.y1.dir }} mm-hide-sm">{{ r.y1.text }}</td>{% else %}<td class="num muted mm-hide-sm">-</td>{% endif %}
+      <td class="mm-hide-sm">{% if r.range %}<span class="mm-range" title="52주 {{ r.range.low }} ~ {{ r.range.high }}"><span class="mm-range-lo">{{ r.range.low }}</span><span class="mm-bar"><i style="left: {{ r.range.pos }}%"></i></span><span class="mm-range-hi">{{ r.range.high }}</span></span>{% endif %}</td>
+      {{ sparkcell(r.spark, r.dir, " mm-hide-sm") }}
+      {% else %}
+      <td class="num muted" colspan="6">수집된 데이터 없음</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+{% macro rate_table(rows, caption, first="만기") %}
+<table class="mm-table">
+  <caption class="sr-only">{{ caption }}</caption>
+  <thead><tr><th scope="col">{{ first }}</th><th scope="col" class="num">%</th><th scope="col" class="num">1D</th><th scope="col" class="num">1M</th><th scope="col" class="num">1Y</th><th scope="col" class="mm-hide-sm">1년</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a></th>
+      {% if r.value %}
+      <td class="num mm-val{% if r.negative %} fx-down{% endif %}" title="기준일 {{ r.date }}">{{ r.value }}</td>
+      {{ chg(r.d1) }}{{ chg(r.m1) }}{{ chg(r.y1) }}
+      {{ sparkcell(r.spark, r.dir, " mm-hide-sm") }}
+      {% else %}
+      <td class="num muted" colspan="5">수집된 데이터 없음</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% block title %}금융 시장 모니터 - 오늘 환율·코스피·한미 금리·국채 수익률 곡선·서울 아파트 한눈에{% endblock title %}
+{% block meta %}
+<meta name="description" content="원/달러 환율, 코스피·코스닥, 한국 국고채와 미국 국채 금리, 한미 금리차·장단기 금리차, 수익률 곡선, WTI 유가, 예금·대출 금리, 서울 아파트 실거래가와 청약 일정을 금융 전문가 화면처럼 한 페이지에 모았습니다. 한국은행 ECOS, FRED, 금융감독원, 국토교통부, 청약홈 자료이며 투자 권유가 아닙니다.">
+{% if not has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("금융 시장 모니터", "환율, 증시, 한미 금리, 수익률 곡선, 유가, 은행 금리, 서울 아파트를 한 화면에 모은 금융 시장 모니터", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_class %} page-wide mm-page{% endblock page_class %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-monitor.css') }}?v=20261210">{% endblock page_head %}
+{% block sidebar %}{% endblock sidebar %}
+
+{% block content %}
+<header class="mm-head">
+  <h1>금융 시장 모니터</h1>
+  <p class="mm-meta">기준 {{ today }}{% if fetched_at %} · 마지막 수집 {{ fetched_at }} KST{% endif %} · 일별 종가·고시 기준(실시간 아님) · 상승 <span class="fx-up">▲</span> 하락 <span class="fx-down">▼</span> · 금리 변동은 bp(0.01%p) · <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a></p>
+</header>
+
+<section class="mm-strip" aria-label="주요 지표">
+  {% for h in headline %}
+  <a class="mm-tile" href="{{ h.url }}">
+    <span class="mm-tile-label">{{ h.label }}{% if h.date %} <small>{{ h.date }}</small>{% endif %}</span>
+    {% if h.value %}
+    <strong class="mm-tile-value">{{ h.value }}</strong>
+    <span class="mm-tile-chg fx-{{ h.change.dir if h.change else 'flat' }}">{% if h.change %}{{ "▲" if h.change.dir == "up" else ("▼" if h.change.dir == "down" else "■") }} {{ h.change.text }}{% if h.kind == "rate" %}bp{% endif %}{% else %}-{% endif %}</span>
+    {% if h.spark %}<svg class="mm-spark mm-{{ h.dir }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ h.spark }}"/></svg>{% endif %}
+    {% else %}
+    <span class="mm-tile-value muted">-</span>
+    {% endif %}
+  </a>
+  {% endfor %}
+</section>
+
+<div class="mm-grid">
+  <section class="mm-panel mm-w6" aria-labelledby="mm-fx">
+    <h2 id="mm-fx">환율 <span class="mm-src">매매기준율 · 한국은행 ECOS</span> <a class="more" href="{{ url('exchange_rate') }}">22개 통화 ›</a></h2>
+    <div class="table-scroll">{{ quote_table(fx_rows, "주요 환율", "통화") }}</div>
+  </section>
+
+  <section class="mm-panel mm-w6" aria-labelledby="mm-eq">
+    <h2 id="mm-eq">증시 · 원자재 <span class="mm-src">ECOS · FRED(EIA)</span> <a class="more" href="{{ url('stock_index') }}">지수 ›</a></h2>
+    <div class="table-scroll">{{ quote_table(equity_rows + oil_rows, "증시와 유가", "지수") }}</div>
+    <div class="table-scroll">
+    <table class="mm-table mm-sub">
+      <caption class="sr-only">외국인 순매수와 거래대금</caption>
+      <thead><tr><th scope="col">수급</th><th scope="col" class="num">외국인 당일</th><th scope="col" class="num">외국인 5일</th><th scope="col" class="num">거래대금</th></tr></thead>
+      <tbody>
+        {% for f in flows %}
+        <tr>
+          <th scope="row">{{ f.name }}</th>
+          {% if f.foreign %}<td class="num fx-{{ f.foreign.dir }}">{{ f.foreign.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}
+          {% if f.foreign5 %}<td class="num fx-{{ f.foreign5.dir }}">{{ f.foreign5.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}
+          <td class="num">{{ f.value or "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <p class="mm-note">{% for o in oil_rows %}{% if o.won_per_liter %}{{ o.name }} 리터당 약 {{ o.won_per_liter }}원 {% endif %}{% endfor %}(현재 원/달러 환율로 환산, 세금·정제비 제외)</p>
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-kr">
+    <h2 id="mm-kr">한국 금리 <span class="mm-src">ECOS</span> <a class="more" href="{{ url('interest_rates') }}">상세 ›</a></h2>
+    <div class="table-scroll">{{ rate_table(kr_rows, "한국 금리") }}</div>
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-us">
+    <h2 id="mm-us">미국 금리 <span class="mm-src">FRED</span> <a class="more" href="{{ url('us_interest_rates') }}">상세 ›</a></h2>
+    <div class="table-scroll">{{ rate_table(us_rows, "미국 금리") }}</div>
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-curve">
+    <h2 id="mm-curve">수익률 곡선 <span class="mm-src">연 %</span></h2>
+    {% if curve %}
+    <figure class="mm-curve">
+      <svg viewBox="0 0 300 130" role="img" aria-label="한국 국고채와 미국 국채 수익률 곡선, 1년 전 비교">
+        <line class="mm-grid-line" x1="10" y1="10" x2="290" y2="10"/><line class="mm-grid-line" x1="10" y1="60" x2="290" y2="60"/><line class="mm-grid-line" x1="10" y1="110" x2="290" y2="110"/>
+        {% for t in curve.ticks %}<text x="{{ t.x }}" y="126" text-anchor="middle">{{ t.label }}</text>{% endfor %}
+        <text x="12" y="20" class="mm-axis">{{ curve.high }}</text><text x="12" y="106" class="mm-axis">{{ curve.low }}</text>
+        {% for l in curve.lines %}<polyline class="{{ l.class }}" points="{{ l.points }}"/>{% for p in l.dots %}<circle class="{{ l.class }}" cx="{{ p.x }}" cy="{{ p.y }}" r="2"/>{% endfor %}{% endfor %}
+      </svg>
+      <figcaption class="mm-legend">{% for l in curve.lines %}<span class="{{ l.class }}">━ {{ l.name }}</span> {% endfor %}</figcaption>
+    </figure>
+    {% else %}
+    <p class="mm-note muted">수집된 국채 금리가 없습니다.</p>
+    {% endif %}
+    <div class="table-scroll">{{ rate_table(spread_rows, "금리차", "금리차(%p)") }}</div>
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-bank">
+    <h2 id="mm-bank">예금 · 대출 금리 <span class="mm-src">ECOS 신규취급 · 금감원</span></h2>
+    <div class="table-scroll">
+    <table class="mm-table">
+      <caption class="sr-only">은행 예금·대출 평균 금리</caption>
+      <thead><tr><th scope="col">평균 금리</th><th scope="col" class="num">%</th><th scope="col" class="num">전월</th><th scope="col" class="num">1Y</th><th scope="col" class="num">기준월</th></tr></thead>
+      <tbody>
+        {% for r in bank_rows %}
+        <tr>
+          <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a></th>
+          {% if r.value %}<td class="num mm-val">{{ r.value }}</td>{{ chg(r.d1) }}{{ chg(r.y1) }}<td class="num muted">{{ r.date }}</td>{% else %}<td class="num muted" colspan="4">수집된 데이터 없음</td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if products %}
+    <table class="mm-table mm-sub">
+      <caption class="sr-only">은행 상품 최고·최저 금리</caption>
+      <tbody>
+        {% for p in products %}
+        <tr><th scope="row"><a href="{{ p.url }}">{{ p.label }}</a></th><td class="num mm-val">{{ p.value }}%</td><td class="mm-who">{{ p.who }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <p class="mm-note">평균 금리는 월간, 상품 금리는 은행 공시(최고 우대금리 기준)입니다.</p>
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-seoul">
+    <h2 id="mm-seoul">서울 아파트 <span class="mm-src">국토부 실거래가 · 청약홈</span> <a class="more" href="{{ url('apt_trade') }}">실거래가 ›</a></h2>
+    {% if seoul %}
+    <dl class="mm-kv">
+      <div><dt>{{ seoul.month }} 매매</dt><dd><strong>{{ seoul.count }}건</strong>{% if seoul.yoy %} <span class="fx-{{ seoul.yoy.dir }}">전년 동월 {{ seoul.yoy.text }}</span>{% endif %}</dd></div>
+      <div><dt>중위 거래가</dt><dd><strong>{{ seoul.median or "-" }}</strong></dd></div>
+      <div><dt>평당 중위가</dt><dd><strong>{{ seoul.per_pyeong or "-" }}</strong></dd></div>
+    </dl>
+    {% if seoul.districts %}
+    <table class="mm-table mm-sub">
+      <caption class="sr-only">중위 거래가 상위 자치구</caption>
+      <thead><tr><th scope="col">중위가 상위 구</th><th scope="col" class="num">거래</th><th scope="col" class="num">중위가</th></tr></thead>
+      <tbody>{% for g in seoul.districts %}<tr><th scope="row"><a href="{{ g.url }}">{{ g.name }}</a></th><td class="num">{{ g.trades }}</td><td class="num">{{ g.median or "-" }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+    {% else %}
+    <p class="mm-note muted">서울 실거래가 데이터를 준비하고 있습니다.</p>
+    {% endif %}
+    <h3 class="mm-h3">서울 청약 <a class="more" href="{{ url('apt_subscription_detail', 'seoul') }}">전체 ›</a></h3>
+    {% if seoul_subs %}
+    <table class="mm-table mm-sub">
+      <caption class="sr-only">서울 아파트 청약 일정</caption>
+      <tbody>
+        {% for i in seoul_subs %}
+        <tr><td class="num">{{ i.first[5:] if i.first else "-" }}</td><th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th><td class="ipo-{{ i.state }}">{{ i.state_label }}{% if i.days %} D-{{ i.days }}{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="mm-note muted">접수 예정이거나 접수 중인 서울 청약이 없습니다.</p>
+    {% endif %}
+  </section>
+
+  <section class="mm-panel mm-w4" aria-labelledby="mm-ipo">
+    <h2 id="mm-ipo">공모주 청약 <span class="mm-src">OpenDART · 30일</span> <a class="more" href="{{ url('ipo') }}">전체 ›</a></h2>
+    {% if ipos %}
+    <table class="mm-table">
+      <caption class="sr-only">공모주 청약 일정</caption>
+      <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col">상태</th></tr></thead>
+      <tbody>
+        {% for i in ipos %}
+        <tr><td class="num">{{ i.period }}</td><th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th><td class="ipo-{{ i.state }}">{{ i.state_label }}{% if i.days %} D-{{ i.days }}{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="mm-note muted">앞으로 30일 안의 공모주 청약 일정이 없습니다.</p>
+    {% endif %}
+    <h3 class="mm-h3">더 보기</h3>
+    <ul class="mm-links">
+      <li><a href="{{ url('deposit_rates') }}">예금 금리 비교</a></li>
+      <li><a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a></li>
+      <li><a href="{{ url('oil_price') }}">국제유가</a></li>
+      <li><a href="{{ url('apt_subscription') }}">전국 청약 일정</a></li>
+      <li><a href="{{ url('exchange_rate') }}">환율 계산기</a></li>
+      <li><a href="{{ url('finance_dashboard') }}">최신 공시</a></li>
+    </ul>
+  </section>
+</div>
+
+<section class="tool-guide">
+  <h2>화면 읽는 법</h2>
+  <ul>
+    <li><strong>1D·1M·1Y</strong>: 직전 관측일, 30일 전, 1년 전과 비교한 변화입니다. 환율·지수·유가는 %, 금리와 금리차는 bp(1bp = 0.01%p)로 표시합니다.</li>
+    <li><strong>52주 범위</strong>: 최근 1년 최저·최고 사이에서 현재 값의 위치입니다. 막대 표시가 오른쪽일수록 1년 고점에 가깝습니다.</li>
+    <li><strong>금리차</strong>: 한미 기준금리 차는 한국은행 기준금리에서 미국 기준금리 상단을 뺀 값, 장단기 금리차는 장기물에서 단기물을 뺀 값입니다. 음수(파란색)는 역전을 뜻합니다. 신용 스프레드는 회사채 AA- 3년과 국고채 3년의 차이입니다.</li>
+    <li><strong>수익률 곡선</strong>: 만기별 국채 금리를 이은 선입니다. 점선은 1년 전 곡선입니다.</li>
+  </ul>
+  <p>각 숫자는 기관이 공표한 일별·월별 값을 스케줄러가 모아 둔 것으로, 장중 시세가 아닙니다. 항목 이름을 누르면 상세 페이지로 이동합니다.</p>
+</section>
+
+{{ faq([
+  {"q": "숫자는 얼마나 자주 바뀌나요?", "a": "환율·지수·국고채는 한국은행 ECOS, 미국 금리와 유가는 FRED에서 하루 여러 번 수집하고, 은행 평균 금리는 매월, 상품 금리는 매일, 서울 아파트 실거래가는 매일 새벽에 갱신합니다. 미국 자료는 한국 시간으로 하루 늦게 반영됩니다."},
+  {"q": "한미 금리차가 왜 중요한가요?", "a": "미국 금리가 한국보다 높으면 달러 자산의 매력이 커져 원/달러 환율과 외국인 자금 흐름에 영향을 줄 수 있습니다. 다만 환율은 여러 요인으로 움직이므로 금리차만으로 판단하지 마세요."},
+  {"q": "이 정보는 투자 권유인가요?", "a": "아닙니다. 공공기관이 공개한 통계를 모아 보여 주는 참고 자료이며, 투자 판단과 책임은 이용자에게 있습니다."}
+]) }}
+{% endblock content %}

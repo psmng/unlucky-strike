@@ -229,27 +229,101 @@ fn sub_view(s: &Sub, today: NaiveDate) -> Value {
     })
 }
 
-pub async fn subscriptions(app: &Shared, req: Req) -> HandlerResult {
+/// 청약홈 공급지역 (`SUBSCRPT_AREA_CODE_NM`) with its URL slug, in 청약홈 order.
+pub const AREAS: &[(&str, &str)] = &[
+    ("seoul", "서울"),
+    ("gyeonggi", "경기"),
+    ("incheon", "인천"),
+    ("busan", "부산"),
+    ("daegu", "대구"),
+    ("gwangju", "광주"),
+    ("daejeon", "대전"),
+    ("ulsan", "울산"),
+    ("sejong", "세종"),
+    ("gangwon", "강원"),
+    ("chungbuk", "충북"),
+    ("chungnam", "충남"),
+    ("jeonbuk", "전북"),
+    ("jeonnam", "전남"),
+    ("gyeongbuk", "경북"),
+    ("gyeongnam", "경남"),
+    ("jeju", "제주"),
+];
+
+/// The area for a URL slug ("seoul" -> "서울").
+pub fn area_by_slug(slug: &str) -> Option<&'static (&'static str, &'static str)> {
+    AREAS.iter().find(|(s, _)| *s == slug)
+}
+
+fn area_url(slug: &str) -> String {
+    // Area pages share the detail route; 청약 notice numbers are digits.
+    crate::routes::reverse("apt_subscription_detail", &[slug.to_string()]).unwrap_or_default()
+}
+
+/// Open or upcoming notices of one area, for the finance hub.
+pub async fn open_in_area(db: &sqlx::PgPool, area: &str, limit: i64) -> anyhow::Result<Vec<Value>> {
     let today = today_kst();
+    let rows: Vec<Sub> = sqlx::query_as(select_sub!(
+        "WHERE coalesce(receipt_end, receipt_start, special_end) >= $1 AND area_name = $2
+         ORDER BY coalesce(special_start, receipt_start), house_name LIMIT $3"
+    ))
+    .bind(today)
+    .bind(area)
+    .bind(limit)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.iter().map(|s| sub_view(s, today)).collect())
+}
+
+pub async fn subscriptions(app: &Shared, req: Req) -> HandlerResult {
+    subscriptions_page(app, req, None).await
+}
+
+/// /projects/apt-subscription/<area slug>/ (e.g. seoul).
+pub async fn subscriptions_area(app: &Shared, req: Req, slug: &str) -> HandlerResult {
+    let area = area_by_slug(slug).ok_or(AppError::NotFound)?;
+    subscriptions_page(app, req, Some(area)).await
+}
+
+async fn subscriptions_page(app: &Shared, req: Req, area: Option<&(&str, &str)>) -> HandlerResult {
+    let today = today_kst();
+    let area_name = area.map(|a| a.1);
     let open: Vec<Sub> = sqlx::query_as(select_sub!(
-        "WHERE coalesce(receipt_end, receipt_start, special_end) >= $1
+        "WHERE coalesce(receipt_end, receipt_start, special_end) >= $1 AND ($2::text IS NULL OR area_name = $2)
          ORDER BY coalesce(special_start, receipt_start), house_name"
     ))
     .bind(today)
+    .bind(area_name)
     .fetch_all(&app.db)
     .await?;
     let recent: Vec<Sub> = sqlx::query_as(select_sub!(
         "WHERE category = 'apt' AND coalesce(receipt_end, receipt_start) < $1 AND coalesce(receipt_end, receipt_start) >= $2
+           AND ($3::text IS NULL OR area_name = $3)
          ORDER BY receipt_start DESC, house_name LIMIT 40"
     ))
     .bind(today)
-    .bind(today - Duration::days(90))
+    .bind(today - Duration::days(if area.is_some() { 365 } else { 90 }))
+    .bind(area_name)
     .fetch_all(&app.db)
     .await?;
     let synced: Option<(DateTime<Utc>,)> =
         sqlx::query_as("SELECT max(fetched_at) FROM projects_aptsubscription HAVING max(fetched_at) IS NOT NULL")
             .fetch_optional(&app.db)
             .await?;
+    let counts: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT area_name, count(*) FROM projects_aptsubscription
+         WHERE coalesce(receipt_end, receipt_start, special_end) >= $1 GROUP BY area_name",
+    )
+    .bind(today)
+    .fetch_all(&app.db)
+    .await?;
+    let areas: Vec<Value> = AREAS
+        .iter()
+        .map(|(slug, name)| {
+            let count = counts.iter().find(|(n, _)| n == name).map_or(0, |c| c.1);
+            json!({"url": area_url(slug), "name": name, "count": count, "current": area_name == Some(*name)})
+        })
+        .collect();
     let views: Vec<Value> = open.iter().map(|s| sub_view(s, today)).collect();
     let (apt, remndr): (Vec<Value>, Vec<Value>) = views.into_iter().partition(|v| v["category"] == "apt");
     render(
@@ -257,6 +331,9 @@ pub async fn subscriptions(app: &Shared, req: Req) -> HandlerResult {
         &req,
         "apt-subscription.html",
         json!({
+            "area": area_name,
+            "prefix": area_name.map(|a| format!("{a} ")).unwrap_or_default(),
+            "areas": areas,
             "open": apt,
             "remndr": remndr,
             "recent": recent.iter().map(|s| sub_view(s, today)).collect::<Vec<_>>(),
@@ -287,6 +364,9 @@ async fn regions(app: &Shared) -> anyhow::Result<Vec<(String, String, String)>> 
 
 pub async fn subscription(app: &Shared, req: Req) -> HandlerResult {
     let id = req.route.param("pblanc_no").to_string();
+    if area_by_slug(&id).is_some() {
+        return subscriptions_area(app, req, &id).await;
+    }
     if id.is_empty() || id.len() > 20 || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(AppError::NotFound);
     }
@@ -314,6 +394,7 @@ pub async fn subscription(app: &Shared, req: Req) -> HandlerResult {
             "s": sub_view(&row, today),
             "others": others.iter().map(|s| sub_view(s, today)).collect::<Vec<_>>(),
             "region": region,
+            "area_page": AREAS.iter().find(|(_, n)| *n == row.area_name).map(|(slug, n)| json!({"url": area_url(slug), "name": n})),
         }),
     )
     .await
@@ -548,6 +629,15 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn area_slugs() {
+        assert_eq!(area_by_slug("seoul"), Some(&("seoul", "서울")));
+        assert_eq!(area_by_slug("2026000101"), None);
+        assert_eq!(AREAS.len(), 17);
+        // Area slugs never look like 청약 notice numbers.
+        assert!(AREAS.iter().all(|(s, _)| !s.chars().any(|c| c.is_ascii_digit())));
+    }
 
     #[test]
     fn formats_prices_and_months() {

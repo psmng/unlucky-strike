@@ -202,6 +202,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
         "macro_metrics": macro_with_change(&app.db).await?,
         "fx_quotes": fx_quotes(&app.db).await?.into_iter().take(8).collect::<Vec<_>>(),
         "market_cards": crate::handlers::markets::index_quotes(&app.db).await?,
+        "seoul_subs": crate::handlers::realestate::open_in_area(&app.db, "서울", 8).await?,
         "today": today.to_string(),
     });
     render(app, &req, "finance-dashboard.html", page).await

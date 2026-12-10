@@ -7,13 +7,14 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "오늘 환율, 공모주 청약 일정, 최신 공시, 기준금리와 유가를 한 화면에서 확인하는 금융 정보 허브", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210b">
 <link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">
 {% endblock page_head %}
 
 {% block content %}
 <h1>금융 정보 허브</h1>
 <p>환율, 공모주·배당 일정, 최신 공시, 금리와 원자재 가격을 한 화면에 모았습니다. 공식 기관 자료를 매일 수집하며, 실시간 시세가 아닙니다. <small class="muted">기준 {{ today }}</small></p>
+<p class="fh-monitor-link"><a href="{{ url('finance_monitor') }}"><strong>금융 시장 모니터 ›</strong></a> 환율·증시·한미 금리·금리차·수익률 곡선·서울 아파트를 전문가용 한 화면으로 봅니다.</p>
 
 <div class="fh-grid">
   <section class="box" aria-labelledby="fh-fx">
@@ -98,6 +99,31 @@
   <p class="box-note">앞으로 90일{% if calendar_synced_at %} · 수집 {{ calendar_synced_at }}{% endif %} · 공모주: OpenDART 증권신고서(매일 03시 수집). 배당: 등록된 <a href="{{ url('etf') }}">ETF 배당 데이터</a>.</p>
 </section>
 
+<section class="box" id="seoul-apt" aria-labelledby="fh-seoul-apt">
+  <h2 id="fh-seoul-apt">서울 아파트 청약 일정 <a class="more" href="{{ url('apt_subscription_detail', 'seoul') }}">서울 전체 일정 ›</a></h2>
+  {% if seoul_subs %}
+  <div class="table-scroll">
+  <table class="data-table fh-calendar">
+    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col" class="fx-hide-sm">구분</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th><th scope="col">상태</th></tr></thead>
+    <tbody>
+      {% for i in seoul_subs %}
+      <tr>
+        <td class="num">{{ i.first[5:] if i.first else "-" }}{% if i.last and i.last != i.first %}~{{ i.last[5:] }}{% endif %}</td>
+        <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th>
+        <td class="fx-hide-sm">{{ i.kind_label }}</td>
+        <td class="num fx-hide-sm">{{ i.price_range or "-" }}</td>
+        <td class="ipo-{{ i.state }}">{{ i.state_label }}{% if i.days %} D-{{ i.days }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="box-body muted">지금 접수 예정이거나 접수 중인 서울 아파트 청약이 없습니다. <a href="{{ url('apt_subscription') }}">전국 청약 일정</a>을 확인해 보세요.</p>
+  {% endif %}
+  <p class="box-note">한국부동산원 청약홈 공공데이터, 매일 수집. 특별공급 시작일부터 일반공급 마지막 날까지입니다. <a href="{{ url('apt_subscription') }}">전국 아파트 청약 일정</a> · <a href="{{ url('apt_trade') }}">아파트 실거래가</a></p>
+</section>
+
 <section class="box" id="disclosures" aria-labelledby="fh-dart">
   <h2 id="fh-dart">최신 공시 <span class="more">{% if disclosure_retrieved_at %}수집 {{ disclosure_retrieved_at[5:] }} · {% endif %}OpenDART 최근 7일</span></h2>
   {% if disclosures %}
@@ -134,6 +160,10 @@
     <li><a href="{{ url('oil_price') }}">국제유가</a></li>
     <li><a href="{{ url('exchange_rate') }}">환율 계산기</a></li>
     <li><a href="{{ url('ipo') }}">공모주 청약 일정</a></li>
+    <li><a href="{{ url('finance_monitor') }}">금융 시장 모니터</a></li>
+    <li><a href="{{ url('apt_subscription') }}">아파트 청약 일정</a></li>
+    <li><a href="{{ url('apt_subscription_detail', 'seoul') }}">서울 아파트 청약</a></li>
+    <li><a href="{{ url('apt_trade') }}">아파트 실거래가</a></li>
     <li><a href="{{ url('interest_rates') }}">오늘 금리</a></li>
     <li><a href="{{ url('us_interest_rates') }}">미국 금리</a></li>
     <li><a href="{{ url('loan_calculator') }}">대출 이자 계산기</a></li>
