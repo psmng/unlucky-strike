@@ -1,0 +1,248 @@
+/* /gallery/upload/ (photo_upload.html, photo-upload.js). Mobile first. */
+.photo-upload {
+  max-width: 720px;
+}
+
+.photo-upload .lead {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+.upload-alert {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  background: #fdf3f3;
+  color: var(--accent-dark);
+}
+
+.upload-alert p {
+  margin: 0;
+}
+
+.upload-alert p + p {
+  margin-top: 4px;
+}
+
+.upload-form .field {
+  margin-bottom: 14px;
+}
+
+.upload-form label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+.upload-form label.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-weight: 400;
+}
+
+.upload-form input[type="text"],
+.upload-form input[type="date"],
+.upload-form select,
+.upload-form textarea {
+  width: 100%;
+  min-height: 40px;
+}
+
+.upload-form .hint {
+  color: var(--muted);
+  font-size: 0.9em;
+  font-weight: 400;
+}
+
+.dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: 12px;
+  border: 2px dashed var(--line);
+  background: var(--soft);
+  text-align: center;
+}
+
+.dropzone.dragover {
+  border-color: var(--accent);
+  background: var(--head);
+}
+
+.dropzone.has-photos {
+  min-height: 64px;
+}
+
+/* The whole box is the tap target for the file picker. */
+.dropzone input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dropzone input[type="file"]:focus-visible + .dz-instruction {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.dz-instruction {
+  margin: 0;
+  color: var(--text);
+}
+
+.dropzone.has-photos .dz-instruction strong::after {
+  content: " (더 추가)";
+  font-weight: 400;
+}
+
+/* Without the script the native file input shows its own chosen files. */
+.upload-form:not(.js-upload) .dropzone input[type="file"] {
+  position: static;
+  opacity: 1;
+}
+
+.upload-form:not(.js-upload) .dz-instruction,
+.upload-form:not(.js-upload) .js-only {
+  display: none;
+}
+
+.photo-summary {
+  margin: 6px 0 0;
+  font-weight: 700;
+}
+
+.photo-summary:empty {
+  display: none;
+}
+
+.photo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photo-list:empty {
+  display: none;
+}
+
+.photo-list li {
+  position: relative;
+  min-width: 0;
+}
+
+.photo-list .thumb {
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  overflow: hidden;
+}
+
+.photo-list .thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-list .thumb.no-preview img {
+  display: none;
+}
+
+.photo-list .thumb.no-preview::after {
+  content: "미리보기 없음";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.photo-list small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.photo-list li.is-error .thumb {
+  border-color: var(--accent);
+  opacity: 0.6;
+}
+
+.photo-list li.is-error small {
+  color: var(--accent-dark);
+}
+
+.photo-list .remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-color: var(--text);
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.is-uploading .photo-list .remove {
+  display: none;
+}
+
+.upload-progress {
+  margin: 0 0 12px;
+}
+
+.upload-progress progress {
+  display: block;
+  width: 100%;
+  height: 14px;
+  accent-color: var(--accent);
+}
+
+.upload-progress output {
+  display: block;
+  margin-top: 4px;
+}
+
+.upload-form .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.upload-form .actions .btn,
+.upload-form .actions button {
+  min-height: 44px;
+  padding: 8px 18px;
+}
+
+.upload-form .actions button[disabled] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+@media (max-width: 760px) {
+  .dz-desktop {
+    display: none;
+  }
+
+  /* Big buttons at the bottom of the form for one-thumb use. */
+  .upload-form .actions button {
+    flex: 1;
+  }
+}
