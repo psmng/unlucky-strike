@@ -59,8 +59,8 @@ shred -u ~/xxxx.json                                                 # 서버에
 이 기능이 들어간 PR이 배포된 뒤, 서버의 `src` 폴더에서:
 
 ```sh
-docker-compose up -d --force-recreate --no-deps scheduler          # 새 환경변수로 스케줄러 재시작
-docker-compose run --rm scheduler backfill-analytics 90            # 지난 90일 수집(최대 480일)
+docker compose up -d --force-recreate --no-deps scheduler          # 새 환경변수로 스케줄러 재시작
+docker compose run --rm scheduler backfill-analytics 90            # 지난 90일 수집(최대 480일)
 ```
 
 백필은 몇 분 걸릴 수 있습니다. 끝나면 `/admin/analytics/`에서 확인합니다. 이후로는 매일 03:00(KST)에 최근 5일을 다시 받아
@@ -78,4 +78,4 @@ docker-compose run --rm scheduler backfill-analytics 90            # 지난 90�
 | `Search Console API 오류: HTTP 403` / `사용자로 추가되지 않았거나` | Search Console 사용자 추가, Search Console API 사용 설정 |
 | `광고 지표를 받지 못했습니다` | AdSense 링크 상태(나머지 데이터는 정상 저장됨) |
 
-수동 실행: `docker-compose run --rm scheduler sync-analytics` (최근 5일).
+수동 실행: `docker compose run --rm scheduler sync-analytics` (최근 5일).

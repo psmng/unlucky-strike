@@ -476,7 +476,7 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
                         "ok"
                     },
                     format!("마지막 {}", ago(&b.modified)),
-                    "backup 컨테이너가 매일 04:30에 만듭니다. 이틀 넘게 새 파일이 없으면 서버의 src에서 docker-compose logs backup을 확인하세요.",
+                    "backup 컨테이너가 매일 04:30에 만듭니다. 이틀 넘게 새 파일이 없으면 서버의 src에서 docker compose logs backup을 확인하세요.",
                 )
             }
         },
