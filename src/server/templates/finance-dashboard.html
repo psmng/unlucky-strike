@@ -7,13 +7,14 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "오늘 환율, 공모주 청약 일정, 최신 공시, 기준금리와 유가를 한 화면에서 확인하는 금융 정보 허브", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210b">
 <link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">
 {% endblock page_head %}
 
 {% block content %}
 <h1>금융 정보 허브</h1>
 <p>환율, 공모주·배당 일정, 최신 공시, 금리와 원자재 가격을 한 화면에 모았습니다. 공식 기관 자료를 매일 수집하며, 실시간 시세가 아닙니다. <small class="muted">기준 {{ today }}</small></p>
+<p class="fh-monitor-link"><a href="{{ url('finance_monitor') }}"><strong>금융 시장 모니터 ›</strong></a> 환율·증시·한미 금리·금리차·수익률 곡선·서울 아파트를 전문가용 한 화면으로 봅니다.</p>
 
 <div class="fh-grid">
   <section class="box" aria-labelledby="fh-fx">
@@ -159,6 +160,7 @@
     <li><a href="{{ url('oil_price') }}">국제유가</a></li>
     <li><a href="{{ url('exchange_rate') }}">환율 계산기</a></li>
     <li><a href="{{ url('ipo') }}">공모주 청약 일정</a></li>
+    <li><a href="{{ url('finance_monitor') }}">금융 시장 모니터</a></li>
     <li><a href="{{ url('apt_subscription') }}">아파트 청약 일정</a></li>
     <li><a href="{{ url('apt_subscription_detail', 'seoul') }}">서울 아파트 청약</a></li>
     <li><a href="{{ url('apt_trade') }}">아파트 실거래가</a></li>

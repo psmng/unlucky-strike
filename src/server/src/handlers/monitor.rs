@@ -1,0 +1,510 @@
+//! /projects/finance/monitor/: one dense screen with the key figures from
+//! every finance page (FX, stock indices, oil, Korean and US rates, spreads,
+//! yield curves, bank rates, Seoul apartments, IPO and 청약 calendars).
+//! Reads only stored data (`projects_macroobservation` and the product,
+//! IPO and real-estate tables); the scheduler jobs fill them.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use serde_json::{Value, json};
+
+use crate::app::{HandlerResult, Req, Shared, render};
+use crate::fx::{self, fmt_num};
+use crate::handlers::markets::{self, LITERS_PER_BARREL, Series};
+use crate::handlers::realestate::{eok, open_in_area};
+use crate::jobs::apt_trade::month_start;
+use crate::util::today_kst;
+
+/// Days of history loaded: one year back plus room for "1년 전".
+const HISTORY_DAYS: i64 = 400;
+/// Days drawn in a row's sparkline.
+const SPARK_DAYS: i64 = 90;
+
+/// Value on `date` or the closest earlier observation.
+pub fn on_or_before(series: &Series, date: NaiveDate) -> Option<f64> {
+    series.iter().rev().find(|p| p.0 <= date).map(|p| p.1)
+}
+
+/// Observation before the latest one (the previous trading day).
+fn previous(series: &Series) -> Option<f64> {
+    series.len().checked_sub(2).map(|i| series[i].1)
+}
+
+fn dir(diff: f64, eps: f64) -> &'static str {
+    if diff > eps {
+        "up"
+    } else if diff < -eps {
+        "down"
+    } else {
+        "flat"
+    }
+}
+
+/// Percent change as {text, dir}: "+1.23%".
+pub fn pct_change(from: Option<f64>, to: f64) -> Value {
+    match from {
+        Some(f) if f != 0.0 => {
+            let p = (to - f) / f * 100.0;
+            let p = (p * 100.0).round() / 100.0;
+            let sign = if p > 0.0 { "+" } else { "" };
+            json!({"text": format!("{sign}{}%", fmt_num(p, 2)), "dir": dir(p, 0.0)})
+        }
+        _ => Value::Null,
+    }
+}
+
+/// Change of a rate in basis points as {text, dir}: "+12bp".
+pub fn bp_change(from: Option<f64>, to: f64) -> Value {
+    match from {
+        Some(f) => {
+            let bp = ((to - f) * 100.0).round();
+            let sign = if bp > 0.0 { "+" } else { "" };
+            json!({"text": format!("{sign}{}", fmt_num(bp, 0)), "dir": dir(bp, 0.0)})
+        }
+        None => Value::Null,
+    }
+}
+
+/// Sparkline points (100 x 24 box) for the last `days` days.
+fn spark(series: &Series, end: NaiveDate, days: i64) -> String {
+    let values: Vec<f64> = series.iter().filter(|p| p.0 > end - Duration::days(days)).map(|p| p.1).collect();
+    if values.len() < 2 { String::new() } else { fx::polyline(&values, 100.0, 24.0) }
+}
+
+/// Where the latest value sits in the 52-week range, 0..100.
+fn range_52w(series: &Series, end: NaiveDate, decimals: usize) -> Value {
+    let year: Vec<f64> = series.iter().filter(|p| p.0 > end - Duration::days(365)).map(|p| p.1).collect();
+    let (Some(last), true) = (year.last(), year.len() > 1) else { return Value::Null };
+    let (lo, hi) = year.iter().fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+    let pos = if hi > lo { (last - lo) / (hi - lo) * 100.0 } else { 50.0 };
+    // Whole numbers for large levels keep the column narrow.
+    let decimals = if hi >= 100.0 { 0 } else { decimals };
+    json!({"low": fmt_num(lo, decimals), "high": fmt_num(hi, decimals), "pos": format!("{pos:.0}")})
+}
+
+/// A price-like row (FX, index, oil): level with percent changes.
+fn quote_row(name: &str, sub: &str, url: &str, series: &Series, decimals: usize) -> Value {
+    let Some(&(date, last)) = series.last() else {
+        return json!({"name": name, "sub": sub, "url": url, "value": null});
+    };
+    json!({
+        "name": name, "sub": sub, "url": url,
+        "value": fmt_num(last, decimals),
+        "date": date.format("%m-%d").to_string(),
+        "d1": pct_change(previous(series), last),
+        "m1": pct_change(on_or_before(series, date - Duration::days(30)), last),
+        "y1": pct_change(on_or_before(series, date - Duration::days(365)), last),
+        "range": range_52w(series, date, decimals),
+        "spark": spark(series, date, SPARK_DAYS),
+        "dir": dir(last - previous(series).unwrap_or(last), 0.0),
+    })
+}
+
+/// A rate row: level in % with changes in basis points.
+fn rate_row(name: &str, url: &str, series: &Series) -> Value {
+    let Some(&(date, last)) = series.last() else {
+        return json!({"name": name, "url": url, "value": null});
+    };
+    json!({
+        "name": name, "url": url,
+        "value": fmt_num(last, 2),
+        "date": date.format("%m-%d").to_string(),
+        "d1": bp_change(previous(series), last),
+        "m1": bp_change(on_or_before(series, date - Duration::days(30)), last),
+        "y1": bp_change(on_or_before(series, date - Duration::days(365)), last),
+        "spark": spark(series, date, 365),
+        "dir": dir(last - previous(series).unwrap_or(last), 0.0),
+        "negative": last < 0.0,
+    })
+}
+
+/// A monthly rate row (bank rates): change from the previous month and a year before.
+fn monthly_row(name: &str, url: &str, series: &Series) -> Value {
+    let Some(&(date, last)) = series.last() else {
+        return json!({"name": name, "url": url, "value": null});
+    };
+    json!({
+        "name": name, "url": url,
+        "value": fmt_num(last, 2),
+        "date": date.format("%Y-%m").to_string(),
+        "d1": bp_change(previous(series), last),
+        "y1": bp_change(on_or_before(series, date - Duration::days(360)), last),
+    })
+}
+
+/// a - b on a's dates, with b carried forward (series published on different days).
+pub fn spread_carried(a: &Series, b: &Series) -> Series {
+    a.iter().filter_map(|(d, v)| on_or_before(b, *d).map(|w| (*d, ((v - w) * 10000.0).round() / 10000.0))).collect()
+}
+
+/// Two yield curves on one log-maturity axis in a 300 x 120 box.
+pub fn curves(sets: &[(&str, Vec<(f64, f64)>)]) -> Option<Value> {
+    let points: Vec<&(f64, f64)> = sets.iter().flat_map(|s| s.1.iter()).collect();
+    if points.is_empty() {
+        return None;
+    }
+    let lo = points.iter().map(|p| p.1).fold(f64::MAX, f64::min);
+    let hi = points.iter().map(|p| p.1).fold(f64::MIN, f64::max);
+    let (lo, hi) = ((lo * 4.0).floor() / 4.0, (hi * 4.0).ceil() / 4.0);
+    let (lo, hi) = if hi > lo { (lo, hi) } else { (lo - 0.25, hi + 0.25) };
+    let x = |years: f64| (years * 4.0).ln() / 120f64.ln() * 280.0 + 10.0;
+    let y = |v: f64| 110.0 - (v - lo) / (hi - lo) * 100.0;
+    let lines: Vec<Value> = sets
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| !s.1.is_empty())
+        .map(|(i, (name, pts))| {
+            json!({
+                "name": name, "class": format!("mm-c{i}"),
+                "points": pts.iter().map(|(m, v)| format!("{:.1},{:.1}", x(*m), y(*v))).collect::<Vec<_>>().join(" "),
+                "dots": pts.iter().map(|(m, v)| json!({"x": format!("{:.1}", x(*m)), "y": format!("{:.1}", y(*v))})).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let ticks: Vec<Value> = [(0.25, "3M"), (1.0, "1Y"), (2.0, "2Y"), (5.0, "5Y"), (10.0, "10Y"), (30.0, "30Y")]
+        .iter()
+        .map(|(m, l)| json!({"x": format!("{:.1}", x(*m)), "label": l}))
+        .collect();
+    Some(json!({"lines": lines, "ticks": ticks, "high": fmt_num(hi, 2), "low": fmt_num(lo, 2)}))
+}
+
+const KR_RATES: &[(&str, &str)] = &[
+    ("ir_base", "기준금리"),
+    ("ir_call", "콜금리 1일"),
+    ("ir_cd91", "CD 91일"),
+    ("ir_ktb1", "국고채 1년"),
+    ("ir_ktb3", "국고채 3년"),
+    ("ir_ktb5", "국고채 5년"),
+    ("ir_ktb10", "국고채 10년"),
+    ("ir_ktb30", "국고채 30년"),
+    ("ir_corp_aa", "회사채 AA- 3년"),
+    ("ir_corp_bbb", "회사채 BBB- 3년"),
+];
+const US_RATES: &[(&str, &str)] = &[
+    ("us_fed_upper", "기준금리 상단"),
+    ("us_effr", "실효 연방기금"),
+    ("us_t3m", "국채 3개월"),
+    ("us_t2y", "국채 2년"),
+    ("us_t5y", "국채 5년"),
+    ("us_t10y", "국채 10년"),
+    ("us_t30y", "국채 30년"),
+];
+const BANK_RATES: &[(&str, &str)] =
+    &[("ir_deposit", "정기예금"), ("ir_mortgage", "주택담보대출"), ("ir_credit", "일반신용대출"), ("ir_household", "가계대출")];
+const FX_CODES: &[&str] = &["usd", "jpy", "eur", "cny", "gbp", "aud", "hkd"];
+const KR_CURVE: &[(&str, f64)] =
+    &[("ir_ktb1", 1.0), ("ir_ktb2", 2.0), ("ir_ktb3", 3.0), ("ir_ktb5", 5.0), ("ir_ktb10", 10.0), ("ir_ktb20", 20.0), ("ir_ktb30", 30.0)];
+const US_CURVE: &[(&str, f64)] =
+    &[("us_t3m", 0.25), ("us_t1y", 1.0), ("us_t2y", 2.0), ("us_t5y", 5.0), ("us_t10y", 10.0), ("us_t30y", 30.0)];
+
+fn url(name: &str, args: &[&str]) -> String {
+    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+    crate::routes::reverse(name, &args).unwrap_or_default()
+}
+
+fn kst_text(t: &DateTime<Utc>) -> String {
+    t.with_timezone(&*crate::util::KST).format("%m-%d %H:%M").to_string()
+}
+
+async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Value> {
+    let month = month_start(today, 1);
+    let next = month_start(today, 0);
+    let stats: Option<(i64, Option<f64>, Option<f64>)> = sqlx::query_as(
+        "SELECT count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY price),
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY price / (area / 3.3058))::float8
+         FROM projects_apttrade WHERE region_code LIKE '11%' AND deal_date >= $1 AND deal_date < $2 AND NOT cancelled AND area > 0
+         HAVING count(*) > 0",
+    )
+    .bind(month)
+    .bind(next)
+    .fetch_optional(db)
+    .await?;
+    let year_ago: Option<(i64,)> = sqlx::query_as(
+        "SELECT sum(trades)::int8 FROM projects_apttrade_month WHERE region_code LIKE '11%' AND deal_month = $1 HAVING count(*) > 0",
+    )
+    .bind(month_start(today, 13))
+    .fetch_optional(db)
+    .await?;
+    let districts: Vec<(String, String, i32, Option<i32>)> = sqlx::query_as(
+        "SELECT m.region_code, r.name, m.trades, m.median_price FROM projects_apttrade_month m
+         JOIN projects_region r ON r.code = m.region_code
+         WHERE m.region_code LIKE '11%' AND m.deal_month = $1 AND m.trades > 0
+         ORDER BY m.median_price DESC NULLS LAST LIMIT 5",
+    )
+    .bind(month)
+    .fetch_all(db)
+    .await?;
+    let Some((count, median, per_pyeong)) = stats else { return Ok(Value::Null) };
+    Ok(json!({
+        "month": format!("{}", month.format("%Y-%m")),
+        "count": fmt_num(count as f64, 0),
+        "yoy": year_ago.filter(|y| y.0 > 0).map(|y| pct_change(Some(y.0 as f64), count as f64)),
+        "median": median.map(|m| eok(m.round() as i64)),
+        "per_pyeong": per_pyeong.map(|p| eok(p.round() as i64)),
+        "districts": districts.iter().map(|(code, name, trades, median)| json!({
+            "url": url("apt_trade_region", &[code]), "name": name, "trades": trades, "median": median.map(|m| eok(m as i64)),
+        })).collect::<Vec<_>>(),
+        "url": url("apt_trade", &[]),
+    }))
+}
+
+/// Best 12-month bank deposit/savings rate and lowest apartment mortgage rate (FSS).
+async fn best_products(db: &sqlx::PgPool) -> anyhow::Result<Vec<Value>> {
+    let mut out = Vec::new();
+    for (kind, label, route) in [("deposit", "정기예금 12개월 최고", "deposit_rates"), ("saving", "적금 12개월 최고", "savings_rates")]
+    {
+        let row: Option<(String, String, f64)> = sqlx::query_as(
+            "SELECT p.company, p.name, (o->>'intr_rate2')::float8 AS r FROM projects_finproduct p, jsonb_array_elements(p.options) o
+             WHERE p.kind = $1 AND p.group_code = '020000' AND o->>'save_trm' = '12' AND jsonb_typeof(o->'intr_rate2') = 'number'
+             ORDER BY r DESC, p.company LIMIT 1",
+        )
+        .bind(kind)
+        .fetch_optional(db)
+        .await?;
+        if let Some((company, name, rate)) = row {
+            out.push(json!({"label": label, "value": fmt_num(rate, 2), "who": format!("{company} {name}"), "url": url(route, &[])}));
+        }
+    }
+    let row: Option<(String, String, f64)> = sqlx::query_as(
+        "SELECT p.company, p.name, (o->>'lend_rate_min')::float8 AS r FROM projects_finproduct p, jsonb_array_elements(p.options) o
+         WHERE p.kind = 'mortgage' AND p.group_code = '020000' AND o->>'mrtg_type_nm' = '아파트'
+           AND jsonb_typeof(o->'lend_rate_min') = 'number'
+         ORDER BY r, p.company LIMIT 1",
+    )
+    .fetch_optional(db)
+    .await?;
+    if let Some((company, name, rate)) = row {
+        out.push(json!({"label": "주담대(아파트) 최저", "value": fmt_num(rate, 2), "who": format!("{company} {name}"), "url": url("mortgage_rates", &[])}));
+    }
+    Ok(out)
+}
+
+async fn upcoming_ipos(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Vec<Value>> {
+    let rows: Vec<(String, String, NaiveDate, NaiveDate)> = sqlx::query_as(
+        "SELECT DISTINCT ON (corp_code) corp_code, company_name, subscription_start, subscription_end FROM projects_ipoevent
+         WHERE subscription_end >= $1 AND subscription_start <= $2 ORDER BY corp_code, subscription_start",
+    )
+    .bind(today)
+    .bind(today + Duration::days(30))
+    .fetch_all(db)
+    .await?;
+    let mut rows = rows;
+    rows.sort_by(|a, b| (a.2, &a.1).cmp(&(b.2, &b.1)));
+    Ok(rows
+        .iter()
+        .take(6)
+        .map(|(corp, name, start, end)| {
+            let (state, label, days) = crate::handlers::ipo::status(*start, *end, today);
+            json!({
+                "url": url("ipo_detail", &[corp]), "name": name,
+                "period": if start == end { start.format("%m-%d").to_string() } else { format!("{}~{}", start.format("%m-%d"), end.format("%m-%d")) },
+                "state": state, "state_label": label, "days": days,
+            })
+        })
+        .collect())
+}
+
+pub async fn page(app: &Shared, req: Req) -> HandlerResult {
+    let today = today_kst();
+    let mut metrics: Vec<String> = FX_CODES.iter().map(|c| format!("fx_{c}")).collect();
+    for m in ["mk_kospi", "mk_kosdaq", "mk_kospi_foreign", "mk_kosdaq_foreign", "mk_kospi_value", "mk_kosdaq_value", "wti_oil", "brent_oil"]
+    {
+        metrics.push(m.into());
+    }
+    for (m, _) in KR_RATES.iter().chain(US_RATES).chain(BANK_RATES) {
+        metrics.push(m.to_string());
+    }
+    for (m, _) in KR_CURVE.iter().chain(US_CURVE) {
+        if !metrics.iter().any(|x| x == m) {
+            metrics.push(m.to_string());
+        }
+    }
+    let refs: Vec<&str> = metrics.iter().map(String::as_str).collect();
+    let data: HashMap<String, Series> = markets::load_series(&app.db, &refs, today - Duration::days(HISTORY_DAYS)).await?;
+    let get = |m: &str| -> &Series { &data[m] };
+
+    // FX
+    let fx_rows: Vec<Value> = FX_CODES
+        .iter()
+        .filter_map(|code| fx::currency(code))
+        .map(|c| quote_row(&format!("{}/KRW", c.code), &c.unit_label(), &url("exchange_rate_currency", &[c.slug]), get(&c.metric()), 2))
+        .collect();
+
+    // Stocks and oil
+    let mut equity_rows = Vec::new();
+    for ix in markets::INDICES {
+        equity_rows.push(quote_row(ix.name, ix.code, &url("stock_index_detail", &[ix.slug]), get(ix.metric), 2));
+    }
+    let flows: Vec<Value> = markets::INDICES
+        .iter()
+        .map(|ix| {
+            let foreign = get(ix.foreign_metric);
+            let value = get(ix.value_metric);
+            let five: f64 = foreign.iter().rev().take(5).map(|p| p.1).sum();
+            json!({
+                "name": ix.name,
+                "foreign": foreign.last().map(|p| json!({"text": signed_eok(p.1), "dir": dir(p.1, 0.5)})),
+                "foreign5": (!foreign.is_empty()).then(|| json!({"text": signed_eok(five), "dir": dir(five, 0.5)})),
+                "value": value.last().map(|p| markets::eok(p.1)),
+            })
+        })
+        .collect();
+    let usd = get("fx_usd").last().map(|p| p.1);
+    let oil_rows: Vec<Value> = [("wti_oil", "WTI"), ("brent_oil", "Brent")]
+        .iter()
+        .map(|(m, name)| {
+            let mut row = quote_row(name, "$/bbl", &url("oil_price", &[]), get(m), 2);
+            if let (Some(p), Some(u)) = (get(m).last(), usd) {
+                row["won_per_liter"] = json!(fmt_num(p.1 * u / LITERS_PER_BARREL, 0));
+            }
+            row
+        })
+        .collect();
+
+    // Rates
+    let kr_rows: Vec<Value> = KR_RATES.iter().map(|(m, name)| rate_row(name, &url("interest_rates", &[]), get(m))).collect();
+    let us_rows: Vec<Value> = US_RATES.iter().map(|(m, name)| rate_row(name, &url("us_interest_rates", &[]), get(m))).collect();
+    let bank_rows: Vec<Value> = BANK_RATES.iter().map(|(m, name)| monthly_row(name, &url("interest_rates", &[]), get(m))).collect();
+    let spreads: Vec<(&str, Series)> = vec![
+        ("한미 기준금리 차", spread_carried(get("ir_base"), get("us_fed_upper"))),
+        ("한미 10년물 차", spread_carried(get("ir_ktb10"), get("us_t10y"))),
+        ("한국 10년-3년", spread_carried(get("ir_ktb10"), get("ir_ktb3"))),
+        ("미국 10년-2년", spread_carried(get("us_t10y"), get("us_t2y"))),
+        ("미국 10년-3개월", spread_carried(get("us_t10y"), get("us_t3m"))),
+        ("신용 스프레드 AA-", spread_carried(get("ir_corp_aa"), get("ir_ktb3"))),
+    ];
+    let spread_rows: Vec<Value> = spreads.iter().map(|(name, s)| rate_row(name, &url("interest_rates", &[]), s)).collect();
+    let curve_now = |set: &[(&str, f64)]| -> Vec<(f64, f64)> { set.iter().filter_map(|(m, y)| get(m).last().map(|p| (*y, p.1))).collect() };
+    let curve_then = |set: &[(&str, f64)]| -> Vec<(f64, f64)> {
+        set.iter()
+            .filter_map(|(m, y)| {
+                let s = get(m);
+                let last = s.last()?.0;
+                on_or_before(s, last - Duration::days(365)).map(|v| (*y, v))
+            })
+            .collect()
+    };
+    let curve = curves(&[
+        ("한국 국고채", curve_now(KR_CURVE)),
+        ("미국 국채", curve_now(US_CURVE)),
+        ("한국 1년 전", curve_then(KR_CURVE)),
+        ("미국 1년 전", curve_then(US_CURVE)),
+    ]);
+
+    // Headline strip
+    let head = |m: &str, label: &str, kind: &str, link: String| -> Value {
+        let s = get(m);
+        match s.last() {
+            None => json!({"label": label, "url": link, "value": null}),
+            Some(&(date, last)) => {
+                let (value, change) = if kind == "rate" {
+                    (format!("{}%", fmt_num(last, 2)), bp_change(previous(s), last))
+                } else {
+                    (fmt_num(last, 2), pct_change(previous(s), last))
+                };
+                json!({"label": label, "url": link, "value": value, "change": change, "kind": kind,
+                       "date": date.format("%m-%d").to_string(), "spark": spark(s, date, SPARK_DAYS),
+                       "dir": dir(last - previous(s).unwrap_or(last), 0.0)})
+            }
+        }
+    };
+    let headline = vec![
+        head("fx_usd", "원/달러", "price", url("exchange_rate_currency", &["usd"])),
+        head("fx_jpy", "원/100엔", "price", url("exchange_rate_currency", &["jpy"])),
+        head("mk_kospi", "코스피", "price", url("stock_index_detail", &["kospi"])),
+        head("mk_kosdaq", "코스닥", "price", url("stock_index_detail", &["kosdaq"])),
+        head("ir_base", "한국 기준금리", "rate", url("interest_rates", &[])),
+        head("ir_ktb3", "국고채 3년", "rate", url("interest_rates", &[])),
+        head("us_t10y", "미국채 10년", "rate", url("us_interest_rates", &[])),
+        head("wti_oil", "WTI", "price", url("oil_price", &[])),
+    ];
+
+    let fetched: Option<(DateTime<Utc>,)> =
+        sqlx::query_as("SELECT max(fetched_at) FROM projects_macroobservation WHERE metric = ANY($1) HAVING max(fetched_at) IS NOT NULL")
+            .bind(&metrics)
+            .fetch_optional(&app.db)
+            .await?;
+    let seoul_subs = open_in_area(&app.db, "서울", 6).await?;
+    let has_data = fetched.is_some();
+    render(
+        app,
+        &req,
+        "finance-monitor.html",
+        json!({
+            "headline": headline,
+            "fx_rows": fx_rows,
+            "equity_rows": equity_rows,
+            "flows": flows,
+            "oil_rows": oil_rows,
+            "kr_rows": kr_rows,
+            "us_rows": us_rows,
+            "spread_rows": spread_rows,
+            "bank_rows": bank_rows,
+            "curve": curve,
+            "products": best_products(&app.db).await?,
+            "seoul": seoul_trades(&app.db, today).await?,
+            "seoul_subs": seoul_subs,
+            "ipos": upcoming_ipos(&app.db, today).await?,
+            "fetched_at": fetched.map(|(t,)| kst_text(&t)),
+            "today": today.to_string(),
+            "has_data": has_data,
+        }),
+    )
+    .await
+}
+
+/// "+1,234억" / "-567억" for net purchases (억원).
+fn signed_eok(value: f64) -> String {
+    let text = markets::eok(value);
+    if value > 0.5 { format!("+{text}") } else { text }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    }
+
+    #[test]
+    fn changes() {
+        assert_eq!(pct_change(Some(1400.0), 1414.0), json!({"text": "+1.00%", "dir": "up"}));
+        assert_eq!(pct_change(Some(100.0), 99.5), json!({"text": "-0.50%", "dir": "down"}));
+        assert_eq!(pct_change(None, 1.0), Value::Null);
+        assert_eq!(bp_change(Some(2.50), 2.75), json!({"text": "+25", "dir": "up"}));
+        assert_eq!(bp_change(Some(4.10), 4.03), json!({"text": "-7", "dir": "down"}));
+        assert_eq!(bp_change(Some(3.0), 3.0), json!({"text": "0", "dir": "flat"}));
+    }
+
+    #[test]
+    fn spreads_carry_the_slower_series() {
+        let kr: Series = vec![(d("2026-12-01"), 2.5), (d("2026-12-02"), 2.5)];
+        let us: Series = vec![(d("2026-11-30"), 3.75)];
+        assert_eq!(spread_carried(&kr, &us), vec![(d("2026-12-01"), -1.25), (d("2026-12-02"), -1.25)]);
+        assert!(spread_carried(&us, &kr).is_empty(), "no earlier Korean value");
+    }
+
+    #[test]
+    fn rows_and_ranges() {
+        let s: Series = vec![(d("2025-12-01"), 1300.0), (d("2026-11-09"), 1380.0), (d("2026-12-08"), 1400.0), (d("2026-12-09"), 1390.0)];
+        let row = quote_row("USD/KRW", "1USD", "/x/", &s, 2);
+        assert_eq!(row["value"], "1,390.00");
+        assert_eq!(row["d1"]["dir"], "down");
+        assert_eq!(row["m1"]["text"], "+0.72%");
+        assert_eq!(row["y1"]["text"], "+6.92%");
+        assert_eq!(row["range"]["pos"], "50", "1,380 ~ 1,400 within the year");
+        let empty = rate_row("x", "/x/", &Vec::new());
+        assert!(empty["value"].is_null());
+    }
+
+    #[test]
+    fn curves_share_one_scale() {
+        let c = curves(&[("a", vec![(0.25, 3.7), (30.0, 4.7)]), ("b", vec![])]).unwrap();
+        assert_eq!(c["lines"].as_array().unwrap().len(), 1);
+        assert_eq!(c["lines"][0]["points"], "10.0,94.0 290.0,14.0");
+        assert_eq!((c["low"].as_str(), c["high"].as_str()), (Some("3.50"), Some("4.75")));
+        assert!(curves(&[("a", vec![])]).is_none());
+    }
+}

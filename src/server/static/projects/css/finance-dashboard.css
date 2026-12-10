@@ -416,3 +416,5 @@
   .mk-cards { grid-template-columns: minmax(0, 1fr); }
   .pr-form input { width: 120px; }
 }
+
+.fh-monitor-link { margin: 0 0 10px; padding: 5px 8px; border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--soft); font-size: 13px; }
