@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use axum::body::Body;
-use axum::extract::{FromRequest, Multipart, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use minijinja::Environment;
@@ -29,7 +29,12 @@ pub struct AppState {
 
 pub type Shared = Arc<AppState>;
 
+/// Largest upload request (all files and fields together). Nginx's
+/// `client_max_body_size` must be at least this.
 pub const MAX_UPLOAD_BYTES: usize = 128 * 1024 * 1024;
+/// Largest single uploaded file. Phone camera originals are 2-15 MB; the
+/// upload page shrinks them before sending, so this only guards originals.
+pub const MAX_UPLOAD_FILE_BYTES: usize = 40 * 1024 * 1024;
 const MAX_FORM_BYTES: usize = 16 * 1024 * 1024;
 
 pub struct Req {
@@ -85,14 +90,20 @@ impl Req {
     }
 
     /// Multipart body (uploads). The caller checks CSRF with the form field.
-    pub async fn multipart(&mut self) -> Result<Multipart, AppError> {
+    ///
+    /// Size limits are set here, not by axum's `Multipart` extractor: the body
+    /// was already taken out of the original request, so that extractor would
+    /// fall back to its 2 MB default and reject every phone photo.
+    pub async fn multipart(&mut self) -> Result<multer::Multipart<'static>, AppError> {
         let body = self.body.lock().unwrap().take().unwrap_or_default();
-        let mut request = Request::builder().method(Method::POST);
-        if let Some(ct) = self.headers.get(header::CONTENT_TYPE) {
-            request = request.header(header::CONTENT_TYPE, ct);
-        }
-        let request = request.body(body).map_err(|_| AppError::BadRequest("bad request".into()))?;
-        Multipart::from_request(request, &()).await.map_err(|_| AppError::BadRequest("multipart body required".into()))
+        let boundary = self
+            .headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|ct| multer::parse_boundary(ct).ok())
+            .ok_or_else(|| AppError::BadRequest("multipart body required".into()))?;
+        let limits = multer::SizeLimit::new().whole_stream(MAX_UPLOAD_BYTES as u64).per_field(MAX_UPLOAD_FILE_BYTES as u64);
+        Ok(multer::Multipart::with_constraints(body.into_data_stream(), boundary, multer::Constraints::new().size_limit(limits)))
     }
 
     /// Django-compatible CSRF check: form field `csrfmiddlewaretoken` or
@@ -105,6 +116,19 @@ impl Req {
         } else {
             Err(AppError::Forbidden("CSRF 검증에 실패했습니다. 페이지를 새로고침한 뒤 다시 시도하세요.".into()))
         }
+    }
+}
+
+/// Words for a failed multipart read, shown on the upload forms.
+pub fn upload_error_message(error: &multer::Error) -> String {
+    match error {
+        multer::Error::FieldSizeExceeded { .. } => {
+            format!("사진 한 장이 너무 큽니다. 한 장에 {}MB까지 올릴 수 있습니다.", MAX_UPLOAD_FILE_BYTES / 1024 / 1024)
+        }
+        multer::Error::StreamSizeExceeded { .. } => {
+            format!("한 번에 올리는 사진이 너무 큽니다. 모두 합쳐 {}MB까지 올릴 수 있으니 나눠서 올리세요.", MAX_UPLOAD_BYTES / 1024 / 1024)
+        }
+        _ => "업로드 중 연결이 끊겼습니다. 네트워크 상태를 확인하고 다시 시도하세요.".into(),
     }
 }
 

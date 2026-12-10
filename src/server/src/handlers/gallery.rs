@@ -6,6 +6,9 @@ use serde::Serialize;
 use serde_json::json;
 use sqlx::PgPool;
 
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+
 use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, redirect, render};
 use crate::handlers::{PageInfo, lenient_page};
 use crate::util::kst;
@@ -296,18 +299,37 @@ pub async fn api_photos(app: &Shared, req: Req) -> HandlerResult {
     Ok(json_response(&data))
 }
 
-/// Validate an uploaded image and store it under media/<dir>/YYYY/MM/<uuid>.<ext>.
-/// Returns the path relative to the media root.
-pub async fn save_image(media_root: &Path, dir: &str, bytes: &[u8], filename: &str) -> Result<String, AppError> {
-    let format = image::guess_format(bytes).map_err(|_| AppError::BadRequest(format!("{filename}: 이미지 파일이 아닙니다.")))?;
+/// HEIF-family files (iPhone/Galaxy "high efficiency" photos, AVIF): an ISO
+/// BMFF `ftyp` box with an image brand. The `image` crate cannot read them.
+fn is_heif(bytes: &[u8]) -> bool {
+    bytes.len() >= 12
+        && &bytes[4..8] == b"ftyp"
+        && [&b"heic"[..], b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs", b"mif1", b"msf1", b"avif", b"avis"]
+            .contains(&&bytes[8..12])
+}
+
+/// Check that `bytes` is an image we can serve and return the file
+/// extension to store it under, or a message for the uploader.
+pub fn check_image(bytes: &[u8], filename: &str) -> Result<String, String> {
+    if is_heif(bytes) {
+        return Err(format!(
+            "{filename}: HEIC/AVIF 사진은 올릴 수 없습니다. JPG로 바꿔 올리거나 휴대폰 카메라 설정에서 '높은 호환성'(JPG)을 고르세요."
+        ));
+    }
+    let format = image::guess_format(bytes).map_err(|_| format!("{filename}: 이미지 파일이 아닙니다 (JPG, PNG, GIF, WebP만 가능)."))?;
     let reader = image::ImageReader::with_format(std::io::Cursor::new(bytes), format);
-    reader.into_dimensions().map_err(|_| AppError::BadRequest(format!("{filename}: 손상된 이미지입니다.")))?;
-    let ext = Path::new(filename)
+    reader.into_dimensions().map_err(|_| format!("{filename}: 손상되었거나 읽을 수 없는 이미지입니다."))?;
+    Ok(Path::new(filename)
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_lowercase())
         .filter(|e| ["jpg", "jpeg", "png", "gif", "webp", "bmp"].contains(&e.as_str()))
-        .unwrap_or_else(|| format.extensions_str().first().copied().unwrap_or("bin").to_string());
+        .unwrap_or_else(|| format.extensions_str().first().copied().unwrap_or("bin").to_string()))
+}
+
+/// Store checked image bytes under media/<dir>/YYYY/MM/<uuid>.<ext> and
+/// return the path relative to the media root.
+pub async fn store_image(media_root: &Path, dir: &str, bytes: &[u8], ext: &str) -> Result<String, AppError> {
     let now = Utc::now().with_timezone(&*crate::util::KST);
     let relative = format!("{dir}/{}/{}.{ext}", now.format("%Y/%m"), uuid::Uuid::new_v4().simple());
     let full = media_root.join(&relative);
@@ -318,31 +340,73 @@ pub async fn save_image(media_root: &Path, dir: &str, bytes: &[u8], filename: &s
     Ok(relative)
 }
 
-/// Photo upload for signed-in users (several images in one post).
+/// Validate an uploaded image and store it (see `check_image`, `store_image`).
+pub async fn save_image(media_root: &Path, dir: &str, bytes: &[u8], filename: &str) -> Result<String, AppError> {
+    let ext = check_image(bytes, filename).map_err(AppError::BadRequest)?;
+    store_image(media_root, dir, bytes, &ext).await
+}
+
+/// The upload page's answer: the HTML form again, or JSON for the page's
+/// script (which sends `X-Requested-With: XMLHttpRequest`).
+async fn upload_response(
+    app: &Shared,
+    req: &Req,
+    galleries: Vec<(i64, String)>,
+    errors: Vec<String>,
+    values: serde_json::Value,
+) -> HandlerResult {
+    if req.is_ajax() {
+        let status = if errors.is_empty() { StatusCode::OK } else { StatusCode::BAD_REQUEST };
+        return Ok((status, json_response(&json!({"ok": errors.is_empty(), "errors": errors}))).into_response());
+    }
+    let galleries: Vec<_> = galleries.into_iter().map(|(id, title)| json!({"id": id, "title": title})).collect();
+    let max_mb = crate::app::MAX_UPLOAD_BYTES / 1024 / 1024;
+    let max_file_mb = crate::app::MAX_UPLOAD_FILE_BYTES / 1024 / 1024;
+    render(
+        app,
+        req,
+        "photo_upload.html",
+        json!({"galleries": galleries, "errors": errors, "values": values, "max_mb": max_mb, "max_file_mb": max_file_mb}),
+    )
+    .await
+}
+
+/// Photo upload for signed-in users (several images in one post). Most
+/// uploads come from phones: the page's script shrinks camera photos before
+/// sending and posts with progress; without the script the form still works.
 pub async fn upload(app: &Shared, mut req: Req) -> HandlerResult {
     let Some(user) = req.user.clone() else {
+        if req.is_ajax() {
+            let body = json!({"ok": false, "errors": ["로그인이 풀렸습니다. 새 창에서 다시 로그인한 뒤 업로드를 다시 누르세요."]});
+            return Ok((StatusCode::FORBIDDEN, json_response(&body)).into_response());
+        }
         return Ok(redirect(&format!("/admin/login/?next={}", crate::routes::encode_path(&req.full_path())), false));
     };
     let galleries: Vec<(i64, String)> =
         sqlx::query_as("SELECT id::int8, title FROM gallery_gallery ORDER BY created_at DESC, id DESC").fetch_all(&app.db).await?;
     let mut errors: Vec<String> = Vec::new();
     let mut values = json!({"caption": "", "tags_text": "", "taken_date": "", "gallery": "", "is_public": true});
+    if !req.is_post() {
+        return upload_response(app, &req, galleries, errors, values).await;
+    }
 
-    if req.is_post() {
-        let mut multipart = req.multipart().await?;
-        let mut token = String::new();
-        let mut fields: Vec<(String, String)> = Vec::new();
-        let mut images: Vec<(String, Vec<u8>)> = Vec::new();
-        while let Ok(Some(field)) = multipart.next_field().await {
+    let mut multipart = req.multipart().await?;
+    let mut token = String::new();
+    let mut fields: Vec<(String, String)> = Vec::new();
+    let mut images: Vec<(String, axum::body::Bytes)> = Vec::new();
+    let mut received = 0usize;
+    let read: Result<(), multer::Error> = async {
+        while let Some(field) = multipart.next_field().await? {
             let name = field.name().unwrap_or("").to_string();
             if name == "images" {
                 let filename = field.file_name().unwrap_or("image").to_string();
-                let data = field.bytes().await.map_err(|_| AppError::BadRequest("upload failed".into()))?;
+                let data = field.bytes().await?;
+                received += data.len();
                 if !data.is_empty() {
-                    images.push((filename, data.to_vec()));
+                    images.push((filename, data));
                 }
             } else {
-                let value = field.text().await.unwrap_or_default();
+                let value = field.text().await?;
                 if name == "csrfmiddlewaretoken" {
                     token = value;
                 } else {
@@ -350,81 +414,103 @@ pub async fn upload(app: &Shared, mut req: Req) -> HandlerResult {
                 }
             }
         }
-        req.check_csrf(Some(&token))?;
-        let get = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.trim().to_string()).unwrap_or_default();
-        let caption = get("caption");
-        let tags_text = get("tags_text");
-        let taken_date = get("taken_date");
-        let gallery = get("gallery");
-        let is_public = fields.iter().any(|(n, _)| n == "is_public");
-        values = json!({"caption": caption, "tags_text": tags_text, "taken_date": taken_date, "gallery": gallery, "is_public": is_public});
+        Ok(())
+    }
+    .await;
+    if let Err(e) = read {
+        tracing::warn!(user = %user.username, received, files = images.len(), "gallery upload body failed: {e}");
+        errors.push(crate::app::upload_error_message(&e));
+        return upload_response(app, &req, galleries, errors, values).await;
+    }
+    req.check_csrf(Some(&token))?;
+    let get = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.trim().to_string()).unwrap_or_default();
+    let caption = get("caption");
+    let tags_text = get("tags_text");
+    let taken_date = get("taken_date");
+    let gallery = get("gallery");
+    let is_public = fields.iter().any(|(n, _)| n == "is_public");
+    values = json!({"caption": caption, "tags_text": tags_text, "taken_date": taken_date, "gallery": gallery, "is_public": is_public});
 
-        if images.is_empty() {
-            errors.push("이미지를 한 장 이상 선택하세요.".into());
+    if images.is_empty() {
+        errors.push("사진을 한 장 이상 고르세요.".into());
+    }
+    let taken: Option<NaiveDate> = if taken_date.is_empty() {
+        None
+    } else {
+        match NaiveDate::parse_from_str(&taken_date, "%Y-%m-%d") {
+            Ok(d) => Some(d),
+            Err(_) => {
+                errors.push("촬영일 형식이 올바르지 않습니다 (YYYY-MM-DD).".into());
+                None
+            }
         }
-        let taken: Option<NaiveDate> = if taken_date.is_empty() {
-            None
-        } else {
-            match NaiveDate::parse_from_str(&taken_date, "%Y-%m-%d") {
-                Ok(d) => Some(d),
-                Err(_) => {
-                    errors.push("촬영일 형식이 올바르지 않습니다 (YYYY-MM-DD).".into());
-                    None
-                }
+    };
+    let gallery_id: Option<i64> = if gallery.is_empty() {
+        None
+    } else {
+        match gallery.parse::<i64>().ok().filter(|id| galleries.iter().any(|g| g.0 == *id)) {
+            Some(id) => Some(id),
+            None => {
+                errors.push("고른 앨범이 없습니다. 목록에서 다시 고르세요.".into());
+                None
             }
-        };
-        let gallery_id: Option<i64> = if gallery.is_empty() { None } else { gallery.parse().ok() };
-        if errors.is_empty() {
-            let mut stored = Vec::new();
-            for (filename, data) in &images {
-                match save_image(&app.config.media_dir, "gallery", data, filename).await {
-                    Ok(path) => stored.push(path),
-                    Err(AppError::BadRequest(msg)) => errors.push(msg),
-                    Err(e) => return Err(e),
-                }
-            }
-            if errors.is_empty() {
-                let mut tx = app.db.begin().await?;
-                let (post_id,): (i64,) = sqlx::query_as(
-                    "INSERT INTO gallery_post (gallery_id, caption, uploaded_by_id, is_public, created_at, updated_at)
-                     VALUES ($1, $2, $3, $4, now(), now()) RETURNING id::int8",
-                )
-                .bind(gallery_id)
-                .bind(&caption)
-                .bind(user.id as i32)
-                .bind(is_public)
-                .fetch_one(&mut *tx)
-                .await?;
-                for name in tags_text.split(',').map(str::trim).filter(|t| !t.is_empty()) {
-                    let (tag_id,): (i64,) = sqlx::query_as(
-                        "INSERT INTO gallery_tag (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id::int8",
-                    )
-                    .bind(name.chars().take(50).collect::<String>())
-                    .fetch_one(&mut *tx)
-                    .await?;
-                    sqlx::query("INSERT INTO gallery_post_tags (post_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
-                        .bind(post_id)
-                        .bind(tag_id)
-                        .execute(&mut *tx)
-                        .await?;
-                }
-                for (idx, path) in stored.iter().enumerate() {
-                    sqlx::query(
-                        r#"INSERT INTO gallery_photo (post_id, image, "order", taken_date, created_at) VALUES ($1, $2, $3, $4, now())"#,
-                    )
-                    .bind(post_id)
-                    .bind(path)
-                    .bind(idx as i32)
-                    .bind(taken)
-                    .execute(&mut *tx)
-                    .await?;
-                }
-                tx.commit().await?;
-                return Ok(redirect(&format!("/gallery/post/{post_id}/"), false));
-            }
+        }
+    };
+    // Check every photo before writing any, so a bad file leaves no strays.
+    let mut checked: Vec<(&axum::body::Bytes, String)> = Vec::new();
+    for (filename, data) in &images {
+        match check_image(data, filename) {
+            Ok(ext) => checked.push((data, ext)),
+            Err(msg) => errors.push(msg),
         }
     }
+    if !errors.is_empty() {
+        tracing::info!(user = %user.username, received, files = images.len(), "gallery upload rejected: {}", errors.join(" / "));
+        return upload_response(app, &req, galleries, errors, values).await;
+    }
 
-    let galleries: Vec<_> = galleries.into_iter().map(|(id, title)| json!({"id": id, "title": title})).collect();
-    render(app, &req, "photo_upload.html", json!({"galleries": galleries, "errors": errors, "values": values})).await
+    let mut stored = Vec::new();
+    for (data, ext) in checked {
+        stored.push(store_image(&app.config.media_dir, "gallery", data, &ext).await?);
+    }
+    let mut tx = app.db.begin().await?;
+    let (post_id,): (i64,) = sqlx::query_as(
+        "INSERT INTO gallery_post (gallery_id, caption, uploaded_by_id, is_public, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, now(), now()) RETURNING id::int8",
+    )
+    .bind(gallery_id)
+    .bind(&caption)
+    .bind(user.id as i32)
+    .bind(is_public)
+    .fetch_one(&mut *tx)
+    .await?;
+    for name in tags_text.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+        let (tag_id,): (i64,) = sqlx::query_as(
+            "INSERT INTO gallery_tag (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id::int8",
+        )
+        .bind(name.chars().take(50).collect::<String>())
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query("INSERT INTO gallery_post_tags (post_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+            .bind(post_id)
+            .bind(tag_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    for (idx, path) in stored.iter().enumerate() {
+        sqlx::query(r#"INSERT INTO gallery_photo (post_id, image, "order", taken_date, created_at) VALUES ($1, $2, $3, $4, now())"#)
+            .bind(post_id)
+            .bind(path)
+            .bind(idx as i32)
+            .bind(taken)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    tracing::info!(user = %user.username, post_id, photos = stored.len(), bytes = received, "gallery upload saved");
+    let url = format!("/gallery/post/{post_id}/");
+    if req.is_ajax() {
+        return Ok(json_response(&json!({"ok": true, "url": url})));
+    }
+    Ok(redirect(&url, false))
 }
