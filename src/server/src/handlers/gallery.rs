@@ -328,8 +328,11 @@ pub fn check_image(bytes: &[u8], filename: &str) -> Result<String, String> {
 }
 
 /// Store checked image bytes under media/<dir>/YYYY/MM/<uuid>.<ext> and
-/// return the path relative to the media root.
+/// return the path relative to the media root. GPS location is removed
+/// first (picture and other metadata unchanged); gallery files are public.
 pub async fn store_image(media_root: &Path, dir: &str, bytes: &[u8], ext: &str) -> Result<String, AppError> {
+    let cleaned = crate::photometa::strip_location(bytes);
+    let bytes = cleaned.as_deref().unwrap_or(bytes);
     let now = Utc::now().with_timezone(&*crate::util::KST);
     let relative = format!("{dir}/{}/{}.{ext}", now.format("%Y/%m"), uuid::Uuid::new_v4().simple());
     let full = media_root.join(&relative);

@@ -2643,6 +2643,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "chrono-tz",
+ "crc32fast",
  "fancy-regex",
  "hmac 0.12.1",
  "html-escape",
