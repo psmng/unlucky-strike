@@ -7,6 +7,10 @@
 //! older months, newest first, within a call budget, keeping two years.
 //! The 시군구 list comes from the 행정안전부 법정동코드 API once a week
 //! (seeded by the migration, so pages work before that).
+//!
+//! Calls are spaced out (the portal answers HTTP 429 to bursts), a run stops
+//! at the first call still rate limited after a minute of retries, and an
+//! advisory lock keeps a manual run and the scheduler from overlapping.
 
 use chrono::{Datelike, Duration, NaiveDate};
 use rust_decimal::Decimal;
@@ -14,7 +18,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 use super::applyhome::service_key;
-use super::{RETRY, send_with_retry};
+use super::{RETRY, Retry, send_with_retry};
 
 const TRADE_URL: &str = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev";
 const REGION_URL: &str = "https://apis.data.go.kr/1741000/StanReginCd/getStanReginCdList";
@@ -27,6 +31,13 @@ pub const MONTHS: u32 = 24;
 const REFRESH_MONTHS: u32 = 3;
 /// Stop after this many failed calls in a row (key not approved, outage).
 const MAX_FAILURES_IN_ROW: usize = 5;
+/// Pause after every trade call. The portal answers HTTP 429 when calls
+/// come back to back, so a run of 2,500 calls takes about an hour.
+const CALL_GAP: std::time::Duration = std::time::Duration::from_millis(1200);
+/// A 429 needs a longer cool-down than the shared 2/4/8 s retry gives.
+const TRADE_RETRY: Retry = Retry { attempts: 4, base: std::time::Duration::from_secs(15), max_wait: std::time::Duration::from_secs(60) };
+/// Advisory lock id, so a manual run and the scheduler never call at once.
+const LOCK_ID: i64 = 0x4150_5454_5244; // "APTTRD"
 
 /// One deal as stored.
 #[derive(Debug, PartialEq)]
@@ -133,8 +144,8 @@ pub fn month_stats(trades: &[&Trade]) -> (i32, Option<i32>, Option<i32>) {
     (live.len() as i32, median(&prices).map(|v| v.round() as i32), median(&per_pyeong).map(|v| v.round() as i32))
 }
 
-async fn get_text(http: &reqwest::Client, url: &str, params: &[(&str, String)], source: &str) -> Result<String, String> {
-    let response = send_with_retry(|| http.get(url).query(params), source, RETRY).await?;
+async fn get_text(http: &reqwest::Client, url: &str, params: &[(&str, String)], source: &str, retry: Retry) -> Result<String, String> {
+    let response = send_with_retry(|| http.get(url).query(params), source, retry).await?;
     response.text().await.map_err(|_| format!("{source} returned an unreadable answer."))
 }
 
@@ -148,7 +159,9 @@ async fn fetch_month(http: &reqwest::Client, key: &str, region: &str, month: Nai
             ("pageNo", page.to_string()),
             ("numOfRows", ROWS.to_string()),
         ];
-        let xml = get_text(http, TRADE_URL, &params, "실거래가 API").await?;
+        let xml = get_text(http, TRADE_URL, &params, "실거래가 API", TRADE_RETRY).await;
+        tokio::time::sleep(CALL_GAP).await;
+        let xml = xml?;
         let (mut rows, total) = parse_page(&xml)?;
         let got = rows.len();
         trades.append(&mut rows);
@@ -277,7 +290,7 @@ async fn refresh_regions(db: &PgPool, http: &reqwest::Client, key: &str) -> anyh
             ("pageNo", page.to_string()),
             ("numOfRows", "1000".to_string()),
         ];
-        let body = match get_text(http, REGION_URL, &params, "법정동코드 API").await {
+        let body = match get_text(http, REGION_URL, &params, "법정동코드 API", RETRY).await {
             Ok(body) => body,
             Err(e) => {
                 eprintln!("Region list refresh skipped: {e}");
@@ -351,6 +364,19 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
     if api_key.is_empty() {
         anyhow::bail!("Missing required environment variable: DATA_GO_KR_API_KEY");
     }
+    // Held on its own connection for the whole run; released when it closes.
+    let mut lock = db.acquire().await?;
+    let (locked,): (bool,) = sqlx::query_as("SELECT pg_try_advisory_lock($1)").bind(LOCK_ID).fetch_one(&mut *lock).await?;
+    if !locked {
+        println!("Another sync_apt_trades run is in progress; skipping.");
+        return Ok(());
+    }
+    let result = sync_locked(db, http, api_key).await;
+    sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_ID).execute(&mut *lock).await?;
+    result
+}
+
+async fn sync_locked(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
     let key = service_key(api_key);
     refresh_regions(db, http, &key).await?;
     let today = crate::util::today_kst();
@@ -376,8 +402,11 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
             }
             Err(e) => {
                 failures_in_row += 1;
+                let rate_limited = e.contains("HTTP 429");
                 failures.push(format!("{region} {}: {e}", month.format("%Y-%m")));
-                if failures_in_row >= MAX_FAILURES_IN_ROW {
+                // Still limited after a minute of cool-down: more calls only
+                // spend the daily quota. The next run picks up from here.
+                if rate_limited || failures_in_row >= MAX_FAILURES_IN_ROW {
                     break;
                 }
             }
