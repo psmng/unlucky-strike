@@ -183,11 +183,28 @@ fn dollar_rows(data: &HashMap<String, Series>) -> Vec<Value> {
         .collect()
 }
 
+/// BLS's published 2027 calendar (bls.gov/schedule/news_release/cpi.htm, empsit.htm), month and day.
+/// FRED adds BLS dates for a new year late, so this fills the gap. Add the next year's dates each December.
+const BLS_SCHEDULE: [(&str, i32, &[(u32, u32)]); 2] = [
+    ("cpi", 2027, &[(1, 13), (2, 11), (3, 10), (4, 13), (5, 12), (6, 10), (7, 14), (8, 11), (9, 14), (10, 14), (11, 10), (12, 10)]),
+    ("jobs", 2027, &[(1, 8), (2, 5), (3, 5), (4, 2), (5, 7), (6, 4), (7, 2), (8, 6), (9, 3), (10, 8), (11, 5), (12, 3)]),
+];
+
+/// Next BLS release from the built-in calendar, used when FRED has no upcoming date.
+fn bls_next(key: &str, today: NaiveDate) -> Option<NaiveDate> {
+    BLS_SCHEDULE
+        .iter()
+        .filter(|(k, _, _)| *k == key)
+        .flat_map(|(_, year, days)| days.iter().filter_map(move |(m, d)| NaiveDate::from_ymd_opt(*year, *m, *d)))
+        .find(|d| *d >= today)
+}
+
 fn schedule(rel: &HashMap<String, (Option<NaiveDate>, Option<NaiveDate>)>, today: NaiveDate) -> Vec<Value> {
     RELEASES
         .iter()
         .map(|(key, name)| {
             let (next, last) = rel.get(*key).copied().unwrap_or((None, None));
+            let next = next.or_else(|| bls_next(key, today));
             json!({
                 "name": name,
                 "next": next.map(kst_release),
@@ -313,5 +330,17 @@ mod tests {
         assert!(!us_dst(day(2026, 3, 7)) && us_dst(day(2026, 3, 8)) && us_dst(day(2026, 10, 31)) && !us_dst(day(2026, 11, 1)));
         assert_eq!(kst_release(day(2026, 12, 10)), "12월 10일(목) 밤 10시 30분");
         assert_eq!(kst_release(day(2026, 7, 15)), "7월 15일(수) 밤 9시 30분");
+    }
+
+    #[test]
+    fn falls_back_to_bls_calendar() {
+        let day = |y, m, dd| NaiveDate::from_ymd_opt(y, m, dd).unwrap();
+        assert_eq!(bls_next("cpi", day(2026, 12, 11)), Some(day(2027, 1, 13)));
+        assert_eq!(bls_next("jobs", day(2027, 1, 9)), Some(day(2027, 2, 5)));
+        assert_eq!(bls_next("pce", day(2026, 12, 11)), None);
+        assert_eq!(bls_next("cpi", day(2027, 12, 11)), None);
+        let rows = schedule(&HashMap::new(), day(2026, 12, 11));
+        assert_eq!(rows[0]["next"], "1월 13일(수) 밤 10시 30분");
+        assert_eq!(rows[0]["days"], 33);
     }
 }

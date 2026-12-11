@@ -50,7 +50,7 @@
     <tbody>{% for r in schedule %}<tr><th scope="row">{{ r.name }}</th><td>{% if r.next %}<time datetime="{{ r.next_date }}">{{ r.next }}</time>{% else %}<span class="muted">일정 미정</span>{% endif %}</td><td class="num">{% if r.days is not none %}{% if r.days == 0 %}오늘{% else %}D-{{ r.days }}{% endif %}{% else %}-{% endif %}</td><td class="num fx-hide-sm">{{ r.last or "-" }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
-  <p class="box-note">발표일은 FRED에 등록된 미국 정부 공식 일정입니다. 정부 사정으로 바뀔 수 있습니다.</p>
+  <p class="box-note">발표일은 FRED와 미국 노동통계국(BLS)이 공개한 공식 일정입니다. 정부 사정으로 바뀔 수 있습니다.</p>
 </section>
 
 <section class="box" aria-labelledby="ue-table">
