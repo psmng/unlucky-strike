@@ -4,7 +4,7 @@
 {% set c = currency %}
 {% set v = view %}
 
-{% block title %}{% if v %}{{ v.name }} 얼마? 원화 {{ v.won }}원 ({{ v.date[5:7]|int }}월 {{ v.date[8:]|int }}일 {{ c.label }} 환율){% else %}{{ v.name if v else "" }}{{ c.label }} 원화 환산{% endif %}{% endblock title %}
+{% block title %}{% if v %}{{ v.name }} 환율 {{ v.won }}원 - 한국 돈으로 얼마? ({{ v.date[5:7]|int }}월 {{ v.date[8:]|int }}일 기준){% else %}{{ v.name if v else "" }}{{ c.label }} 원화 환산{% endif %}{% endblock title %}
 {% block meta %}
 <meta name="description" content="{% if v %}{{ v.date }} 매매기준율로 {{ v.amount_text }} {{ c.code }}({{ v.name }})는 {{ v.won }}원입니다. 은행에서 현찰로 살 때는 약 {{ v.cash_buy }}원(수수료 {{ spread }}% 가정)이 듭니다. 1년 최고·최저와 환전 수수료 계산기를 함께 제공합니다.{% else %}{{ c.name }} 금액을 원화로 환산합니다.{% endif %}">
 {% if not v %}<meta name="robots" content="noindex">{% endif %}

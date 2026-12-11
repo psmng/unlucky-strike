@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 
-{% block title %}{{ short_sido }} {{ name }} 아파트 실거래가{% if latest %} - {{ latest.month }} 매매 {{ latest.trades }}건, 중위 {{ latest.median }}{% endif %}{% endblock title %}
+{% block title %}{{ short_sido }} {{ name }} 아파트 실거래가{% if latest %} - {{ latest.month }} 매매 {{ latest.trades }}건, 중위 {{ latest.median }}{% if rent_latest and rent_latest.median_jeonse %} · 전세 중위 {{ rent_latest.median_jeonse }}{% endif %}{% elif rent_latest %} - 전월세 시세, 전세 중위 {{ rent_latest.median_jeonse }}{% endif %}{% endblock title %}
 {% block meta %}
-<meta name="description" content="{{ sido }} {{ name }} 아파트 매매 실거래가와 최근 거래 내역, 월별 거래량, 중위 거래가, 평당가, 거래가 많은 단지와 최고가 거래를 국토교통부 실거래가 자료로 정리했습니다.">
+<meta name="description" content="{{ sido }} {{ name }} 아파트 매매·전월세 실거래가와 최근 거래 내역, 월별 거래량, 중위 거래가, 전세 시세, 단지별 전세가율{% if weekly %}, 주간 아파트 가격 변동률{% endif %}을 국토교통부 실거래가{% if weekly %}·한국부동산원{% endif %} 자료로 정리했습니다.">
 {% if not has_data %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261211">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">
@@ -16,16 +16,22 @@
 
 {% block content %}
 <h1>{{ short_sido }} {{ name }} 아파트 실거래가</h1>
-<p>{{ sido }} {{ name }}의 아파트 매매 실거래 내역입니다. 가격은 만원 단위, 면적은 전용면적입니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+<p>{{ sido }} {{ name }}의 아파트 매매·전월세 실거래 내역입니다. 가격은 만원 단위, 면적은 전용면적입니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
 {% if not active %}<p class="muted" role="status">행정구역이 바뀌어 더 이상 새 거래를 수집하지 않는 지역입니다.</p>{% endif %}
 
-{% if latest %}
-<p><strong>{{ latest.month }}</strong> 매매 <strong>{{ latest.trades }}건</strong>{% if latest.median %} · 중위 거래가 <strong>{{ latest.median }}</strong>{% endif %}{% if latest.per_pyeong %} · 평당 중위가 {{ latest.per_pyeong }}만원{% endif %}</p>
+{% if latest or rent_latest or jeonse_ratio or weekly %}
+<dl class="ar-kv">
+  {% if latest %}<div><dt>{{ latest.month }} 매매</dt><dd><strong>{{ latest.trades }}건</strong>{% if latest.median %} · 중위 <strong>{{ latest.median }}</strong>{% endif %}{% if latest.per_pyeong %} <small class="muted">평당 {{ latest.per_pyeong }}만원</small>{% endif %}</dd></div>{% endif %}
+  {% if rent_latest %}<div><dt>{{ rent_latest.month }} 전세</dt><dd><strong>{{ rent_latest.jeonse }}건</strong>{% if rent_latest.median_jeonse %} · 중위 <strong>{{ rent_latest.median_jeonse }}</strong>{% endif %}</dd></div>
+  <div><dt>{{ rent_latest.month }} 월세</dt><dd><strong>{{ rent_latest.wolse }}건</strong>{% if rent_latest.wolse_share %} <small class="muted">(전월세의 {{ rent_latest.wolse_share }})</small>{% endif %}{% if rent_latest.wolse_deposit %} · 중위 보증금 {{ rent_latest.wolse_deposit }} / 월 {{ rent_latest.monthly_rent }}만원{% endif %}</dd></div>{% endif %}
+  {% if jeonse_ratio %}<div><dt>전세가율</dt><dd><strong>{{ jeonse_ratio.ratio }}%</strong> <small class="muted">최근 {{ jeonse_ratio.months }}개월, {{ jeonse_ratio.pairs }}개 단지·면적 기준</small></dd></div>{% endif %}
+  {% if weekly and weekly.sale %}<div><dt>주간 매매가격</dt><dd><strong class="fx-{{ weekly.sale.w1.dir if weekly.sale.w1 else 'flat' }}">{{ weekly.sale.w1.text if weekly.sale.w1 else "-" }}</strong> <small class="muted">{{ weekly.sale.week }}{% if weekly.fallback %}, {{ weekly.name }} 전체{% endif %}</small></dd></div>{% endif %}
+</dl>
 {% endif %}
 
 {% if has_data %}
 <section class="box" aria-labelledby="ar-recent">
-  <h2 id="ar-recent">최근 실거래 <span class="more">최근 100건, 계약일 순</span></h2>
+  <h2 id="ar-recent">최근 매매 실거래 <span class="more">최근 100건, 계약일 순</span></h2>
   <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th><th scope="col" class="num fx-hide-sm">건축</th></tr></thead>
@@ -41,11 +47,11 @@
 
 <div class="fh-grid">
   <section class="box" aria-labelledby="ar-months">
-    <h2 id="ar-months">월별 거래량 · 중위 거래가</h2>
+    <h2 id="ar-months">월별 거래량 · 중위가 <span class="more">매매{% if has_rent %}·전세{% endif %}</span></h2>
     <div class="table-scroll">
     <table class="data-table">
-      <thead><tr><th scope="col">월</th><th scope="col" class="num">거래</th><th scope="col" class="num">중위가</th><th scope="col" class="num fx-hide-sm">평당 중위가</th></tr></thead>
-      <tbody>{% for m in months %}<tr><th scope="row">{{ m.month }}{% if m.partial %} <small class="muted">진행 중</small>{% endif %}</th><td class="num">{{ m.trades }}</td><td class="num">{{ m.median or "-" }}</td><td class="num fx-hide-sm">{{ m.per_pyeong or "-" }}</td></tr>{% endfor %}</tbody>
+      <thead><tr><th scope="col">월</th><th scope="col" class="num">매매</th><th scope="col" class="num">매매 중위</th>{% if has_rent %}<th scope="col" class="num">전세</th><th scope="col" class="num">전세 중위</th><th scope="col" class="num fx-hide-sm">월세</th>{% else %}<th scope="col" class="num fx-hide-sm">평당 중위가</th>{% endif %}</tr></thead>
+      <tbody>{% for m in months %}<tr><th scope="row">{{ m.month }}{% if m.partial %} <small class="muted">진행 중</small>{% endif %}</th><td class="num">{{ m.trades }}</td><td class="num">{{ m.median or "-" }}</td>{% if has_rent %}<td class="num">{{ m.jeonse or "-" }}</td><td class="num">{{ m.median_jeonse or "-" }}</td><td class="num fx-hide-sm">{{ m.wolse or "-" }}</td>{% else %}<td class="num fx-hide-sm">{{ m.per_pyeong or "-" }}</td>{% endif %}</tr>{% endfor %}</tbody>
     </table>
     </div>
   </section>
@@ -62,6 +68,62 @@
     {% else %}<p class="box-body muted">최근 3개월 거래가 없습니다.</p>{% endif %}
   </section>
 </div>
+
+{% if weekly %}
+<section class="box" aria-labelledby="ar-weekly">
+  <h2 id="ar-weekly">{{ weekly.name }} 주간 아파트 가격동향 <span class="more">한국부동산원{% if weekly.fallback %}, {{ name }}은 주간 조사 대상이 아니어서 {{ weekly.name }} 전체 기준{% endif %}</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">변동률</th><th scope="col" class="num">지난주 대비</th><th scope="col" class="num">4주</th><th scope="col" class="num">올해</th><th scope="col" class="num fx-hide-sm">1년</th><th scope="col" class="num fx-hide-sm">지수</th></tr></thead>
+    <tbody>
+      {% for k, label in [("sale", "매매가격"), ("jeonse", "전세가격")] %}{% set v = weekly[k] %}
+      <tr><th scope="row">{{ label }}</th>{% if v %}{% for c in [v.w1, v.w4, v.ytd] %}<td class="num{% if c %} fx-{{ c.dir }}{% endif %}">{{ c.text if c else "-" }}</td>{% endfor %}<td class="num fx-hide-sm{% if v.y1 %} fx-{{ v.y1.dir }}{% endif %}">{{ v.y1.text if v.y1 else "-" }}</td><td class="num fx-hide-sm">{{ v.value }}</td>{% else %}<td class="num muted" colspan="5">수집된 데이터 없음</td>{% endif %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if weekly.weeks %}
+  <div class="table-scroll">
+  <table class="data-table">
+    <caption class="sr-only">최근 주별 변동률</caption>
+    <thead><tr><th scope="col">조사 주</th><th scope="col" class="num">매매</th><th scope="col" class="num">전세</th></tr></thead>
+    <tbody>{% for w in weekly.weeks %}<tr><th scope="row">{{ w.week }}</th><td class="num{% if w.sale %} fx-{{ w.sale.dir }}{% endif %}">{{ w.sale.text if w.sale else "-" }}</td><td class="num{% if w.jeonse %} fx-{{ w.jeonse.dir }}{% endif %}">{{ w.jeonse.text if w.jeonse else "-" }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+  <p class="box-note">출처: 한국부동산원 전국주택가격동향조사 주간 아파트 가격지수(R-ONE). 매주 목요일 발표되는 표본 조사 지수로, 실거래가와 다를 수 있습니다.</p>
+</section>
+{% endif %}
+
+{% if complex_ratios %}
+<section class="box" aria-labelledby="ar-ratio">
+  <h2 id="ar-ratio">단지별 전세가율 <span class="more">최근 {{ jeonse_ratio.months if jeonse_ratio else 6 }}개월, 같은 단지·전용면적의 매매와 전세 중위가</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num">매매 중위</th><th scope="col" class="num">전세 중위</th><th scope="col" class="num">전세가율</th></tr></thead>
+    <tbody>{% for c in complex_ratios %}<tr><th scope="row">{{ c.apt }} <small class="muted">{{ c.dong }}</small></th><td class="num">{{ c.area }} ({{ c.pyeong }})</td><td class="num">{{ c.price }} <small class="muted">{{ c.trades }}건</small></td><td class="num">{{ c.jeonse }} <small class="muted">{{ c.rents }}건</small></td><td class="num">{% if c.high %}<strong class="fx-up">{{ c.ratio }}%</strong>{% else %}{{ c.ratio }}%{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="box-note">전세가율이 80% 이상이면 붉게 표시했습니다. 매매가가 내리면 보증금을 돌려받기 어려운 이른바 깡통전세 위험이 커지므로, 계약 전 등기부등본과 선순위 채권, 전세보증보험 가입 가능 여부를 꼭 확인하세요.</p>
+</section>
+{% endif %}
+
+{% if recent_rents %}
+<section class="box" aria-labelledby="ar-rents">
+  <h2 id="ar-rents">최근 전월세 계약 <span class="more">최근 50건, 계약일 순</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col">구분</th><th scope="col" class="num">보증금/월세</th><th scope="col" class="num fx-hide-sm">종전</th></tr></thead>
+    <tbody>
+      {% for r in recent_rents %}
+      <tr><td class="num">{{ r.date[2:] }}</td><th scope="row">{{ r.apt }} <small class="muted">{{ r.dong }}</small></th><td class="num">{{ r.area }} ({{ r.pyeong }})</td><td class="num fx-hide-sm">{{ r.floor if r.floor is not none else "-" }}</td><td>{{ r.kind }}{% if r.renewal %} <small class="muted">갱신{% if r.rr_used %}·갱신권{% endif %}</small>{% endif %}</td><td class="num"><strong>{{ r.price }}</strong></td><td class="num fx-hide-sm">{{ r.previous or "-" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">출처: 국토교통부 아파트 전월세 실거래가(공공데이터포털). 월세는 "보증금/월세"(만원)로 표시합니다. 갱신권은 계약갱신요구권을 쓴 계약, 종전은 갱신 전 보증금/월세입니다.{% if rent_latest and rent_latest.renewal_share %} {{ rent_latest.month }} 전월세 중 갱신 계약은 {{ rent_latest.renewal_share }}{% if rent_latest.rr_share %}, 그중 갱신권 사용은 {{ rent_latest.rr_share }}{% endif %}입니다.{% endif %}</p>
+</section>
+{% endif %}
 
 {% if top_price %}
 <section class="box" aria-labelledby="ar-top">
@@ -98,11 +160,19 @@
     <li><a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>: 거래가와 주택 수에 따라 1~12%입니다.</li>
     <li><a href="{{ url('brokerage_fee_calculator') }}">부동산 중개수수료 계산기</a>: 거래가 구간별 상한 요율로 계산합니다.</li>
     <li><a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>와 <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>로 월 상환액을 확인하세요.</li>
+    <li>전세·월세라면 <a href="{{ url('jeonse_loan_rates') }}">전세대출 금리 비교</a>와 <a href="{{ url('rent_conversion_calculator') }}">전월세 전환율 계산기</a>로 비용을 비교하세요.</li>
+  </ul>
+  <h2>전세가율 보는 법</h2>
+  <ul>
+    <li><strong>전세가율</strong>은 매매가 대비 전세 보증금 비율입니다. 여기서는 최근 6개월 같은 단지·같은 전용면적의 매매 중위가와 전세 중위가를 짝지어 계산하고, 지역 값은 단지별 비율의 중앙값입니다.</li>
+    <li>전세가율이 높을수록 적은 돈으로 집을 살 수 있다는 뜻이지만, 세입자에게는 집값이 조금만 내려도 보증금을 돌려받기 어려워지는 위험 신호입니다.</li>
   </ul>
 </section>
 
 {{ faq([
-  {"q": name ~ " 아파트 실거래가는 어디서 가져오나요?", "a": "국토교통부가 공공데이터포털에 공개하는 아파트 매매 실거래가 자료를 매일 새벽 수집합니다. 최근 2년치 계약을 보여 줍니다."},
+  {"q": name ~ " 아파트 실거래가는 어디서 가져오나요?", "a": "국토교통부가 공공데이터포털에 공개하는 아파트 매매·전월세 실거래가 자료를 매일 새벽 수집합니다. 매매는 최근 2년, 전월세는 최근 13개월 계약을 보여 줍니다."},
+  {"q": name ~ " 아파트 전세 시세는 얼마인가요?", "a": (rent_latest.month ~ " 신고된 전세 계약 " ~ rent_latest.jeonse ~ "건의 중위 보증금은 " ~ rent_latest.median_jeonse ~ "입니다.") if rent_latest and rent_latest.median_jeonse else "아직 집계된 전세 계약이 없습니다."},
+  {"q": name ~ " 아파트 전세가율은 몇 %인가요?", "a": ("최근 " ~ jeonse_ratio.months ~ "개월 같은 단지·면적의 매매와 전세 중위가로 계산한 전세가율은 " ~ jeonse_ratio.ratio ~ "%입니다.") if jeonse_ratio else "매매와 전세 거래가 함께 있는 단지가 아직 없어 계산하지 못했습니다."},
   {"q": name ~ " 아파트 거래량은 얼마나 되나요?", "a": (latest.month ~ " 매매 거래는 " ~ latest.trades ~ "건입니다(해제 거래 제외).") if latest else "아직 집계된 거래가 없습니다."},
   {"q": "해제 거래는 무엇인가요?", "a": "계약 후 취소된 거래입니다. 목록에는 줄을 그어 표시하고 거래량과 중위가 계산에서는 뺍니다. 이 정보는 참고용이며 투자 권유가 아닙니다."}
 ]) }}

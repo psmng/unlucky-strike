@@ -1,0 +1,370 @@
+//! 아파트 전월세 job: 국토교통부 아파트 전월세 실거래가 (공공데이터포털,
+//! 이용허락 제한 없음) per 시군구 and month into `projects_aptrent`, with
+//! monthly statistics in `projects_aptrent_month`, then each district's
+//! 전세가율 (전세 vs 매매 of the same complex and 전용면적) on
+//! `projects_region`.
+//!
+//! Works like `apt_trade`: the last three months are re-read on every run
+//! (contracts are reported up to 30 days late), older months are backfilled
+//! newest first within a call budget, calls are spaced out, a run stops at
+//! the first call still rate limited, and an advisory lock prevents
+//! overlapping runs. Rent contracts outnumber sales about three to one, so
+//! only 13 months are kept to spare the Pi's disk.
+
+use chrono::{Duration, NaiveDate};
+use rust_decimal::Decimal;
+use sqlx::PgPool;
+
+use super::applyhome::service_key;
+use super::apt_trade::{CALL_GAP, MAX_FAILURES_IN_ROW, TRADE_RETRY, get_text, int, items, median, month_start, plan_months, tag};
+
+const RENT_URL: &str = "https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent";
+const ROWS: usize = 1000;
+/// API calls per run (10,000 a day per API by default; the trade job has its own quota).
+const CALL_BUDGET: usize = 2500;
+/// Months kept, the current one included.
+pub const MONTHS: u32 = 13;
+const REFRESH_MONTHS: u32 = 3;
+/// Months of contracts compared for the 전세가율.
+pub const RATIO_MONTHS: u32 = 6;
+const LOCK_ID: i64 = 0x4150_5452_4e54; // "APTRNT"
+
+/// One rent contract as stored. Money in 만원.
+#[derive(Debug, PartialEq)]
+pub struct Rent {
+    pub deal_date: NaiveDate,
+    pub apt_name: String,
+    pub dong: String,
+    pub jibun: String,
+    pub area: Decimal,
+    pub floor: Option<i16>,
+    pub deposit: i32,
+    pub monthly_rent: i32,
+    pub build_year: Option<i16>,
+    pub renewal: bool,
+    pub rr_used: bool,
+    pub pre_deposit: Option<i32>,
+    pub pre_monthly_rent: Option<i32>,
+    pub term: String,
+}
+
+impl Rent {
+    pub fn is_jeonse(&self) -> bool {
+        self.monthly_rent == 0
+    }
+}
+
+fn money(text: &str) -> Option<i32> {
+    if text.trim().is_empty() {
+        return None;
+    }
+    int(text).and_then(|v| i32::try_from(v).ok()).filter(|v| *v >= 0)
+}
+
+pub fn parse_rent(item: &str) -> Option<Rent> {
+    let get = |name: &str| tag(item, name).map(|v| v.into_owned()).unwrap_or_default();
+    let deal_date = NaiveDate::from_ymd_opt(int(&get("dealYear"))? as i32, int(&get("dealMonth"))? as u32, int(&get("dealDay"))? as u32)?;
+    let deposit = money(&get("deposit")).unwrap_or(0);
+    let monthly_rent = money(&get("monthlyRent")).unwrap_or(0);
+    if deposit == 0 && monthly_rent == 0 {
+        return None;
+    }
+    let area: Decimal = get("excluUseAr").parse().ok()?;
+    let apt_name = get("aptNm");
+    if apt_name.is_empty() {
+        return None;
+    }
+    Some(Rent {
+        deal_date,
+        apt_name: crate::util::truncate_chars(&apt_name, 200),
+        dong: crate::util::truncate_chars(&get("umdNm"), 60),
+        jibun: crate::util::truncate_chars(&get("jibun"), 40),
+        area: area.round_dp(2),
+        floor: int(&get("floor")).and_then(|f| i16::try_from(f).ok()),
+        build_year: int(&get("buildYear")).and_then(|y| i16::try_from(y).ok()).filter(|y| *y > 1900),
+        renewal: get("contractType").contains("갱신"),
+        rr_used: get("useRRRight").contains("사용"),
+        pre_deposit: money(&get("preDeposit")),
+        pre_monthly_rent: money(&get("preMonthlyRent")),
+        term: crate::util::truncate_chars(&get("contractTerm"), 20),
+        deposit,
+        monthly_rent,
+    })
+}
+
+/// Contracts and the total count in one answer, or the API's error code.
+pub fn parse_page(xml: &str) -> Result<(Vec<Rent>, usize), String> {
+    let code = tag(xml, "resultCode").or_else(|| tag(xml, "returnReasonCode")).map(|c| c.into_owned()).unwrap_or_default();
+    if !matches!(code.as_str(), "00" | "000") {
+        let auth = tag(xml, "returnAuthMsg").map(|c| c.into_owned()).unwrap_or_default();
+        let safe = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(60).collect::<String>();
+        return Err(format!("전월세 API returned status {} {}", safe(&code), safe(&auth)).trim().to_string());
+    }
+    let total = tag(xml, "totalCount").and_then(|t| t.parse().ok()).unwrap_or(0);
+    Ok((items(xml).into_iter().filter_map(parse_rent).collect(), total))
+}
+
+fn round(v: Option<f64>) -> Option<i32> {
+    v.map(|v| v.round() as i32)
+}
+
+/// Statistics of one district-month.
+#[derive(Debug, PartialEq, Default)]
+pub struct MonthStats {
+    pub contracts: i32,
+    pub jeonse: i32,
+    pub median_jeonse: Option<i32>,
+    pub median_jeonse_pyeong: Option<i32>,
+    pub wolse: i32,
+    pub median_wolse_deposit: Option<i32>,
+    pub median_monthly_rent: Option<i32>,
+    pub renewals: i32,
+    pub rr_used: i32,
+}
+
+pub fn month_stats(rents: &[&Rent]) -> MonthStats {
+    let sorted = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v
+    };
+    let jeonse: Vec<&Rent> = rents.iter().copied().filter(|r| r.is_jeonse()).collect();
+    let wolse: Vec<&Rent> = rents.iter().copied().filter(|r| !r.is_jeonse()).collect();
+    let per_pyeong = sorted(
+        jeonse
+            .iter()
+            .filter_map(|r| r.area.to_string().parse::<f64>().ok().filter(|a| *a > 0.0).map(|a| r.deposit as f64 / (a / 3.3058)))
+            .collect(),
+    );
+    MonthStats {
+        contracts: rents.len() as i32,
+        jeonse: jeonse.len() as i32,
+        median_jeonse: round(median(&sorted(jeonse.iter().map(|r| r.deposit as f64).collect()))),
+        median_jeonse_pyeong: round(median(&per_pyeong)),
+        wolse: wolse.len() as i32,
+        median_wolse_deposit: round(median(&sorted(wolse.iter().map(|r| r.deposit as f64).collect()))),
+        median_monthly_rent: round(median(&sorted(wolse.iter().map(|r| r.monthly_rent as f64).collect()))),
+        renewals: rents.iter().filter(|r| r.renewal).count() as i32,
+        rr_used: rents.iter().filter(|r| r.rr_used).count() as i32,
+    }
+}
+
+async fn fetch_month(http: &reqwest::Client, key: &str, region: &str, month: NaiveDate) -> Result<Vec<Rent>, String> {
+    let mut rents = Vec::new();
+    for page in 1..=30 {
+        let params = [
+            ("serviceKey", key.to_string()),
+            ("LAWD_CD", region.to_string()),
+            ("DEAL_YMD", month.format("%Y%m").to_string()),
+            ("pageNo", page.to_string()),
+            ("numOfRows", ROWS.to_string()),
+        ];
+        let xml = get_text(http, RENT_URL, &params, "전월세 API", TRADE_RETRY).await;
+        tokio::time::sleep(CALL_GAP).await;
+        let (mut rows, total) = parse_page(&xml?)?;
+        let got = rows.len();
+        rents.append(&mut rows);
+        if got == 0 || page * ROWS >= total {
+            break;
+        }
+    }
+    Ok(rents)
+}
+
+/// Replace one district-month with what the API returned now.
+async fn save_month(db: &PgPool, region: &str, month: NaiveDate, rents: &[Rent]) -> anyhow::Result<()> {
+    let next = month_start(month + Duration::days(40), 0);
+    let rents: Vec<&Rent> = rents.iter().filter(|r| r.deal_date >= month && r.deal_date < next).collect();
+    let mut tx = db.begin().await?;
+    sqlx::query("DELETE FROM projects_aptrent WHERE region_code = $1 AND deal_date >= $2 AND deal_date < $3")
+        .bind(region)
+        .bind(month)
+        .bind(next)
+        .execute(&mut *tx)
+        .await?;
+    if !rents.is_empty() {
+        sqlx::query(
+            "INSERT INTO projects_aptrent (region_code, deal_date, apt_name, dong, jibun, area, floor, deposit, monthly_rent, build_year,
+               renewal, rr_used, pre_deposit, pre_monthly_rent, term)
+             SELECT $1, d, n, g, j, a, f, p, m, y, rn, ru, pd, pm, t
+             FROM UNNEST($2::date[], $3::text[], $4::text[], $5::text[], $6::numeric[], $7::int2[], $8::int4[], $9::int4[], $10::int2[],
+                         $11::bool[], $12::bool[], $13::int4[], $14::int4[], $15::text[])
+               AS x(d, n, g, j, a, f, p, m, y, rn, ru, pd, pm, t)",
+        )
+        .bind(region)
+        .bind(rents.iter().map(|r| r.deal_date).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.apt_name.clone()).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.dong.clone()).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.jibun.clone()).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.area).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.floor).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.deposit).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.monthly_rent).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.build_year).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.renewal).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.rr_used).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.pre_deposit).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.pre_monthly_rent).collect::<Vec<_>>())
+        .bind(rents.iter().map(|r| r.term.clone()).collect::<Vec<_>>())
+        .execute(&mut *tx)
+        .await?;
+    }
+    let s = month_stats(&rents);
+    sqlx::query(
+        "INSERT INTO projects_aptrent_month (region_code, deal_month, contracts, jeonse, median_jeonse, median_jeonse_pyeong, wolse,
+           median_wolse_deposit, median_monthly_rent, renewals, rr_used, fetched_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
+         ON CONFLICT (region_code, deal_month) DO UPDATE SET contracts = EXCLUDED.contracts, jeonse = EXCLUDED.jeonse,
+           median_jeonse = EXCLUDED.median_jeonse, median_jeonse_pyeong = EXCLUDED.median_jeonse_pyeong, wolse = EXCLUDED.wolse,
+           median_wolse_deposit = EXCLUDED.median_wolse_deposit, median_monthly_rent = EXCLUDED.median_monthly_rent,
+           renewals = EXCLUDED.renewals, rr_used = EXCLUDED.rr_used, fetched_at = EXCLUDED.fetched_at",
+    )
+    .bind(region)
+    .bind(month)
+    .bind(s.contracts)
+    .bind(s.jeonse)
+    .bind(s.median_jeonse)
+    .bind(s.median_jeonse_pyeong)
+    .bind(s.wolse)
+    .bind(s.median_wolse_deposit)
+    .bind(s.median_monthly_rent)
+    .bind(s.renewals)
+    .bind(s.rr_used)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Per-complex 전세가율 rows: complexes with both sales and 전세 contracts
+/// of the same 전용면적 since `since`. Ratios outside 10-150% (data errors,
+/// mismatched units) are left out. `region` None means every district.
+pub const COMPLEX_RATIO_SQL: &str = "
+    WITH s AS (
+      SELECT region_code, apt_name, dong, area, percentile_cont(0.5) WITHIN GROUP (ORDER BY price) AS price, count(*) AS n
+      FROM projects_apttrade WHERE deal_date >= $1 AND NOT cancelled AND ($2::text IS NULL OR region_code = $2)
+      GROUP BY 1, 2, 3, 4),
+    j AS (
+      SELECT region_code, apt_name, dong, area, percentile_cont(0.5) WITHIN GROUP (ORDER BY deposit) AS deposit, count(*) AS n
+      FROM projects_aptrent WHERE deal_date >= $1 AND monthly_rent = 0 AND ($2::text IS NULL OR region_code = $2)
+      GROUP BY 1, 2, 3, 4)
+    SELECT s.region_code, s.apt_name, s.dong, s.area, s.price, s.n, j.deposit, j.n, j.deposit / s.price * 100 AS ratio
+    FROM s JOIN j USING (region_code, apt_name, dong, area)
+    WHERE s.price > 0 AND j.deposit / s.price BETWEEN 0.1 AND 1.5";
+
+/// Set every district's 전세가율 from the last [`RATIO_MONTHS`] months.
+pub async fn update_jeonse_ratios(db: &PgPool, today: NaiveDate) -> anyhow::Result<()> {
+    let since = month_start(today, RATIO_MONTHS);
+    let sql = format!(
+        "WITH pairs AS ({COMPLEX_RATIO_SQL}),
+              agg AS (SELECT region_code, percentile_cont(0.5) WITHIN GROUP (ORDER BY ratio) AS ratio, count(*) AS n FROM pairs GROUP BY 1)
+         UPDATE projects_region r SET jeonse_ratio = round(agg.ratio::numeric, 1), jeonse_ratio_pairs = agg.n
+         FROM agg WHERE agg.region_code = r.code"
+    );
+    let mut tx = db.begin().await?;
+    sqlx::query("UPDATE projects_region SET jeonse_ratio = NULL, jeonse_ratio_pairs = NULL").execute(&mut *tx).await?;
+    sqlx::query(sqlx::AssertSqlSafe(sql)).bind(since).bind(None::<String>).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// sync_apt_rents.
+pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
+    if api_key.is_empty() {
+        anyhow::bail!("Missing required environment variable: DATA_GO_KR_API_KEY");
+    }
+    let mut lock = db.acquire().await?;
+    let (locked,): (bool,) = sqlx::query_as("SELECT pg_try_advisory_lock($1)").bind(LOCK_ID).fetch_one(&mut *lock).await?;
+    if !locked {
+        println!("Another sync_apt_rents run is in progress; skipping.");
+        return Ok(());
+    }
+    let result = sync_locked(db, http, api_key).await;
+    sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_ID).execute(&mut *lock).await?;
+    result
+}
+
+async fn sync_locked(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
+    let key = service_key(api_key);
+    let today = crate::util::today_kst();
+    let oldest = month_start(today, MONTHS - 1);
+    // The trade job keeps the 시군구 list fresh; both read the same table.
+    let regions: Vec<(String,)> = sqlx::query_as("SELECT code FROM projects_region WHERE active ORDER BY code").fetch_all(db).await?;
+    let regions: Vec<String> = regions.into_iter().map(|r| r.0).collect();
+    let fetched: Vec<(String, NaiveDate)> =
+        sqlx::query_as("SELECT region_code, deal_month FROM projects_aptrent_month WHERE deal_month >= $1")
+            .bind(oldest)
+            .fetch_all(db)
+            .await?;
+    let (mut saved_months, mut saved_rents, mut failures_in_row) = (0, 0, 0);
+    let mut failures = Vec::new();
+    for (region, month) in plan_months(&regions, &fetched, today, CALL_BUDGET, REFRESH_MONTHS, MONTHS) {
+        match fetch_month(http, &key, &region, month).await {
+            Ok(rents) => {
+                failures_in_row = 0;
+                save_month(db, &region, month, &rents).await?;
+                saved_months += 1;
+                saved_rents += rents.len();
+            }
+            Err(e) => {
+                failures_in_row += 1;
+                let rate_limited = e.contains("HTTP 429");
+                failures.push(format!("{region} {}: {e}", month.format("%Y-%m")));
+                if rate_limited || failures_in_row >= MAX_FAILURES_IN_ROW {
+                    break;
+                }
+            }
+        }
+    }
+    sqlx::query("DELETE FROM projects_aptrent WHERE deal_date < $1").bind(oldest).execute(db).await?;
+    sqlx::query("DELETE FROM projects_aptrent_month WHERE deal_month < $1").bind(oldest).execute(db).await?;
+    if saved_months > 0 {
+        update_jeonse_ratios(db, today).await?;
+    }
+    println!("Saved {saved_rents} apartment rent contract(s) in {saved_months} district-month(s).");
+    if !failures.is_empty() {
+        let shown: Vec<&String> = failures.iter().take(5).collect();
+        anyhow::bail!("Apartment rent sync failed for {} district-month(s): {:?}", failures.len(), shown);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Field names and formats as the API answers (2015 contracts have the
+    // newer fields empty or a single space).
+    const SAMPLE: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><response><header><resultCode>000</resultCode><resultMsg>OK</resultMsg></header><body><items>
+<item><aptNm>송림아마레스아파트</aptNm><buildYear>2003</buildYear><contractTerm/><contractType> </contractType><dealDay>15</dealDay><dealMonth>12</dealMonth><dealYear>2015</dealYear><deposit>33,000</deposit><excluUseAr>75.62</excluUseAr><floor>5</floor><jibun>2-12</jibun><monthlyRent>0</monthlyRent><preDeposit/><preMonthlyRent/><sggCd>11110</sggCd><umdNm>명륜1가</umdNm><useRRRight> </useRRRight></item>
+<item><aptNm>은마</aptNm><buildYear>1979</buildYear><contractTerm>26.12~28.12</contractTerm><contractType>갱신</contractType><dealDay>2</dealDay><dealMonth>12</dealMonth><dealYear>2026</dealYear><deposit>50,000</deposit><excluUseAr>84.43</excluUseAr><floor>9</floor><jibun>316</jibun><monthlyRent>120</monthlyRent><preDeposit>45,000</preDeposit><preMonthlyRent>110</preMonthlyRent><sggCd>11680</sggCd><umdNm>대치동</umdNm><useRRRight>사용</useRRRight></item>
+<item><aptNm>빈값</aptNm><dealDay>2</dealDay><dealMonth>12</dealMonth><dealYear>2026</dealYear><deposit>0</deposit><monthlyRent>0</monthlyRent><excluUseAr>59</excluUseAr></item>
+</items><numOfRows>1000</numOfRows><pageNo>1</pageNo><totalCount>3</totalCount></body></response>"#;
+
+    #[test]
+    fn parses_rents() {
+        let (rents, total) = parse_page(SAMPLE).unwrap();
+        assert_eq!((rents.len(), total), (2, 3));
+        let a = &rents[0];
+        assert_eq!((a.deposit, a.monthly_rent, a.renewal, a.rr_used, a.pre_deposit), (33000, 0, false, false, None));
+        assert!(a.is_jeonse() && a.term.is_empty());
+        let b = &rents[1];
+        assert_eq!((b.deposit, b.monthly_rent, b.pre_deposit, b.pre_monthly_rent), (50000, 120, Some(45000), Some(110)));
+        assert!(b.renewal && b.rr_used && !b.is_jeonse());
+        assert_eq!(b.term, "26.12~28.12");
+        assert_eq!(b.deal_date, NaiveDate::from_ymd_opt(2026, 12, 2).unwrap());
+        let err = parse_page("<response><header><resultCode>03</resultCode></header></response>").unwrap_err();
+        assert_eq!(err, "전월세 API returned status 03");
+    }
+
+    #[test]
+    fn month_statistics() {
+        let (rents, _) = parse_page(SAMPLE).unwrap();
+        let refs: Vec<&Rent> = rents.iter().collect();
+        let s = month_stats(&refs);
+        assert_eq!((s.contracts, s.jeonse, s.wolse, s.renewals, s.rr_used), (2, 1, 1, 1, 1));
+        assert_eq!((s.median_jeonse, s.median_wolse_deposit, s.median_monthly_rent), (Some(33000), Some(50000), Some(120)));
+        // 33,000 / (75.62 / 3.3058)
+        assert_eq!(s.median_jeonse_pyeong, Some(1443));
+        assert_eq!(month_stats(&[]), MonthStats::default());
+    }
+}

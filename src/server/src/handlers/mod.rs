@@ -11,6 +11,7 @@ pub mod jinx;
 pub mod jobs;
 pub mod markets;
 pub mod monitor;
+pub mod priceindex;
 pub mod products;
 pub mod projects;
 pub mod rates;
@@ -19,6 +20,7 @@ pub mod saju;
 pub mod salary;
 pub mod sitemap;
 pub mod system;
+pub mod useconomy;
 
 use serde::Serialize;
 
@@ -84,6 +86,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "jinx_day" => jinx::day(app, req).await,
         "interest_rates" => rates::page(app, req).await,
         "us_interest_rates" => rates::us_page(app, req).await,
+        "us_economy" => useconomy::page(app, req).await,
         "ipo" => ipo::index(app, req).await,
         "ipo_detail" => ipo::detail(app, req).await,
         "apt_subscription" => realestate::subscriptions(app, req).await,

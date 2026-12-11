@@ -41,6 +41,8 @@
 .mm-w4 { grid-column: span 4; }
 .mm-w6 { grid-column: span 6; }
 .mm-w8 { grid-column: span 8; }
+.mm-w12 { grid-column: span 12; }
+.mm-w12 .mm-links { columns: 4; }
 .mm-panel { border: 1px solid var(--line); border-top: 2px solid var(--text); background: var(--paper); min-width: 0; }
 .mm-panel > h2 {
   margin: 0;
@@ -124,6 +126,7 @@
   .mm-tile:nth-child(2n) { border-right: 0; }
   .mm-tile:nth-child(-n+6) { border-bottom: 1px solid var(--line); }
   .mm-w4, .mm-w6, .mm-w8 { grid-column: span 12; }
+  .mm-w12 .mm-links { columns: 2; }
   .mm-hide-sm { display: none; }
   .mm-tile-value { font-size: 16px; }
 }

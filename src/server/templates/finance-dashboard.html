@@ -48,11 +48,11 @@
 
 {% block title %}금융 정보 허브 - 오늘 환율·코스피·한미 금리·수익률 곡선·서울 아파트 한눈에{% endblock title %}
 {% block meta %}
-<meta name="description" content="원/달러 환율, 코스피·코스닥, 한국 국고채·미국 국채 금리와 한미 금리차, 수익률 곡선, WTI 유가, 예금·대출 금리, 서울 아파트 실거래가·청약, 공모주 일정과 최신 공시를 금융 전문가 화면처럼 한 페이지에 모았습니다. 한국은행 ECOS, FRED, 금융감독원, 국토교통부 자료이며 투자 권유가 아닙니다.">
+<meta name="description" content="원/달러 환율, 코스피·코스닥, 한국 국고채·미국 국채 금리와 한미 금리차, 미국 CPI·고용, WTI 유가, 예금·대출 금리, 서울 아파트 실거래가·전세·주간 시세, 공모주 일정과 최신 공시를 금융 전문가 화면처럼 한 페이지에 모았습니다. 한국은행 ECOS, FRED, 금융감독원, 국토교통부 자료이며 투자 권유가 아닙니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "환율, 증시, 한미 금리, 수익률 곡선, 유가, 은행 금리, 서울 아파트, 공모주 일정과 공시를 한 화면에 모은 금융 정보 허브", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_class %} page-wide mm-page{% endblock page_class %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-monitor.css') }}?v=20261210b">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-monitor.css') }}?v=20261211">{% endblock page_head %}
 {% block sidebar %}{% endblock sidebar %}
 
 {% block content %}
@@ -168,6 +168,9 @@
       <div><dt>{{ seoul.month }} 매매</dt><dd><strong>{{ seoul.count }}건</strong>{% if seoul.yoy %} <span class="fx-{{ seoul.yoy.dir }}">전년 동월 {{ seoul.yoy.text }}</span>{% endif %}</dd></div>
       <div><dt>중위 거래가</dt><dd><strong>{{ seoul.median or "-" }}</strong></dd></div>
       <div><dt>평당 중위가</dt><dd><strong>{{ seoul.per_pyeong or "-" }}</strong></dd></div>
+      {% if seoul.median_jeonse %}<div><dt>{{ seoul.month }} 전세</dt><dd><strong>{{ seoul.jeonse }}건</strong></dd></div>
+      <div><dt>전세 중위가</dt><dd><strong>{{ seoul.median_jeonse }}</strong></dd></div>
+      <div><dt>전세가율(구 중앙값)</dt><dd><strong>{{ (seoul.jeonse_ratio ~ "%") if seoul.jeonse_ratio else "-" }}</strong></dd></div>{% endif %}
     </dl>
     {% if seoul.districts %}
     <table class="mm-table mm-sub">
@@ -178,6 +181,13 @@
     {% endif %}
     {% else %}
     <p class="mm-note muted">서울 실거래가 데이터를 준비하고 있습니다.</p>
+    {% endif %}
+    {% if weekly_rows %}
+    <table class="mm-table mm-sub">
+      <caption class="sr-only">주간 아파트 가격 변동률</caption>
+      <thead><tr><th scope="col">주간 {{ weekly_week }}</th><th scope="col" class="num">매매</th><th scope="col" class="num">올해</th><th scope="col" class="num">전세</th></tr></thead>
+      <tbody>{% for r in weekly_rows %}<tr><th scope="row">{{ r.name }}</th>{{ chg(r.sale) }}{{ chg(r.sale_ytd) }}{{ chg(r.jeonse) }}</tr>{% endfor %}</tbody>
+    </table>
     {% endif %}
     <h3 class="mm-h3">서울 청약 <a class="more" href="{{ url('apt_subscription_detail', 'seoul') }}">전체 ›</a></h3>
     {% if seoul_subs %}
@@ -219,6 +229,23 @@
     <p class="mm-note">공모주: OpenDART 증권신고서{% if calendar_synced_at %}(수집 {{ calendar_synced_at[5:] }}){% endif %}. 배당: 등록된 <a href="{{ url('etf') }}">ETF 배당 데이터</a>.</p>
   </section>
 
+  <section class="mm-panel mm-w4" id="us-macro" aria-labelledby="mm-usmacro">
+    <h2 id="mm-usmacro">미국 경제지표 <span class="mm-src">BLS · BEA · 연준</span> <a class="more" href="{{ url('us_economy') }}">상세 ›</a></h2>
+    {% if us_macro %}
+    <table class="mm-table">
+      <caption class="sr-only">미국 물가·고용 지표</caption>
+      <thead><tr><th scope="col">지표</th><th scope="col" class="num">최근</th><th scope="col" class="num">기준월</th></tr></thead>
+      <tbody>
+        {% for f in us_macro.figures %}<tr><th scope="row"><a href="{{ url('us_economy') }}">{{ f.name }}</a></th>{% if f.value %}<td class="num mm-val fx-{{ f.dir }}">{{ f.value }}</td><td class="num muted">{{ f.month[2:] }}</td>{% else %}<td class="num muted" colspan="2">수집된 데이터 없음</td>{% endif %}</tr>{% endfor %}
+        {% for d in us_macro.dollar %}{% if d.value %}<tr><th scope="row"><a href="{{ url('us_economy') }}">{{ d.name }}</a></th><td class="num mm-val">{{ d.value }}</td>{% if d.d1 %}<td class="num fx-{{ d.d1.dir }}">{{ d.d1.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}</tr>{% endif %}{% endfor %}
+      </tbody>
+    </table>
+    {% if us_macro.next %}<p class="mm-note">다음 발표: <strong>{{ us_macro.next.name }}</strong> {{ us_macro.next.next }} (한국 시간)</p>{% endif %}
+    {% else %}
+    <p class="mm-note muted">미국 경제지표 데이터를 준비하고 있습니다.</p>
+    {% endif %}
+  </section>
+
   <section class="mm-panel mm-w8" id="disclosures" aria-labelledby="fh-dart">
     <h2 id="fh-dart">최신 공시 <span class="mm-src">OpenDART 최근 7일{% if disclosure_retrieved_at %} · 수집 {{ disclosure_retrieved_at[5:] }}{% endif %}</span></h2>
     {% if disclosures %}
@@ -244,12 +271,13 @@
     <p class="mm-note">공시 원문은 금융감독원 전자공시시스템(DART)으로 연결됩니다.</p>
   </section>
 
-  <section class="mm-panel mm-w4" id="tools" aria-labelledby="fh-tools">
+  <section class="mm-panel mm-w12" id="tools" aria-labelledby="fh-tools">
     <h2 id="fh-tools">금리 비교 · 금융 계산기</h2>
     <ul class="mm-links">
       <li><a href="{{ url('exchange_rate') }}">환율 계산기</a></li>
       <li><a href="{{ url('interest_rates') }}">오늘 금리</a></li>
       <li><a href="{{ url('us_interest_rates') }}">미국 금리</a></li>
+      <li><a href="{{ url('us_economy') }}">미국 경제지표(CPI·고용)</a></li>
       <li><a href="{{ url('stock_index') }}">코스피·코스닥 지수</a></li>
       <li><a href="{{ url('oil_price') }}">국제유가</a></li>
       <li><a href="{{ url('ipo') }}">공모주 청약 일정</a></li>
@@ -286,9 +314,11 @@
     <li><strong>환율·코스피·코스닥·한국 금리</strong>: 한국은행 ECOS, 매일 10시·16시·03시 수집(환율은 매매기준율).</li>
     <li><strong>미국 금리·국제유가</strong>: 미국 FRED(연준, EIA) 일별 관측값, 한국 시간으로 하루 늦게 반영됩니다.</li>
     <li><strong>예금·적금·대출 금리</strong>: 평균 금리는 한국은행 ECOS 월별 신규취급액 기준, 상품 금리는 금융감독원 금융상품 한눈에(매일 03시).</li>
-    <li><strong>서울 아파트</strong>: 국토교통부 아파트 매매 실거래가(매일 02시), 한국부동산원 청약홈 분양정보.</li>
+    <li><strong>미국 경제지표</strong>: 미국 노동통계국(CPI·고용), 경제분석국(PCE), 연준(달러지수) 자료를 FRED로 매일 수집합니다.</li>
+    <li><strong>서울 아파트</strong>: 국토교통부 아파트 매매·전월세 실거래가(매일 00시·02시), 한국부동산원 주간 아파트 가격지수(목요일 발표, 매일 15시 수집)와 청약홈 분양정보.</li>
     <li><strong>공모주 일정·공시</strong>: OpenDART 증권신고서(매일 03시), 공시는 최근 7일 접수분을 7시~20시 매시 정각에 수집.</li>
   </ul>
+  <p class="mm-note">This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
 </section>
 
 {{ faq([
