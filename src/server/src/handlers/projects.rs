@@ -61,7 +61,19 @@ pub async fn project_detail(app: &Shared, req: Req) -> HandlerResult {
         "exchange-rate" => moved("exchange_rate"),
         "etf" => finance::etf_list(app, req).await,
         "system-monitoring" => system_monitoring_moved(),
-        _ => Err(AppError::NotFound),
+        // `/projects/<slug>` without the slash would otherwise 404 for every
+        // tool page (`<project>` matches first, so APPEND_SLASH never runs).
+        _ => match crate::routes::resolve(&format!("{}/", req.path)) {
+            Some(r) if r.name != "project_detail" => {
+                let mut location = format!("{}/", req.raw_path);
+                if let Some(q) = &req.raw_query {
+                    location.push('?');
+                    location.push_str(q);
+                }
+                Ok(redirect(&location, true))
+            }
+            _ => Err(AppError::NotFound),
+        },
     }
 }
 

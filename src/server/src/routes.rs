@@ -302,6 +302,7 @@ mod tests {
         assert_eq!(resolve("/projects/etf/SCHD/").unwrap().name, "etf_detail");
         assert!(resolve("/about/").is_none());
         assert!(resolve("/projects/finance").unwrap().name == "project_detail");
+        assert!(resolve("/projects/nope/").is_none(), "unknown slugs stay 404, not redirected");
     }
 
     #[test]
