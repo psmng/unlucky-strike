@@ -235,8 +235,26 @@ async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Val
     .bind(month)
     .fetch_all(db)
     .await?;
+    let rent: Option<(i64, Option<f64>)> = sqlx::query_as(
+        "SELECT count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY deposit)::float8
+         FROM projects_aptrent WHERE region_code LIKE '11%' AND deal_date >= $1 AND deal_date < $2 AND monthly_rent = 0
+         HAVING count(*) > 0",
+    )
+    .bind(month)
+    .bind(next)
+    .fetch_optional(db)
+    .await?;
+    let ratio: Option<(f64,)> = sqlx::query_as(
+        "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY jeonse_ratio)::float8 FROM projects_region
+         WHERE code LIKE '11%' AND active AND jeonse_ratio IS NOT NULL HAVING count(*) > 0",
+    )
+    .fetch_optional(db)
+    .await?;
     let Some((count, median, per_pyeong)) = stats else { return Ok(Value::Null) };
     Ok(json!({
+        "jeonse": rent.as_ref().map(|r| fmt_num(r.0 as f64, 0)),
+        "median_jeonse": rent.and_then(|r| r.1).map(|m| eok(m.round() as i64)),
+        "jeonse_ratio": ratio.map(|r| fmt_num(r.0, 1)),
         "month": format!("{}", month.format("%Y-%m")),
         "count": fmt_num(count as f64, 0),
         "yoy": year_ago.filter(|y| y.0 > 0).map(|y| pct_change(Some(y.0 as f64), count as f64)),
@@ -406,6 +424,11 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             .fetch_optional(db)
             .await?;
     let seoul_subs = open_in_area(db, "서울", 6).await?;
+    let weekly = crate::handlers::priceindex::overview(db, 0).await?;
+    let weekly_rows: Vec<Value> = weekly["summary"]
+        .as_array()
+        .map(|rows| rows.iter().filter(|r| matches!(r["name"].as_str(), Some("전국" | "수도권" | "서울"))).cloned().collect())
+        .unwrap_or_default();
     let has_data = fetched.is_some();
     let Value::Object(map) = json!({
             "headline": headline,
@@ -421,6 +444,9 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             "products": best_products(db).await?,
             "seoul": seoul_trades(db, today).await?,
             "seoul_subs": seoul_subs,
+            "weekly_week": weekly["week"].clone(),
+            "weekly_rows": weekly_rows,
+            "us_macro": crate::handlers::useconomy::compact(db, today).await?,
             "fetched_at": fetched.map(|(t,)| kst_text(&t)),
             "has_data": has_data,
     }) else {

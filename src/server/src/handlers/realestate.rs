@@ -1,7 +1,9 @@
 //! Real estate pages, from tables filled by `jobs::applyhome` and
 //! `jobs::apt_trade`:
 //! - /projects/apt-subscription/ 아파트 청약 일정 and one page per notice
-//! - /projects/apt-trade/ 아파트 실거래가 by 시군구 and one page per 시군구
+//! - /projects/apt-trade/ 아파트 실거래가 by 시군구 and one page per 시군구,
+//!   매매 and 전월세 (`jobs::apt_rent`) together with the 전세가율 and the
+//!   weekly 한국부동산원 price index (`handlers::priceindex`)
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use rust_decimal::Decimal;
@@ -455,19 +457,21 @@ pub async fn trades_hub(app: &Shared, req: Req) -> HandlerResult {
     let today = today_kst();
     let (this_month, last_month) = (month_start(today, 0), month_start(today, 1));
     #[allow(clippy::type_complexity)]
-    let rows: Vec<(String, String, String, Option<i32>, Option<i32>, Option<i32>, Option<i32>)> = sqlx::query_as(
-        "SELECT r.code, r.sido, r.name, l.trades, l.median_price, l.median_pyeong_price, c.trades
+    let rows: Vec<(String, String, String, Option<i32>, Option<i32>, Option<i32>, Option<i32>, Option<i32>, Option<i32>, Option<Decimal>)> =
+        sqlx::query_as(
+            "SELECT r.code, r.sido, r.name, l.trades, l.median_price, l.median_pyeong_price, c.trades, j.jeonse, j.median_jeonse, r.jeonse_ratio
          FROM projects_region r
          LEFT JOIN projects_apttrade_month l ON l.region_code = r.code AND l.deal_month = $1
          LEFT JOIN projects_apttrade_month c ON c.region_code = r.code AND c.deal_month = $2
+         LEFT JOIN projects_aptrent_month j ON j.region_code = r.code AND j.deal_month = $1
          WHERE r.active ORDER BY r.code",
-    )
+        )
     .bind(last_month)
     .bind(this_month)
     .fetch_all(&app.db)
     .await?;
     let mut groups: Vec<(String, Vec<Value>)> = Vec::new();
-    for (code, sido, name, trades, median, per_pyeong, current) in &rows {
+    for (code, sido, name, trades, median, per_pyeong, current, jeonse, median_jeonse, ratio) in &rows {
         let row = json!({
             "url": crate::routes::reverse("apt_trade_region", std::slice::from_ref(code)).unwrap_or_default(),
             "name": name,
@@ -475,6 +479,9 @@ pub async fn trades_hub(app: &Shared, req: Req) -> HandlerResult {
             "median": median.map(|v| eok(v as i64)),
             "per_pyeong": per_pyeong.map(|v| fmt_num(v as f64, 0)),
             "current": current.map(|v| fmt_num(v as f64, 0)),
+            "jeonse": jeonse.filter(|n| *n > 0).map(|v| fmt_num(v as f64, 0)),
+            "median_jeonse": median_jeonse.map(|v| eok(v as i64)),
+            "ratio": ratio.as_ref().map(|r| fmt_num(num(r), 1)),
         });
         match groups.iter_mut().find(|(g, _)| g == sido) {
             Some((_, list)) => list.push(row),
@@ -487,6 +494,19 @@ pub async fn trades_hub(app: &Shared, req: Req) -> HandlerResult {
     .bind(month_start(today, 12))
     .fetch_all(&app.db)
     .await?;
+    let rent_monthly: Vec<(NaiveDate, i64, i64)> = sqlx::query_as(
+        "SELECT deal_month, sum(jeonse)::int8, sum(wolse)::int8 FROM projects_aptrent_month WHERE deal_month >= $1 GROUP BY 1",
+    )
+    .bind(month_start(today, 12))
+    .fetch_all(&app.db)
+    .await?;
+    let national_ratio: Option<(f64, i64)> = sqlx::query_as(
+        "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY jeonse_ratio)::float8, count(*) FROM projects_region
+         WHERE active AND jeonse_ratio IS NOT NULL HAVING count(*) > 0",
+    )
+    .fetch_optional(&app.db)
+    .await?;
+    let weekly = crate::handlers::priceindex::overview(&app.db, 5).await?;
     let region_count = rows.len() as i64;
     let top: Vec<(String, String, String, NaiveDate, String, String, Decimal, Option<i16>, i32)> = sqlx::query_as(
         "SELECT t.region_code, r.sido, r.name, t.deal_date, t.apt_name, t.dong, t.area, t.floor, t.price
@@ -508,9 +528,16 @@ pub async fn trades_hub(app: &Shared, req: Req) -> HandlerResult {
             "groups": groups.into_iter().map(|(g, rows)| json!({"name": g, "short": short_sido(&g), "rows": rows})).collect::<Vec<_>>(),
             "last_month": month_label(last_month),
             "this_month": month_label(this_month),
-            "monthly": monthly.iter().map(|(m, n, regions)| json!({
-                "month": month_label(*m), "trades": fmt_num(*n as f64, 0), "partial": *regions < region_count || *m == this_month,
-            })).collect::<Vec<_>>(),
+            "monthly": monthly.iter().map(|(m, n, regions)| {
+                let rent = rent_monthly.iter().find(|r| r.0 == *m);
+                json!({
+                    "month": month_label(*m), "trades": fmt_num(*n as f64, 0), "partial": *regions < region_count || *m == this_month,
+                    "jeonse": rent.map(|r| fmt_num(r.1 as f64, 0)), "wolse": rent.map(|r| fmt_num(r.2 as f64, 0)),
+                })
+            }).collect::<Vec<_>>(),
+            "has_rent": !rent_monthly.is_empty(),
+            "national_ratio": national_ratio.map(|(r, n)| json!({"ratio": fmt_num(r, 1), "districts": n})),
+            "weekly": weekly,
             "top": top.iter().map(|(code, sido, name, date, apt, dong, area, floor, price)| json!({
                 "url": crate::routes::reverse("apt_trade_region", std::slice::from_ref(code)).unwrap_or_default(),
                 "region": format!("{} {}", short_sido(sido), name), "date": date.to_string(), "apt": apt, "dong": dong,
@@ -530,11 +557,12 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
         return Err(AppError::NotFound);
     }
     let today = today_kst();
-    let (sido, name, active): (String, String, bool) = sqlx::query_as("SELECT sido, name, active FROM projects_region WHERE code = $1")
-        .bind(&code)
-        .fetch_optional(&app.db)
-        .await?
-        .ok_or(AppError::NotFound)?;
+    let (sido, name, active, ratio, ratio_pairs): (String, String, bool, Option<Decimal>, Option<i32>) =
+        sqlx::query_as("SELECT sido, name, active, jeonse_ratio, jeonse_ratio_pairs FROM projects_region WHERE code = $1")
+            .bind(&code)
+            .fetch_optional(&app.db)
+            .await?
+            .ok_or(AppError::NotFound)?;
     let months: Vec<(NaiveDate, i32, Option<i32>, Option<i32>, DateTime<Utc>)> = sqlx::query_as(
         "SELECT deal_month, trades, median_price, median_pyeong_price, fetched_at FROM projects_apttrade_month
          WHERE region_code = $1 ORDER BY deal_month DESC",
@@ -567,9 +595,36 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
     .bind(since)
     .fetch_all(&app.db)
     .await?;
-    let has_data = months.iter().any(|m| m.1 > 0);
+    let rent_months: Vec<RentMonth> = sqlx::query_as(
+        "SELECT deal_month, contracts, jeonse, median_jeonse, median_jeonse_pyeong, wolse, median_wolse_deposit, median_monthly_rent,
+                renewals, rr_used, fetched_at
+         FROM projects_aptrent_month WHERE region_code = $1 ORDER BY deal_month DESC",
+    )
+    .bind(&code)
+    .fetch_all(&app.db)
+    .await?;
+    let recent_rents: Vec<RentRow> = sqlx::query_as(
+        "SELECT deal_date, apt_name, dong, area, floor, deposit, monthly_rent, renewal, rr_used, pre_deposit, pre_monthly_rent
+         FROM projects_aptrent WHERE region_code = $1 ORDER BY deal_date DESC, id DESC LIMIT 50",
+    )
+    .bind(&code)
+    .fetch_all(&app.db)
+    .await?;
+    let ratio_sql = format!("{} ORDER BY s.n + j.n DESC, ratio DESC LIMIT 20", crate::jobs::apt_rent::COMPLEX_RATIO_SQL);
+    #[allow(clippy::type_complexity)]
+    let complex_ratios: Vec<(String, String, String, Decimal, f64, i64, f64, i64, f64)> = sqlx::query_as(sqlx::AssertSqlSafe(ratio_sql))
+        .bind(month_start(today, crate::jobs::apt_rent::RATIO_MONTHS))
+        .bind(Some(code.clone()))
+        .fetch_all(&app.db)
+        .await?;
+    let has_data = months.iter().any(|m| m.1 > 0) || rent_months.iter().any(|m| m.contracts > 0);
     let latest_full = months.iter().find(|m| m.0 < month_start(today, 0) && m.1 > 0);
+    // 전월세 for the same month as the 매매 summary, else the latest full month.
+    let rent_latest = latest_full
+        .and_then(|t| rent_months.iter().find(|r| r.deal_month == t.0 && r.contracts > 0))
+        .or_else(|| rent_months.iter().find(|r| r.deal_month < month_start(today, 0) && r.contracts > 0));
     let short = short_sido(&sido);
+    let weekly = crate::handlers::priceindex::for_region(&app.db, &code, &short).await?;
     let open_subs: Vec<(String, String, Option<NaiveDate>, String)> = sqlx::query_as(
         "SELECT pblanc_no, house_name, coalesce(special_start, receipt_start), address FROM projects_aptsubscription
          WHERE coalesce(receipt_end, receipt_start, special_end) >= $1 AND address LIKE $2 || '%'
@@ -607,11 +662,27 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
                 "month": month_label(m.0), "trades": fmt_num(m.1 as f64, 0),
                 "median": m.2.map(|v| won_text(v as i64)), "per_pyeong": m.3.map(|v| fmt_num(v as f64, 0)),
             })),
-            "months": months.iter().take(24).map(|(m, n, median, per_pyeong, _)| json!({
-                "month": month_label(*m), "trades": fmt_num(*n as f64, 0),
-                "median": median.map(|v| eok(v as i64)), "per_pyeong": per_pyeong.map(|v| fmt_num(v as f64, 0)),
-                "partial": *m == month_start(today, 0),
+            "months": months.iter().take(24).map(|(m, n, median, per_pyeong, _)| {
+                let rent = rent_months.iter().find(|r| r.deal_month == *m);
+                json!({
+                    "month": month_label(*m), "trades": fmt_num(*n as f64, 0),
+                    "median": median.map(|v| eok(v as i64)), "per_pyeong": per_pyeong.map(|v| fmt_num(v as f64, 0)),
+                    "partial": *m == month_start(today, 0),
+                    "jeonse": rent.map(|r| fmt_num(r.jeonse as f64, 0)),
+                    "median_jeonse": rent.and_then(|r| r.median_jeonse).map(|v| eok(v as i64)),
+                    "wolse": rent.map(|r| fmt_num(r.wolse as f64, 0)),
+                })
+            }).collect::<Vec<_>>(),
+            "rent_latest": rent_latest.map(rent_summary),
+            "recent_rents": recent_rents.iter().map(rent_view).collect::<Vec<_>>(),
+            "has_rent": !rent_months.is_empty(),
+            "jeonse_ratio": ratio.as_ref().map(|r| json!({"ratio": fmt_num(num(r), 1), "pairs": ratio_pairs, "months": crate::jobs::apt_rent::RATIO_MONTHS})),
+            "complex_ratios": complex_ratios.iter().map(|(_, apt, dong, area, price, n, deposit, jn, ratio)| json!({
+                "apt": apt, "dong": dong, "area": fmt_num(num(area), 2), "pyeong": pyeong(num(area)),
+                "price": eok(price.round() as i64), "trades": n, "jeonse": eok(deposit.round() as i64), "rents": jn,
+                "ratio": fmt_num(*ratio, 1), "high": *ratio >= 80.0,
             })).collect::<Vec<_>>(),
+            "weekly": weekly,
             "recent": recent.iter().map(trade_view).collect::<Vec<_>>(),
             "top_price": top_price.iter().map(trade_view).collect::<Vec<_>>(),
             "complexes": complexes.iter().map(|(apt, dong, n, median, max, last)| json!({
@@ -619,11 +690,67 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
             })).collect::<Vec<_>>(),
             "subscriptions": subs,
             "neighbors": neighbors,
-            "synced_at": months.iter().map(|m| m.4).max().as_ref().map(kst),
+            "synced_at": months.iter().map(|m| m.4).chain(rent_months.iter().map(|m| m.fetched_at)).max().as_ref().map(kst),
             "has_key": !app.config.data_go_kr_api_key.is_empty(),
         }),
     )
     .await
+}
+
+#[derive(sqlx::FromRow)]
+struct RentMonth {
+    deal_month: NaiveDate,
+    contracts: i32,
+    jeonse: i32,
+    median_jeonse: Option<i32>,
+    median_jeonse_pyeong: Option<i32>,
+    wolse: i32,
+    median_wolse_deposit: Option<i32>,
+    median_monthly_rent: Option<i32>,
+    renewals: i32,
+    rr_used: i32,
+    fetched_at: DateTime<Utc>,
+}
+
+/// Share as a whole percent text, or None for an empty base.
+fn share(part: i32, whole: i32) -> Option<String> {
+    (whole > 0).then(|| format!("{}%", fmt_num(part as f64 / whole as f64 * 100.0, 0)))
+}
+
+fn rent_summary(m: &RentMonth) -> Value {
+    json!({
+        "month": month_label(m.deal_month),
+        "contracts": fmt_num(m.contracts as f64, 0),
+        "jeonse": fmt_num(m.jeonse as f64, 0),
+        "median_jeonse": m.median_jeonse.map(|v| won_text(v as i64)),
+        "median_jeonse_short": m.median_jeonse.map(|v| eok(v as i64)),
+        "jeonse_pyeong": m.median_jeonse_pyeong.map(|v| fmt_num(v as f64, 0)),
+        "wolse": fmt_num(m.wolse as f64, 0),
+        "wolse_share": share(m.wolse, m.contracts),
+        "wolse_deposit": m.median_wolse_deposit.map(|v| eok(v as i64)),
+        "monthly_rent": m.median_monthly_rent.map(|v| fmt_num(v as f64, 0)),
+        "renewal_share": share(m.renewals, m.contracts),
+        "rr_share": share(m.rr_used, m.renewals),
+    })
+}
+
+type RentRow = (NaiveDate, String, String, Decimal, Option<i16>, i32, i32, bool, bool, Option<i32>, Option<i32>);
+
+/// "3억 5,000" for 전세, "1억/120" (보증금/월세) for 월세.
+pub fn rent_text(deposit: i32, monthly: i32) -> String {
+    if monthly == 0 { eok(deposit as i64) } else { format!("{}/{}", eok(deposit as i64), fmt_num(monthly as f64, 0)) }
+}
+
+fn rent_view(r: &RentRow) -> Value {
+    let (date, apt, dong, area, floor, deposit, monthly, renewal, rr_used, pre_deposit, pre_monthly) = r;
+    json!({
+        "date": date.to_string(), "apt": apt, "dong": dong,
+        "area": fmt_num(num(area), 2), "pyeong": pyeong(num(area)), "floor": floor,
+        "kind": if *monthly == 0 { "전세" } else { "월세" },
+        "price": rent_text(*deposit, *monthly),
+        "renewal": renewal, "rr_used": rr_used,
+        "previous": pre_deposit.map(|d| rent_text(d, pre_monthly.unwrap_or(0))),
+    })
 }
 
 #[cfg(test)]
@@ -637,6 +764,15 @@ mod tests {
         assert_eq!(AREAS.len(), 17);
         // Area slugs never look like 청약 notice numbers.
         assert!(AREAS.iter().all(|(s, _)| !s.chars().any(|c| c.is_ascii_digit())));
+    }
+
+    #[test]
+    fn formats_rents() {
+        assert_eq!(rent_text(35000, 0), "3억 5,000");
+        assert_eq!(rent_text(10000, 120), "1억/120");
+        assert_eq!(rent_text(500, 60), "500/60");
+        assert_eq!(share(1, 3).as_deref(), Some("33%"));
+        assert_eq!(share(1, 0), None);
     }
 
     #[test]

@@ -52,7 +52,7 @@ fn diff(from: Option<f64>, to: f64) -> Option<Value> {
     })
 }
 
-fn chart(names: &[&str], series: &[&Series], unit_note: &str) -> Option<Value> {
+pub fn chart(names: &[&str], series: &[&Series], unit_note: &str) -> Option<Value> {
     let (lines, lo, hi, start, end) = time_lines(series, 600.0, 200.0)?;
     Some(json!({
         "lines": lines.into_iter().enumerate().map(|(i, points)| json!({"points": points, "name": names[i], "class": format!("ir-s{}", i % LINES)})).collect::<Vec<_>>(),
@@ -303,6 +303,7 @@ pub async fn us_page(app: &Shared, req: Req) -> HandlerResult {
             "korea_base": value("ir_base"),
             "has_data": latest.is_some(),
             "has_key": !app.config.fred_api_key.is_empty(),
+            "us_macro": crate::handlers::useconomy::compact(&app.db, today).await?,
         }),
     )
     .await

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% macro linechart(ch, title, id) %}
+<section class="box fx-chart" aria-labelledby="{{ id }}">
+  <h2 id="{{ id }}">{{ title }} <span class="more">{{ ch.note }}</span></h2>
+  <figure class="fx-figure">
+    <div class="fx-plot">
+      <span class="fx-axis fx-axis-hi">{{ ch.high }}</span>
+      <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="{{ title }}: {{ ch.start }} ~ {{ ch.end }}, {% for l in ch.lines %}{{ l.name }}{% if not loop.last %}, {% endif %}{% endfor %}">
+        <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
+        {% for l in ch.lines %}<polyline class="{{ l.class }}" points="{{ l.points }}"/>{% endfor %}
+      </svg>
+      <span class="fx-axis fx-axis-lo">{{ ch.low }}</span>
+    </div>
+    <figcaption><span>{{ ch.start }}</span> <span>{{ ch.end }}</span></figcaption>
+    <p class="box-note ir-legend">{% for l in ch.lines %}<span class="{{ l.class }}">━ {{ l.name }}</span> {% endfor %}</p>
+  </figure>
+</section>
+{% endmacro %}
+{% macro chg(c) %}{% if c %}<td class="num fx-{{ c.dir }}">{{ c.text }}</td>{% else %}<td class="num">-</td>{% endif %}{% endmacro %}
+
+{% block title %}미국 경제지표 - 미국 CPI{% if cpi_now %} {{ cpi_now }}{% endif %}, 근원 CPI·PCE 물가, 실업률, 비농업 고용, 달러지수{% endblock title %}
+{% block meta %}
+<meta name="description" content="미국 소비자물가(CPI){% if cpi_now %} {{ cpi_month }} {{ cpi_now }}{% endif %}, 근원 CPI, PCE 물가, 실업률, 비농업 고용 증감과 연준 달러지수를 미국 노동통계국(BLS)·경제분석국(BEA)·연준 공식 자료로 정리하고, 다음 CPI·고용보고서 발표일을 한국 시간으로 알려 드립니다.">
+{% if not has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("미국 경제지표", "미국 CPI·PCE 물가, 실업률, 비농업 고용, 달러지수와 발표 일정", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261211">
+{% endblock page_head %}
+
+{% block content %}
+<h1>미국 경제지표</h1>
+<p>미국 금리와 환율을 움직이는 물가·고용 지표입니다. 월간 지표는 발표 기준 최신 달, 달러지수는 일별 값입니다.{% if fetched_at %} <small class="muted">수집 {{ fetched_at }}</small>{% endif %}</p>
+
+{% if has_data %}
+<dl class="ar-kv">
+  {% for f in figures %}
+  <div><dt>{{ f.name }}{% if f.month %} <small>{{ f.month }}</small>{% endif %}</dt><dd>{% if f.value %}<strong class="fx-{{ f.dir }}">{{ f.value }}</strong> <small class="muted">{{ f.note }}</small><br><small>{{ f.sub }}</small>{% else %}<span class="muted">수집된 데이터 없음</span>{% endif %}</dd></div>
+  {% endfor %}
+</dl>
+
+<section class="box" aria-labelledby="ue-schedule">
+  <h2 id="ue-schedule">다음 발표 일정 <span class="more">한국 시간, 미국 동부 오전 8시 30분 발표</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">지표</th><th scope="col">다음 발표</th><th scope="col" class="num">남은 날</th><th scope="col" class="num fx-hide-sm">지난 발표</th></tr></thead>
+    <tbody>{% for r in schedule %}<tr><th scope="row">{{ r.name }}</th><td>{% if r.next %}<time datetime="{{ r.next_date }}">{{ r.next }}</time>{% else %}<span class="muted">일정 미정</span>{% endif %}</td><td class="num">{% if r.days is not none %}{% if r.days == 0 %}오늘{% else %}D-{{ r.days }}{% endif %}{% else %}-{% endif %}</td><td class="num fx-hide-sm">{{ r.last or "-" }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="box-note">발표일은 FRED에 등록된 미국 정부 공식 일정입니다. 정부 사정으로 바뀔 수 있습니다.</p>
+</section>
+
+<section class="box" aria-labelledby="ue-table">
+  <h2 id="ue-table">월별 물가·고용 <span class="more">물가는 전년 동월 대비 %, 고용은 전월 대비 천 명</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">월</th><th scope="col" class="num">CPI</th><th scope="col" class="num">근원 CPI</th><th scope="col" class="num">근원 PCE</th><th scope="col" class="num">실업률</th><th scope="col" class="num">비농업 고용</th></tr></thead>
+    <tbody>{% for r in table %}<tr><th scope="row">{{ r.month }}</th><td class="num">{{ r.cpi or "-" }}</td><td class="num">{{ r.core or "-" }}</td><td class="num">{{ r.pce or "-" }}</td><td class="num">{{ r.unrate or "-" }}</td><td class="num">{{ r.jobs or "-" }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="box-note">CPI 상승률은 BLS 헤드라인과 같은 계절 미조정 지수로, 전월 대비는 계절조정 지수로 계산합니다. PCE는 계절조정 지수, 고용은 계절조정 취업자 수의 전월 차이입니다. 최근 두 달 고용은 다음 발표 때 수정될 수 있습니다.</p>
+</section>
+
+<div class="fh-grid">
+  {% if inflation_chart %}{{ linechart(inflation_chart, "미국 물가 상승률 추이", "ue-inflation") }}{% endif %}
+  {% if dollar_chart %}{{ linechart(dollar_chart, "연준 달러지수 추이", "ue-dollar") }}{% endif %}
+</div>
+
+<section class="box" aria-labelledby="ue-dollar-table">
+  <h2 id="ue-dollar-table">달러지수 <span class="more">연준 H.10, 2006년 1월 = 100</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">지수</th><th scope="col" class="num">현재</th><th scope="col" class="num">전일</th><th scope="col" class="num">1개월</th><th scope="col" class="num">1년</th><th scope="col" class="num fx-hide-sm">기준일</th></tr></thead>
+    <tbody>{% for r in dollar %}<tr><th scope="row">{{ r.name }}</th>{% if r.value %}<td class="num"><strong>{{ r.value }}</strong></td>{{ chg(r.d1) }}{{ chg(r.m1) }}{{ chg(r.y1) }}<td class="num fx-hide-sm">{{ r.date }}</td>{% else %}<td class="num muted" colspan="5">수집된 데이터 없음</td>{% endif %}</tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="box-note">뉴스에서 흔히 말하는 "달러인덱스(DXY)"는 ICE가 6개 통화로 만드는 민간 지수라 여기 값과 수준이 다릅니다. 연준 달러지수는 교역 비중으로 가중한 공식 지수로, 오르면 달러 강세(원/달러 환율 상승 압력)를 뜻합니다. <a href="{{ url('exchange_rate_currency', 'usd') }}">원/달러 환율</a>과 함께 보세요.</p>
+</section>
+<p class="box-note">출처: <a href="https://fred.stlouisfed.org/" target="_blank" rel="noopener noreferrer">FRED</a>(미국 노동통계국 BLS 소비자물가·고용, 경제분석국 BEA 개인소비지출, 연준 이사회 H.10 달러지수). BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 미국 경제지표가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}미국 경제지표를 가져오려면 FRED 인증키(<code>FRED_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>미국 경제지표 보는 법</h2>
+  <ul>
+    <li><strong>CPI(소비자물가지수)</strong>는 매달 중순 노동통계국이 발표합니다. 시장은 전년 동월 대비 상승률과 식품·에너지를 뺀 <strong>근원 CPI</strong>를 함께 봅니다.</li>
+    <li><strong>PCE 물가</strong>는 연준이 2% 목표의 기준으로 쓰는 물가 지표로, 보통 CPI보다 조금 낮게 나옵니다.</li>
+    <li><strong>고용보고서</strong>는 보통 매달 첫째 금요일에 나오며, 실업률과 비농업 고용 증감이 핵심입니다. 고용이 예상보다 강하면 금리 인하 기대가 줄어 달러와 미국 국채 금리가 오르는 경향이 있습니다.</li>
+  </ul>
+  <p>함께 보기: <a href="{{ url('us_interest_rates') }}">미국 금리</a>, <a href="{{ url('exchange_rate') }}">오늘 환율</a>, <a href="{{ url('interest_rates') }}">오늘 금리(한국)</a>, <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "최근 미국 CPI는 얼마인가요?", "a": (cpi_month ~ " 미국 소비자물가는 전년 동월보다 " ~ cpi_now ~ " 올랐습니다" ~ (", 근원 CPI는 " ~ core_now if core_now else "") ~ ".") if cpi_now else "아직 수집된 데이터가 없습니다."},
+  {"q": "다음 미국 CPI 발표는 언제인가요?", "a": ("다음 CPI 발표는 한국 시간 " ~ next_cpi ~ "입니다(미국 동부 오전 8시 30분).") if next_cpi else "다음 발표 일정을 아직 받아 오지 못했습니다. 보통 매달 10~15일 무렵 발표됩니다."},
+  {"q": "미국 실업률은 몇 %인가요?", "a": ("최근 발표된 미국 실업률은 " ~ un_now ~ "입니다.") if un_now else "아직 수집된 데이터가 없습니다."},
+  {"q": "달러인덱스와 연준 달러지수는 어떻게 다른가요?", "a": "흔히 말하는 달러인덱스(DXY)는 유로 비중이 큰 6개 통화로 만든 민간 지수이고, 연준 달러지수는 미국의 교역 비중에 맞춰 26개 통화(광의)나 주요 선진국 통화로 만든 공식 지수입니다. 수준은 다르지만 달러 강약의 방향은 대체로 같습니다. 이 정보는 참고용이며 투자 권유가 아닙니다."}
+]) }}
+{% endblock content %}

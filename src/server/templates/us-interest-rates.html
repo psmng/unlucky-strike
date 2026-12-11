@@ -28,7 +28,7 @@
 {% block structured_data %}{{ webapp_jsonld("미국 금리", "미국 기준금리, 미국 국채 금리, 한미 금리차 추이", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
 <link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261211">
 {% endblock page_head %}
 
 {% block content %}
@@ -65,6 +65,16 @@
   <p class="box-note">출처: <a href="https://fred.stlouisfed.org/" target="_blank" rel="noopener noreferrer">FRED</a>(미국 연방준비제도 이사회 H.15 통계), 한국 기준금리는 한국은행 ECOS. 국채 금리는 만기 고정(constant maturity) 수익률입니다. This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
 </section>
 
+{% if us_macro %}
+<section class="box" aria-labelledby="us-macro">
+  <h2 id="us-macro">금리를 움직이는 미국 경제지표 <a class="more" href="{{ url('us_economy') }}">CPI·고용 상세 ›</a></h2>
+  <dl class="ar-kv">
+    {% for f in us_macro.figures %}{% if f.value %}<div><dt>{{ f.name }} <small>{{ f.month }}</small></dt><dd><strong class="fx-{{ f.dir }}">{{ f.value }}</strong> <small class="muted">{{ f.sub }}</small></dd></div>{% endif %}{% endfor %}
+  </dl>
+  {% if us_macro.next %}<p class="box-note">다음 발표: {{ us_macro.next.name }}, 한국 시간 {{ us_macro.next.next }}. 출처: BLS·BEA(FRED).</p>{% endif %}
+</section>
+{% endif %}
+
 <div class="fh-grid">
   {% if curve %}
   <section class="box fx-chart" aria-labelledby="us-curve">
@@ -98,7 +108,7 @@
     <li><strong>미국채 2년물</strong>은 앞으로의 기준금리 예상을, <strong>10년물</strong>은 경기·물가 전망과 세계 장기 금리의 기준을 보여 줍니다. 국내 주택담보대출 고정금리와 환율에도 영향을 줍니다.</li>
     <li><strong>한미 금리차</strong>는 한국 기준금리에서 미국 기준금리(상단)를 뺀 값입니다. 마이너스 폭이 크면 원화 약세(환율 상승) 압력 요인으로 꼽힙니다.</li>
   </ul>
-  <p>함께 보기: <a href="{{ url('interest_rates') }}">오늘 금리(한국)</a>, <a href="{{ url('exchange_rate') }}">오늘 환율</a>, <a href="{{ url('stock_index') }}">코스피·코스닥 지수</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>.</p>
+  <p>함께 보기: <a href="{{ url('us_economy') }}">미국 경제지표(CPI·고용)</a>, <a href="{{ url('interest_rates') }}">오늘 금리(한국)</a>, <a href="{{ url('exchange_rate') }}">오늘 환율</a>, <a href="{{ url('stock_index') }}">코스피·코스닥 지수</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>.</p>
 </section>
 
 {{ faq([

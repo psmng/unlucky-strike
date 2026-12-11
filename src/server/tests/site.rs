@@ -72,6 +72,35 @@ async fn app() -> Option<axum::Router> {
          VALUES ('11680', date_trunc('month', current_date)::date, 1, 285000, 11166, now()),
                 ('11680', (date_trunc('month', current_date) - interval '1 month')::date, 1, 420000, 16337, now()),
                 ('11680', (date_trunc('month', current_date) - interval '2 month')::date, 0, NULL, NULL, now())",
+        "INSERT INTO projects_aptrent (region_code, deal_date, apt_name, dong, jibun, area, floor, deposit, monthly_rent, build_year,
+           renewal, rr_used, pre_deposit, pre_monthly_rent, term)
+         VALUES ('11680', current_date - 2, '래미안대치팰리스', '대치동', '1', 84.97, 12, 210000, 0, 2015, true, true, 200000, 0, '26.12~28.12'),
+                ('11680', current_date - 35, '은마', '대치동', '316', 84.43, 5, 60000, 180, 1979, false, false, NULL, NULL, ''),
+                ('11680', (date_trunc('month', current_date) - interval '15 days')::date, '은마', '대치동', '316', 76.79, 3, 215000, 0, 1979,
+                 false, false, NULL, NULL, '')",
+        "INSERT INTO projects_aptrent_month (region_code, deal_month, contracts, jeonse, median_jeonse, median_jeonse_pyeong, wolse,
+           median_wolse_deposit, median_monthly_rent, renewals, rr_used, fetched_at)
+         VALUES ('11680', date_trunc('month', current_date)::date, 1, 1, 210000, 8167, 0, NULL, NULL, 1, 1, now()),
+                ('11680', (date_trunc('month', current_date) - interval '1 month')::date, 3, 2, 215000, 8300, 1, 60000, 180, 1, 0, now())",
+        "UPDATE projects_region SET jeonse_ratio = 50.0, jeonse_ratio_pairs = 1 WHERE code = '11680'",
+        "INSERT INTO projects_priceindex_area (cls_id, name, full_name, region_code, depth, sort_order)
+         VALUES ('500001', '전국', '전국', NULL, 0, 1), ('500003', '서울', '서울', NULL, 0, 2),
+                ('510020', '강남구', '서울>강남지역>동남권>강남구', '11680', 3, 3)",
+        "INSERT INTO projects_priceindex (kind, cls_id, week, week_label, value)
+         SELECT k, c, to_char(2026, 'FM0000') || to_char(w, 'FM00'), '', b * (1 + s * w)
+         FROM (VALUES ('sale', '500001', 100.0, 0.0005), ('sale', '500003', 100.0, 0.001), ('sale', '510020', 100.0, 0.002),
+                      ('jeonse', '500001', 100.0, 0.0002), ('jeonse', '500003', 100.0, 0.0004), ('jeonse', '510020', 100.0, -0.001)) AS t(k, c, b, s),
+              generate_series(1, 49) w",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT m, (date_trunc('month', current_date) - make_interval(months => n))::date, v * (1 + g * (30 - n)), now()
+         FROM (VALUES ('us_cpi', 300.0, 0.002), ('us_cpi_nsa', 300.0, 0.002), ('us_core_cpi', 310.0, 0.0025), ('us_core_cpi_nsa', 310.0, 0.0025),
+                      ('us_pce', 120.0, 0.0018), ('us_core_pce', 122.0, 0.002), ('us_payrolls', 159000.0, 0.001)) AS t(m, v, g),
+              generate_series(1, 30) n",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT 'us_unrate', (date_trunc('month', current_date) - make_interval(months => n))::date, 4.0 + n / 100.0, now() FROM generate_series(1, 30) n",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT 'us_dollar_broad', d::date, 120 + (d::date - current_date) / 100.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
+        "INSERT INTO projects_econ_release (release, release_date) VALUES ('cpi', current_date - 20), ('cpi', current_date + 12), ('jobs', current_date + 5)",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_usd', d::date, 1400 + (d::date - current_date) / 10.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
@@ -241,6 +270,7 @@ async fn site_end_to_end() {
         "/projects/jeonse-loan-rates/",
         "/projects/credit-loan-rates/",
         "/projects/us-interest-rates/",
+        "/projects/us-economy/",
         "/projects/apt-subscription/",
         "/projects/apt-subscription/2026000101/",
         "/projects/apt-subscription/2026000050/",
@@ -289,6 +319,18 @@ async fn site_end_to_end() {
     assert!(body.contains("id=\"us-curve\"") && body.contains("30년<br><b>4.70</b>"));
     assert!(body.contains("한미 기준금리 차") && body.contains("<strong>-0.50</strong>") && body.contains("<strong>0.60</strong>"));
     assert!(!body.contains("noindex"));
+    assert!(body.contains("id=\"us-macro\"") && body.contains("href=\"/projects/us-economy/\">CPI·고용 상세 ›</a>"));
+
+    // US indicators: CPI/PCE/jobs key figures, release schedule in KST, dollar index, FRED and BLS notices.
+    let (status, body, _) = get(&app, "/projects/us-economy/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>미국 경제지표 - 미국 CPI 2."), "us economy title");
+    assert!(body.contains("소비자물가(CPI) 상승률") && body.contains("근원 PCE 상승률") && body.contains("비농업 고용 증감"));
+    assert!(body.contains("실업률") && body.contains(">4.0%</strong>"), "latest unemployment rate");
+    assert!(body.contains("D-12") && body.contains("밤 ") && body.contains("일정 미정"), "release schedule");
+    assert!(body.contains("달러지수 (광의, 26개 통화)") && body.contains("<strong>120.00</strong>"));
+    assert!(body.contains("not endorsed or certified by the Federal Reserve Bank of St. Louis") && body.contains("BLS.gov cannot vouch"));
+    assert!(!body.contains("noindex"));
 
     // 청약: open notices, 무순위, recent results; detail pages with types, results and the district link.
     let (status, body, _) = get(&app, "/projects/apt-subscription/").await;
@@ -315,6 +357,10 @@ async fn site_end_to_end() {
     assert!(body.contains("class=\"mm-c0\"") && body.contains("━ 미국 국채"));
     assert!(body.contains("id=\"mm-seoul\"") && body.contains("테스트 자이"));
     assert!(body.contains("WTI") && body.contains("리터당 약") && body.contains("id=\"calendar\""));
+    assert!(body.contains("id=\"mm-usmacro\"") && body.contains("다음 발표: <strong>고용보고서"), "US indicators on the hub");
+    assert!(body.contains("전세 중위가") && body.contains("21억 5,000"), "Seoul 전세 on the hub");
+    assert!(body.contains("주간 2026년 49주") && body.contains("+0.10%"), "weekly index on the hub");
+    assert!(body.contains("not endorsed or certified"));
     let (status, _, location) = get(&app, "/projects/finance/monitor/").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/finance/")));
     // Area pages (Seoul only here), area links, and the Seoul block on the finance hub.
@@ -345,12 +391,20 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("href=\"/projects/apt-trade/11680/\">서울 강남구</a>") && body.contains("42억"));
     assert!(body.contains("경기도") && body.contains("수원시 장안구"));
+    assert!(body.contains("전세 중위") && body.contains("21억 5,000") && body.contains("50.0%"), "전세 columns on the hub");
+    assert!(body.contains("id=\"at-weekly\"") && body.contains("2026년 49주") && body.contains("이번 주 많이 오른 곳"));
+    assert!(body.contains("href=\"/projects/apt-trade/11680/\">서울 강남구</a></th><td class=\"num fx-up\">+0.18%"), "top mover");
     let (status, body, _) = get(&app, "/projects/apt-trade/11680/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<title>서울 강남구 아파트 실거래가 - "), "trade title");
     assert!(body.contains("은마") && body.contains("28억 5,000") && body.contains("<s>25억</s>"));
     assert!(body.contains("테스트 자이") && body.contains("href=\"/projects/apt-trade/11650/\">서초구</a>"));
     assert!(!body.contains("noindex"));
+    assert!(body.contains("· 전세 중위 21억 5,000만원</title>"), "rent in the district title");
+    assert!(body.contains("id=\"ar-rents\"") && body.contains("21억") && body.contains("갱신·갱신권") && body.contains("20억"));
+    assert!(body.contains("6억/180") && body.contains("전세가율</dt><dd><strong>50.0%</strong>"));
+    assert!(body.contains("id=\"ar-weekly\"") && body.contains("강남구 주간 아파트 가격동향") && body.contains("+0.18%"));
+    assert!(body.contains("id=\"ar-ratio\"") && body.contains("래미안대치팰리스"), "complex 전세가율 from matched trade and rent");
     let (status, body, _) = get(&app, "/projects/apt-trade/11110/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("noindex"));
@@ -850,7 +904,7 @@ async fn site_end_to_end() {
             ],
         ),
         ("/admin/system/jobs/?show=problem", vec!["aria-current=\"page\">문제 1", "공시 (OpenDART)"]),
-        ("/admin/system/jobs/?show=running&group=%EB%B6%80%EB%8F%99%EC%82%B0", vec!["아파트 실거래가", "aria-current=\"page\">부동산 2"]),
+        ("/admin/system/jobs/?show=running&group=%EB%B6%80%EB%8F%99%EC%82%B0", vec!["아파트 실거래가", "aria-current=\"page\">부동산 4"]),
         (
             "/admin/system/jobs/sync_apt_trades/",
             vec!["아파트 실거래가 (국토교통부)", "sync-apt-trades", "실행 기록", "중단됨", "수동", "1시간 2분", "매일 02시"],
