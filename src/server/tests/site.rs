@@ -438,7 +438,7 @@ async fn site_end_to_end() {
     // Amount pages ("1만엔 얼마"): listed amounts only.
     let (status, body, _) = get(&app, "/projects/exchange-rate/jpy/10000/").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("<title>1만엔 얼마? 원화 90,050원"));
+    assert!(body.contains("<title>1만엔 환율 90,050원 - 한국 돈으로 얼마?"));
     assert!(body.contains("<h1>1만엔은 한국 돈으로 얼마?</h1>") && body.contains("id=\"fx-fee\""));
     assert!(body.contains("href=\"/projects/exchange-rate/usd/10000/\">1만달러 얼마</a>"));
     assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
