@@ -2,7 +2,10 @@
 //! crude oil spot prices (EIA) and US policy/Treasury rates (Federal Reserve
 //! H.15) from FRED, all public domain, stored as
 //! `projects_macroobservation` rows. New series backfill 2 years; later runs
-//! refresh the last two weeks.
+//! refresh the last two weeks. Monthly US indicators (CPI, PCE, jobs; BLS
+//! and BEA via FRED, public domain) backfill 10 years and re-read the last
+//! 13 months, since each release revises earlier months. The scheduled
+//! release dates of those reports go to `projects_econ_release`.
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
@@ -28,10 +31,20 @@ pub struct MarketSeries {
     pub metric: &'static str,
     pub name: &'static str,
     pub source: Source,
+    /// Monthly observations (stored on the first of the month).
+    pub monthly: bool,
 }
 
 const fn ecos(metric: &'static str, name: &'static str, item: &'static str) -> MarketSeries {
-    MarketSeries { metric, name, source: Source::Ecos("802Y001", item) }
+    MarketSeries { metric, name, source: Source::Ecos("802Y001", item), monthly: false }
+}
+
+const fn fred(metric: &'static str, name: &'static str, id: &'static str) -> MarketSeries {
+    MarketSeries { metric, name, source: Source::Fred(id), monthly: false }
+}
+
+const fn fred_monthly(metric: &'static str, name: &'static str, id: &'static str) -> MarketSeries {
+    MarketSeries { metric, name, source: Source::Fred(id), monthly: true }
 }
 
 /// ECOS 802Y001 (주식시장, 일): index closes, trading value and foreign net
@@ -45,19 +58,94 @@ pub static MARKET_SERIES: &[MarketSeries] = &[
     ecos("mk_kospi_foreign", "유가증권시장 외국인 순매수", "0030000"),
     ecos("mk_kosdaq_foreign", "코스닥시장 외국인 순매수", "0113000"),
     ecos("mk_kospi_cap", "유가증권시장 시가총액", "0183000"),
-    MarketSeries { metric: "wti_oil", name: "WTI 원유", source: Source::Fred("DCOILWTICO") },
-    MarketSeries { metric: "brent_oil", name: "Brent 원유", source: Source::Fred("DCOILBRENTEU") },
+    fred("wti_oil", "WTI 원유", "DCOILWTICO"),
+    fred("brent_oil", "Brent 원유", "DCOILBRENTEU"),
     // US rates for /projects/us-interest-rates/ (Board of Governors, public domain).
-    MarketSeries { metric: "us_fed_upper", name: "연방기금금리 목표 상단", source: Source::Fred("DFEDTARU") },
-    MarketSeries { metric: "us_fed_lower", name: "연방기금금리 목표 하단", source: Source::Fred("DFEDTARL") },
-    MarketSeries { metric: "us_effr", name: "실효 연방기금금리", source: Source::Fred("DFF") },
-    MarketSeries { metric: "us_t3m", name: "미국 국채 3개월", source: Source::Fred("DGS3MO") },
-    MarketSeries { metric: "us_t1y", name: "미국 국채 1년", source: Source::Fred("DGS1") },
-    MarketSeries { metric: "us_t2y", name: "미국 국채 2년", source: Source::Fred("DGS2") },
-    MarketSeries { metric: "us_t5y", name: "미국 국채 5년", source: Source::Fred("DGS5") },
-    MarketSeries { metric: "us_t10y", name: "미국 국채 10년", source: Source::Fred("DGS10") },
-    MarketSeries { metric: "us_t30y", name: "미국 국채 30년", source: Source::Fred("DGS30") },
+    fred("us_fed_upper", "연방기금금리 목표 상단", "DFEDTARU"),
+    fred("us_fed_lower", "연방기금금리 목표 하단", "DFEDTARL"),
+    fred("us_effr", "실효 연방기금금리", "DFF"),
+    fred("us_t3m", "미국 국채 3개월", "DGS3MO"),
+    fred("us_t1y", "미국 국채 1년", "DGS1"),
+    fred("us_t2y", "미국 국채 2년", "DGS2"),
+    fred("us_t5y", "미국 국채 5년", "DGS5"),
+    fred("us_t10y", "미국 국채 10년", "DGS10"),
+    fred("us_t30y", "미국 국채 30년", "DGS30"),
+    // Dollar indices (Board H.10, public domain) and monthly US indicators
+    // for /projects/us-economy/: BLS CPI and jobs, BEA PCE (public domain).
+    // CPI year-over-year comes from the unadjusted index, as BLS headlines it.
+    fred("us_dollar_broad", "달러지수 (광의)", "DTWEXBGS"),
+    fred("us_dollar_afe", "달러지수 (주요 선진국 통화)", "DTWEXAFEGS"),
+    fred_monthly("us_cpi", "소비자물가지수 (계절조정)", "CPIAUCSL"),
+    fred_monthly("us_cpi_nsa", "소비자물가지수", "CPIAUCNS"),
+    fred_monthly("us_core_cpi", "근원 소비자물가지수 (계절조정)", "CPILFESL"),
+    fred_monthly("us_core_cpi_nsa", "근원 소비자물가지수", "CPILFENS"),
+    fred_monthly("us_pce", "PCE 물가지수", "PCEPI"),
+    fred_monthly("us_core_pce", "근원 PCE 물가지수", "PCEPILFE"),
+    fred_monthly("us_unrate", "실업률", "UNRATE"),
+    fred_monthly("us_payrolls", "비농업 고용 (천 명)", "PAYEMS"),
 ];
+
+/// FRED release ids of the scheduled US reports shown with the indicators.
+pub const RELEASES: &[(&str, u32)] = &[("cpi", 10), ("jobs", 50), ("pce", 54)];
+const FRED_RELEASE_DATES_URL: &str = "https://api.stlouisfed.org/fred/release/dates";
+
+/// Start of the fetch window for a monthly FRED series.
+pub fn monthly_start(latest: Option<NaiveDate>, today: NaiveDate) -> NaiveDate {
+    match latest {
+        Some(_) => today - chrono::Duration::days(400),
+        None => today - chrono::Duration::days(3660),
+    }
+}
+
+/// Release dates in a FRED release/dates answer.
+pub fn parse_release_dates(payload: &serde_json::Map<String, serde_json::Value>) -> Result<Vec<NaiveDate>, String> {
+    let list = payload.get("release_dates").and_then(|v| v.as_array()).ok_or("FRED returned no release dates.")?;
+    Ok(list
+        .iter()
+        .filter_map(|r| r.get("date").and_then(|d| d.as_str()))
+        .filter_map(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
+        .collect())
+}
+
+/// Store past and scheduled dates of each report (a year back, all ahead).
+async fn sync_release_dates(db: &PgPool, http: &reqwest::Client, key: &str, today: NaiveDate) -> anyhow::Result<usize> {
+    let mut saved = 0;
+    for (release, id) in RELEASES {
+        let params = [
+            ("release_id", id.to_string()),
+            ("api_key", key.to_string()),
+            ("file_type", "json".to_string()),
+            ("realtime_start", (today - chrono::Duration::days(400)).to_string()),
+            ("realtime_end", "9999-12-31".to_string()),
+            ("include_release_dates_with_no_data", "true".to_string()),
+            ("sort_order", "asc".to_string()),
+            ("limit", "1000".to_string()),
+        ];
+        let payload = get_json(http, FRED_RELEASE_DATES_URL, &params, "FRED").await.map_err(anyhow::Error::msg)?;
+        let dates: Vec<NaiveDate> = parse_release_dates(&payload).map_err(anyhow::Error::msg)?;
+        if dates.is_empty() {
+            continue;
+        }
+        let mut tx = db.begin().await?;
+        // Replace upcoming dates: a rescheduled release must not linger.
+        sqlx::query("DELETE FROM projects_econ_release WHERE release = $1 AND release_date >= $2")
+            .bind(release)
+            .bind(today)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "INSERT INTO projects_econ_release (release, release_date, fetched_at) SELECT $1, d, now() FROM UNNEST($2::date[]) AS t(d)
+             ON CONFLICT (release, release_date) DO UPDATE SET fetched_at = now()",
+        )
+        .bind(release)
+        .bind(&dates)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        saved += dates.len();
+    }
+    Ok(saved)
+}
 
 pub struct Keys<'a> {
     pub ecos: &'a str,
@@ -76,7 +164,8 @@ async fn sync_series(
             .bind(series.metric)
             .fetch_optional(db)
             .await?;
-    let start = fetch_start(latest.map(|r| r.0), today, Cycle::Daily);
+    let start =
+        if series.monthly { monthly_start(latest.map(|r| r.0), today) } else { fetch_start(latest.map(|r| r.0), today, Cycle::Daily) };
     let points = match series.source {
         Source::Ecos(stat, item) => {
             if keys.ecos.is_empty() {
@@ -137,6 +226,12 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyho
         }
     }
     println!("Saved {saved} market observation(s) for {} series.", MARKET_SERIES.len() - failures.len());
+    if !keys.fred.is_empty() {
+        match sync_release_dates(db, http, keys.fred, today).await {
+            Ok(n) => println!("Saved {n} US release date(s)."),
+            Err(e) => failures.push(format!("release dates: {e}")),
+        }
+    }
     if !failures.is_empty() {
         anyhow::bail!("Market data sync failed for {}", failures.join("; "));
     }
@@ -146,6 +241,17 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyho
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_release_dates() {
+        let payload = serde_json::json!({"release_dates": [{"release_id": 10, "date": "2026-12-10"}, {"release_id": 10, "date": "2027-01-13"}, {"date": "x"}]});
+        let dates = parse_release_dates(payload.as_object().unwrap()).unwrap();
+        assert_eq!(dates, vec![NaiveDate::from_ymd_opt(2026, 12, 10).unwrap(), NaiveDate::from_ymd_opt(2027, 1, 13).unwrap()]);
+        assert!(parse_release_dates(serde_json::json!({}).as_object().unwrap()).is_err());
+        let today = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
+        assert_eq!(monthly_start(None, today), NaiveDate::from_ymd_opt(2016, 12, 3).unwrap());
+        assert_eq!(monthly_start(Some(today), today), NaiveDate::from_ymd_opt(2025, 11, 6).unwrap());
+    }
 
     #[test]
     fn series_are_unique() {

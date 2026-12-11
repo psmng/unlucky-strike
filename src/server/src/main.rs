@@ -12,7 +12,7 @@ commands:
   sync-macro-data           fetch ECOS/FRED observations and send alerts now
   sync-exchange-rates       fetch ECOS daily exchange rates now (backfills 2 years)
   sync-interest-rates       fetch ECOS interest rates now (backfills 2y daily, 10y monthly)
-  sync-market-data          fetch KOSPI/KOSDAQ (ECOS), oil and US rates (FRED) now (backfills 2 years)
+  sync-market-data          fetch KOSPI/KOSDAQ (ECOS), oil, US rates and US indicators (FRED) now (backfills 2-10 years)
   sync-financial-products   fetch deposit/savings/loan products (FSS finlife) now
   sync-disclosures          fetch the latest OpenDART disclosures now
   sync-history-data         fetch long-run FX/CPI/KOSPI/rate history (ECOS, FRED) now (backfills from 1964)
@@ -20,6 +20,8 @@ commands:
   sync-indexnow             send new/changed sitemap URLs to IndexNow (Bing, Naver) now
   sync-apt-subscriptions    fetch 청약홈 APT notices, types, competition rates and scores now
   sync-apt-trades           fetch apartment trade prices per 시군구 now (backfills 2 years over a few runs)
+  sync-apt-rents            fetch apartment 전월세 contracts per 시군구 now (backfills 13 months over a few runs)
+  sync-price-index          fetch the weekly apartment price index from 한국부동산원 R-ONE now (backfills 2 years)
   send-test-alert           post a test message to the server alert Discord webhook
   backfill-analytics [days] fetch GA4 and Search Console data for the last N days (default 90, max 480)
   create-user <username>    create an admin user (password from stdin)

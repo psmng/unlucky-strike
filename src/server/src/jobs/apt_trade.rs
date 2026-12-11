@@ -30,12 +30,13 @@ pub const MONTHS: u32 = 24;
 /// Months re-read on every run, the current one included.
 const REFRESH_MONTHS: u32 = 3;
 /// Stop after this many failed calls in a row (key not approved, outage).
-const MAX_FAILURES_IN_ROW: usize = 5;
+pub(crate) const MAX_FAILURES_IN_ROW: usize = 5;
 /// Pause after every trade call. The portal answers HTTP 429 when calls
 /// come back to back, so a run of 2,500 calls takes about an hour.
-const CALL_GAP: std::time::Duration = std::time::Duration::from_millis(1200);
+pub(crate) const CALL_GAP: std::time::Duration = std::time::Duration::from_millis(1200);
 /// A 429 needs a longer cool-down than the shared 2/4/8 s retry gives.
-const TRADE_RETRY: Retry = Retry { attempts: 4, base: std::time::Duration::from_secs(15), max_wait: std::time::Duration::from_secs(60) };
+pub(crate) const TRADE_RETRY: Retry =
+    Retry { attempts: 4, base: std::time::Duration::from_secs(15), max_wait: std::time::Duration::from_secs(60) };
 /// Advisory lock id, so a manual run and the scheduler never call at once.
 const LOCK_ID: i64 = 0x4150_5454_5244; // "APTTRD"
 
@@ -56,7 +57,7 @@ pub struct Trade {
 }
 
 /// Text of `<tag>…</tag>` inside `xml`, entities decoded.
-fn tag<'a>(xml: &'a str, name: &str) -> Option<std::borrow::Cow<'a, str>> {
+pub(crate) fn tag<'a>(xml: &'a str, name: &str) -> Option<std::borrow::Cow<'a, str>> {
     let open = format!("<{name}>");
     let start = xml.find(&open)? + open.len();
     let end = xml[start..].find(&format!("</{name}>"))? + start;
@@ -64,7 +65,7 @@ fn tag<'a>(xml: &'a str, name: &str) -> Option<std::borrow::Cow<'a, str>> {
 }
 
 /// Every `<item>…</item>` block.
-fn items(xml: &str) -> Vec<&str> {
+pub(crate) fn items(xml: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut rest = xml;
     while let Some(start) = rest.find("<item>") {
@@ -75,7 +76,7 @@ fn items(xml: &str) -> Vec<&str> {
     out
 }
 
-fn int(text: &str) -> Option<i64> {
+pub(crate) fn int(text: &str) -> Option<i64> {
     let digits: String = text.chars().filter(|c| c.is_ascii_digit() || *c == '-').collect();
     digits.parse().ok()
 }
@@ -122,7 +123,7 @@ pub fn month_start(day: NaiveDate, back: u32) -> NaiveDate {
 }
 
 /// Median of sorted values.
-fn median(sorted: &[f64]) -> Option<f64> {
+pub(crate) fn median(sorted: &[f64]) -> Option<f64> {
     let n = sorted.len();
     match n {
         0 => None,
@@ -144,7 +145,13 @@ pub fn month_stats(trades: &[&Trade]) -> (i32, Option<i32>, Option<i32>) {
     (live.len() as i32, median(&prices).map(|v| v.round() as i32), median(&per_pyeong).map(|v| v.round() as i32))
 }
 
-async fn get_text(http: &reqwest::Client, url: &str, params: &[(&str, String)], source: &str, retry: Retry) -> Result<String, String> {
+pub(crate) async fn get_text(
+    http: &reqwest::Client,
+    url: &str,
+    params: &[(&str, String)],
+    source: &str,
+    retry: Retry,
+) -> Result<String, String> {
     let response = send_with_retry(|| http.get(url).query(params), source, retry).await?;
     response.text().await.map_err(|_| format!("{source} returned an unreadable answer."))
 }
@@ -276,7 +283,7 @@ fn count_rows(v: &Value) -> usize {
 
 /// Refresh the 시군구 list at most weekly. Failures are logged only: the
 /// seeded list keeps the pages working.
-async fn refresh_regions(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Result<()> {
+pub(crate) async fn refresh_regions(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Result<()> {
     let (fresh,): (bool,) =
         sqlx::query_as("SELECT coalesce(max(updated_at) > now() - interval '7 days', false) FROM projects_region").fetch_one(db).await?;
     if fresh {
@@ -338,13 +345,25 @@ async fn refresh_regions(db: &PgPool, http: &reqwest::Client, key: &str) -> anyh
 /// (region, month) pairs to fetch this run: the recent months everywhere,
 /// then missing older months, newest first, up to the budget.
 pub fn plan(regions: &[String], fetched: &[(String, NaiveDate)], today: NaiveDate, budget: usize) -> Vec<(String, NaiveDate)> {
+    plan_months(regions, fetched, today, budget, REFRESH_MONTHS, MONTHS)
+}
+
+/// [`plan`] with the refresh window and the months kept as arguments.
+pub fn plan_months(
+    regions: &[String],
+    fetched: &[(String, NaiveDate)],
+    today: NaiveDate,
+    budget: usize,
+    refresh: u32,
+    months: u32,
+) -> Vec<(String, NaiveDate)> {
     let mut out = Vec::new();
-    for back in 0..REFRESH_MONTHS {
+    for back in 0..refresh {
         for r in regions {
             out.push((r.clone(), month_start(today, back)));
         }
     }
-    'backfill: for back in REFRESH_MONTHS..MONTHS {
+    'backfill: for back in refresh..months {
         let month = month_start(today, back);
         for r in regions {
             if out.len() >= budget {

@@ -1,6 +1,7 @@
 pub mod alerts;
 pub mod analytics;
 pub mod applyhome;
+pub mod apt_rent;
 pub mod apt_trade;
 pub mod dart;
 pub mod dart_calendar;
@@ -12,6 +13,7 @@ pub mod indexnow;
 pub mod macro_data;
 pub mod markets;
 pub mod monitor;
+pub mod price_index;
 pub mod rates;
 pub mod scheduler;
 

@@ -4,7 +4,9 @@
 //! 01:00 and 07:00 UTC (10:00 and 16:00 KST) so rate pages show the day's
 //! rate (interest rates and market indices too). GA4 / Search Console
 //! analytics for the admin dashboard run with the daily jobs (청약 notices also
-//! with the intraday ones), apartment trades at 17:00 UTC (02:00 KST), and new or
+//! with the intraday ones), apartment rents at 15:00 UTC (00:00 KST) and
+//! trades at 17:00 UTC (02:00 KST), the weekly apartment price index at
+//! 06:00 UTC (15:00 KST, after the Thursday 14:00 release), and new or
 //! changed sitemap URLs go to IndexNow at 19:00 UTC (04:00 KST). A failed job is retried every hour until it succeeds.
 //! Every run is recorded in `scheduler_job_status`, and the host is sampled
 //! every 5 minutes into `server_metric` (see `monitor.rs`, /admin/system/).
@@ -37,7 +39,9 @@ pub const GROUPS: &[&str] = &["금융 시장", "공시·금융상품", "부동�
 pub const JOBS: &[JobInfo] = &[
     JobInfo { name: "sync_exchange_rates", label: "환율 (ECOS)", group: "금융 시장" },
     JobInfo { name: "sync_interest_rates", label: "금리 (ECOS)", group: "금융 시장" },
-    JobInfo { name: "sync_market_data", label: "코스피·코스닥·유가·미국 금리 (ECOS, FRED)", group: "금융 시장" },
+    JobInfo {
+        name: "sync_market_data", label: "코스피·코스닥·유가·미국 금리·경제지표 (ECOS, FRED)", group: "금융 시장"
+    },
     JobInfo { name: "sync_macro_data", label: "거시지표·알림 (ECOS, FRED)", group: "금융 시장" },
     JobInfo { name: "sync_history_data", label: "장기 시계열 (ECOS, FRED)", group: "금융 시장" },
     JobInfo { name: "sync_disclosures", label: "공시 (OpenDART)", group: "공시·금융상품" },
@@ -45,6 +49,8 @@ pub const JOBS: &[JobInfo] = &[
     JobInfo { name: "sync_financial_products", label: "예금·적금·대출 상품 (금감원)", group: "공시·금융상품" },
     JobInfo { name: "sync_apt_subscriptions", label: "아파트 청약 (청약홈)", group: "부동산" },
     JobInfo { name: "sync_apt_trades", label: "아파트 실거래가 (국토교통부)", group: "부동산" },
+    JobInfo { name: "sync_apt_rents", label: "아파트 전월세 실거래가 (국토교통부)", group: "부동산" },
+    JobInfo { name: "sync_price_index", label: "주간 아파트 가격지수 (한국부동산원)", group: "부동산" },
     JobInfo { name: "sync_analytics", label: "방문 분석 (GA4, Search Console)", group: "사이트 운영" },
     JobInfo { name: "sync_indexnow", label: "IndexNow 제출", group: "사이트 운영" },
 ];
@@ -100,6 +106,11 @@ const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_
 /// Apartment trades alone at 02:00 KST: thousands of calls, done before the
 /// 03:00 KST daily jobs and the 04:30 KST backup.
 const APT_TRADES: &[&str] = &["sync_apt_trades"];
+/// Rents alone at 00:00 KST, done before the trades (same portal, own quota).
+const APT_RENTS: &[&str] = &["sync_apt_rents"];
+/// R-ONE publishes the weekly index on Thursdays at 14:00 KST; a daily run
+/// after that is a handful of calls and picks up revisions.
+const PRICE_INDEX: &[&str] = &["sync_disclosures", "sync_price_index"];
 const DISCLOSURES: &[&str] = &["sync_disclosures"];
 /// An hour after the daily data jobs, so sitemap lastmod values are fresh.
 const INDEXNOW: &[&str] = &["sync_indexnow"];
@@ -110,12 +121,13 @@ const SCHEDULE: &[(u32, &[&str])] = &[
     (3, DISCLOSURES),
     (4, DISCLOSURES),
     (5, DISCLOSURES),
-    (6, DISCLOSURES),
+    (6, PRICE_INDEX),
     (7, INTRADAY),
     (8, DISCLOSURES),
     (9, DISCLOSURES),
     (10, DISCLOSURES),
     (11, DISCLOSURES),
+    (15, APT_RENTS),
     (17, APT_TRADES),
     (18, DAILY),
     (19, INDEXNOW),
@@ -231,6 +243,8 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
         "sync_indexnow" => super::indexnow::sync(db, http, config).await,
         "sync_apt_subscriptions" => super::applyhome::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_apt_trades" => super::apt_trade::sync(db, http, &config.data_go_kr_api_key).await,
+        "sync_apt_rents" => super::apt_rent::sync(db, http, &config.data_go_kr_api_key).await,
+        "sync_price_index" => super::price_index::sync(db, http, &config.reb_api_key).await,
         "sync_macro_data" => {
             let keys =
                 super::macro_data::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key, discord: &config.discord_webhook_url };
@@ -318,7 +332,8 @@ mod tests {
     fn schedules_next_run() {
         let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
         assert_eq!(next_run_after(t("2026-12-06T06:30:00Z")), t("2026-12-06T07:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T17:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T15:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T15:00:00Z")), t("2026-12-06T17:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T17:00:00Z")), t("2026-12-06T18:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T19:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T22:00:00Z"));
@@ -330,8 +345,10 @@ mod tests {
             ["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"]
         );
         assert_eq!(jobs_at(5), ["sync_disclosures"]);
-        assert!(jobs_at(15).is_empty());
-        assert_eq!(all_jobs().len(), 12);
+        assert_eq!(jobs_at(15), ["sync_apt_rents"]);
+        assert_eq!(jobs_at(6), ["sync_disclosures", "sync_price_index"]);
+        assert!(jobs_at(14).is_empty());
+        assert_eq!(all_jobs().len(), 14);
         assert_eq!(hours_of("sync_analytics"), [18]);
         assert_eq!(longest_gap_hours("sync_analytics"), 24);
         assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);
@@ -357,6 +374,7 @@ mod tests {
         assert_eq!(next_run_of("sync_exchange_rates", t("2026-12-07T05:00:00Z")), Some(t("2026-12-07T07:00:00Z")));
         assert_eq!(next_run_of("no_such_job", t("2026-12-07T05:00:00Z")), None);
         let next = upcoming(t("2026-12-07T16:30:00Z"));
+        assert_eq!(hours_of("sync_price_index"), [6]);
         assert_eq!(next.first().map(|(at, jobs)| (*at, jobs.to_vec())), Some((t("2026-12-07T17:00:00Z"), vec!["sync_apt_trades"])));
         assert_eq!(next.len(), SCHEDULE.len());
         assert_eq!(Trigger::label(Trigger::CatchUp.as_str()), "보충");
