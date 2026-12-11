@@ -1,6 +1,6 @@
 //! Server monitoring data for /admin/system/: host samples every 5 minutes
 //! (`server_metric`) and the outcome of every scheduler job run
-//! (`scheduler_job_status`). Both are written by the scheduler process.
+//! (`scheduler_job_status` for the latest, `scheduler_job_run` for history). Both are written by the scheduler process.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 
 use crate::config::Config;
+use crate::jobs::scheduler::Trigger;
 use crate::sysinfo;
 
 pub const SAMPLE_EVERY: Duration = Duration::from_secs(5 * 60);
@@ -158,7 +159,11 @@ fn secrets(config: &Config) -> [&str; 9] {
     ]
 }
 
-async fn record_start(db: &sqlx::PgPool, job: &str, at: DateTime<Utc>) {
+/// Days of `scheduler_job_run` history kept.
+pub const RUN_KEEP_DAYS: i32 = 60;
+
+/// Mark `job` as running in both tables; returns the history row id.
+async fn record_start(db: &sqlx::PgPool, job: &str, trigger: Trigger, at: DateTime<Utc>) -> Option<i64> {
     let result = sqlx::query(
         "INSERT INTO scheduler_job_status (job, last_started_at, ok) VALUES ($1, $2, NULL)
          ON CONFLICT (job) DO UPDATE SET last_started_at = $2, ok = NULL",
@@ -170,9 +175,26 @@ async fn record_start(db: &sqlx::PgPool, job: &str, at: DateTime<Utc>) {
     if let Err(e) = result {
         tracing::warn!("could not record start of {job}: {e}");
     }
+    let _ = sqlx::query("DELETE FROM scheduler_job_run WHERE started_at < now() - make_interval(days => $1)")
+        .bind(RUN_KEEP_DAYS)
+        .execute(db)
+        .await;
+    let id: Result<(i64,), _> = sqlx::query_as("INSERT INTO scheduler_job_run (job, trigger, started_at) VALUES ($1, $2, $3) RETURNING id")
+        .bind(job)
+        .bind(trigger.as_str())
+        .bind(at)
+        .fetch_one(db)
+        .await;
+    match id {
+        Ok((id,)) => Some(id),
+        Err(e) => {
+            tracing::warn!("could not record run of {job}: {e}");
+            None
+        }
+    }
 }
 
-async fn record_finish(db: &sqlx::PgPool, job: &str, ok: bool, message: &str, elapsed: Duration) {
+async fn record_finish(db: &sqlx::PgPool, job: &str, run: Option<i64>, ok: bool, message: &str, elapsed: Duration) {
     let result = sqlx::query(
         "UPDATE scheduler_job_status SET last_finished_at = now(), ok = $2, message = $3, duration_ms = $4,
                 last_success_at = CASE WHEN $2 THEN now() ELSE last_success_at END,
@@ -188,18 +210,31 @@ async fn record_finish(db: &sqlx::PgPool, job: &str, ok: bool, message: &str, el
     if let Err(e) = result {
         tracing::warn!("could not record result of {job}: {e}");
     }
+    if let Some(id) = run {
+        let result = sqlx::query("UPDATE scheduler_job_run SET finished_at = now(), ok = $2, message = $3, duration_ms = $4 WHERE id = $1")
+            .bind(id)
+            .bind(ok)
+            .bind(message)
+            .bind(elapsed.as_millis() as i64)
+            .execute(db)
+            .await;
+        if let Err(e) = result {
+            tracing::warn!("could not record run result of {job}: {e}");
+        }
+    }
 }
 
-/// Run a job and keep its outcome in `scheduler_job_status`.
-pub async fn run_recorded(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, config: &Config) -> anyhow::Result<()> {
+/// Run a job and keep its outcome in `scheduler_job_status` and
+/// `scheduler_job_run`.
+pub async fn run_recorded(name: &str, trigger: Trigger, db: &sqlx::PgPool, http: &reqwest::Client, config: &Config) -> anyhow::Result<()> {
     let started = Instant::now();
-    record_start(db, name, Utc::now()).await;
+    let run = record_start(db, name, trigger, Utc::now()).await;
     let result = super::scheduler::run_job(name, db, http, config).await;
     let message = match &result {
         Ok(()) => "완료".to_string(),
         Err(e) => scrub(&format!("{e:#}"), &secrets(config)),
     };
-    record_finish(db, name, result.is_ok(), &message, started.elapsed()).await;
+    record_finish(db, name, run, result.is_ok(), &message, started.elapsed()).await;
     result
 }
 

@@ -77,21 +77,10 @@ async fn main() -> anyhow::Result<()> {
                 _ = shutdown() => {}
             }
         }
-        "sync-finance-calendar"
-        | "sync-macro-data"
-        | "sync-exchange-rates"
-        | "sync-interest-rates"
-        | "sync-market-data"
-        | "sync-financial-products"
-        | "sync-disclosures"
-        | "sync-history-data"
-        | "sync-analytics"
-        | "sync-indexnow"
-        | "sync-apt-subscriptions"
-        | "sync-apt-trades" => {
+        cmd if cmd.starts_with("sync-") && jobs::scheduler::info(&cmd.replace('-', "_")).is_some() => {
             let db = connect(&config).await?;
             let job = command.replace('-', "_");
-            jobs::monitor::run_recorded(&job, &db, &jobs::http_client(), &config).await?;
+            jobs::monitor::run_recorded(&job, jobs::scheduler::Trigger::Manual, &db, &jobs::http_client(), &config).await?;
         }
         "send-test-alert" => {
             let lines = ["🧪 테스트 알림입니다. 서버에 문제가 생기면 이 채널로 알려 드립니다.".to_string()];
