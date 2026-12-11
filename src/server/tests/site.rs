@@ -689,6 +689,11 @@ async fn site_end_to_end() {
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/lotto-number-generator/")));
     let (status, _, location) = get(&app, "/projects/open-webcam-test").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/webcam-test/")));
+    // Tool pages without the slash (matched by `<project>` first).
+    let (status, _, location) = get(&app, "/projects/car-tax-calculator?y=1").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/car-tax-calculator/?y=1")));
+    let (status, _, location) = get(&app, "/projects/finance").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/finance/")));
     let (status, _, location) = get(&app, "/tools?x=1").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/tools/?x=1")));
     assert_eq!(get(&app, "/about/").await.0, StatusCode::NOT_FOUND);
