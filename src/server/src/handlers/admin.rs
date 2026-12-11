@@ -386,6 +386,8 @@ pub async fn route(app: &Shared, req: Req, name: &str) -> HandlerResult {
         "analytics" => crate::handlers::analytics::dashboard(app, req).await,
         "system" => crate::handlers::system::page(app, req).await,
         "system_live" => crate::handlers::system::live(app, req).await,
+        "system_jobs" => crate::handlers::jobs::list(app, req).await,
+        "system_job" => crate::handlers::jobs::detail(app, req).await,
         "list" => list(app, req).await,
         "add" => edit(app, req, user, None).await,
         "change" => {
@@ -521,7 +523,8 @@ async fn index(app: &Shared, req: Req) -> HandlerResult {
         attention.push(json!({"level": "error", "text": format!("서버 알림: {title}"), "url": "/admin/system/"}));
     }
     for (job, failures) in &failing {
-        attention.push(json!({"level": "warn", "text": format!("수집 작업 {job} 실패 {failures}회 연속"), "url": "/admin/system/"}));
+        let label = crate::jobs::scheduler::info(job).map(|i| i.label).unwrap_or(job);
+        attention.push(json!({"level": "warn", "text": format!("수집 작업 {label} 실패 {failures}회 연속"), "url": format!("/admin/system/jobs/{job}/")}));
     }
     if scheduler_silent == Some(true) {
         attention.push(json!({"level": "error", "text": "스케줄러 기록이 20분 넘게 없습니다", "url": "/admin/system/"}));

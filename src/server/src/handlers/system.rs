@@ -1,14 +1,14 @@
 //! /admin/system/: the production Raspberry Pi at a glance. Host numbers
 //! come from the kernel (/proc, /sys) at request time, history from the
-//! scheduler's 5-minute samples (`server_metric`), job outcomes from
-//! `scheduler_job_status`, plus PostgreSQL stats, reachability of the other
+//! scheduler's 5-minute samples (`server_metric`), a job summary (the full
+//! list is /admin/system/jobs/, `handlers/jobs.rs`), plus PostgreSQL stats,
+//! reachability of the other
 //! containers, the HTTPS certificate nginx serves and the deploy-time DB
 //! dumps. Admin only; nothing here is shown on public pages.
 //!
 //! /admin/system/live/ returns the live numbers as JSON for the page's
 //! 5-second refresh.
 
-use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -16,7 +16,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{Value as Json, json};
 
 use crate::app::{HandlerResult, Req, Shared, json as json_response, render};
-use crate::jobs::{monitor, scheduler};
+use crate::jobs::monitor;
 use crate::sysinfo::{self, bytes, duration_ko};
 
 /// Set by the deploy workflow when it builds the binary.
@@ -31,21 +31,6 @@ const DEFAULT_HOURS: i32 = 24;
 /// Other containers in docker-compose.yml, reached by service name.
 const NGINX: &str = "nginx:80";
 const NGINX_TLS: &str = "nginx:443";
-
-const JOB_LABELS: &[(&str, &str)] = &[
-    ("sync_disclosures", "공시 (OpenDART)"),
-    ("sync_finance_calendar", "공모주 청약 일정 (OpenDART)"),
-    ("sync_exchange_rates", "환율 (ECOS)"),
-    ("sync_interest_rates", "금리 (ECOS)"),
-    ("sync_market_data", "코스피·코스닥·유가·미국 금리 (ECOS, FRED)"),
-    ("sync_macro_data", "거시지표·알림 (ECOS, FRED)"),
-    ("sync_financial_products", "예금·적금·대출 상품 (금감원)"),
-    ("sync_history_data", "장기 시계열 (ECOS, FRED)"),
-    ("sync_analytics", "방문 분석 (GA4, Search Console)"),
-    ("sync_indexnow", "IndexNow 제출"),
-    ("sync_apt_subscriptions", "아파트 청약 (청약홈)"),
-    ("sync_apt_trades", "아파트 실거래가 (국토교통부)"),
-];
 
 /// "ok", "warn" or "error" for a value against two thresholds.
 pub fn level(value: f64, warn: f64, error: f64) -> &'static str {
@@ -75,17 +60,6 @@ fn ago(dt: &DateTime<Utc>) -> String {
 
 fn kst(dt: &DateTime<Utc>) -> String {
     dt.with_timezone(&chrono_tz::Asia::Seoul).format("%m-%d %H:%M").to_string()
-}
-
-/// Run times in KST, e.g. "매일 03·10·16시" or "하루 14회 (07~20시)".
-pub fn schedule_text(utc_hours: &[u32]) -> String {
-    let mut hours: Vec<u32> = utc_hours.iter().map(|h| (h + 9) % 24).collect();
-    hours.sort_unstable();
-    match hours.as_slice() {
-        [] => "수동 실행".to_string(),
-        [first, .., last] if hours.len() >= 6 => format!("하루 {}회 ({first:02}~{last:02}시)", hours.len()),
-        _ => format!("매일 {}시", hours.iter().map(|h| format!("{h:02}")).collect::<Vec<_>>().join("·")),
-    }
 }
 
 struct Backup {
@@ -202,48 +176,6 @@ async fn history(app: &Shared, hours: i32, bucket: i64, cores: usize) -> anyhow:
     }))
 }
 
-type JobRow = (String, DateTime<Utc>, Option<DateTime<Utc>>, Option<DateTime<Utc>>, Option<bool>, Option<i64>, i32, String);
-
-async fn jobs(app: &Shared) -> anyhow::Result<Vec<Json>> {
-    let rows: Vec<JobRow> = sqlx::query_as(
-        "SELECT job, last_started_at, last_finished_at, last_success_at, ok, duration_ms, failures, message FROM scheduler_job_status",
-    )
-    .fetch_all(&app.db)
-    .await?;
-    let by_name: HashMap<&str, &JobRow> = rows.iter().map(|r| (r.0.as_str(), r)).collect();
-    let now = Utc::now();
-    Ok(scheduler::all_jobs()
-        .into_iter()
-        .map(|job| {
-            let label = JOB_LABELS.iter().find(|(n, _)| *n == job).map(|(_, l)| *l).unwrap_or(job);
-            let schedule = schedule_text(&scheduler::hours_of(job));
-            let Some((_, started, finished, success, ok, ms, failures, message)) = by_name.get(job).copied() else {
-                return json!({"name": job, "label": label, "schedule": schedule, "level": "unknown",
-                              "status": "기록 없음", "note": "이 배포 이후 아직 실행되지 않았습니다."});
-            };
-            let stale = success.is_none_or(|s| (now - s).num_hours() > scheduler::longest_gap_hours(job) as i64 + 2);
-            let (level, status) = match ok {
-                None if (now - *started).num_hours() >= 2 => ("warn", "중단됨 (끝난 기록 없음)".to_string()),
-                None => ("ok", "실행 중".to_string()),
-                Some(false) => ("error", format!("실패 {}회 연속", failures)),
-                Some(true) if stale => ("warn", "성공 기록이 오래됨".to_string()),
-                Some(true) => ("ok", "정상".to_string()),
-            };
-            json!({
-                "name": job,
-                "label": label,
-                "schedule": schedule,
-                "level": level,
-                "status": status,
-                "message": if *ok == Some(true) { String::new() } else { message.clone() },
-                "started": format!("{} ({})", kst(started), ago(started)),
-                "duration": ms.filter(|_| finished.is_some()).map(|ms| if ms < 1000 { format!("{ms}ms") } else { format!("{:.1}초", ms as f64 / 1000.0) }),
-                "success": success.as_ref().map(|s| format!("{} ({})", kst(s), ago(s))),
-            })
-        })
-        .collect())
-}
-
 type DbStats = (String, i64, DateTime<Utc>, i64, i32, i64, i64);
 
 async fn database(app: &Shared) -> anyhow::Result<Json> {
@@ -348,7 +280,7 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
         monitor::reach(NGINX),
         monitor::tls_check(NGINX_TLS, &app.config.site_url),
         database(app),
-        jobs(app),
+        crate::handlers::jobs::load(app),
         history(app, hours, bucket, host.cores),
     );
     let db = db.map_err(|e| e.to_string());
@@ -447,6 +379,9 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
         if failing + late == 0 { format!("{}개 정상", jobs.len()) } else { format!("실패 {failing}, 지연 {late}") },
         "",
     ));
+    if let Some(last) = checks.last_mut() {
+        last["url"] = json!("/admin/system/jobs/?show=problem");
+    }
     checks.push(match &tls {
         Ok((days, date)) => check(
             "HTTPS 인증서",
@@ -530,6 +465,9 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
             "db": db.as_ref().ok(),
             "db_error": db.err(),
             "jobs": jobs,
+            "job_counts": crate::handlers::jobs::counts(&jobs),
+            "job_problems": crate::handlers::jobs::problems(&jobs),
+            "running_jobs": jobs.iter().filter(|j| j["level"] == "running").collect::<Vec<_>>(),
             "history": history,
             "periods": PERIODS.iter().map(|(h, label, _)| json!({"hours": h, "label": label})).collect::<Vec<_>>(),
             "hours": hours,
@@ -556,11 +494,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn schedule_and_levels() {
-        assert_eq!(schedule_text(&[18]), "매일 03시");
-        assert_eq!(schedule_text(&[1, 7, 18]), "매일 03·10·16시");
-        assert_eq!(schedule_text(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 22, 23]), "하루 14회 (07~20시)");
-        assert_eq!(schedule_text(&[]), "수동 실행");
+    fn levels() {
         assert_eq!(level(85.0, 70.0, 80.0), "error");
         assert_eq!(level(75.0, 70.0, 80.0), "warn");
         assert_eq!(level(50.0, 70.0, 80.0), "ok");

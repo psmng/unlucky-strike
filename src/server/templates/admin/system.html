@@ -10,7 +10,7 @@
 <section class="sm-summary sm-{{ overall }}" aria-label="요약">
   {% if problems %}
   <strong>확인이 필요한 항목 {{ problems|length }}개</strong>
-  <ul>{% for c in problems %}<li><span class="sm-dot sm-{{ c.level }}" aria-hidden="true"></span>{{ c.name }}: {{ c.value }}{% if c.note %} <span class="adm-help">{{ c.note }}</span>{% endif %}</li>{% endfor %}</ul>
+  <ul>{% for c in problems %}<li><span class="sm-dot sm-{{ c.level }}" aria-hidden="true"></span>{% if c.url %}<a href="{{ c.url }}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}: {{ c.value }}{% if c.note %} <span class="adm-help">{{ c.note }}</span>{% endif %}</li>{% endfor %}</ul>
   {% else %}
   <strong>모든 항목 정상</strong> <span class="adm-help">온도, 전원, 부하, 메모리, 디스크, DB, Nginx, 스케줄러, 수집 작업, 인증서, 백업</span>
   {% endif %}
@@ -32,6 +32,22 @@
     <polyline class="sm-line sm-temp" data-spark="temp" points=""></polyline>
   </svg>
 </figure>
+
+<section class="jb-brief" aria-label="스케줄 작업">
+  <h2 class="an-h">스케줄 작업 <small class="adm-help"><a href="{{ url('admin:system_jobs') }}">작업 {{ job_counts.all }}개 전체 보기 ›</a></small></h2>
+  <p class="jb-brief-counts">
+    <a href="{{ url('admin:system_jobs') }}?show=problem"><span class="sm-dot sm-error" aria-hidden="true"></span>실패 <b>{{ job_counts.error }}</b></a>
+    <a href="{{ url('admin:system_jobs') }}?show=problem"><span class="sm-dot sm-warn" aria-hidden="true"></span>지연·중단 <b>{{ job_counts.warn }}</b></a>
+    <a href="{{ url('admin:system_jobs') }}?show=running"><span class="sm-dot sm-running" aria-hidden="true"></span>실행 중 <b>{{ job_counts.running }}</b></a>
+    <a href="{{ url('admin:system_jobs') }}"><span class="sm-dot sm-ok" aria-hidden="true"></span>정상 <b>{{ job_counts.ok }}</b></a>
+  </p>
+  {% if job_problems or running_jobs %}
+  <ul class="jb-brief-list">
+    {% for j in job_problems %}<li><span class="sm-dot sm-{{ j.level }}" aria-hidden="true"></span><a href="{{ j.url }}">{{ j.label }}</a> <span class="sm-{{ j.level }}">{{ j.status }}</span>{% if j.message %} <span class="sm-msg">{{ j.message }}</span>{% endif %}</li>{% endfor %}
+    {% for j in running_jobs %}<li><span class="sm-dot sm-running" aria-hidden="true"></span><a href="{{ j.url }}">{{ j.label }}</a> <span class="jb-running-text">{{ j.status }}</span>{% if j.typical %} <span class="adm-help">보통 {{ j.typical }}</span>{% endif %}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</section>
 
 <div class="adm-head sm-h">
   <h2 class="an-h">추이 <small class="adm-help">스케줄러가 5분마다 기록, 14일 보관 · {{ history.samples }}개 구간</small></h2>
@@ -112,26 +128,6 @@
   </table>
 </section>
 </div>
-
-<h2 class="an-h">데이터 수집 작업 <small class="adm-help">scheduler 컨테이너, 실패하면 1시간마다 다시 시도 · 시각은 KST</small></h2>
-<div class="table-scroll">
-<table class="adm-table sm-table sm-jobs">
-  <thead><tr><th scope="col">작업</th><th scope="col">주기</th><th scope="col">상태</th><th scope="col">마지막 실행</th><th scope="col">걸린 시간</th><th scope="col">마지막 성공</th></tr></thead>
-  <tbody>
-    {% for j in jobs %}
-    <tr>
-      <td>{{ j.label }}<br><code class="adm-help">{{ j.name }}</code></td>
-      <td>{{ j.schedule }}</td>
-      <td><span class="sm-dot sm-{{ j.level }}" aria-hidden="true"></span>{{ j.status }}{% if j.message %}<br><span class="sm-msg">{{ j.message }}</span>{% endif %}{% if j.note %}<br><span class="adm-help">{{ j.note }}</span>{% endif %}</td>
-      <td>{{ j.started or '-' }}</td>
-      <td>{{ j.duration or '-' }}</td>
-      <td>{{ j.success or '-' }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
-<p class="adm-help">수동 실행: 서버의 <code>src</code>에서 <code>docker compose run --rm scheduler sync-exchange-rates</code>처럼 작업 이름의 _를 -로 바꿔 실행합니다. 수동 실행도 이 표에 기록됩니다.</p>
 
 <h2 class="an-h">Discord 알림 <small class="adm-help">문제가 생길 때, {{ remind_hours }}시간마다 계속, 해결될 때 한 번씩 보냅니다</small></h2>
 {% if not webhook %}<p class="adm-error">Discord 웹훅이 없어 알림을 보내지 못합니다. <code>.env.prod</code>에 <code>DISCORD_SERVER_WEBHOOK_URL</code>(또는 <code>DISCORD_WEBHOOK_URL</code>)을 넣고 web, scheduler를 다시 만드세요.</p>{% endif %}

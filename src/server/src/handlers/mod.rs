@@ -8,6 +8,7 @@ pub mod holidays;
 pub mod home;
 pub mod ipo;
 pub mod jinx;
+pub mod jobs;
 pub mod markets;
 pub mod monitor;
 pub mod products;

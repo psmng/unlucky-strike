@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}관리{% endblock title %} - Unlucky Strike 관리</title>
   <link rel="icon" type="image/svg+xml" href="{{ static('images/logo.svg') }}">
-  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261207u">
+  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261211m">
   {% block head %}{% endblock head %}
 </head>
 {% set signed_in = user.is_authenticated %}
@@ -32,6 +32,7 @@
         <li><a href="{{ url('admin:index') }}"{% if here == 'index' %} aria-current="page"{% endif %}>대시보드</a></li>
         <li><a href="{{ url('admin:analytics') }}"{% if here == 'analytics' %} aria-current="page"{% endif %}>방문·검색·광고 분석</a></li>
         <li><a href="{{ url('admin:system') }}"{% if here == 'system' %} aria-current="page"{% endif %}>서버 상태</a></li>
+        <li><a href="{{ url('admin:system_jobs') }}"{% if here in ['system_jobs', 'system_job'] %} aria-current="page"{% endif %}>스케줄 작업</a></li>
       </ul>
       {% for group in admin_nav() %}
       <h2>{{ group.title }}</h2>
