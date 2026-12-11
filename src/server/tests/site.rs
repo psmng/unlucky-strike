@@ -595,6 +595,11 @@ async fn site_end_to_end() {
     let (status, body, _) = get(&app, "/projects/public-holidays/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("연차 꿀팁") && body.contains("대체공휴일(설날)") && body.contains("href=\"/tools/calculators/\""));
+    assert!(
+        body.contains("<title>2027 공휴일·빨간날 총정리")
+            && body.contains("12월 31일은 공휴일인가요?")
+            && body.contains("1월 1일부터 3일까지 사흘")
+    );
 
     // Sitemap index and section sitemaps, robots, ads.txt, IndexNow key.
     let (status, index, _) = get(&app, "/sitemap.xml").await;
