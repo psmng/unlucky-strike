@@ -716,7 +716,7 @@ async fn site_end_to_end() {
     // Analytics dashboard: login required; renders stored GA4 / Search Console data.
     let (status, _, location) = get(&app, "/admin/analytics/").await;
     assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some("/admin/login/?next=/admin/analytics/")));
-    for path in ["/admin/system/", "/admin/system/live/"] {
+    for path in ["/admin/system/", "/admin/system/live/", "/admin/system/jobs/", "/admin/system/jobs/sync_apt_trades/"] {
         let (status, _, location) = get(&app, path).await;
         assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some(format!("/admin/login/?next={path}").as_str())), "{path}");
     }
@@ -733,6 +733,14 @@ async fn site_end_to_end() {
         "INSERT INTO scheduler_job_status (job, last_started_at, last_finished_at, last_success_at, ok, duration_ms, failures, message) VALUES
            ('sync_exchange_rates', now() - interval '1 hour', now() - interval '59 minutes', now() - interval '59 minutes', true, 1234, 0, '완료'),
            ('sync_disclosures', now() - interval '30 minutes', now() - interval '29 minutes', now() - interval '3 days', false, 800, 3, 'OpenDART request failed.')",
+        "INSERT INTO scheduler_job_status (job, last_started_at, ok, failures, message) VALUES
+           ('sync_apt_trades', now() - interval '25 minutes', NULL, 0, '')",
+        "INSERT INTO scheduler_job_run (job, trigger, started_at, finished_at, ok, duration_ms, message) VALUES
+           ('sync_apt_trades', 'schedule', now() - interval '25 minutes', NULL, NULL, NULL, ''),
+           ('sync_apt_trades', 'schedule', now() - interval '1 day', now() - interval '23 hours', true, 3720000, '완료'),
+           ('sync_apt_trades', 'manual', now() - interval '2 days', NULL, NULL, NULL, ''),
+           ('sync_exchange_rates', 'schedule', now() - interval '1 hour', now() - interval '59 minutes', true, 1234, '완료'),
+           ('sync_disclosures', 'retry', now() - interval '30 minutes', now() - interval '29 minutes', false, 800, 'OpenDART request failed.')",
         "INSERT INTO server_alert (key, title, detail, started_at, last_sent_at) VALUES ('temp', 'SoC 온도 높음', '15분 평균 81.2°C', now() - interval '1 hour', NULL)",
     ] {
         sqlx::query(stmt).execute(&seed).await.expect("seed server status");
@@ -759,7 +767,8 @@ async fn site_end_to_end() {
                 "/admin/system/",
                 "확인할 일",
                 "서버 알림: SoC 온도 높음",
-                "수집 작업 sync_disclosures 실패 3회 연속",
+                "수집 작업 공시 (OpenDART) 실패 3회 연속",
+                "/admin/system/jobs/sync_disclosures/",
                 "최근 수정한 글",
                 "/admin/posts/1/change/",
                 "임시저장 1개",
@@ -789,9 +798,10 @@ async fn site_end_to_end() {
             vec![
                 "서버 상태",
                 "확인이 필요한 항목",
-                "환율 (ECOS)",
-                "매일 03·10·16시",
-                "1.2초",
+                "스케줄 작업",
+                "/admin/system/jobs/sync_disclosures/",
+                "공시 (OpenDART)",
+                "실행 중 · 25분째",
                 "실패 3회 연속",
                 "OpenDART request failed.",
                 "SoC 온도",
@@ -808,6 +818,34 @@ async fn site_end_to_end() {
         ),
         ("/admin/system/?hours=168", vec!["aria-current=\"page\">7일", "<polyline class=\"sm-line\" points=\""]),
         ("/admin/system/live/", vec!["\"time\": ", "\"cpu_total\": "]),
+        (
+            "/admin/system/jobs/",
+            vec![
+                "확인이 필요한 작업",
+                "공시 (OpenDART)",
+                "OpenDART request failed.",
+                "docker compose run --rm scheduler sync-disclosures",
+                "환율 (ECOS)",
+                "매일 03·10·16시",
+                "1.2초",
+                "실행 중 · 25분째",
+                "보통 1시간 2분",
+                "jb-run jb-running",
+                "jb-run jb-stopped",
+                "아파트 실거래가 (국토교통부)",
+                "IndexNow 제출",
+                "기록 없음",
+                "다음 24시간 일정",
+                "aria-current=\"page\">스케줄 작업",
+            ],
+        ),
+        ("/admin/system/jobs/?show=problem", vec!["aria-current=\"page\">문제 1", "공시 (OpenDART)"]),
+        ("/admin/system/jobs/?show=running&group=%EB%B6%80%EB%8F%99%EC%82%B0", vec!["아파트 실거래가", "aria-current=\"page\">부동산 2"]),
+        (
+            "/admin/system/jobs/sync_apt_trades/",
+            vec!["아파트 실거래가 (국토교통부)", "sync-apt-trades", "실행 기록", "중단됨", "수동", "1시간 2분", "매일 02시"],
+        ),
+        ("/admin/system/jobs/sync_disclosures/", vec!["실패 3회 연속", "다음 재시도", "재시도", "OpenDART request failed."]),
     ] {
         let response = app.clone().oneshot(Request::get(path).header(header::COOKIE, &cookie).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK, "{path}");
@@ -816,6 +854,14 @@ async fn site_end_to_end() {
             assert!(body.contains(text), "{path} should contain {text}");
         }
     }
+
+    // A job that is neither registered nor recorded is a 404.
+    let response = app
+        .clone()
+        .oneshot(Request::get("/admin/system/jobs/no_such_job/").header(header::COOKIE, &cookie).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
     // Server alerts: state is kept even without a Discord webhook (nothing
     // is sent, so the alert stays "unsent" and is retried), and a resolved

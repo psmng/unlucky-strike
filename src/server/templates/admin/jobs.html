@@ -1,0 +1,86 @@
+{% extends "admin/base.html" %}
+{% block title %}스케줄 작업{% endblock title %}
+{% block crumbs %}<span>현황</span><a href="{{ url('admin:system') }}">서버 상태</a><span aria-current="page">스케줄 작업</span>{% endblock crumbs %}
+{% macro dot(level) %}<span class="sm-dot sm-{{ level }}" aria-hidden="true"></span>{% endmacro %}
+{% macro strip(j) %}{% if j.runs %}<span class="jb-runs" role="img" aria-label="최근 {{ j.runs|length }}회 결과">{% for r in j.runs %}<span class="jb-run jb-{{ r.level }}" title="{{ r.title }}"></span>{% endfor %}</span>{% else %}<span class="adm-help">기록 없음</span>{% endif %}{% endmacro %}
+{% macro filter_url(show, group) %}?{% if show %}show={{ show }}{% endif %}{% if show and group %}&amp;{% endif %}{% if group %}group={{ group|urlencode }}{% endif %}{% endmacro %}
+{% block content %}
+<div class="adm-head">
+  <h1>스케줄 작업 <small>{{ counts.all }}개 · 시각은 KST · {{ now }} 기준</small></h1>
+  <div class="adm-tools"><a class="adm-btn" href="">새로고침</a></div>
+</div>
+
+<section class="an-tiles jb-tiles" aria-label="작업 요약">
+  <a class="an-tile jb-tile{% if counts.error %} jb-tile-error{% endif %}" href="?show=problem"><span class="an-label">실패</span><strong class="an-value{% if counts.error %} sm-error{% endif %}">{{ counts.error }}</strong><span class="an-sub adm-help">1시간마다 다시 시도</span></a>
+  <a class="an-tile jb-tile{% if counts.warn %} jb-tile-warn{% endif %}" href="?show=problem"><span class="an-label">지연·중단</span><strong class="an-value{% if counts.warn %} sm-warn{% endif %}">{{ counts.warn }}</strong><span class="an-sub adm-help">정기 실행을 놓쳤거나 멈춤</span></a>
+  <a class="an-tile jb-tile" href="?show=running"><span class="an-label">실행 중</span><strong class="an-value{% if counts.running %} jb-running-text{% endif %}">{{ counts.running }}</strong><span class="an-sub adm-help">지금 돌고 있는 작업</span></a>
+  <a class="an-tile jb-tile" href="?"><span class="an-label">정상</span><strong class="an-value sm-ok">{{ counts.ok }}<small> / {{ counts.all }}</small></strong><span class="an-sub adm-help">{% if counts.unknown %}기록 없음 {{ counts.unknown }}{% else %}마지막 실행 성공{% endif %}</span></a>
+  {% if next_round %}<div class="an-tile jb-tile jb-next"><span class="an-label">다음 실행</span><strong class="an-value">{{ next_round.at[6:] }} <small>{{ next_round.in }}</small></strong><span class="an-sub adm-help jb-clip">{{ next_round.jobs|join(', ') }}</span></div>{% endif %}
+</section>
+
+{% if problems and not show %}
+<section class="jb-alerts" aria-label="확인이 필요한 작업">
+  <h2 class="an-h">확인이 필요한 작업 <small class="adm-help">{{ problems|length }}개, 심한 것부터</small></h2>
+  {% for j in problems %}
+  <article class="jb-alert jb-alert-{{ j.level }}">
+    <h3>{{ dot(j.level) }}<a href="{{ j.url }}">{{ j.label }}</a> <span class="jb-alert-status sm-{{ j.level }}">{{ j.status }}</span></h3>
+    {% if j.message %}<p class="sm-msg">{{ j.message }}</p>{% endif %}
+    {% if j.note %}<p class="adm-help">{{ j.note }}</p>{% endif %}
+    <p class="jb-facts">
+      <span>마지막 성공 <b>{{ j.success.at ~ ' (' ~ j.success.ago ~ ')' if j.success else '없음' }}</b></span>
+      {% if j.retry %}<span>재시도 <b>{{ j.retry.at }} ({{ j.retry.in }})</b></span>{% endif %}
+      {% if j.next and not j.retry %}<span>다음 정기 <b>{{ j.next.at }} ({{ j.next.in }})</b></span>{% endif %}
+    </p>
+    <p class="jb-cmd"><code>{{ j.command }}</code></p>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+<nav class="jb-filter" aria-label="작업 거르기">
+  <div class="an-periods" role="group" aria-label="상태">
+    <a href="{{ filter_url(none, group) }}"{% if not show %} aria-current="page"{% endif %}>전체 {{ counts.all }}</a>
+    <a href="{{ filter_url('problem', group) }}"{% if show == 'problem' %} aria-current="page"{% endif %}>문제 {{ counts.problem }}</a>
+    <a href="{{ filter_url('running', group) }}"{% if show == 'running' %} aria-current="page"{% endif %}>실행 중 {{ counts.running }}</a>
+  </div>
+  <div class="an-periods" role="group" aria-label="분류">
+    <a href="{{ filter_url(show, none) }}"{% if not group %} aria-current="page"{% endif %}>모든 분류</a>
+    {% for g in group_links %}<a href="{{ filter_url(show, g.name) }}"{% if group == g.name %} aria-current="page"{% endif %}>{{ g.name }} {{ g.count }}{% if g.problem %} <span class="jb-flag" title="문제 {{ g.problem }}개">!</span>{% endif %}</a>{% endfor %}
+  </div>
+</nav>
+
+{% for g in groups %}
+<section aria-label="{{ g.name }}">
+  <h2 class="an-h">{{ g.name }} <small class="adm-help">{{ g.jobs|length }}개</small></h2>
+  <div class="table-scroll">
+  <table class="adm-table jb-table">
+    <colgroup><col class="jb-c-name"><col class="jb-c-status"><col class="jb-c-strip"><col class="jb-c-time"><col class="jb-c-dur"><col class="jb-c-time"></colgroup>
+    <thead><tr><th scope="col">작업</th><th scope="col">상태</th><th scope="col">최근 결과 <span class="adm-help">(오른쪽이 최신)</span></th><th scope="col">마지막 실행</th><th scope="col">걸린 시간</th><th scope="col">다음 실행</th></tr></thead>
+    <tbody>
+      {% for j in g.jobs %}
+      <tr class="jb-row jb-row-{{ j.level }}">
+        <td class="jb-name"><a href="{{ j.url }}">{{ j.label }}</a><span class="jb-sched adm-help">{{ j.schedule }}</span></td>
+        <td class="jb-status">{{ dot(j.level) }}<span class="sm-{{ j.level }}">{{ j.status }}</span>{% if j.message %}<span class="sm-msg">{{ j.message }}</span>{% endif %}</td>
+        <td class="jb-strip">{{ strip(j) }}{% if j.rate %} <span class="adm-help jb-rate" title="최근 7일 성공 / 끝난 실행">7일 {{ j.rate }}</span>{% endif %}</td>
+        <td class="jb-cell" data-label="마지막">{% if j.started %}{{ j.started.at }} <span class="adm-help">{{ j.started.ago }}{% if j.trigger and j.trigger != '정기' %} · {{ j.trigger }}{% endif %}</span>{% else %}-{% endif %}</td>
+        <td class="jb-cell" data-label="걸린 시간">{{ j.duration or '-' }}{% if j.typical %} <span class="adm-help">보통 {{ j.typical }}</span>{% endif %}</td>
+        <td class="jb-cell" data-label="다음">{% if j.retry %}<span class="sm-error">재시도 {{ j.retry.at[6:] }}</span> <span class="adm-help">{{ j.retry.in }}</span>{% elif j.next %}{{ j.next.at }} <span class="adm-help">{{ j.next.in }}</span>{% else %}<span class="adm-help">일정 없음</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% else %}
+<p class="adm-empty">{% if show == 'problem' %}문제가 있는 작업이 없습니다.{% elif show == 'running' %}지금 실행 중인 작업이 없습니다.{% else %}작업이 없습니다.{% endif %} <a href="?">전체 보기</a></p>
+{% endfor %}
+
+<details class="an-details jb-upcoming">
+  <summary>다음 24시간 일정 ({{ upcoming|length }}회)</summary>
+  <ol>
+    {% for u in upcoming %}<li><time>{{ u.hour }}</time> <span class="adm-help">{{ u.in }}</span> <span class="jb-up-jobs">{% for j in u.jobs %}<a href="{{ j.url }}">{{ j.label }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</span></li>{% endfor %}
+  </ol>
+</details>
+
+<p class="adm-help">실패한 작업은 끝난 뒤 {{ retry_minutes }}분마다 성공할 때까지 다시 시도합니다. 배포나 재부팅으로 놓친 실행은 scheduler가 다시 켜질 때 보충합니다. 수동 실행은 서버의 <code>src</code>에서 각 작업의 명령(작업 이름을 누르면 보임)을 실행하며, 이 화면에 기록됩니다. 새 작업은 <code>jobs/scheduler.rs</code>의 <code>JOBS</code>에 등록하면 이 목록에 자동으로 나옵니다.</p>
+{% endblock content %}

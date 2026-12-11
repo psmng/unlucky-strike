@@ -1,0 +1,62 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ job.label }} - 스케줄 작업{% endblock title %}
+{% block crumbs %}<span>현황</span><a href="{{ url('admin:system') }}">서버 상태</a><a href="{{ url('admin:system_jobs') }}">스케줄 작업</a><span aria-current="page">{{ job.label }}</span>{% endblock crumbs %}
+{% block content %}
+<div class="adm-head">
+  <h1>{{ job.label }} <small><code>{{ job.name }}</code></small></h1>
+  <div class="adm-tools"><a class="adm-btn" href="{{ url('admin:system_jobs') }}">‹ 작업 목록</a><a class="adm-btn" href="">새로고침</a></div>
+</div>
+
+<section class="sm-summary sm-{{ job.level }}" aria-label="상태">
+  <strong><span class="sm-dot sm-{{ job.level }}" aria-hidden="true"></span>{{ job.status }}</strong>
+  {% if job.note %} <span class="adm-help">{{ job.note }}</span>{% endif %}
+  {% if job.message %}<p class="sm-msg jb-msg-full">{{ job.message }}</p>{% endif %}
+  {% if job.retry %}<p class="jb-facts"><span>다음 재시도 <b>{{ job.retry.at }} ({{ job.retry.in }})</b></span></p>{% endif %}
+</section>
+
+<div class="an-two">
+<section aria-label="요약">
+  <h2 class="an-h">요약</h2>
+  <table class="adm-table sm-table jb-facts-table">
+    <tbody>
+      <tr><th scope="row">분류</th><td>{{ job.group }}{% if not job.registered %} <span class="adm-help">(JOBS에 없는 작업: 일정에서 빠졌거나 수동 전용)</span>{% endif %}</td></tr>
+      <tr><th scope="row">주기</th><td>{{ job.schedule }}{% if hours and hours|length > 1 %}<br><span class="adm-help">{{ hours|join(', ') }}</span>{% endif %}</td></tr>
+      <tr><th scope="row">다음 실행</th><td>{{ job.next.at ~ ' (' ~ job.next.in ~ ')' if job.next else '일정 없음' }}</td></tr>
+      <tr><th scope="row">마지막 실행</th><td>{% if job.started %}{{ job.started.at }} <span class="adm-help">{{ job.started.ago }}{% if job.trigger %} · {{ job.trigger }}{% endif %}</span>{% else %}-{% endif %}</td></tr>
+      <tr><th scope="row">마지막 성공</th><td>{{ job.success.at ~ ' (' ~ job.success.ago ~ ')' if job.success else '없음' }}</td></tr>
+      <tr><th scope="row">걸린 시간</th><td>{{ job.duration or '-' }}{% if job.typical %} <span class="adm-help">보통 {{ job.typical }}{% if longest %}, 최장 {{ longest }}{% endif %}</span>{% endif %}</td></tr>
+      <tr><th scope="row">성공률</th><td>{{ '최근 7일 ' ~ job.rate if job.rate else '-' }}{% if month_rate %} <span class="adm-help">· 30일 {{ month_rate }}</span>{% endif %}</td></tr>
+    </tbody>
+  </table>
+</section>
+<section aria-label="수동 실행">
+  <h2 class="an-h">수동 실행</h2>
+  <p>서버의 <code>src</code> 폴더에서:</p>
+  <pre class="jb-pre"><code>{{ job.command }}</code></pre>
+  <p class="adm-help">정기 실행과 같은 방식으로 이 화면에 기록됩니다(방식: 수동). 실패한 정기 실행은 끝난 뒤 {{ retry_minutes }}분마다 자동으로 다시 시도하므로, 원인을 고친 뒤에만 수동으로 돌리면 됩니다.</p>
+  {% if job.runs %}<p>최근 결과 <span class="jb-runs jb-runs-lg" role="img" aria-label="최근 {{ job.runs|length }}회 결과">{% for r in job.runs %}<span class="jb-run jb-{{ r.level }}" title="{{ r.title }}"></span>{% endfor %}</span></p>{% endif %}
+</section>
+</div>
+
+<h2 class="an-h">실행 기록 <small class="adm-help">최근 {{ limit }}회까지, {{ keep_days }}일 보관 · 시각은 KST</small></h2>
+{% if runs %}
+<div class="table-scroll">
+<table class="adm-table jb-runs-table">
+  <thead><tr><th scope="col">시작</th><th scope="col">결과</th><th scope="col">걸린 시간</th><th scope="col">방식</th><th scope="col">메시지</th></tr></thead>
+  <tbody>
+    {% for r in runs %}
+    <tr class="jb-row-{{ r.level }}">
+      <td class="c-date">{{ r.started }} <span class="adm-help jb-ago">{{ r.ago }}</span></td>
+      <td class="jb-result"><span class="sm-dot sm-{{ r.level }}" aria-hidden="true"></span><span class="sm-{{ r.level }}">{{ r.result }}</span></td>
+      <td class="c-num" data-label="걸린 시간">{{ r.duration or '-' }}</td>
+      <td class="c-tag" data-label="방식">{{ r.trigger }}</td>
+      <td class="jb-message">{% if r.message %}<span class="sm-msg">{{ r.message }}</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="adm-empty">실행 기록이 아직 없습니다. 기록은 이 기능을 배포한 뒤의 실행부터 쌓입니다.</p>
+{% endif %}
+{% endblock content %}

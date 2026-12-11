@@ -17,8 +17,71 @@ use tokio::sync::Mutex;
 
 use crate::config::Config;
 
-const RETRY_DELAY: Duration = Duration::from_secs(60 * 60);
+pub const RETRY_DELAY: Duration = Duration::from_secs(60 * 60);
 const CATCH_UP_DELAY: Duration = Duration::from_secs(2 * 60);
+
+/// A job the scheduler (or `unluckystrike sync-*`) can run. Adding a job:
+/// an entry here, a `run_job` arm, and its hours in `SCHEDULE` (a test
+/// checks that every scheduled job is listed here). /admin/system/jobs/
+/// picks it up from this list on the next deploy.
+pub struct JobInfo {
+    pub name: &'static str,
+    /// What it collects, and from where, as shown in the admin.
+    pub label: &'static str,
+    /// Section on /admin/system/jobs/.
+    pub group: &'static str,
+}
+
+pub const GROUPS: &[&str] = &["금융 시장", "공시·금융상품", "부동산", "사이트 운영"];
+
+pub const JOBS: &[JobInfo] = &[
+    JobInfo { name: "sync_exchange_rates", label: "환율 (ECOS)", group: "금융 시장" },
+    JobInfo { name: "sync_interest_rates", label: "금리 (ECOS)", group: "금융 시장" },
+    JobInfo { name: "sync_market_data", label: "코스피·코스닥·유가·미국 금리 (ECOS, FRED)", group: "금융 시장" },
+    JobInfo { name: "sync_macro_data", label: "거시지표·알림 (ECOS, FRED)", group: "금융 시장" },
+    JobInfo { name: "sync_history_data", label: "장기 시계열 (ECOS, FRED)", group: "금융 시장" },
+    JobInfo { name: "sync_disclosures", label: "공시 (OpenDART)", group: "공시·금융상품" },
+    JobInfo { name: "sync_finance_calendar", label: "공모주 청약 일정 (OpenDART)", group: "공시·금융상품" },
+    JobInfo { name: "sync_financial_products", label: "예금·적금·대출 상품 (금감원)", group: "공시·금융상품" },
+    JobInfo { name: "sync_apt_subscriptions", label: "아파트 청약 (청약홈)", group: "부동산" },
+    JobInfo { name: "sync_apt_trades", label: "아파트 실거래가 (국토교통부)", group: "부동산" },
+    JobInfo { name: "sync_analytics", label: "방문 분석 (GA4, Search Console)", group: "사이트 운영" },
+    JobInfo { name: "sync_indexnow", label: "IndexNow 제출", group: "사이트 운영" },
+];
+
+pub fn info(job: &str) -> Option<&'static JobInfo> {
+    JOBS.iter().find(|j| j.name == job)
+}
+
+/// Why a run started, kept in `scheduler_job_run.trigger`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trigger {
+    Schedule,
+    Retry,
+    CatchUp,
+    Manual,
+}
+
+impl Trigger {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Trigger::Schedule => "schedule",
+            Trigger::Retry => "retry",
+            Trigger::CatchUp => "catch_up",
+            Trigger::Manual => "manual",
+        }
+    }
+
+    pub fn label(code: &str) -> &'static str {
+        match code {
+            "schedule" => "정기",
+            "retry" => "재시도",
+            "catch_up" => "보충",
+            "manual" => "수동",
+            _ => "기타",
+        }
+    }
+}
 
 /// UTC hours the scheduler wakes at, and the jobs it runs then. Disclosures
 /// run hourly from 07:00 to 20:00 KST (22:00-11:00 UTC).
@@ -76,6 +139,28 @@ pub fn next_run_after(now: DateTime<Utc>) -> DateTime<Utc> {
         .filter(|t| *t > now)
         .min()
         .expect("schedule is not empty")
+}
+
+/// The next scheduled run of `job` after `now`, if it has a schedule.
+pub fn next_run_of(job: &str, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    let day = now.date_naive();
+    hours_of(job)
+        .into_iter()
+        .flat_map(|h| [0, 1].map(|d| (day + chrono::Duration::days(d)).and_hms_opt(h, 0, 0).unwrap().and_utc()))
+        .filter(|t| *t > now)
+        .min()
+}
+
+/// Scheduled runs from `now` up to 24 hours ahead: (time, jobs).
+pub fn upcoming(now: DateTime<Utc>) -> Vec<(DateTime<Utc>, &'static [&'static str])> {
+    let day = now.date_naive();
+    let mut out: Vec<(DateTime<Utc>, &'static [&'static str])> = SCHEDULE
+        .iter()
+        .flat_map(|(h, jobs)| [0, 1].map(|d| ((day + chrono::Duration::days(d)).and_hms_opt(*h, 0, 0).unwrap().and_utc(), *jobs)))
+        .filter(|(t, _)| *t > now && *t <= now + chrono::Duration::hours(24))
+        .collect();
+    out.sort_by_key(|(t, _)| *t);
+    out
 }
 
 /// UTC hours at which `job` is scheduled, in order.
@@ -157,14 +242,24 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
 
 /// Run until success, waiting an hour between attempts. A job that is
 /// still retrying when the next day's run comes around is not started twice.
-async fn run_with_retry(name: &'static str, db: sqlx::PgPool, http: reqwest::Client, config: Config, lock: Arc<Mutex<()>>) {
+async fn run_with_retry(
+    name: &'static str,
+    trigger: Trigger,
+    db: sqlx::PgPool,
+    http: reqwest::Client,
+    config: Config,
+    lock: Arc<Mutex<()>>,
+) {
     let Ok(_guard) = lock.try_lock() else {
         println!("{name} is already running; skipping.");
         return;
     };
+    let mut trigger = trigger;
     loop {
         println!("Running {name}.");
-        match super::monitor::run_recorded(name, &db, &http, &config).await {
+        let result = super::monitor::run_recorded(name, trigger, &db, &http, &config).await;
+        trigger = Trigger::Retry;
+        match result {
             Ok(()) => {
                 println!("{name} completed successfully.");
                 return;
@@ -192,7 +287,7 @@ pub async fn run_forever(db: sqlx::PgPool, config: Config) -> anyhow::Result<()>
             for name in missed(Utc::now(), &rows) {
                 println!("Catching up on {name} (missed while the scheduler was down).");
                 if let Some((_, lock)) = locks.iter().find(|(n, _)| *n == name) {
-                    tokio::spawn(run_with_retry(name, db.clone(), http.clone(), config.clone(), lock.clone()));
+                    tokio::spawn(run_with_retry(name, Trigger::CatchUp, db.clone(), http.clone(), config.clone(), lock.clone()));
                 }
             }
         });
@@ -208,7 +303,7 @@ pub async fn run_forever(db: sqlx::PgPool, config: Config) -> anyhow::Result<()>
         }
         for name in jobs_at(next.hour()) {
             if let Some((_, lock)) = locks.iter().find(|(n, _)| n == name) {
-                tokio::spawn(run_with_retry(name, db.clone(), http.clone(), config.clone(), lock.clone()));
+                tokio::spawn(run_with_retry(name, Trigger::Schedule, db.clone(), http.clone(), config.clone(), lock.clone()));
             }
         }
         tokio::time::sleep(Duration::from_secs(61)).await;
@@ -241,6 +336,30 @@ mod tests {
         assert_eq!(longest_gap_hours("sync_analytics"), 24);
         assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);
         assert_eq!(longest_gap_hours("sync_disclosures"), 11);
+    }
+
+    #[test]
+    fn every_scheduled_job_is_registered() {
+        for job in all_jobs() {
+            let info = info(job).unwrap_or_else(|| panic!("{job} is scheduled but missing from JOBS"));
+            assert!(GROUPS.contains(&info.group), "{job}: unknown group {}", info.group);
+        }
+        let mut names: Vec<&str> = JOBS.iter().map(|j| j.name).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), JOBS.len(), "duplicate job in JOBS");
+    }
+
+    #[test]
+    fn next_and_upcoming_runs() {
+        let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+        assert_eq!(next_run_of("sync_analytics", t("2026-12-07T18:00:00Z")), Some(t("2026-12-08T18:00:00Z")));
+        assert_eq!(next_run_of("sync_exchange_rates", t("2026-12-07T05:00:00Z")), Some(t("2026-12-07T07:00:00Z")));
+        assert_eq!(next_run_of("no_such_job", t("2026-12-07T05:00:00Z")), None);
+        let next = upcoming(t("2026-12-07T16:30:00Z"));
+        assert_eq!(next.first().map(|(at, jobs)| (*at, jobs.to_vec())), Some((t("2026-12-07T17:00:00Z"), vec!["sync_apt_trades"])));
+        assert_eq!(next.len(), SCHEDULE.len());
+        assert_eq!(Trigger::label(Trigger::CatchUp.as_str()), "보충");
     }
 
     #[test]

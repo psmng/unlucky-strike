@@ -22,7 +22,8 @@ paths:
   처음 배포 때는 백필(과거 데이터 한 번에 수집), 이후에는 겹치는 기간만 다시 받아 upsert합니다.
 - 외부 API 호출에는 `jobs::http_client()`(타임아웃 설정됨)와 `jobs::get_json`/`send_with_retry`(일시 오류 5xx·429·408·연결 실패를 2·4·8초 간격으로 최대 4회 시도, 그 밖의 4xx는 바로 실패)를 쓰고, 실패는 로그와 화면 상태(데이터 없음/마지막 수집 시각)로 드러냅니다. 가짜 데이터로 대체하지 않습니다.
 - 비밀값은 `config.rs`에서 환경변수로 읽고 코드·로그·에러 메시지에 출력하지 않습니다. 새 변수는 PR 본문에 이름만 적습니다.
-- 주기 작업은 `jobs/`에 함수로 만들고 `jobs/scheduler.rs`에 등록, `main.rs`에 수동 실행 명령도 둡니다.
+- 주기 작업은 `jobs/`에 함수로 만들고 `jobs/scheduler.rs`의 `JOBS`(이름·한국어 설명·분류), `SCHEDULE`(UTC 시각), `run_job`에 등록합니다.
+  `JOBS`에 있으면 `sync-*` 수동 명령과 관리자 `/admin/system/jobs/`에 자동으로 나옵니다(`main.rs` USAGE 설명 한 줄은 직접 추가).
 - 패닉 대신 `anyhow::Result`/`AppError`로 돌려 500 페이지가 나오게 합니다.
 - 요청 경로(핸들러, `base_context`, 템플릿 함수)에서 `Regex::new` 등 비싼 준비 작업을 매번 하지 않습니다. `LazyLock` static으로 한 번만 만듭니다.
   라즈베리파이에서는 이런 작은 낭비가 페이지당 1초가 됩니다(2026-12 `routes::reverse` 사례: 페이지 1~3초 → 수십 ms).
