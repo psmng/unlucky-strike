@@ -4,6 +4,7 @@ pub mod app;
 pub mod auth;
 pub mod birth;
 pub mod catalog;
+pub mod cdcode;
 pub mod config;
 pub mod fx;
 pub mod handlers;

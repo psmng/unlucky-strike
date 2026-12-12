@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}CD 판본 해독기 - IFPI 코드·매트릭스로 초판 재판 구별, 프레스 공장 찾기{% endblock title %}
+{% block meta %}
+<meta name="description" content="CD 안쪽 링에 새겨진 IFPI 코드(L코드, 몰드 코드)와 매트릭스 글자를 넣으면 만든 공장, 생산 시기, 초판·재판 단서를 알려 주는 무료 CD 판본 해독기입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("CD 판본 해독기", "CD 안쪽 링의 IFPI SID 코드와 매트릭스 글자로 제조 공장, 생산 시기, 초판·재판 단서를 알려 주는 무료 도구", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213"><link rel="stylesheet" href="{{ static('projects/css/cd-pressing-decoder.css') }}?v=20261212">{% endblock page_head %}
+
+{% block content %}
+<h1>CD 판본 해독기</h1>
+<p>CD 안쪽 링에 새겨진 <strong>IFPI 코드</strong>와 <strong>매트릭스 글자</strong>를 그대로 옮겨 적으면, 어느 공장에서 언제쯤 만든 CD인지, 초판인지 나중에 다시 찍은 판인지 단서를 읽어 드립니다.</p>
+
+<section id="cdp-app" class="everyday-calculator wide-calculator cdp-app" aria-label="CD 판본 코드 해독">
+  <form id="cdp-form" novalidate>
+    <label class="everyday-field cdp-wide" for="cdp-mirror">
+      <span>① 반짝이는 안쪽 링(미러 밴드)의 글자 <small>IFPI L코드, 공장 이름, 품번, 숫자 전부</small></span>
+      <textarea id="cdp-mirror" rows="3" spellcheck="false" autocomplete="off" autocapitalize="characters" placeholder="예: MADE IN GERMANY BY PMDC  01  531 234-2  03 *  IFPI L004"></textarea>
+    </label>
+    <div class="everyday-fields cdp-fields">
+      <label class="everyday-field" for="cdp-hub">
+        <span>② 가운데 투명한 부분(허브)의 글자</span>
+        <input id="cdp-hub" type="text" spellcheck="false" autocomplete="off" autocapitalize="characters" placeholder="예: IFPI 0110">
+      </label>
+      <label class="everyday-field" for="cdp-year">
+        <span>앨범 최초 발매 연도 <small>(선택)</small></span>
+        <input id="cdp-year" type="number" inputmode="numeric" min="1982" max="2100" placeholder="예: 1991">
+      </label>
+      <label class="everyday-field" for="cdp-barcode">
+        <span>바코드 숫자 <small>(선택)</small></span>
+        <input id="cdp-barcode" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 8801234567893">
+      </label>
+    </div>
+    <div class="cdp-actions">
+      <button type="submit" class="everyday-button">해독하기</button>
+      <button type="button" id="cdp-clear" class="cdp-plain">지우기</button>
+      <span class="cdp-examples">예시:
+        <button type="button" class="cdp-plain" data-example="pdo">1980년대 독일 PDO</button>
+        <button type="button" class="cdp-plain" data-example="dadc">IFPI 있는 재프레스</button>
+        <button type="button" class="cdp-plain" data-example="skc">한국 SKC</button>
+      </span>
+    </div>
+  </form>
+  <p id="cdp-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <output id="cdp-result" class="cdp-result" aria-live="polite"></output>
+</section>
+<p class="everyday-note">해독은 이 브라우저에서만 하며 입력한 글자는 저장되지 않습니다. 결과는 공개 자료로 만든 단서이고 확정 판정이 아닙니다.</p>
+
+{% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
+
+<section class="tool-guide" aria-labelledby="cdp-how-title">
+  <h2 id="cdp-how-title">CD 안쪽 글자 찾는 법</h2>
+  <ol>
+    <li><strong>재생면(은색 면)을 위로</strong> 들고 가운데 구멍 주변을 봅니다. 데이터가 없는 반짝이는 띠(미러 밴드)에 품번, 공장 이름, 숫자, <code>IFPI L</code>로 시작하는 코드가 새겨져 있습니다. 이것을 ①칸에 보이는 대로 적습니다.</li>
+    <li><strong>더 안쪽의 투명한 플라스틱</strong>(허브)에는 <code>IFPI</code> 뒤에 네다섯 글자가 아주 작게 돋을새김으로 들어 있습니다. 빛을 비스듬히 비추거나 휴대폰 접사로 찍으면 잘 보입니다. 이것을 ②칸에 적습니다.</li>
+    <li>글자가 뒤집혀 보이면 반대쪽(라벨 면)에서 읽는 글자입니다. 손글씨처럼 긁힌 글자, 별표나 기호는 그대로 두거나 빼도 됩니다.</li>
+    <li>앨범이 처음 나온 해를 알면 함께 넣으세요. 이 CD의 생산 시기와 비교해 초판·재판 단서를 드립니다.</li>
+  </ol>
+
+  <h2>IFPI SID 코드란?</h2>
+  <p>SID(Source Identification) 코드는 국제음반산업협회(IFPI)와 Philips가 해적판 추적을 위해 <strong>{{ sid_start }}년</strong>에 도입한 표시입니다. 두 가지가 있습니다.</p>
+  <ul>
+    <li><strong>마스터링 코드(L코드)</strong>: <code>IFPI L</code> 뒤에 서너 글자. 글래스 마스터를 새긴 레이저 장비(LBR)마다 하나씩 주어집니다. Philips가 회사별로 열 개 안팎의 묶음(예: L551~L560)으로 나눠 주었기 때문에 번호로 회사를 짐작할 수 있습니다.</li>
+    <li><strong>몰드 코드</strong>: <code>IFPI</code> 뒤에 네 글자(또는 다섯 글자). 네 글자면 앞 두 자리가 디스크를 찍은 공장, 뒤 두 자리가 그 공장의 금형 번호입니다. 다섯 글자면 앞 세 자리가 공장입니다. 공장이 정하는 뒤 두 자리에는 헷갈리는 I, O, S, Q를 쓰지 않으므로, 이 해독기는 그 자리의 O를 0으로 고쳐 읽습니다.</li>
+  </ul>
+  <p>마스터링과 프레스는 다른 공장에서 할 수 있어서 두 코드가 서로 다른 회사를 가리키는 것도 흔합니다.</p>
+
+  <h2>초판·재판 구별 요령</h2>
+  <ul>
+    <li><strong>1994년 이전 앨범에 IFPI 코드가 있으면</strong> 나중에 다시 찍은 CD입니다. 대부분 공장은 1995년 무렵부터 코드를 넣었습니다.</li>
+    <li><strong>몰드 코드만 있고 L코드가 없으면</strong> L코드 도입 전에 만든 옛 마스터로 나중에 찍은 경우가 많습니다.</li>
+    <li><strong>매트릭스의 공장 문구</strong>는 시기를 알려 줍니다. 예를 들어 <code>MADE IN W. GERMANY BY PDO</code>는 통일 전 서독 시절 문구입니다.</li>
+    <li><strong>매트릭스 끝 숫자</strong>(마더·스탬퍼 번호, 일본 CD의 <code>1A1</code> 같은 표시)는 작을수록 이른 금형일 가능성이 있지만 공장마다 뜻이 달라 비교용으로만 씁니다.</li>
+    <li>1994년 이후 앨범은 첫 프레스부터 SID가 있으므로, 같은 앨범 여러 장의 코드와 매트릭스를 나란히 비교하는 것이 가장 확실합니다.</li>
+  </ul>
+
+  <h2>모든 CD에 똑같이 통하나요?</h2>
+  <p>아닙니다. SID 코드는 1994년에 생겼고 대부분 나라에서 의무가 아니었습니다(중국·홍콩·대만·말레이시아 등 일부 지역만 의무). 전 세계 공장의 80% 남짓이 썼다고 알려져 있고, 일본 공장처럼 늦게 쓰거나 쓰지 않은 곳도 있습니다. 매트릭스 형식은 공장마다 제각각이라 표준이 없습니다. 이 해독기는 잘 알려진 공장 위주로 표를 만들었고, 표에 없는 코드는 "알 수 없음"으로 보여 줍니다.</p>
+</section>
+
+<section class="box" aria-labelledby="cdp-mould-title">
+  <h2 id="cdp-mould-title">몰드 코드 앞 두 자리 → 프레스 공장</h2>
+  <div class="table-scroll">
+  <table class="data-table cdp-table">
+    <thead><tr><th scope="col">코드</th><th scope="col">공장</th><th scope="col">위치</th><th scope="col">확신</th></tr></thead>
+    <tbody>
+      {% for m in mould_rows %}<tr><th scope="row"><code>IFPI {{ m.prefix }}xx</code></th><td>{{ m.plant }}</td><td>{{ m.place }}</td><td><span class="cdp-badge cdp-{{ m.confidence }}">{{ m.confidence_label }}</span></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">한국·일본 공장을 먼저, 나머지는 코드 순으로 적었습니다. 공장이 팔리거나 이름이 바뀌어도 코드는 이어 쓰는 경우가 많습니다.</p>
+</section>
+
+<section class="box" aria-labelledby="cdp-block-title">
+  <h2 id="cdp-block-title">마스터링 L코드 묶음 → 회사</h2>
+  <div class="table-scroll">
+  <table class="data-table cdp-table">
+    <thead><tr><th scope="col">L코드</th><th scope="col">회사</th><th scope="col">공장</th><th scope="col">확신</th></tr></thead>
+    <tbody>
+      {% for b in block_rows %}<tr><th scope="row"><code>IFPI {{ b.range }}</code></th><td>{{ b.plant }}</td><td>{{ b.place }}</td><td><span class="cdp-badge cdp-{{ b.confidence }}">{{ b.confidence_label }}</span></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note"><code>LB45</code>, <code>LV26</code>처럼 알파벳이 섞인 L코드는 보통 숫자형보다 나중에 발급됐고 묶음 규칙이 일정하지 않습니다.</p>
+</section>
+
+<section class="box" aria-labelledby="cdp-sign-title">
+  <h2 id="cdp-sign-title">시기를 알려 주는 매트릭스 문구</h2>
+  <div class="table-scroll">
+  <table class="data-table cdp-table">
+    <thead><tr><th scope="col">문구</th><th scope="col">공장</th><th scope="col">쓰인 때</th></tr></thead>
+    <tbody>
+      {% for s in sign_rows %}<tr><th scope="row"><code>{{ s.label }}</code></th><td>{{ s.plant }}{% if s.note %}<br><small class="muted">{{ s.note }}</small>{% endif %}</td><td>{{ s.years }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{{ faq([
+  {"q": "IFPI 코드가 없는 CD는 초판인가요?", "a": "1994년 이전에 만든 CD일 가능성이 높지만 그것만으로 초판이라고 할 수는 없습니다. 1980년대에도 같은 앨범을 여러 공장에서 여러 번 찍었고, 일본처럼 1994년 이후에도 SID를 쓰지 않은 공장이 있습니다. 매트릭스의 공장 문구와 앨범 발매 연도를 함께 넣어 보세요."},
+  {"q": "L코드와 몰드 코드가 서로 다른 회사를 가리켜요.", "a": "정상입니다. 글래스 마스터(L코드)를 만든 곳과 디스크를 찍은 곳(몰드 코드)이 다를 수 있습니다. 큰 음반사는 마스터를 한곳에서 만들어 여러 나라 공장에 보내 찍는 경우가 많았습니다."},
+  {"q": "한국에서 나온 라이선스 CD도 해독되나요?", "a": "SKC, 성음, 웅진 등 알려진 국내 공장 코드는 표에 넣었습니다. 다만 국내 공장 자료는 해외보다 적어 확신도를 낮게 표시한 것이 많고, 수입 마스터로 국내에서 찍은 CD는 L코드가 외국 회사를 가리키기도 합니다."},
+  {"q": "결과가 틀린 것 같아요.", "a": "CD 공장 자료는 공식 데이터베이스가 없어 수집가들이 모은 공개 자료를 교차 확인해 정리했습니다. 공장이 인수되거나 코드를 이어 쓴 경우 다르게 나올 수 있습니다. 문의 페이지로 알려 주시면 확인해 고치겠습니다."},
+  {"q": "입력한 내용이 서버에 저장되나요?", "a": "아니요. 해독은 모두 브라우저에서 하고 입력한 글자는 서버로 보내지 않습니다."}
+]) }}
+
+<section class="tool-guide" aria-labelledby="cdp-source-title">
+  <h2 id="cdp-source-title">자료와 한계</h2>
+  <p>코드 형식은 IFPI의 SID 코드 시행 안내서를 따랐고, 공장별 코드와 매트릭스 문구는 공장 연혁과 수집가 공개 자료(공장별 프로필, 음반 데이터베이스 위키 등)를 서로 대조해 직접 정리했습니다. 자료끼리 다르거나 한 곳에서만 확인된 항목은 확신도를 낮게 표시했습니다. 음반 정보나 표지 이미지는 쓰지 않습니다. 틀린 곳은 <a href="{{ url('home_contact') }}">문의</a>로 알려 주세요.</p>
+</section>
+
+<script type="application/json" id="cdp-data">{{ data|tojson }}</script>
+<script src="{{ static('projects/js/cd-pressing-decoder.js') }}?v=20261212"></script>
+{% endblock content %}

@@ -2,6 +2,7 @@ pub mod admin;
 pub mod analytics;
 pub mod birth;
 pub mod blog;
+pub mod cdcode;
 pub mod finance;
 pub mod gallery;
 pub mod holidays;
@@ -79,6 +80,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "salary_amount" => salary::amount(app, req).await,
         "public_holidays" => holidays::page(app, req).await,
         "lunar_converter" => lunar::index(app, req).await,
+        "cd_pressing_decoder" => cdcode::index(app, req).await,
         "lunar_converter_year" => lunar::year(app, req).await,
         "saju_test" => saju::index(app, req).await,
         "saju_type" => saju::kind(app, req).await,
