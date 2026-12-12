@@ -49,8 +49,11 @@ services:
     restart: always
     env_file:
       - ./unluckystrike/.env.prod
+    # Start only once Postgres answers (after a reboot it needs a few
+    # seconds, longer after an unclean shutdown).
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     logging:
       driver: json-file
       options:
@@ -65,8 +68,10 @@ services:
     env_file:
       - ./unluckystrike/.env.prod
     depends_on:
-      - db
-      - web
+      db:
+        condition: service_healthy
+      web:
+        condition: service_started
     logging:
       driver: json-file
       options:
@@ -75,11 +80,43 @@ services:
 
   db:
     image: postgres:19
+    # Sized for the Raspberry Pi 4 (4 GB RAM, SD card). The defaults (128 MB
+    # shared buffers, 4 MB per sort) were set for much smaller machines; the
+    # apartment trade/rent tables are now a few hundred MB. Fewer, compressed
+    # checkpoints during the nightly bulk loads also mean fewer SD writes.
+    # Statements over 2 s are logged (`docker compose logs db`).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - wal_compression=on
+      - -c
+      - log_min_duration_statement=2000
+    # Docker's default 64 MB /dev/shm is too small for parallel queries over
+    # the large tables ("could not resize shared memory segment").
+    shm_size: 256mb
     volumes:
       - postgres_data_v19_migration:/var/lib/postgresql
     env_file:
       - ./unluckystrike/.env.prod.db
     restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
     # Time for a clean shutdown (checkpoint) instead of crash recovery.
     stop_grace_period: 60s
     logging:
@@ -100,7 +137,8 @@ services:
       - ./unluckystrike/.env.prod.db
     restart: always
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     logging:
       driver: json-file
       options:

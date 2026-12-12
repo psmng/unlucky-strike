@@ -1,6 +1,13 @@
 use std::io::{BufRead, Write};
 
-use unluckystrike::{MIGRATOR, auth, config::Config, connect, jobs, router, state};
+use unluckystrike::{DbRole, MIGRATOR, auth, config::Config, connect, connect_as, jobs, router, state};
+
+/// The release binary is a static musl build, and musl's own malloc is slow
+/// with several threads: pages rendered 3-7 times slower than the same code
+/// on glibc (measured 2026-12-12, e.g. 1,600 vs 10,900 requests/s for a tool
+/// page on 4 cores). mimalloc brings the musl build back to glibc speed.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const USAGE: &str = "usage: unluckystrike <command>
 
@@ -66,12 +73,12 @@ async fn main() -> anyhow::Result<()> {
             axum::serve(listener, app).with_graceful_shutdown(shutdown()).await?;
         }
         "migrate" => {
-            let db = connect(&config).await?;
+            let db = connect_as(&config, DbRole::Admin).await?;
             MIGRATOR.run(&db).await?;
             println!("Migrations applied.");
         }
         "scheduler" => {
-            let db = connect(&config).await?;
+            let db = connect_as(&config, DbRole::Jobs).await?;
             // Stop at once on SIGTERM; a job cut off here is picked up again
             // by the catch-up run after the restart.
             tokio::select! {
@@ -80,7 +87,7 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         cmd if cmd.starts_with("sync-") && jobs::scheduler::info(&cmd.replace('-', "_")).is_some() => {
-            let db = connect(&config).await?;
+            let db = connect_as(&config, DbRole::Jobs).await?;
             let job = command.replace('-', "_");
             jobs::monitor::run_recorded(&job, jobs::scheduler::Trigger::Manual, &db, &jobs::http_client(), &config).await?;
         }
@@ -97,7 +104,7 @@ async fn main() -> anyhow::Result<()> {
                 None => jobs::analytics::BACKFILL_DAYS,
             };
             anyhow::ensure!((1..=jobs::analytics::MAX_DAYS).contains(&days), "days must be 1-{}", jobs::analytics::MAX_DAYS);
-            let db = connect(&config).await?;
+            let db = connect_as(&config, DbRole::Jobs).await?;
             jobs::analytics::sync(&db, &config, days).await?;
         }
         "strip-photo-location" => {
@@ -136,7 +143,7 @@ async fn main() -> anyhow::Result<()> {
         }
         "create-user" | "set-password" => {
             let username = args.get(1).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?;
-            let db = connect(&config).await?;
+            let db = connect_as(&config, DbRole::Admin).await?;
             let password = read_password()?;
             let hash = auth::make_password(&password);
             if command == "create-user" {

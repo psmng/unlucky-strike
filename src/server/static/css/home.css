@@ -1,0 +1,352 @@
+/* Home portal (/): market strip, tools, schedule, rates, apartments, originals, directory. */
+.home {
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "D2Coding", "Liberation Mono", monospace;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side);
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.home-main,
+.home-side {
+  min-width: 0;
+}
+
+.home .box > h2 small {
+  font-weight: 400;
+  font-size: 11px;
+}
+
+/* Market strip: 4 x 2 tiles */
+.hm-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.hm-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label label"
+    "value value"
+    "chg spark";
+  align-items: end;
+  min-width: 0;
+  padding: 5px 8px 6px;
+  color: var(--text);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.hm-tile:nth-child(4n) {
+  border-right: 0;
+}
+
+.hm-tile:hover,
+.hm-tile:focus-visible {
+  background: var(--soft);
+  text-decoration: none;
+}
+
+.hm-label {
+  grid-area: label;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hm-value {
+  grid-area: value;
+  font-family: var(--mono);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.hm-chg {
+  grid-area: chg;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.hm-spark {
+  grid-area: spark;
+  display: block;
+  width: 56px;
+  height: 18px;
+  overflow: visible;
+}
+
+.hm-spark polyline {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.hm-spark.hm-up polyline {
+  stroke: var(--up);
+}
+
+.hm-spark.hm-down polyline {
+  stroke: var(--down);
+}
+
+/* Two-column boxes */
+.hm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
+}
+
+/* Schedule */
+.hm-schedule li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hm-when {
+  flex: none;
+  width: 9.2em;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hm-schedule li a {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hm-dday {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.hm-dday.hm-soon {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Small tables (rates, apartments) */
+.hm-table {
+  display: table;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.hm-table th,
+.hm-table td {
+  padding: 3px 8px;
+  border: 0;
+  border-bottom: 1px dotted var(--dotted);
+  background: none;
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.hm-table th {
+  font-weight: 400;
+}
+
+.hm-table thead th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.hm-table .num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hm-who {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.hm-links {
+  padding: 4px 8px 6px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+/* Originals and the birthday form */
+.hm-birth {
+  margin: 0;
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.hm-birth label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.hm-birth input {
+  width: 100%;
+  max-width: 220px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  font: inherit;
+}
+
+.hm-birth-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.hm-birth .hm-birth-go button[type="submit"] {
+  min-height: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--accent);
+  background: var(--paper);
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.hm-birth .hm-birth-go button[type="submit"]:first-child {
+  background: var(--accent);
+  color: #fff;
+}
+
+.hm-birth .hm-birth-go button[type="submit"]:hover {
+  background: var(--soft);
+}
+
+.hm-birth .hm-birth-go button[type="submit"]:first-child:hover {
+  background: var(--accent-dark);
+}
+
+/* Directory of every tool: packed columns, a category never splits. */
+.hm-dir-grid {
+  columns: 3;
+  column-gap: 0;
+  column-rule: 1px dotted var(--line);
+  padding: 2px 0;
+}
+
+.hm-cat {
+  break-inside: avoid;
+  padding: 5px 8px 7px;
+}
+
+.hm-cat h3 {
+  margin: 0 0 3px;
+  font-size: 13px;
+}
+
+.hm-cat h3 a {
+  color: var(--text);
+}
+
+.hm-cat ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+/* Side */
+.hm-date {
+  margin: 0;
+  padding: 6px 8px 2px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.hm-today .hm-dday {
+  margin-left: 4px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.home-side .ad-slot {
+  margin: 0 0 10px;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .home {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hm-dir-grid {
+    columns: 2;
+  }
+}
+
+@media (max-width: 640px) {
+  .hm-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hm-tile {
+    grid-template-areas:
+      "label label"
+      "value value"
+      "chg chg";
+    padding: 4px 5px 5px;
+  }
+
+  .hm-spark {
+    display: none;
+  }
+
+  .hm-value {
+    font-size: 14px;
+  }
+
+  .hm-label {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 560px) {
+  .hm-dir-grid {
+    columns: 1;
+  }
+
+  .hm-cat + .hm-cat {
+    border-top: 1px dotted var(--line);
+  }
+}
+
+@media (max-width: 340px) {
+  .hm-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hm-tile:nth-child(n) {
+    border-right: 1px solid var(--line);
+  }
+
+  .hm-tile:nth-child(2n) {
+    border-right: 0;
+  }
+}

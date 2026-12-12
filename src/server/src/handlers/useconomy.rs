@@ -216,6 +216,14 @@ fn schedule(rel: &HashMap<String, (Option<NaiveDate>, Option<NaiveDate>)>, today
         .collect()
 }
 
+/// Next release of each US indicator, soonest first, for the home schedule.
+pub async fn upcoming_releases(db: &PgPool, today: NaiveDate) -> anyhow::Result<Vec<Value>> {
+    let rel = releases(db, today).await?;
+    let mut rows: Vec<Value> = schedule(&rel, today).into_iter().filter(|r| !r["next"].is_null()).collect();
+    rows.sort_by_key(|r| r["next_date"].as_str().map(String::from));
+    Ok(rows)
+}
+
 /// Compact rows for the finance hub and the US rates page.
 pub async fn compact(db: &PgPool, today: NaiveDate) -> anyhow::Result<Value> {
     let data = load(db, today).await?;

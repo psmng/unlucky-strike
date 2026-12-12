@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}음력 양력 변환기 - 음력 생일 양력 날짜, 윤달, 띠·간지 계산{% endblock title %}
+{% block meta %}
+<meta name="description" content="양력을 음력으로, 음력을 양력으로 바로 바꿉니다. 윤달과 띠, 년·월·일 간지(일진)를 함께 보여 주고, 음력 생일이 앞으로 10년 동안 양력 며칠인지도 알려 주는 무료 음력 양력 변환기입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("음력 양력 변환기", "양력↔음력 변환, 윤달, 띠와 간지, 음력 생일의 해마다 양력 날짜를 계산하는 무료 변환기", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213"><link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}?v=20261212">{% endblock page_head %}
+
+{% block content %}
+<h1>음력 양력 변환기</h1>
+<p>양력 날짜를 음력으로, 음력 날짜를 양력으로 바꿉니다. 윤달, 띠, 간지(일진)와 함께 <strong>음력 생일이 해마다 양력 며칠인지</strong>도 바로 보여 드립니다.</p>
+
+<section id="lunar-app" class="everyday-calculator wide-calculator lunar-app" aria-label="음력 양력 변환" data-today="{{ today }}" data-first="{{ first_year }}" data-last="{{ last_year }}">
+  <fieldset class="lunar-mode">
+    <legend>무엇을 넣을까요?</legend>
+    <label><input type="radio" name="lunar-mode" value="solar" checked> 양력 날짜 → 음력</label>
+    <label><input type="radio" name="lunar-mode" value="lunar"> 음력 날짜 → 양력</label>
+  </fieldset>
+  <div class="lunar-fields">
+    <label class="everyday-field" for="lunar-year"><span><span id="lunar-kind">양력</span> 연도</span>
+      <select id="lunar-year"></select>
+    </label>
+    <label class="everyday-field" for="lunar-month">월
+      <select id="lunar-month"></select>
+    </label>
+    <label class="everyday-field" for="lunar-day">일
+      <select id="lunar-day"></select>
+    </label>
+  </div>
+  <label class="lunar-leap" for="lunar-leap" hidden><input type="checkbox" id="lunar-leap"> <span>윤달 (<span id="lunar-leap-name"></span>)</span></label>
+  <p id="lunar-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <div id="lunar-result" class="lunar-result" aria-live="polite">
+    {% if today_lunar %}
+    <p class="lunar-answer">양력 {{ today_text }} = <strong>음력 {{ today_lunar.year }}년 {{ today_lunar.text }}</strong></p>
+    <dl class="loan-results">
+      <div><dt>간지</dt><dd>{{ today_lunar.ganji.name }}년 · {{ today_day_ganji }}일</dd></div>
+      <div><dt>띠 (음력 해 기준)</dt><dd>{{ today_lunar.ganji.label }}</dd></div>
+    </dl>
+    {% endif %}
+  </div>
+  <div id="lunar-yearly" class="lunar-yearly" hidden>
+    <h2 id="lunar-yearly-title">음력 생일 양력 날짜</h2>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th scope="col">해</th><th scope="col">양력 날짜</th><th scope="col">남은 날</th></tr></thead>
+        <tbody id="lunar-yearly-body"></tbody>
+      </table>
+    </div>
+    <p id="lunar-yearly-note" class="muted"></p>
+  </div>
+</section>
+<p class="everyday-note">계산은 이 브라우저에서만 하며 입력한 날짜는 저장되지 않습니다. {{ first_year }}~{{ last_year }}년(음력)을 지원합니다.</p>
+
+{% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
+
+{% for t in festival_tables %}
+<section class="box" aria-labelledby="lunar-fest-{{ t.year }}">
+  <h2 id="lunar-fest-{{ t.year }}">{{ t.year }}년 음력 명절 양력 날짜 <a class="more" href="{{ t.url }}">{{ t.year }}년 음력 달력 ›</a></h2>
+  <div class="table-scroll">
+  <table class="data-table lunar-fest">
+    <thead><tr><th scope="col">명절</th><th scope="col">음력</th><th scope="col">양력</th><th scope="col">참고</th></tr></thead>
+    <tbody>
+      {% for f in t.rows %}<tr{% if f.past %} class="muted"{% endif %}><th scope="row">{{ f.name }}</th><td>{{ f.lunar }}</td><td><time datetime="{{ f.date }}">{{ f.text }}</time>{% if not f.past and f.in_days <= 60 %} <small class="lunar-dday">D-{{ f.in_days }}</small>{% endif %}</td><td>{{ f.note }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endfor %}
+<p class="box-note">공휴일과 대체공휴일 전체는 <a href="{{ url('public_holidays') }}">공휴일·연휴 달력</a>에서 볼 수 있습니다.</p>
+
+<section class="box" aria-labelledby="lunar-leap-title">
+  <h2 id="lunar-leap-title">윤달 있는 해</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">해</th><th scope="col">윤달</th><th scope="col">양력 기간</th></tr></thead>
+    <tbody>
+      {% for l in leap_years %}<tr><th scope="row"><a href="{{ l.url }}">{{ l.year }}년</a></th><td>윤{{ l.month }}월 ({{ l.days }}일)</td><td>{{ l.start }} ~ {{ l.end }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">윤달은 대략 19년에 7번, 2~3년에 한 번 들어옵니다. 윤달이 있는 해는 음력 한 해가 13달(383~385일)입니다.</p>
+</section>
+
+<section class="box" aria-labelledby="lunar-years-title">
+  <h2 id="lunar-years-title">연도별 음력 달력</h2>
+  <p>해마다 양력 날짜 아래 음력 날짜를 적은 달력과 명절, 윤달, 음력 달의 크기(큰달·작은달)를 볼 수 있습니다.</p>
+  {% for d in decades %}
+  <p class="lunar-decade"><strong>{{ d.decade }}년대</strong> {% for y in d.years %}<a href="{{ y.url }}"{% if y.year == this_year %} class="lunar-this-year"{% endif %}>{{ y.year }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endfor %}
+</section>
+
+<section class="tool-guide" aria-labelledby="lunar-guide-title">
+  <h2 id="lunar-guide-title">음력은 이렇게 정해집니다</h2>
+  <ol>
+    <li><strong>한 달의 시작</strong>: 달과 해가 같은 방향에 놓이는 순간(합삭)이 든 날이 음력 1일입니다. 합삭에서 다음 합삭까지 평균 29.53일이라 음력 한 달은 29일(작은달) 또는 30일(큰달)입니다.</li>
+    <li><strong>한국 시간 기준</strong>: 합삭 시각을 한국 표준시(동경 135도)로 따지므로, 동경 120도를 쓰는 중국 음력과 하루 차이 나는 달이 가끔 있습니다. 이 변환기는 한국천문연구원 음력과 같습니다.</li>
+    <li><strong>윤달</strong>: 음력 12달은 354일 안팎이라 양력보다 11일쯤 짧습니다. 그 차이를 메우려고 절기(중기)가 들지 않는 달을 윤달로 넣습니다. 윤달은 앞 달 이름을 따 "윤4월"처럼 부릅니다.</li>
+    <li><strong>간지</strong>: 해·달·날마다 60갑자를 붙입니다. 날의 간지(일진)는 60일마다, 해의 간지는 60년마다 돌아옵니다. 여기서 해의 간지와 띠는 음력 설날을 기준으로 바뀝니다.</li>
+  </ol>
+  <h2>음력 생일 쇠는 법</h2>
+  <p>음력 생일은 해마다 양력 날짜가 바뀝니다. 음력 날짜를 넣으면 올해부터 10년 동안의 양력 날짜를 표로 보여 드리니 달력이나 휴대폰 일정에 미리 적어 두세요.
+  윤달에 태어났다면 보통 윤달이 없는 해에는 같은 숫자의 평달에 생일을 쇱니다. 음력 30일생은 그 달이 29일로 끝나는 해에 29일로 당겨 쇠는 경우가 많아 표에 따로 표시합니다.</p>
+</section>
+
+{{ faq([
+  {"q": "음력 생일을 양력으로 바꾸려면 어떻게 하나요?", "a": "위에서 '음력 날짜 → 양력'을 고르고 태어난 해와 음력 월, 일을 넣으세요. 태어난 날의 양력 날짜와 함께 올해부터 10년 동안 음력 생일이 양력 며칠인지 표로 나옵니다."},
+  {"q": "윤달에 태어났으면 생일은 언제인가요?", "a": "'윤달'에 체크하면 태어난 날의 양력 날짜를 정확히 알 수 있습니다. 해마다 쇠는 생일은 윤달이 없는 해가 대부분이라 보통 같은 숫자의 평달 날짜를 쓰며, 표도 그 기준으로 보여 줍니다. 집안에 따라 윤달이 다시 오는 해에만 윤달 날짜를 쓰기도 합니다."},
+  {"q": "띠는 설날 기준인가요, 입춘 기준인가요?", "a": "흔히 쓰는 띠는 음력 설날을 기준으로 바뀌고, 이 변환기도 설날 기준으로 보여 줍니다. 사주와 명리학은 입춘(양력 2월 4일 무렵)을 한 해의 시작으로 보므로 1월~2월 초 출생은 띠가 다르게 나올 수 있습니다. 사주 기준 띠는 사주 성격 테스트에서 확인할 수 있습니다."},
+  {"q": "변환 결과는 얼마나 정확한가요?", "a": "천문 계산으로 만든 음력표를 한국천문연구원이 발표한 음력과 1900년 1월 31일부터 2050년 12월 31일까지 하루도 빠짐없이 대조했고, 날의 간지(일진)도 모두 같습니다. 다만 중국·대만·베트남 음력과는 시간대 차이로 드물게 하루가 다를 수 있습니다."},
+  {"q": "몇 년까지 변환할 수 있나요?", "a": "음력 1900년 1월 1일(양력 1900년 1월 31일)부터 음력 2050년 12월 말(양력 2051년 2월 10일)까지입니다. 한국천문연구원이 음력을 발표한 범위와 같습니다."}
+]) }}
+
+<section class="tool-guide" aria-labelledby="lunar-more-title">
+  <h2 id="lunar-more-title">함께 보면 좋은 도구</h2>
+  <ul>
+    <li><a href="{{ url('saju_test') }}">사주 성격 테스트</a>: 음력 생일로도 사주 원국과 일간 유형 보기</li>
+    <li><a href="{{ url('age_calculator') }}">만 나이 계산기</a>: 만 나이, 연 나이, 다음 생일까지 남은 날</li>
+    <li><a href="{{ url('public_holidays') }}">공휴일·연휴 달력</a>: 설날·추석 연휴와 대체공휴일</li>
+    <li><a href="{{ url('date_calculator') }}">날짜 계산기</a>: 제사, 기념일 D-day 계산</li>
+  </ul>
+</section>
+
+<script src="{{ static('js/korean-lunar.js') }}?v=20261212"></script>
+<script src="{{ static('projects/js/lunar-converter.js') }}?v=20261212"></script>
+{% endblock content %}

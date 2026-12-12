@@ -170,6 +170,29 @@ async fn get(app: &axum::Router, path: &str) -> (StatusCode, String, Option<Stri
     (status, body, location)
 }
 
+/// Pool settings per process: statement time limits (and the scheduler's
+/// larger sort memory) reach the server as session settings.
+#[tokio::test]
+async fn database_roles() {
+    let Ok(url) = std::env::var("TEST_DATABASE_URL") else { return };
+    let mut config = Config::from_env();
+    config.database_url = url;
+    for (role, timeout, work_mem) in [
+        (unluckystrike::DbRole::Web, "15s", None),
+        (unluckystrike::DbRole::Jobs, "10min", Some("32MB")),
+        (unluckystrike::DbRole::Admin, "0", None),
+    ] {
+        let db = unluckystrike::connect_as(&config, role).await.unwrap();
+        let (t,): (String,) = sqlx::query_as("SHOW statement_timeout").fetch_one(&db).await.unwrap();
+        assert_eq!(t, timeout, "{role:?}");
+        if let Some(mem) = work_mem {
+            let (m,): (String,) = sqlx::query_as("SHOW work_mem").fetch_one(&db).await.unwrap();
+            assert_eq!(m, mem, "{role:?}");
+        }
+        db.close().await;
+    }
+}
+
 #[tokio::test]
 async fn site_end_to_end() {
     let Some(app) = app().await else {
@@ -468,11 +491,19 @@ async fn site_end_to_end() {
     let (_, body, _) = get(&app, "/projects/finance/").await;
     assert!(body.contains("href=\"/projects/stock-index/kospi/\">코스피</a>") && body.contains("주요사항보고서"));
     assert!(body.contains("href=\"/projects/deposit-rates/\"") && body.contains("href=\"/projects/oil-price/\">WTI</a>"));
+    // Home portal: market strip, schedule, rates, apartments, directory.
     let (_, body, _) = get(&app, "/").await;
+    assert!(body.contains("<a class=\"hm-tile\" href=\"/projects/exchange-rate/usd/\">") && body.contains("1,400.00"));
+    assert!(body.contains("href=\"/projects/stock-index/kospi/\"") && body.contains("2,500.00"));
+    assert!(body.contains(">테스트바이오</a>") && body.contains(">[서울] 테스트 자이</a>") && !body.contains("잔여 힐스"));
+    assert!(body.contains(">신정(1월 1일)</a>") || body.contains("공휴일</span>"));
+    assert!(body.contains("3.25%") && body.contains("3.10%") && body.contains("우리은행 WON플러스예금"));
+    assert!(body.contains("2026년 49주") && body.contains("+0.10%"));
     assert!(
-        body.contains("href=\"/projects/exchange-rate/usd/\">달러 환율</a>")
-            && body.contains("href=\"/projects/stock-index/kospi/\">코스피</a>")
+        body.contains("action=\"/projects/birth-economy/\" method=\"get\"")
+            && body.contains("formaction=\"/projects/saju-personality-test/\"")
     );
+    assert!(body.contains(">솔리테어</a>") && body.contains(">첫 글</a>"));
 
     // Exchange rates: hub table, per-currency page, empty and unknown currencies.
     let (_, body, _) = get(&app, "/projects/exchange-rate/").await;
@@ -574,6 +605,18 @@ async fn site_end_to_end() {
     assert!(body.contains("href=\"/projects/birth-economy/1996/\"") && body.contains("1997년 달별 경제 지표"));
     assert!(!body.contains("noindex"));
     assert_eq!(get(&app, "/projects/birth-economy/1964/").await.0, StatusCode::NOT_FOUND);
+
+    // 음력 양력 변환기 and per-year 음력 달력 pages.
+    let (status, body, _) = get(&app, "/projects/lunar-converter/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>음력 양력 변환기</h1>") && body.contains("js/korean-lunar.js") && body.contains("윤달 있는 해"));
+    assert!(body.contains("href=\"/projects/lunar-converter/2027/\"") && body.contains("FAQPage"));
+    let (status, body, _) = get(&app, "/projects/lunar-converter/2027/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>2027년 음력 달력</h1>") && body.contains("정미년") && body.contains("2027년 2월 7일(일)"));
+    assert!(body.contains("음력 양력 변환기</a> › <span aria-current=\"page\">2027년 음력 달력"), "breadcrumb under the converter");
+    assert_eq!(get(&app, "/projects/lunar-converter/1900/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/lunar-converter/2051/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/birth-economy/3000/").await.0, StatusCode::NOT_FOUND);
 
     // 징크스 연구소: verdict board, a jinx, calendar days, the date form.
@@ -668,6 +711,11 @@ async fn site_end_to_end() {
         assert!(section.contains("<urlset") && section.contains("<url><loc>"), "sitemap-{slug}.xml has URLs");
         body.push_str(&section);
     }
+    let (_, section, _) = get(&app, "/sitemap-lunar-years.xml").await;
+    assert!(
+        section.contains("/projects/lunar-converter/1901/<") && section.contains("/projects/lunar-converter/2050/<"),
+        "lunar years section"
+    );
     let (_, section, _) = get(&app, "/sitemap-jinx-days.xml").await;
     assert!(section.contains("/projects/jinx-lab/day/12-06/<") && !section.contains("/blog/"), "jinx days section");
     let (_, section, _) = get(&app, "/sitemap-exchange-amounts.xml").await;

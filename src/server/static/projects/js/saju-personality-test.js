@@ -264,11 +264,27 @@
     function days() {
       var y = +$("saju-year").value, mo = +$("saju-month").value, keep = +$("saju-day").value || 1;
       var n = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+      var Lunar = window.KoreanLunar, lunar = isLunar();
+      // 음력: 그해 그 달(윤달 포함)의 길이, 윤달 체크는 그 달에 윤달이 있을 때만
+      var hasLeap = lunar && Lunar.leapMonth(y) === mo;
+      $("saju-leap-label").hidden = !hasLeap;
+      if (!hasLeap) $("saju-leap").checked = false;
+      $("saju-leap-name").textContent = "윤" + mo + "월";
+      if (lunar) {
+        n = 30;
+        (Lunar.months(y) || []).forEach(function (m) {
+          if (m.month === mo && m.leap === $("saju-leap").checked) n = m.days;
+        });
+      }
       $("saju-day").innerHTML = "";
       fillSelect($("saju-day"), 1, n, "일", Math.min(keep, n));
     }
     $("saju-year").addEventListener("change", days);
     $("saju-month").addEventListener("change", days);
+    $("saju-leap").addEventListener("change", days);
+    var calendars = document.querySelectorAll("input[name=saju-cal]");
+    if (!window.KoreanLunar) calendars[1].parentNode.hidden = true;
+    calendars.forEach(function (r) { r.addEventListener("change", days); });
     // ?d=YYYY-MM-DD from the birth certificate page prefills the birthday.
     var pre = /^(\d{4})-(\d{2})-(\d{2})$/.exec(new URLSearchParams(location.search).get("d") || "");
     if (pre && $("saju-year").querySelector("option[value=\"" + +pre[1] + "\"]") && +pre[2] >= 1 && +pre[2] <= 12) {
@@ -280,6 +296,11 @@
     $("saju-unknown").addEventListener("change", function () {
       $("saju-hour").disabled = $("saju-minute").disabled = this.checked;
     });
+  }
+
+  function isLunar() {
+    var checked = document.querySelector("input[name=saju-cal]:checked");
+    return !!(checked && checked.value === "lunar" && window.KoreanLunar);
   }
 
   // ---- 결과 ---------------------------------------------------------------
@@ -378,8 +399,15 @@
   $("saju-birth").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var unknown = $("saju-unknown").checked;
+    var y = +$("saju-year").value, mo = +$("saju-month").value, d = +$("saju-day").value, lunarNote = "";
+    if (isLunar()) {
+      var leap = $("saju-leap").checked, solar = window.KoreanLunar.toSolar(y, mo, d, leap);
+      if (!solar) { $("saju-error").textContent = "음력 " + y + "년 " + (leap ? "윤" : "") + mo + "월에는 " + d + "일이 없습니다."; return; }
+      lunarNote = "음력 " + y + "년 " + (leap ? "윤" : "") + mo + "월 " + d + "일은 양력 " + solar.year + "년 " + solar.month + "월 " + solar.day + "일입니다. 사주는 양력 날짜와 절기로 계산했습니다.";
+      y = solar.year; mo = solar.month; d = solar.day;
+    }
     var input = {
-      year: +$("saju-year").value, month: +$("saju-month").value, day: +$("saju-day").value,
+      year: y, month: mo, day: d,
       hour: unknown ? null : +$("saju-hour").value, minute: unknown ? 0 : +$("saju-minute").value,
       longitude: +$("saju-place").value, yajasi: $("saju-yajasi").checked
     };
@@ -388,6 +416,12 @@
     if (!s) { $("saju-error").textContent = "1901년부터 2100년 사이의 날짜를 입력해 주세요."; return; }
     $("saju-error").textContent = "";
     showResult(s);
+    if (lunarNote) {
+      var note = document.createElement("p");
+      note.className = "muted saju-lunar-note";
+      note.textContent = lunarNote;
+      $("saju-output").insertBefore(note, $("saju-output").firstChild);
+    }
   });
   $("saju-retry").addEventListener("click", function () {
     show("saju-intro");

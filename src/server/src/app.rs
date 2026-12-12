@@ -173,6 +173,26 @@ static TOOL_CATEGORIES: LazyLock<Value> = LazyLock::new(|| {
     Value::from(Serde(&categories))
 });
 
+/// Blog categories for the menu on every page. They change only when edited
+/// in the admin, so they are read at most once a minute instead of once per
+/// request (every page and every bot 404 used to cost a query).
+async fn blog_categories(db: &PgPool) -> Value {
+    static CACHE: Mutex<Option<(std::time::Instant, Value)>> = Mutex::new(None);
+    const TTL: std::time::Duration = std::time::Duration::from_secs(60);
+    if let Some((at, value)) = CACHE.lock().unwrap().as_ref() {
+        if at.elapsed() < TTL {
+            return value.clone();
+        }
+    }
+    let Ok(rows) = sqlx::query_as::<_, (i64, String)>("SELECT id::int8, name FROM blog_category ORDER BY id").fetch_all(db).await else {
+        return Value::from(Serde(Vec::<serde_json::Value>::new()));
+    };
+    let list: Vec<_> = rows.into_iter().map(|(id, name)| serde_json::json!({"id": id, "name": name})).collect();
+    let value = Value::from(Serde(list));
+    *CACHE.lock().unwrap() = Some((std::time::Instant::now(), value.clone()));
+    value
+}
+
 /// Context shared by every page (Django context processors).
 async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
     let mut ctx = BTreeMap::new();
@@ -228,10 +248,7 @@ async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
         ctx.insert("current_category".into(), Value::from(Serde(category.view())));
     }
 
-    let blog_categories: Vec<(i64, String)> =
-        sqlx::query_as("SELECT id::int8, name FROM blog_category ORDER BY id").fetch_all(&app.db).await.unwrap_or_default();
-    let blog_categories: Vec<_> = blog_categories.into_iter().map(|(id, name)| serde_json::json!({"id": id, "name": name})).collect();
-    ctx.insert("blog_categories".into(), Value::from(Serde(blog_categories)));
+    ctx.insert("blog_categories".into(), blog_categories(&app.db).await);
 
     let user = match &req.user {
         Some(u) => serde_json::json!({"is_authenticated": true, "username": u.username, "is_staff": u.is_staff, "id": u.id}),
