@@ -7,44 +7,7 @@ use sqlx::PgPool;
 use crate::app::{AppError, HandlerResult, Req, Shared, render};
 use crate::fx;
 use crate::jobs::dart;
-use crate::jobs::macro_data::MACRO_METRICS;
-use crate::util::{kst, today_kst};
-
-#[derive(Serialize)]
-pub struct Observation {
-    pub value: String,
-    pub observed_on: String,
-    pub fetched_at: String,
-}
-
-/// Every macro metric with its latest stored observation (or none).
-pub async fn macro_metrics_with_latest(db: &PgPool) -> anyhow::Result<Vec<serde_json::Value>> {
-    // One index lookup per metric (unique index on metric, observed_on)
-    // instead of sorting the whole table: this runs on every home page view.
-    let rows: Vec<(String, NaiveDate, Decimal, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT m.metric, o.observed_on, o.value, o.fetched_at
-         FROM unnest($1::text[]) AS m(metric)
-         CROSS JOIN LATERAL (SELECT observed_on, value, fetched_at FROM projects_macroobservation
-                             WHERE metric = m.metric ORDER BY observed_on DESC LIMIT 1) o",
-    )
-    .bind(MACRO_METRICS.iter().map(|m| m.code.to_string()).collect::<Vec<_>>())
-    .fetch_all(db)
-    .await?;
-    Ok(MACRO_METRICS
-        .iter()
-        .map(|m| {
-            let obs = rows.iter().find(|r| r.0 == m.code).map(|(_, observed_on, value, fetched_at)| Observation {
-                value: value.to_string(),
-                observed_on: observed_on.to_string(),
-                fetched_at: kst(fetched_at),
-            });
-            json!({
-                "code": m.code, "name": m.name, "unit": m.unit, "provider": m.provider,
-                "source_url": m.source_url, "observation": obs,
-            })
-        })
-        .collect())
-}
+use crate::util::today_kst;
 
 /// Latest stored disclosures and when they were collected (KST).
 async fn stored_disclosures(db: &PgPool) -> anyhow::Result<(Vec<dart::Disclosure>, Option<String>)> {

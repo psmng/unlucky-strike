@@ -268,7 +268,7 @@ async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Val
 }
 
 /// Best 12-month bank deposit/savings rate and lowest apartment mortgage rate (FSS).
-async fn best_products(db: &sqlx::PgPool) -> anyhow::Result<Vec<Value>> {
+pub async fn best_products(db: &sqlx::PgPool) -> anyhow::Result<Vec<Value>> {
     let mut out = Vec::new();
     for (kind, label, route) in [("deposit", "정기예금 12개월 최고", "deposit_rates"), ("saving", "적금 12개월 최고", "savings_rates")]
     {
@@ -301,6 +301,50 @@ async fn best_products(db: &sqlx::PgPool) -> anyhow::Result<Vec<Value>> {
 /// /projects/finance/monitor/ -> the hub, which now shows this screen.
 pub fn moved() -> HandlerResult {
     Ok(redirect(&url("finance_dashboard", &[]), true))
+}
+
+/// Tiles of the headline strip: (metric, label, kind, route, route arg).
+const HEADLINE: &[(&str, &str, &str, &str, Option<&str>)] = &[
+    ("fx_usd", "원/달러", "price", "exchange_rate_currency", Some("usd")),
+    ("fx_jpy", "원/100엔", "price", "exchange_rate_currency", Some("jpy")),
+    ("mk_kospi", "코스피", "price", "stock_index_detail", Some("kospi")),
+    ("mk_kosdaq", "코스닥", "price", "stock_index_detail", Some("kosdaq")),
+    ("ir_base", "한국 기준금리", "rate", "interest_rates", None),
+    ("ir_ktb3", "국고채 3년", "rate", "interest_rates", None),
+    ("us_t10y", "미국채 10년", "rate", "us_interest_rates", None),
+    ("wti_oil", "WTI", "price", "oil_price", None),
+];
+
+/// Metrics the headline strip reads.
+pub fn headline_metrics() -> Vec<&'static str> {
+    HEADLINE.iter().map(|h| h.0).collect()
+}
+
+/// The headline strip (hub and home): latest value, change from the
+/// previous observation and a sparkline of the last [`SPARK_DAYS`] days.
+/// `data` must hold every metric of [`headline_metrics`].
+pub fn headline_rows(data: &HashMap<String, Series>) -> Vec<Value> {
+    let empty = Series::new();
+    HEADLINE
+        .iter()
+        .map(|(m, label, kind, route, arg)| {
+            let link = url(route, arg.as_slice());
+            let s = data.get(*m).unwrap_or(&empty);
+            match s.last() {
+                None => json!({"label": label, "url": link, "value": null}),
+                Some(&(date, last)) => {
+                    let (value, change) = if *kind == "rate" {
+                        (format!("{}%", fmt_num(last, 2)), bp_change(previous(s), last))
+                    } else {
+                        (fmt_num(last, 2), pct_change(previous(s), last))
+                    };
+                    json!({"label": label, "url": link, "value": value, "change": change, "kind": kind,
+                           "date": date.format("%m-%d").to_string(), "spark": spark(s, date, SPARK_DAYS),
+                           "dir": dir(last - previous(s).unwrap_or(last), 0.0)})
+                }
+            }
+        })
+        .collect()
 }
 
 /// Template values for the market screen on the hub.
@@ -390,33 +434,7 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
         ("미국 1년 전", curve_then(US_CURVE)),
     ]);
 
-    // Headline strip
-    let head = |m: &str, label: &str, kind: &str, link: String| -> Value {
-        let s = get(m);
-        match s.last() {
-            None => json!({"label": label, "url": link, "value": null}),
-            Some(&(date, last)) => {
-                let (value, change) = if kind == "rate" {
-                    (format!("{}%", fmt_num(last, 2)), bp_change(previous(s), last))
-                } else {
-                    (fmt_num(last, 2), pct_change(previous(s), last))
-                };
-                json!({"label": label, "url": link, "value": value, "change": change, "kind": kind,
-                       "date": date.format("%m-%d").to_string(), "spark": spark(s, date, SPARK_DAYS),
-                       "dir": dir(last - previous(s).unwrap_or(last), 0.0)})
-            }
-        }
-    };
-    let headline = vec![
-        head("fx_usd", "원/달러", "price", url("exchange_rate_currency", &["usd"])),
-        head("fx_jpy", "원/100엔", "price", url("exchange_rate_currency", &["jpy"])),
-        head("mk_kospi", "코스피", "price", url("stock_index_detail", &["kospi"])),
-        head("mk_kosdaq", "코스닥", "price", url("stock_index_detail", &["kosdaq"])),
-        head("ir_base", "한국 기준금리", "rate", url("interest_rates", &[])),
-        head("ir_ktb3", "국고채 3년", "rate", url("interest_rates", &[])),
-        head("us_t10y", "미국채 10년", "rate", url("us_interest_rates", &[])),
-        head("wti_oil", "WTI", "price", url("oil_price", &[])),
-    ];
+    let headline = headline_rows(&data);
 
     let fetched: Option<(DateTime<Utc>,)> =
         sqlx::query_as("SELECT max(fetched_at) FROM projects_macroobservation WHERE metric = ANY($1) HAVING max(fetched_at) IS NOT NULL")

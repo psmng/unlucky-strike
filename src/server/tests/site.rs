@@ -468,11 +468,19 @@ async fn site_end_to_end() {
     let (_, body, _) = get(&app, "/projects/finance/").await;
     assert!(body.contains("href=\"/projects/stock-index/kospi/\">코스피</a>") && body.contains("주요사항보고서"));
     assert!(body.contains("href=\"/projects/deposit-rates/\"") && body.contains("href=\"/projects/oil-price/\">WTI</a>"));
+    // Home portal: market strip, schedule, rates, apartments, directory.
     let (_, body, _) = get(&app, "/").await;
+    assert!(body.contains("<a class=\"hm-tile\" href=\"/projects/exchange-rate/usd/\">") && body.contains("1,400.00"));
+    assert!(body.contains("href=\"/projects/stock-index/kospi/\"") && body.contains("2,500.00"));
+    assert!(body.contains(">테스트바이오</a>") && body.contains(">[서울] 테스트 자이</a>") && !body.contains("잔여 힐스"));
+    assert!(body.contains(">신정(1월 1일)</a>") || body.contains("공휴일</span>"));
+    assert!(body.contains("3.25%") && body.contains("3.10%") && body.contains("우리은행 WON플러스예금"));
+    assert!(body.contains("2026년 49주") && body.contains("+0.10%"));
     assert!(
-        body.contains("href=\"/projects/exchange-rate/usd/\">달러 환율</a>")
-            && body.contains("href=\"/projects/stock-index/kospi/\">코스피</a>")
+        body.contains("action=\"/projects/birth-economy/\" method=\"get\"")
+            && body.contains("formaction=\"/projects/saju-personality-test/\"")
     );
+    assert!(body.contains(">솔리테어</a>") && body.contains(">첫 글</a>"));
 
     // Exchange rates: hub table, per-currency page, empty and unknown currencies.
     let (_, body, _) = get(&app, "/projects/exchange-rate/").await;
