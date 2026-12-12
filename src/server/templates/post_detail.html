@@ -2,7 +2,7 @@
 
 {% block title %}{% if post.caption %}{{ post.title_text }} - {% endif %}갤러리 | Unlucky Strike{% endblock %}
 {% block meta %}<meta name="description" content="{% if post.caption %}{{ post.desc_text }}{% else %}Unlucky Strike 갤러리 사진 게시물 #{{ post.pk }}{% endif %}">{% if not post.is_public %}<meta name="robots" content="noindex">{% endif %}{% endblock meta %}
-{% block og_image %}{% if og_image %}{{ og_image }}{% else %}{{ site_url }}{{ static('images/unluckystrike_logo_og.png') }}{% endif %}{% endblock og_image %}
+{% block og_image %}{% if og_image %}{{ og_image }}{% else %}{{ site_url }}{{ static('images/unluckystrike_og.png') }}{% endif %}{% endblock og_image %}
 {% block twitter_card %}{% if og_image %}summary_large_image{% else %}summary{% endif %}{% endblock twitter_card %}
 {% block page_head %}<link rel="stylesheet" href="{{ static('css/gallery.css') }}?v=20261210">{% endblock page_head %}
 
