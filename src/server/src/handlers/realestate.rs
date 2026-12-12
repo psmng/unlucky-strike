@@ -454,7 +454,16 @@ fn month_label(d: NaiveDate) -> String {
 }
 
 pub async fn trades_hub(app: &Shared, req: Req) -> HandlerResult {
+    // 250 districts, monthly totals and the month's top prices over the
+    // trade table: data the nightly jobs change, so built every 5 minutes at
+    // most instead of on each view.
+    static PAGE: crate::util::TtlCache<NaiveDate, Value> = crate::util::TtlCache::new(std::time::Duration::from_secs(300));
     let today = today_kst();
+    let page = PAGE.get_or_load(today, || trades_hub_page(app, today)).await?;
+    render(app, &req, "apt-trade.html", &*page).await
+}
+
+async fn trades_hub_page(app: &Shared, today: NaiveDate) -> anyhow::Result<Value> {
     let (this_month, last_month) = (month_start(today, 0), month_start(today, 1));
     #[allow(clippy::type_complexity)]
     let rows: Vec<(String, String, String, Option<i32>, Option<i32>, Option<i32>, Option<i32>, Option<i32>, Option<i32>, Option<Decimal>)> =
@@ -520,11 +529,7 @@ pub async fn trades_hub(app: &Shared, req: Req) -> HandlerResult {
         sqlx::query_as("SELECT max(fetched_at) FROM projects_apttrade_month HAVING max(fetched_at) IS NOT NULL")
             .fetch_optional(&app.db)
             .await?;
-    render(
-        app,
-        &req,
-        "apt-trade.html",
-        json!({
+    Ok(json!({
             "groups": groups.into_iter().map(|(g, rows)| json!({"name": g, "short": short_sido(&g), "rows": rows})).collect::<Vec<_>>(),
             "last_month": month_label(last_month),
             "this_month": month_label(this_month),
@@ -546,9 +551,7 @@ pub async fn trades_hub(app: &Shared, req: Req) -> HandlerResult {
             "synced_at": synced.map(|(t,)| kst(&t)),
             "has_data": synced.is_some(),
             "has_key": !app.config.data_go_kr_api_key.is_empty(),
-        }),
-    )
-    .await
+    }))
 }
 
 pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {

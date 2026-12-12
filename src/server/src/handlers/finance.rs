@@ -117,7 +117,12 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     } else {
         "not_configured"
     };
-    let mut page = crate::handlers::monitor::context(&app.db, today).await?;
+    // Rates, indices, Seoul apartment prices ... (two dozen queries, several
+    // over the large apartment tables) change only when the scheduler runs:
+    // built at most every 5 minutes instead of on every view.
+    static MONITOR: crate::util::TtlCache<NaiveDate, serde_json::Map<String, serde_json::Value>> =
+        crate::util::TtlCache::new(std::time::Duration::from_secs(300));
+    let mut page = (*MONITOR.get_or_load(today, || crate::handlers::monitor::context(&app.db, today)).await?).clone();
     for (key, value) in [
         ("disclosure_state", json!(disclosure_state)),
         ("disclosures", json!(disclosures)),

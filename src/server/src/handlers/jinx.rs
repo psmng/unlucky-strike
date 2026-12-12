@@ -14,7 +14,15 @@ use crate::jinx::{self, DAILY_METRIC, Data, YEARLY_METRIC};
 use crate::routes::reverse;
 use crate::util::today_kst;
 
-async fn load(db: &PgPool) -> anyhow::Result<(Data, Option<String>)> {
+/// The KOSPI history behind every 징크스 page (thousands of daily closes),
+/// read once every 10 minutes instead of on each view; it changes daily.
+static DATA: crate::util::TtlCache<(), (Data, Option<String>)> = crate::util::TtlCache::new(std::time::Duration::from_secs(600));
+
+async fn load(db: &PgPool) -> anyhow::Result<std::sync::Arc<(Data, Option<String>)>> {
+    DATA.get_or_load((), || load_fresh(db)).await
+}
+
+async fn load_fresh(db: &PgPool) -> anyhow::Result<(Data, Option<String>)> {
     let rows: Vec<(String, NaiveDate, Decimal)> = sqlx::query_as(
         "SELECT metric, observed_on, value FROM projects_macroobservation WHERE metric = ANY($1) ORDER BY metric, observed_on",
     )
@@ -69,10 +77,11 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
         }
     }
     let today = today_kst();
-    let (data, fetched_at) = load(&app.db).await?;
-    let results = jinx::evaluate_all(&data, today);
-    let ranking = jinx::day_ranking(&data);
-    let todays = jinx::day_report(&data, &ranking, today.month(), today.day());
+    let loaded = load(&app.db).await?;
+    let (data, fetched_at) = (&loaded.0, loaded.1.clone());
+    let results = jinx::evaluate_all(data, today);
+    let ranking = jinx::day_ranking(data);
+    let todays = jinx::day_report(data, &ranking, today.month(), today.day());
     let pick = |r: &jinx::DayRank| json!({"label": r.label, "url": day_url(&r.slug), "mean": r.stat.mean_text, "up": r.stat.up_text, "n": r.stat.n});
     let counts = ["fact", "lean", "myth", "reverse", "unknown"].map(|k| results.iter().filter(|r| r.verdict.key == k).count());
     render(
@@ -80,7 +89,7 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
         &req,
         "jinx-lab.html",
         merge(
-            common(&data, fetched_at, app),
+            common(data, fetched_at, app),
             json!({
                 "results": results.iter().map(|r| merge(json!(r), json!({"url": reverse("jinx_detail", &[r.slug.to_string()]).unwrap()}))).collect::<Vec<_>>(),
                 "counts": {"fact": counts[0], "lean": counts[1], "myth": counts[2], "reverse": counts[3], "unknown": counts[4]},
@@ -99,21 +108,23 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
 pub async fn detail(app: &Shared, req: Req) -> HandlerResult {
     let j = jinx::jinx(req.route.param("jinx")).ok_or(AppError::NotFound)?;
     let today = today_kst();
-    let (data, fetched_at) = load(&app.db).await?;
-    let result = jinx::evaluate(j, &data, today);
-    let others: Vec<_> = jinx::evaluate_all(&data, today)
+    let loaded = load(&app.db).await?;
+    let (data, fetched_at) = (&loaded.0, loaded.1.clone());
+    let result = jinx::evaluate(j, data, today);
+    let others: Vec<_> = jinx::evaluate_all(data, today)
         .into_iter()
         .filter(|r| r.slug != j.slug)
         .map(|r| json!({"title": r.title, "verdict": r.verdict, "url": reverse("jinx_detail", &[r.slug.to_string()]).unwrap()}))
         .collect();
-    render(app, &req, "jinx-detail.html", merge(common(&data, fetched_at, app), json!({"r": result, "others": others}))).await
+    render(app, &req, "jinx-detail.html", merge(common(data, fetched_at, app), json!({"r": result, "others": others}))).await
 }
 
 pub async fn day(app: &Shared, req: Req) -> HandlerResult {
     let (m, d) = jinx::parse_day(req.route.param("day")).ok_or(AppError::NotFound)?;
-    let (data, fetched_at) = load(&app.db).await?;
-    let ranking = jinx::day_ranking(&data);
-    let report = jinx::day_report(&data, &ranking, m, d);
+    let loaded = load(&app.db).await?;
+    let (data, fetched_at) = (&loaded.0, loaded.1.clone());
+    let ranking = jinx::day_ranking(data);
+    let report = jinx::day_report(data, &ranking, m, d);
     let month_days: Vec<_> = jinx::all_days()
         .into_iter()
         .filter(|(mm, _)| *mm == m)
@@ -124,7 +135,7 @@ pub async fn day(app: &Shared, req: Req) -> HandlerResult {
         &req,
         "jinx-day.html",
         merge(
-            common(&data, fetched_at, app),
+            common(data, fetched_at, app),
             json!({
                 "r": report,
                 "prev_url": day_url(&report.prev),

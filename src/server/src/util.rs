@@ -101,3 +101,53 @@ mod tests {
         assert_eq!(truncate_chars("abc", 4), "abc");
     }
 }
+
+/// One value kept in memory for a while, for data that only the scheduler
+/// changes (once a day or so) but that is expensive to load on every page
+/// view on the Raspberry Pi. The key (e.g. today's date) must match too.
+/// Concurrent misses may load twice; that is fine.
+pub struct TtlCache<K, T> {
+    ttl: std::time::Duration,
+    slot: std::sync::Mutex<Option<(std::time::Instant, K, std::sync::Arc<T>)>>,
+}
+
+impl<K: PartialEq, T> TtlCache<K, T> {
+    pub const fn new(ttl: std::time::Duration) -> Self {
+        TtlCache { ttl, slot: std::sync::Mutex::new(None) }
+    }
+
+    /// The cached value for `key`, or a fresh one from `load` (errors are not cached).
+    pub async fn get_or_load<F, Fut>(&self, key: K, load: F) -> anyhow::Result<std::sync::Arc<T>>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = anyhow::Result<T>>,
+    {
+        if let Some((at, k, value)) = self.slot.lock().unwrap().as_ref() {
+            if *k == key && at.elapsed() < self.ttl {
+                return Ok(value.clone());
+            }
+        }
+        let value = std::sync::Arc::new(load().await?);
+        *self.slot.lock().unwrap() = Some((std::time::Instant::now(), key, value.clone()));
+        Ok(value)
+    }
+}
+
+#[cfg(test)]
+mod ttl_cache_tests {
+    use super::TtlCache;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn reuses_value_until_key_or_time_changes() {
+        let cache: TtlCache<u32, u32> = TtlCache::new(Duration::from_secs(60));
+        assert_eq!(*cache.get_or_load(1, || async { Ok(10) }).await.unwrap(), 10);
+        assert_eq!(*cache.get_or_load(1, || async { Ok(11) }).await.unwrap(), 10, "cached");
+        assert_eq!(*cache.get_or_load(2, || async { Ok(12) }).await.unwrap(), 12, "new key loads");
+        assert!(cache.get_or_load(3, || async { anyhow::bail!("down") }).await.is_err());
+        assert_eq!(*cache.get_or_load(3, || async { Ok(13) }).await.unwrap(), 13, "errors are not cached");
+        let expired: TtlCache<(), u32> = TtlCache::new(Duration::ZERO);
+        expired.get_or_load((), || async { Ok(1) }).await.unwrap();
+        assert_eq!(*expired.get_or_load((), || async { Ok(2) }).await.unwrap(), 2, "expired");
+    }
+}
