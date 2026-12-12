@@ -207,13 +207,16 @@ fn kst_text(t: &DateTime<Utc>) -> String {
     t.with_timezone(&*crate::util::KST).format("%m-%d %H:%M").to_string()
 }
 
+/// Seoul is 시군구 codes 11xxx. They are matched with BETWEEN, not
+/// `LIKE '11%'`: under the database's en_US collation LIKE cannot use the
+/// (region_code, deal_date) index, so it read the whole country's month.
 async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Value> {
     let month = month_start(today, 1);
     let next = month_start(today, 0);
     let stats: Option<(i64, Option<f64>, Option<f64>)> = sqlx::query_as(
         "SELECT count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY price),
                 percentile_cont(0.5) WITHIN GROUP (ORDER BY price / (area / 3.3058))::float8
-         FROM projects_apttrade WHERE region_code LIKE '11%' AND deal_date >= $1 AND deal_date < $2 AND NOT cancelled AND area > 0
+         FROM projects_apttrade WHERE region_code BETWEEN '11000' AND '11999' AND deal_date >= $1 AND deal_date < $2 AND NOT cancelled AND area > 0
          HAVING count(*) > 0",
     )
     .bind(month)
@@ -221,7 +224,7 @@ async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Val
     .fetch_optional(db)
     .await?;
     let year_ago: Option<(i64,)> = sqlx::query_as(
-        "SELECT sum(trades)::int8 FROM projects_apttrade_month WHERE region_code LIKE '11%' AND deal_month = $1 HAVING count(*) > 0",
+        "SELECT sum(trades)::int8 FROM projects_apttrade_month WHERE region_code BETWEEN '11000' AND '11999' AND deal_month = $1 HAVING count(*) > 0",
     )
     .bind(month_start(today, 13))
     .fetch_optional(db)
@@ -229,7 +232,7 @@ async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Val
     let districts: Vec<(String, String, i32, Option<i32>)> = sqlx::query_as(
         "SELECT m.region_code, r.name, m.trades, m.median_price FROM projects_apttrade_month m
          JOIN projects_region r ON r.code = m.region_code
-         WHERE m.region_code LIKE '11%' AND m.deal_month = $1 AND m.trades > 0
+         WHERE m.region_code BETWEEN '11000' AND '11999' AND m.deal_month = $1 AND m.trades > 0
          ORDER BY m.median_price DESC NULLS LAST LIMIT 5",
     )
     .bind(month)
@@ -237,7 +240,7 @@ async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Val
     .await?;
     let rent: Option<(i64, Option<f64>)> = sqlx::query_as(
         "SELECT count(*), percentile_cont(0.5) WITHIN GROUP (ORDER BY deposit)::float8
-         FROM projects_aptrent WHERE region_code LIKE '11%' AND deal_date >= $1 AND deal_date < $2 AND monthly_rent = 0
+         FROM projects_aptrent WHERE region_code BETWEEN '11000' AND '11999' AND deal_date >= $1 AND deal_date < $2 AND monthly_rent = 0
          HAVING count(*) > 0",
     )
     .bind(month)
@@ -246,7 +249,7 @@ async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Val
     .await?;
     let ratio: Option<(f64,)> = sqlx::query_as(
         "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY jeonse_ratio)::float8 FROM projects_region
-         WHERE code LIKE '11%' AND active AND jeonse_ratio IS NOT NULL HAVING count(*) > 0",
+         WHERE code BETWEEN '11000' AND '11999' AND active AND jeonse_ratio IS NOT NULL HAVING count(*) > 0",
     )
     .fetch_optional(db)
     .await?;

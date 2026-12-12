@@ -93,10 +93,17 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
         });
     }
     // Per-currency exchange rate pages that have data (empty ones are noindex).
-    let rates: Vec<(String, chrono::NaiveDate)> =
-        sqlx::query_as("SELECT metric, max(observed_on) FROM projects_macroobservation WHERE metric LIKE 'fx\\_%' GROUP BY metric")
-            .fetch_all(db)
-            .await?;
+    // Latest date per currency through the (metric, observed_on) index, one
+    // row each, instead of grouping every stored fx observation.
+    let metrics: Vec<String> = crate::fx::CURRENCIES.iter().map(|c| c.metric()).collect();
+    let rates: Vec<(String, chrono::NaiveDate)> = sqlx::query_as(
+        "SELECT m.metric, o.observed_on FROM unnest($1::text[]) AS m(metric)
+         CROSS JOIN LATERAL (SELECT observed_on FROM projects_macroobservation
+                             WHERE metric = m.metric ORDER BY observed_on DESC LIMIT 1) o",
+    )
+    .bind(&metrics)
+    .fetch_all(db)
+    .await?;
     for cur in crate::fx::CURRENCIES {
         if let Some((_, latest)) = rates.iter().find(|(m, _)| *m == cur.metric()) {
             entries.push(Entry {
