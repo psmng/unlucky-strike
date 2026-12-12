@@ -93,6 +93,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("webcam_test", "projects/webcam-test/"),
     ("lunar_converter", "projects/lunar-converter/"),
     ("lunar_converter_year", "projects/lunar-converter/<int:year>/"),
+    ("cd_pressing_decoder", "projects/cd-pressing-decoder/"),
     ("saju_test", "projects/saju-personality-test/"),
     ("saju_type", "projects/saju-personality-test/<slug:kind>/"),
     ("birth_economy", "projects/birth-economy/"),

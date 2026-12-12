@@ -1,0 +1,57 @@
+/* CD 판본 해독기 */
+.cdp-wide { display: flex; flex-direction: column; margin-bottom: 10px; }
+.cdp-app textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--line);
+  font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  resize: vertical;
+}
+.cdp-app input[type="text"] { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.cdp-app label small { font-weight: normal; color: var(--muted); }
+.cdp-fields { grid-template-columns: 1.4fr 1fr 1.2fr; }
+.cdp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; }
+.cdp-actions .everyday-button { margin: 0; }
+.cdp-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.cdp-plain {
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.cdp-plain:hover, .cdp-plain:focus-visible { border-color: var(--accent); color: var(--accent); }
+
+.cdp-result { display: block; margin-top: 12px; }
+.cdp-verdict { border: 1px solid var(--line); border-left: 4px solid #777; padding: 10px 12px; background: var(--soft); }
+.cdp-v-reissue { border-left-color: var(--accent); }
+.cdp-v-early { border-left-color: #2b7a3d; }
+.cdp-v-check { border-left-color: #b7791f; }
+.cdp-verdict-title { margin: 0 0 8px; font-size: 17px; font-weight: bold; }
+.cdp-verdict .loan-results { background: #fff; }
+.cdp-verdict .loan-results div { grid-template-columns: 7.5em 1fr; }
+.cdp-verdict .loan-results dt { white-space: nowrap; }
+.cdp-verdict .loan-results dd { font-family: inherit; text-align: right; overflow-wrap: anywhere; }
+.cdp-notes { margin: 8px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.55; }
+.cdp-group h3 { margin: 16px 0 6px; font-size: 15px; }
+.cdp-clues { margin: 0; padding: 0; list-style: none; }
+.cdp-clue { border: 1px solid var(--line); padding: 8px 10px; margin-bottom: 6px; font-size: 14px; line-height: 1.5; }
+.cdp-clue p { margin: 4px 0 0; }
+.cdp-clue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.cdp-clue-head code { font-size: 14px; font-weight: bold; overflow-wrap: anywhere; }
+.cdp-plant { display: block; margin-top: 2px; }
+.cdp-fix { color: #8a5a00; font-size: 13px; }
+.cdp-empty { padding: 10px; border: 1px dashed var(--line); font-size: 14px; }
+
+.cdp-badge { display: inline-block; padding: 0 6px; border: 1px solid; font-size: 12px; font-weight: normal; white-space: nowrap; }
+.cdp-high { color: #2b7a3d; }
+.cdp-mid { color: #8a5a00; }
+.cdp-low { color: #777; }
+.cdp-table th code, .cdp-table td:last-child { white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .cdp-fields { grid-template-columns: 1fr; }
+  .cdp-verdict-title { font-size: 15px; }
+}

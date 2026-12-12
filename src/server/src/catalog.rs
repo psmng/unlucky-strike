@@ -257,7 +257,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "originals",
         title: "재미·발견",
-        description: "언럭키 스트라이크가 직접 만든 데이터 놀이터입니다. 태어난 날의 경제를 보여 주는 경제 출생증명서, 증시 징크스를 데이터로 검증하는 징크스 연구소, 사주 성격 테스트처럼 다른 곳에 없는 재미있는 발견을 모았습니다.",
+        description: "언럭키 스트라이크가 직접 만든 데이터 놀이터입니다. 태어난 날의 경제를 보여 주는 경제 출생증명서, 증시 징크스를 데이터로 검증하는 징크스 연구소, 사주 성격 테스트, CD 안쪽 코드를 읽어 주는 CD 판본 해독기처럼 다른 곳에 없는 재미있는 발견을 모았습니다.",
         tools: &[
             popular(new(tool(
                 "birth_economy",
@@ -276,6 +276,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "사주 성격 테스트",
                 "생년월일·10문항으로 보는 내 유형",
                 "사주 성격 테스트 심리테스트 성향 일간 오행 만세력 사주팔자 무료사주 궁합 일주 mbti",
+            )),
+            new(tool(
+                "cd_pressing_decoder",
+                "CD 판본 해독기",
+                "IFPI 코드·매트릭스로 공장·초판 확인",
+                "cd 판본 초판 재판 재발매 구별 확인 ifpi 코드 sid 몰드 마스터링 매트릭스 런아웃 각인 내경 프레스 공장 음반 수집 바코드 pressing matrix runout",
             )),
         ],
     },
@@ -435,6 +441,7 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("oil_price", &["exchange_rate", "birth_economy", "stock_index"]),
     ("birth_economy", &["jinx_lab", "saju_test", "exchange_rate", "stock_index", "age_calculator"]),
     ("jinx_lab", &["birth_economy", "saju_test", "stock_index", "lotto_number_generator"]),
+    ("cd_pressing_decoder", &["birth_economy", "jinx_lab", "lunar_converter"]),
     ("saju_test", &["lunar_converter", "birth_economy", "jinx_lab", "age_calculator", "lotto_number_generator"]),
 ];
 

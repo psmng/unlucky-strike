@@ -625,6 +625,13 @@ async fn site_end_to_end() {
     assert_eq!(get(&app, "/projects/lunar-converter/2051/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/birth-economy/3000/").await.0, StatusCode::NOT_FOUND);
 
+    // CD 판본 해독기: tables rendered on the page, data JSON for the script.
+    let (status, body, _) = get(&app, "/projects/cd-pressing-decoder/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>CD 판본 해독기</h1>") && body.contains("id=\"cdp-data\"") && body.contains("FAQPage"));
+    assert!(body.contains("IFPI 98xx") && body.contains("IFPI L551~L560") && body.contains("MADE IN W. GERMANY BY PDO"));
+    assert!(body.contains("projects/js/cd-pressing-decoder.js") && body.contains("href=\"/tools/originals/\""));
+
     // 징크스 연구소: verdict board, a jinx, calendar days, the date form.
     let (status, body, _) = get(&app, "/projects/jinx-lab/").await;
     assert_eq!(status, StatusCode::OK);
