@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}{{ year }}년 음력 달력 - {{ ganji.name }}년 {{ ganji.animal }}띠, 설날·추석{% if leap %}·윤{{ leap.month }}월{% endif %} 날짜{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ year }}년 양력 날짜마다 음력 날짜를 적은 음력 달력입니다. {{ year }}년 설날은 {{ new_year }}{% if chuseok %}, 추석은 {{ chuseok }}{% endif %}이며 {% if leap %}윤{{ leap.month }}월이 있는 해{% else %}윤달이 없는 해{% endif %}입니다. 정월대보름, 단오, 칠석 날짜와 음력 달별 큰달·작은달도 정리했습니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(year ~ "년 음력 달력", year ~ "년 양력·음력 대조 달력, 설날·추석·윤달 날짜", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}?v=20261212">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('lunar_converter') }}">음력 양력 변환기</a> › <span aria-current="page">{{ year }}년 음력 달력</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ year }}년 음력 달력</h1>
+<p>{{ year }}년의 양력 날짜마다 음력 날짜를 적었습니다. 음력 {{ year }}년은 <strong>{{ ganji.name }}년({{ ganji.hanja }}年), {{ ganji.label }}</strong> 해로 설날인 {{ new_year }}에 시작합니다.</p>
+
+<dl class="lunar-summary">
+  <div><dt>음력 설날</dt><dd>{{ new_year }}</dd></div>
+  {% if chuseok %}<div><dt>추석</dt><dd>{{ chuseok }}</dd></div>{% endif %}
+  <div><dt>윤달</dt><dd>{% if leap %}윤{{ leap.month }}월 ({{ leap.days }}일){% else %}없음{% endif %}</dd></div>
+  <div><dt>음력 한 해</dt><dd>{{ month_rows|length }}달, {{ total_days }}일</dd></div>
+</dl>
+{% if leap %}<p>윤{{ leap.month }}월은 양력 {{ leap.start }}부터 {{ leap.end }}까지입니다.</p>{% endif %}
+
+<p><a class="btn" href="{{ url('lunar_converter') }}">음력 양력 변환기로 날짜 바꾸기 ›</a></p>
+
+<section class="box" aria-labelledby="ly-fest">
+  <h2 id="ly-fest">{{ year }}년 음력 명절 양력 날짜</h2>
+  <div class="table-scroll">
+  <table class="data-table lunar-fest">
+    <thead><tr><th scope="col">명절</th><th scope="col">음력</th><th scope="col">양력</th><th scope="col">참고</th></tr></thead>
+    <tbody>
+      {% for f in festivals %}<tr><th scope="row">{{ f.name }}</th><td>{{ f.lunar }}</td><td><time datetime="{{ f.date }}">{{ f.text }}</time></td><td>{{ f.note }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">공휴일 연휴와 대체공휴일은 <a href="{{ url('public_holidays') }}">공휴일·연휴 달력</a>에서 확인하세요.</p>
+</section>
+
+{% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
+
+<section class="box" aria-labelledby="ly-cal">
+  <h2 id="ly-cal">{{ year }}년 양력·음력 달력 <span class="more">큰 숫자 = 양력, 작은 숫자 = 음력</span></h2>
+  <div class="lunar-months">
+    {% for m in calendar %}
+    <figure class="lunar-month">
+      <figcaption>{{ m.month }}월</figcaption>
+      <table>
+        <thead><tr><th scope="col" class="off">일</th><th scope="col">월</th><th scope="col">화</th><th scope="col">수</th><th scope="col">목</th><th scope="col">금</th><th scope="col" class="sat">토</th></tr></thead>
+        <tbody>
+          {% for w in m.weeks %}<tr>{% for c in w %}{% if c %}<td class="{{ c.cls }}"{% if c.title %} title="{{ c.title }}"{% endif %}>{{ c.day }}<small{% if c.first %} class="lunar-first"{% endif %}>{{ c.lunar }}</small></td>{% else %}<td></td>{% endif %}{% endfor %}</tr>{% endfor %}
+        </tbody>
+      </table>
+      {% if m.notes %}<p class="lunar-month-note">{{ m.notes|join(" · ") }}</p>{% endif %}
+    </figure>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="box" aria-labelledby="ly-months">
+  <h2 id="ly-months">음력 {{ year }}년 달별 날짜</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">음력</th><th scope="col">크기</th><th scope="col">양력 1일</th><th scope="col">양력 말일</th></tr></thead>
+    <tbody>
+      {% for r in month_rows %}<tr><th scope="row">{{ r.name }}{% if r.leap %} <small class="lunar-dday">윤달</small>{% endif %}</th><td>{% if r.big %}큰달 30일{% else %}작은달 29일{% endif %}</td><td>{% if r.start_year != year %}{{ r.start_year }}년 {% endif %}{{ r.start }}</td><td>{% if r.end_year != year %}{{ r.end_year }}년 {% endif %}{{ r.end }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">음력 한 달은 합삭(초하루)이 든 날부터 다음 합삭 전날까지입니다. 한국천문연구원 음력과 같습니다.</p>
+</section>
+
+<nav class="box lunar-pager" aria-label="다른 해">
+  {% if prev %}<a href="{{ prev.url }}">‹ {{ prev.year }}년 음력 달력</a>{% endif %}
+  {% if next %}<a href="{{ next.url }}">{{ next.year }}년 음력 달력 ›</a>{% endif %}
+</nav>
+
+<section class="box" aria-labelledby="ly-years">
+  <h2 id="ly-years">다른 해 음력 달력</h2>
+  {% for d in decades %}
+  <p class="lunar-decade"><strong>{{ d.decade }}년대</strong> {% for y in d.years %}{% if y.year == year %}<strong aria-current="page">{{ y.year }}</strong>{% else %}<a href="{{ y.url }}">{{ y.year }}</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endfor %}
+</section>
+
+{{ faq([
+  {"q": year ~ "년 설날은 언제인가요?", "a": year ~ "년 설날(음력 1월 1일)은 " ~ new_year ~ "입니다. 음력 설날은 해마다 양력 1월 21일에서 2월 20일 사이에 옵니다."},
+  {"q": year ~ "년에 윤달이 있나요?", "a": (year ~ "년에는 윤" ~ leap.month ~ "월이 있습니다. 양력 " ~ leap.start ~ "부터 " ~ leap.end ~ "까지 " ~ leap.days ~ "일입니다.") if leap else (year ~ "년에는 윤달이 없습니다. 음력 한 해가 12달 " ~ total_days ~ "일입니다.")},
+  {"q": year ~ "년생은 무슨 띠인가요?", "a": "음력 " ~ year ~ "년은 " ~ ganji.name ~ "년, " ~ ganji.label ~ "입니다. 양력 " ~ year ~ "년 1월~설날 전 출생은 음력으로 전년도라 띠가 한 해 앞입니다. 사주에서는 입춘(2월 4일 무렵)을 기준으로 띠를 정합니다."}
+]) }}
+{% endblock content %}

@@ -582,6 +582,18 @@ async fn site_end_to_end() {
     assert!(body.contains("href=\"/projects/birth-economy/1996/\"") && body.contains("1997년 달별 경제 지표"));
     assert!(!body.contains("noindex"));
     assert_eq!(get(&app, "/projects/birth-economy/1964/").await.0, StatusCode::NOT_FOUND);
+
+    // 음력 양력 변환기 and per-year 음력 달력 pages.
+    let (status, body, _) = get(&app, "/projects/lunar-converter/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>음력 양력 변환기</h1>") && body.contains("js/korean-lunar.js") && body.contains("윤달 있는 해"));
+    assert!(body.contains("href=\"/projects/lunar-converter/2027/\"") && body.contains("FAQPage"));
+    let (status, body, _) = get(&app, "/projects/lunar-converter/2027/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>2027년 음력 달력</h1>") && body.contains("정미년") && body.contains("2027년 2월 7일(일)"));
+    assert!(body.contains("음력 양력 변환기</a> › <span aria-current=\"page\">2027년 음력 달력"), "breadcrumb under the converter");
+    assert_eq!(get(&app, "/projects/lunar-converter/1900/").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/lunar-converter/2051/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/birth-economy/3000/").await.0, StatusCode::NOT_FOUND);
 
     // 징크스 연구소: verdict board, a jinx, calendar days, the date form.
@@ -676,6 +688,11 @@ async fn site_end_to_end() {
         assert!(section.contains("<urlset") && section.contains("<url><loc>"), "sitemap-{slug}.xml has URLs");
         body.push_str(&section);
     }
+    let (_, section, _) = get(&app, "/sitemap-lunar-years.xml").await;
+    assert!(
+        section.contains("/projects/lunar-converter/1901/<") && section.contains("/projects/lunar-converter/2050/<"),
+        "lunar years section"
+    );
     let (_, section, _) = get(&app, "/sitemap-jinx-days.xml").await;
     assert!(section.contains("/projects/jinx-lab/day/12-06/<") && !section.contains("/blog/"), "jinx days section");
     let (_, section, _) = get(&app, "/sitemap-exchange-amounts.xml").await;

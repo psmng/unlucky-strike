@@ -23,6 +23,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("real-estate", "apartment subscription notices and per-district trade prices"),
     ("originals", "saju types and jinx pages"),
     ("birth-years", "경제 출생증명서 per year"),
+    ("lunar-years", "음력 달력 per year"),
     ("jinx-days", "징크스 연구소 per calendar day"),
 ];
 
@@ -213,6 +214,16 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
             lastmod: None,
             changefreq: "monthly",
             priority: "0.6",
+        });
+    }
+    // One 음력 달력 page per solar year, computed without data.
+    for year in crate::handlers::lunar::page_years() {
+        entries.push(Entry {
+            section: "lunar-years",
+            loc: format!("{site}{}", crate::handlers::lunar::year_url(year)),
+            lastmod: None,
+            changefreq: "yearly",
+            priority: "0.4",
         });
     }
     // One 경제 출생증명서 page per year that has consumer price data.

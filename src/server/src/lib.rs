@@ -10,6 +10,7 @@ pub mod handlers;
 pub mod holidays;
 pub mod jinx;
 pub mod jobs;
+pub mod lunar;
 pub mod photometa;
 pub mod routes;
 pub mod saju;

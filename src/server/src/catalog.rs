@@ -73,6 +73,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "실업급여 구직급여 계산 상한액 하한액 소정급여일수 수급 조건 고용보험 퇴사",
             )),
             new(tool(
+                "lunar_converter",
+                "음력 양력 변환기",
+                "음력 생일 양력 날짜, 윤달, 띠",
+                "음력 양력 변환 음력양력변환 양력 음력 변환기 음력 생일 양력 날짜 윤달 띠 간지 일진 음력 달력 설날 추석 날짜 만세력 lunar",
+            )),
+            new(tool(
                 "age_calculator",
                 "만 나이 계산기",
                 "만 나이, 연 나이, 띠",
@@ -376,6 +382,7 @@ pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'st
         "apt_trade_region" => ("apt_trade", &[][..]),
         "salary_table" | "salary_amount" => ("salary_calculator", &[][..]),
         "saju_type" => ("saju_test", &[][..]),
+        "lunar_converter_year" => ("lunar_converter", &[][..]),
         "stock_index_detail" => ("stock_index", &[][..]),
         "birth_economy_year" => ("birth_economy", &[][..]),
         "jinx_detail" | "jinx_day" => ("jinx_lab", &[][..]),
@@ -407,9 +414,10 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("brokerage_fee_calculator", &["acquisition_tax_calculator", "rent_conversion_calculator", "jeonse_loan_rates"]),
     ("rent_conversion_calculator", &["jeonse_loan_rates", "interest_rates", "brokerage_fee_calculator"]),
     ("pyeong_calculator", &["apt_trade", "acquisition_tax_calculator", "brokerage_fee_calculator", "unit_converter"]),
-    ("age_calculator", &["saju_test", "birth_economy", "date_calculator"]),
-    ("date_calculator", &["public_holidays", "age_calculator", "jinx_lab", "birth_economy"]),
-    ("public_holidays", &["year_end_tax_calculator", "salary_calculator", "hourly_wage_calculator", "date_calculator"]),
+    ("age_calculator", &["lunar_converter", "saju_test", "birth_economy", "date_calculator"]),
+    ("lunar_converter", &["age_calculator", "saju_test", "public_holidays", "date_calculator"]),
+    ("date_calculator", &["public_holidays", "lunar_converter", "age_calculator", "jinx_lab", "birth_economy"]),
+    ("public_holidays", &["year_end_tax_calculator", "lunar_converter", "salary_calculator", "hourly_wage_calculator", "date_calculator"]),
     ("lotto_number_generator", &["jinx_lab", "saju_test", "percentage_calculator"]),
     ("exchange_rate", &["birth_economy", "stock_index", "interest_rates", "oil_price"]),
     ("stock_index", &["jinx_lab", "birth_economy", "exchange_rate", "ipo"]),
@@ -427,7 +435,7 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("oil_price", &["exchange_rate", "birth_economy", "stock_index"]),
     ("birth_economy", &["jinx_lab", "saju_test", "exchange_rate", "stock_index", "age_calculator"]),
     ("jinx_lab", &["birth_economy", "saju_test", "stock_index", "lotto_number_generator"]),
-    ("saju_test", &["birth_economy", "jinx_lab", "age_calculator", "lotto_number_generator"]),
+    ("saju_test", &["lunar_converter", "birth_economy", "jinx_lab", "age_calculator", "lotto_number_generator"]),
 ];
 
 /// Curated next steps first, then other tools in the same category, then

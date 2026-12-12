@@ -9,6 +9,7 @@ pub mod home;
 pub mod ipo;
 pub mod jinx;
 pub mod jobs;
+pub mod lunar;
 pub mod markets;
 pub mod monitor;
 pub mod priceindex;
@@ -77,6 +78,8 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "salary_table" => salary::table(app, req).await,
         "salary_amount" => salary::amount(app, req).await,
         "public_holidays" => holidays::page(app, req).await,
+        "lunar_converter" => lunar::index(app, req).await,
+        "lunar_converter_year" => lunar::year(app, req).await,
         "saju_test" => saju::index(app, req).await,
         "saju_type" => saju::kind(app, req).await,
         "birth_economy" => birth::index(app, req).await,
