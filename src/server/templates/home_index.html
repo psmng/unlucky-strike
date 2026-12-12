@@ -1,11 +1,17 @@
 {% extends "base.html" %}
 
-{% block title %}Unlucky Strike - 오늘 환율·금리, 연봉·대출 계산기, 공휴일 달력{% endblock title %}
+{% block title %}Unlucky Strike{% endblock title %}
 
 {% block meta %}
   <meta name="description" content="오늘 환율·코스피·금리 시세와 청약·공모주 일정, 연봉 실수령액·대출 이자·날짜 계산기, 공휴일 달력, PDF·이미지 도구까지. 설치 없이 바로 쓰는 무료 생활·금융 포털입니다." />
   <meta name="author" content="JO HYUK JUN" />
 {% endblock meta %}
+{% block og_extra %}
+  <meta property="og:title" content="Unlucky Strike">
+  <meta property="og:description" content="생활·금융 정보와 무료 웹 도구">
+  <meta name="twitter:title" content="Unlucky Strike">
+  <meta name="twitter:description" content="생활·금융 정보와 무료 웹 도구">
+{% endblock og_extra %}
 {% block structured_data %}{{ website_jsonld() }}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{{ static('css/home.css') }}?v=20261212">{% endblock page_head %}
 
