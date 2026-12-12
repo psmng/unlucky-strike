@@ -170,6 +170,29 @@ async fn get(app: &axum::Router, path: &str) -> (StatusCode, String, Option<Stri
     (status, body, location)
 }
 
+/// Pool settings per process: statement time limits (and the scheduler's
+/// larger sort memory) reach the server as session settings.
+#[tokio::test]
+async fn database_roles() {
+    let Ok(url) = std::env::var("TEST_DATABASE_URL") else { return };
+    let mut config = Config::from_env();
+    config.database_url = url;
+    for (role, timeout, work_mem) in [
+        (unluckystrike::DbRole::Web, "15s", None),
+        (unluckystrike::DbRole::Jobs, "10min", Some("32MB")),
+        (unluckystrike::DbRole::Admin, "0", None),
+    ] {
+        let db = unluckystrike::connect_as(&config, role).await.unwrap();
+        let (t,): (String,) = sqlx::query_as("SHOW statement_timeout").fetch_one(&db).await.unwrap();
+        assert_eq!(t, timeout, "{role:?}");
+        if let Some(mem) = work_mem {
+            let (m,): (String,) = sqlx::query_as("SHOW work_mem").fetch_one(&db).await.unwrap();
+            assert_eq!(m, mem, "{role:?}");
+        }
+        db.close().await;
+    }
+}
+
 #[tokio::test]
 async fn site_end_to_end() {
     let Some(app) = app().await else {

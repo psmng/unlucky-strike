@@ -25,14 +25,69 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
+/// Errors that mean "not up yet": connection refused or reset, DNS (the db
+/// container is not on the network yet), or Postgres still starting (57P03).
+fn db_starting(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::Io(_) | sqlx::Error::PoolTimedOut => true,
+        sqlx::Error::Database(e) => e.code().as_deref() == Some("57P03"),
+        _ => false,
+    }
+}
+
+/// Which process a database pool is for; sets its size and time limits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DbRole {
+    /// The web server: pages read small, indexed slices, so a statement still
+    /// running after 15 s is a bug or a lock; it is cancelled instead of
+    /// holding a connection and a CPU core while visitors wait.
+    Web,
+    /// The scheduler and `sync-*` commands: several jobs run at once at
+    /// 03:00 KST and two of them hold a lock connection for the whole run,
+    /// so more connections, a longer wait for one, and 10 minutes per statement.
+    /// Sorts get 32 MB: the nationwide 전세가율 query sorted ~30 MB on disk
+    /// (the SD card) with the 8 MB server default.
+    Jobs,
+    /// `migrate` and other one-off commands: no statement limit.
+    Admin,
+}
+
 pub async fn connect(config: &config::Config) -> anyhow::Result<PgPool> {
-    Ok(PgPoolOptions::new().max_connections(8).acquire_timeout(std::time::Duration::from_secs(10)).connect(&config.database_url).await?)
+    connect_as(config, DbRole::Web).await
+}
+
+/// Open a pool, waiting up to about three minutes for the database: after a
+/// reboot or `up -d` the db container may still be starting, and exiting at
+/// once only makes Docker restart the process in a loop.
+pub async fn connect_as(config: &config::Config, role: DbRole) -> anyhow::Result<PgPool> {
+    use std::time::Duration;
+    let (max, acquire, statement_timeout) = match role {
+        DbRole::Web => (8, 10, "15s"),
+        DbRole::Jobs => (16, 60, "10min"),
+        DbRole::Admin => (4, 30, "0"),
+    };
+    let mut options = config.database_url.parse::<PgConnectOptions>()?.options([("statement_timeout", statement_timeout)]);
+    if role == DbRole::Jobs {
+        options = options.options([("work_mem", "32MB")]);
+    }
+    let pool = PgPoolOptions::new().max_connections(max).acquire_timeout(Duration::from_secs(acquire));
+    let deadline = std::time::Instant::now() + Duration::from_secs(180);
+    loop {
+        match pool.clone().connect_with(options.clone()).await {
+            Ok(db) => return Ok(db),
+            Err(e) if std::time::Instant::now() < deadline && db_starting(&e) => {
+                tracing::warn!("database not ready ({e}); retrying in 5 seconds");
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
 }
 
 pub fn state(config: config::Config, db: PgPool) -> app::Shared {
