@@ -66,6 +66,10 @@ a.saju-primary:visited { color: #fff; }
 .saju-fields label { display: flex; flex-direction: column; gap: 3px; font-weight: 700; flex: 1 1 90px; }
 .saju-fields select { min-height: 36px; padding: 4px 6px; border: 1px solid #999; background: #fff; font: inherit; }
 .saju-check { display: block; margin: 8px 0; }
+.saju-calendar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 8px 0; padding: 0; border: 0; }
+.saju-calendar legend { float: left; margin-right: 4px; padding: 0; font-weight: 700; }
+.saju-calendar label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.saju-calendar label[hidden] { display: none; }
 .saju-advanced { margin: 6px 0 10px; }
 .saju-advanced summary { cursor: pointer; color: var(--link); }
 .saju-error { color: var(--accent); font-weight: 700; min-height: 1em; margin: 4px 0; }
