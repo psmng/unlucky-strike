@@ -585,14 +585,14 @@ async fn password(app: &Shared, mut req: Req, user: auth::User) -> HandlerResult
         let form = req.form().await?;
         let get = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default();
         let (current, new1, new2) = (get("current"), get("new1"), get("new2"));
-        if !auth::verify_password(&current, &user.password) {
+        if !auth::verify_password_async(&current, Some(&user.password)).await {
             error = "현재 비밀번호가 올바르지 않습니다.";
         } else if new1.chars().count() < 10 {
             error = "새 비밀번호는 10자 이상이어야 합니다.";
         } else if new1 != new2 {
             error = "새 비밀번호 두 개가 서로 다릅니다.";
         } else {
-            let hash = tokio::task::spawn_blocking(move || auth::make_password(&new1)).await?;
+            let hash = auth::make_password_async(&new1).await?;
             sqlx::query("UPDATE auth_user SET password = $1 WHERE id = $2").bind(&hash).bind(user.id).execute(&app.db).await?;
             // Re-issue the session: the old one is tied to the old password.
             let mut updated = user.clone();

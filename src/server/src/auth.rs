@@ -54,6 +54,34 @@ pub fn make_password(password: &str) -> String {
     format!("pbkdf2_sha256${NEW_HASH_ITERATIONS}${salt}${}", STANDARD.encode(out))
 }
 
+/// PBKDF2 at 870,000 rounds takes about a second of CPU on the Raspberry
+/// Pi. Hashing runs off the async workers and one at a time, so a burst of
+/// login attempts (bots) cannot tie up every core and stall the whole site.
+static HASHING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
+/// Hash compared against when the username does not exist, so a miss costs
+/// the same as a wrong password. Made once, not on every attempt.
+static DUMMY_HASH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| make_password("unused-dummy-password"));
+
+/// [`verify_password`] on a blocking thread, one check at a time.
+pub async fn verify_password_async(password: &str, encoded: Option<&str>) -> bool {
+    let Ok(_permit) = HASHING.acquire().await else { return false };
+    let (password, encoded) = (password.to_string(), encoded.map(String::from));
+    tokio::task::spawn_blocking(move || {
+        let ok = verify_password(&password, encoded.as_deref().unwrap_or(DUMMY_HASH.as_str()));
+        ok && encoded.is_some()
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// [`make_password`] on a blocking thread, one at a time.
+pub async fn make_password_async(password: &str) -> anyhow::Result<String> {
+    let _permit = HASHING.acquire().await?;
+    let password = password.to_string();
+    Ok(tokio::task::spawn_blocking(move || make_password(&password)).await?)
+}
+
 fn constant_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
@@ -149,15 +177,11 @@ pub async fn authenticate(db: &PgPool, username: &str, password: &str) -> Option
         Some((id,)) => load_user(db, id).await?,
         None => {
             // Spend the same time as a real check.
-            let _ = verify_password(password, &make_password("x"));
+            verify_password_async(password, None).await;
             return None;
         }
     };
-    let ok = {
-        let (pw, hash) = (password.to_string(), user.password.clone());
-        tokio::task::spawn_blocking(move || verify_password(&pw, &hash)).await.unwrap_or(false)
-    };
-    if !ok {
+    if !verify_password_async(password, Some(&user.password)).await {
         return None;
     }
     let _ = sqlx::query("UPDATE auth_user SET last_login = now() WHERE id = $1").bind(user.id).execute(db).await;
@@ -180,5 +204,12 @@ mod tests {
         assert_eq!(ours, encoded);
         assert!(verify_password("secret-pass", encoded));
         assert!(!verify_password("wrong", encoded));
+    }
+
+    #[tokio::test]
+    async fn checks_passwords_off_the_async_workers() {
+        let encoded = "pbkdf2_sha256$1000$salt1234$oFH9SHn1+HNLrYclRBe3YReZy/9STPF7fs8JtOh8qVI=";
+        assert!(verify_password_async("secret-pass", Some(encoded)).await);
+        assert!(!verify_password_async("wrong", Some(encoded)).await);
     }
 }
