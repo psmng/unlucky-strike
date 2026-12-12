@@ -498,6 +498,7 @@ async fn site_end_to_end() {
         body.contains("<meta property=\"og:title\" content=\"Unlucky Strike\">")
             && body.contains("<meta name=\"twitter:title\" content=\"Unlucky Strike\">")
     );
+    assert!(body.contains("<meta property=\"og:description\" content=\"\">"), "share preview shows no description line");
     assert!(body.contains("<a class=\"hm-tile\" href=\"/projects/exchange-rate/usd/\">") && body.contains("1,400.00"));
     assert!(body.contains("href=\"/projects/stock-index/kospi/\"") && body.contains("2,500.00"));
     assert!(body.contains(">테스트바이오</a>") && body.contains(">[서울] 테스트 자이</a>") && !body.contains("잔여 힐스"));
