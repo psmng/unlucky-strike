@@ -16,6 +16,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 html-escape = "0.2"
 fancy-regex = "0.14"
 libc = "0.2"
+mimalloc = { version = "0.1", default-features = false }
 openssl = "0.10"
 minijinja = { version = "3", features = ["json", "urlencode", "speedups", "serde", "loop_controls"] }
 multer = "3"

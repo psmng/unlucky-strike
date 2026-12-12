@@ -1,6 +1,13 @@
 use std::io::{BufRead, Write};
 
-use unluckystrike::{MIGRATOR, auth, config::Config, connect, jobs, router, state};
+use unluckystrike::{DbRole, MIGRATOR, auth, config::Config, connect, connect_as, jobs, router, state};
+
+/// The release binary is a static musl build, and musl's own malloc is slow
+/// with several threads: pages rendered 3-7 times slower than the same code
+/// on glibc (measured 2026-12-12, e.g. 1,600 vs 10,900 requests/s for a tool
+/// page on 4 cores). mimalloc brings the musl build back to glibc speed.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const USAGE: &str = "usage: unluckystrike <command>
 
