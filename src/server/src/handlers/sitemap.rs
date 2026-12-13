@@ -24,7 +24,6 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("originals", "saju types and jinx pages"),
     ("birth-years", "경제 출생증명서 per year"),
     ("lunar-years", "음력 달력 per year"),
-    ("jinx-days", "징크스 연구소 per calendar day"),
 ];
 
 pub struct Entry {
@@ -113,7 +112,8 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
                 changefreq: "daily",
                 priority: "0.7",
             });
-            for amount in cur.amounts {
+            // Only amounts with search demand; the rest are noindex (fx::INDEXED_AMOUNTS).
+            for amount in cur.amounts.iter().filter(|a| cur.indexes_amount(**a)) {
                 entries.push(Entry {
                     section: "exchange-amounts",
                     loc: format!("{site}{}", cur.amount_url(*amount)),
@@ -264,7 +264,8 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
             priority: "0.6",
         });
     }
-    // 징크스 연구소: one page per jinx and per calendar day, once daily KOSPI is in.
+    // 징크스 연구소: one page per jinx, once daily KOSPI is in. The 366 day pages
+    // (/projects/jinx-lab/day/<MM-DD>/) are noindex and left out on purpose.
     let kospi_days: Option<(chrono::NaiveDate,)> =
         sqlx::query_as("SELECT max(observed_on) FROM projects_macroobservation WHERE metric = $1 HAVING max(observed_on) IS NOT NULL")
             .bind(crate::jinx::DAILY_METRIC)
@@ -278,15 +279,6 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
                 lastmod: Some(latest.to_string()),
                 changefreq: "weekly",
                 priority: "0.6",
-            });
-        }
-        for (m, d) in crate::jinx::all_days() {
-            entries.push(Entry {
-                section: "jinx-days",
-                loc: format!("{site}{}", routes::reverse("jinx_day", &[crate::jinx::day_slug(m, d)]).unwrap()),
-                lastmod: None,
-                changefreq: "monthly",
-                priority: "0.5",
             });
         }
     }

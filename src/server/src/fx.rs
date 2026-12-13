@@ -76,6 +76,22 @@ pub static CURRENCIES: &[Currency] = &[
     c("RUB", "rub", "러시아 루블", "루블", "러시아", 1, "0000043", "루블", 0, MID),
 ];
 
+/// Amounts with their own search demand ("500달러 환율", "1만엔 얼마", "100만동 한국돈").
+/// Only these amount pages are indexed and listed in the sitemap; the other amount
+/// pages stay live (linked from the currency pages) but are `noindex, follow`, so the
+/// site does not show search engines ~150 near-identical template pages.
+/// usd/500 is the one amount page with Search Console impressions so far (2026-12).
+const INDEXED_AMOUNTS: &[(&str, &[u64])] = &[
+    ("usd", &[100, 500, 1000, 10000]),
+    ("jpy", &[1000, 5000, 10000, 50000, 100000]),
+    ("eur", &[100, 1000]),
+    ("cny", &[100, 1000]),
+    ("vnd", &[100000, 500000, 1000000]),
+    ("thb", &[100, 1000]),
+    ("twd", &[1000]),
+    ("php", &[1000]),
+];
+
 pub fn currency(slug: &str) -> Option<&'static Currency> {
     CURRENCIES.iter().find(|c| c.slug == slug)
 }
@@ -348,6 +364,10 @@ impl Currency {
     pub fn has_amount(&self, amount: u64) -> bool {
         self.amounts.contains(&amount)
     }
+    /// Whether this amount page is meant for search (indexed + in the sitemap).
+    pub fn indexes_amount(&self, amount: u64) -> bool {
+        self.has_amount(amount) && INDEXED_AMOUNTS.iter().any(|(slug, amounts)| *slug == self.slug && amounts.contains(&amount))
+    }
     /// "/projects/exchange-rate/jpy/10000/"
     pub fn amount_url(&self, amount: u64) -> String {
         crate::routes::reverse("exchange_rate_amount", &[self.slug.to_string(), amount.to_string()]).expect("route")
@@ -530,6 +550,21 @@ mod tests {
         assert_eq!(jpy.amount_name(1000), "1000엔");
         assert_eq!(currency("vnd").unwrap().amount_name(1000000), "100만동");
         assert!(jpy.has_amount(10000) && !jpy.has_amount(12345));
+    }
+
+    #[test]
+    fn indexes_only_searched_amounts() {
+        for (slug, amounts) in INDEXED_AMOUNTS {
+            let cur = currency(slug).expect("indexed currency exists");
+            for a in *amounts {
+                assert!(cur.has_amount(*a), "{slug}/{a} is indexed but has no page");
+            }
+        }
+        assert!(currency("usd").unwrap().indexes_amount(500));
+        assert!(!currency("usd").unwrap().indexes_amount(1));
+        assert!(!currency("sek").unwrap().indexes_amount(100));
+        let indexed: usize = CURRENCIES.iter().map(|c| c.amounts.iter().filter(|a| c.indexes_amount(**a)).count()).sum();
+        assert_eq!(indexed, 20);
     }
 
     #[test]
