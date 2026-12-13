@@ -112,7 +112,8 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
                 changefreq: "daily",
                 priority: "0.7",
             });
-            for amount in cur.amounts {
+            // Only amounts with search demand; the rest are noindex (fx::INDEXED_AMOUNTS).
+            for amount in cur.amounts.iter().filter(|a| cur.indexes_amount(**a)) {
                 entries.push(Entry {
                     section: "exchange-amounts",
                     loc: format!("{site}{}", cur.amount_url(*amount)),

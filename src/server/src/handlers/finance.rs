@@ -286,6 +286,7 @@ pub async fn exchange_rate_amount(app: &Shared, req: Req) -> HandlerResult {
         json!({
             "currency": cur.view(),
             "view": view,
+            "indexed": cur.indexes_amount(amount),
             "chart": chart,
             "per_unit": per_unit,
             "amounts": amounts,

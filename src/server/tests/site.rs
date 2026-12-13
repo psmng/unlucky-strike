@@ -564,6 +564,10 @@ async fn site_end_to_end() {
     let (_, body, _) = get(&app, "/projects/exchange-rate/usd/100/").await;
     assert!(body.contains("<h1>100달러는 한국 돈으로 얼마?</h1>") && body.contains("140,000"));
     assert!(body.contains("href=\"/projects/exchange-rate/usd/1000/\""));
+    assert!(!body.contains("name=\"robots\""), "searched amounts stay indexed");
+    let (status, body, _) = get(&app, "/projects/exchange-rate/usd/1/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<meta name=\"robots\" content=\"noindex, follow\">"), "other amounts stay out of search");
     assert_eq!(get(&app, "/projects/exchange-rate/jpy/12345/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/exchange-rate/xyz/100/").await.0, StatusCode::NOT_FOUND);
     let (status, body, _) = get(&app, "/projects/exchange-rate/eur/100/").await;
@@ -761,6 +765,10 @@ async fn site_end_to_end() {
     assert_eq!(get(&app, "/sitemap-jinx-days.xml").await.0, StatusCode::NOT_FOUND, "jinx day pages are noindex");
     let (_, section, _) = get(&app, "/sitemap-exchange-amounts.xml").await;
     assert!(section.contains("/projects/exchange-rate/jpy/10000/<") && !section.contains("/projects/exchange-rate/jpy/<"));
+    assert!(
+        section.contains("/projects/exchange-rate/usd/500/<") && !section.contains("/projects/exchange-rate/usd/1/<"),
+        "noindex amounts out"
+    );
     let (status, _, _) = get(&app, "/sitemap-nope.xml").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let key = Config::from_env().indexnow_key;
@@ -785,7 +793,7 @@ async fn site_end_to_end() {
         "/projects/exchange-rate/usd/<",
         "/projects/exchange-rate/jpy/<",
         "/projects/exchange-rate/jpy/10000/<",
-        "/projects/exchange-rate/usd/1/<",
+        "/projects/exchange-rate/usd/500/<",
         "/projects/ipo/<",
         "/projects/ipo/01234567/<",
         "/projects/ipo/07654321/<",
@@ -825,6 +833,7 @@ async fn site_end_to_end() {
     assert_eq!(body.matches("https://unluckystrike.com/projects/<").count(), 1, "project index listed once");
     assert!(!body.contains("/projects/api/"));
     assert!(!body.contains("/projects/jinx-lab/day/"), "noindex jinx day pages in sitemap");
+    assert!(!body.contains("/projects/exchange-rate/usd/1/<"), "noindex amount page in sitemap");
     assert!(!body.contains("/projects/etf/EMPTY/"), "ETF without payments in sitemap");
     assert!(!body.contains("/projects/exchange-rate/eur/"), "currency without data in sitemap");
     assert!(!body.contains("/projects/apt-trade/11110/"), "district without trades in sitemap");
