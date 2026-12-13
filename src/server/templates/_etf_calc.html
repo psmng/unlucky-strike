@@ -1,0 +1,52 @@
+{#- Dividend calculator shared by the ETF list and detail pages (static/projects/js/etf.js).
+    Needs `calc`: {"etfs": [{ticker, name, currency, latest, per_year, ttm, tax}], "rates": {code: won}, "selected"}. -#}
+{% if calc.etfs %}
+<form class="fx-calc etf-calc" id="etf-calc" novalidate>
+  {% if calc.etfs|length > 1 %}
+  <label for="etf-calc-ticker">ETF
+    <select id="etf-calc-ticker">
+      {% for e in calc.etfs %}<option value="{{ e.ticker }}"{% if e.ticker == calc.selected %} selected{% endif %}>{{ e.ticker }}</option>{% endfor %}
+    </select>
+  </label>
+  {% else %}
+  <input type="hidden" id="etf-calc-ticker" value="{{ calc.etfs[0].ticker }}">
+  {% endif %}
+  <label for="etf-calc-shares">보유 수량(주)
+    <input id="etf-calc-shares" type="number" inputmode="decimal" min="0" step="any" value="100">
+  </label>
+  <label for="etf-calc-basis">기준 분배금
+    <select id="etf-calc-basis">
+      <option value="ttm">최근 12개월 합계</option>
+      <option value="latest">최근 1회 × 연 횟수</option>
+    </select>
+  </label>
+  <label for="etf-calc-rate">환율(원)
+    <input id="etf-calc-rate" type="number" inputmode="decimal" min="0" step="any" value="">
+  </label>
+  <label for="etf-calc-tax">원천징수(%)
+    <input id="etf-calc-tax" type="number" inputmode="decimal" min="0" max="100" step="any" value="15">
+  </label>
+  <label for="etf-calc-price">매수가(선택)
+    <input id="etf-calc-price" type="number" inputmode="decimal" min="0" step="any" placeholder="1주 가격">
+  </label>
+  <label for="etf-calc-goal">목표 월 배당(원, 선택)
+    <input id="etf-calc-goal" type="number" inputmode="numeric" min="0" step="10000" placeholder="예: 1000000">
+  </label>
+</form>
+<div class="table-scroll">
+<table class="data-table etf-calc-out">
+  <caption class="sr-only">배당금 계산 결과</caption>
+  <thead><tr><th scope="col">구분</th><th scope="col" class="num">세전</th><th scope="col" class="num">세후</th><th scope="col" class="num">세후 원화</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">1회</th><td class="num" id="etf-o-once-g">-</td><td class="num" id="etf-o-once-n">-</td><td class="num" id="etf-o-once-w">-</td></tr>
+    <tr><th scope="row">월 평균</th><td class="num" id="etf-o-month-g">-</td><td class="num" id="etf-o-month-n">-</td><td class="num"><strong id="etf-o-month-w">-</strong></td></tr>
+    <tr><th scope="row">연간</th><td class="num" id="etf-o-year-g">-</td><td class="num" id="etf-o-year-n">-</td><td class="num" id="etf-o-year-w">-</td></tr>
+  </tbody>
+</table>
+</div>
+<output class="etf-calc-note" id="etf-calc-result" for="etf-calc-shares etf-calc-price etf-calc-goal" aria-live="polite"></output>
+<p class="box-note">입력값은 저장되지 않습니다. 과거 분배금으로 계산한 예상치이며, 실제 분배금과 환전 시 환율·수수료에 따라 달라집니다.</p>
+<script type="application/json" id="etf-calc-data">{{ calc|tojson }}</script>
+{% else %}
+<p class="box-note">분배금이 등록되면 계산기를 쓸 수 있습니다.</p>
+{% endif %}

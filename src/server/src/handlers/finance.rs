@@ -131,50 +131,11 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
         ("calendar_synced_at", json!(calendar_synced_at)),
         ("calendar_state", json!(calendar_state)),
         ("today", json!(today.to_string())),
+        ("etf_rows", json!(crate::handlers::etf::hub_rows(&app.db, today).await?)),
     ] {
         page.insert(key.to_string(), value);
     }
     render(app, &req, "finance-dashboard.html", page).await
-}
-
-pub async fn etf_list(app: &Shared, req: Req) -> HandlerResult {
-    let rows: Vec<(String, String, String)> =
-        sqlx::query_as("SELECT name, ticker, description FROM projects_etf ORDER BY id").fetch_all(&app.db).await?;
-    let etf_list: Vec<_> =
-        rows.into_iter().map(|(name, ticker, description)| json!({"name": name, "ticker": ticker, "description": description})).collect();
-    render(app, &req, "etf_base.html", json!({"etf_list": etf_list})).await
-}
-
-pub async fn etf_detail(app: &Shared, req: Req) -> HandlerResult {
-    let ticker = req.route.param("ticker").to_string();
-    let (id, name, description): (i64, String, String) =
-        sqlx::query_as("SELECT id::int8, name, description FROM projects_etf WHERE ticker = $1")
-            .bind(&ticker)
-            .fetch_optional(&app.db)
-            .await?
-            .ok_or(AppError::NotFound)?;
-    let rows: Vec<(NaiveDate, Decimal, String)> = sqlx::query_as(
-        "SELECT d.paid_date, d.amount, c.code FROM projects_dividend d JOIN projects_currency c ON c.id = d.currency_id
-         WHERE d.etf_id = $1 ORDER BY d.paid_date, d.id",
-    )
-    .bind(id as i32)
-    .fetch_all(&app.db)
-    .await?;
-    let labels: Vec<String> = rows.iter().map(|r| r.0.format("%Y-%m-%d").to_string()).collect();
-    let amounts: Vec<f64> = rows.iter().map(|r| r.1.to_string().parse::<f64>().unwrap_or(0.0)).collect();
-    let currency = rows.first().map(|r| r.2.clone()).unwrap_or_else(|| "USD".into());
-    render(
-        app,
-        &req,
-        "etf_detail.html",
-        json!({
-            "etf": {"name": name, "ticker": ticker, "description": description},
-            "labels": labels,
-            "amounts": amounts,
-            "currency": currency,
-        }),
-    )
-    .await
 }
 
 /// Observations of the given exchange-rate metrics since `since`, grouped by

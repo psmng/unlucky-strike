@@ -3,6 +3,7 @@ pub mod analytics;
 pub mod birth;
 pub mod blog;
 pub mod cdcode;
+pub mod etf;
 pub mod finance;
 pub mod gallery;
 pub mod holidays;
@@ -106,8 +107,8 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "mortgage_rates" => products::loans(app, req, &products::MORTGAGE).await,
         "jeonse_loan_rates" => products::loans(app, req, &products::RENT).await,
         "credit_loan_rates" => products::loans(app, req, &products::CREDIT).await,
-        "etf" => finance::etf_list(app, req).await,
-        "etf_detail" => finance::etf_detail(app, req).await,
+        "etf" => etf::list(app, req).await,
+        "etf_detail" => etf::detail(app, req).await,
         other => match projects::static_template(other) {
             Some(template) => home::page(app, req, template).await,
             None => Err(AppError::NotFound),
