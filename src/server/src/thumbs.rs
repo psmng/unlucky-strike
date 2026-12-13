@@ -40,16 +40,28 @@ pub fn make_variants(media_root: &Path, relative: &str) -> anyhow::Result<usize>
     }
     let mut decoder = ImageReader::open(media_root.join(relative))?.with_guessed_format()?.into_decoder()?;
     let orientation = decoder.orientation()?;
-    let mut img = DynamicImage::from_decoder(decoder)?;
-    img.apply_orientation(orientation);
+    let img = DynamicImage::from_decoder(decoder)?;
     let long = img.width().max(img.height());
+    // Shrink first, then turn upright: rotating the decoded original copies
+    // all of it again (a 108 MP phone photo is ~320 MB decoded), which on the
+    // Raspberry Pi doubled the peak memory of one upload. The copies fit a
+    // square box, so the result is the same either way round.
+    let mut base = if long > LARGE {
+        let shrunk = img.thumbnail(LARGE, LARGE);
+        drop(img);
+        shrunk
+    } else {
+        img
+    };
+    base.apply_orientation(orientation);
+    let base_long = base.width().max(base.height());
     let mut written = 0;
     for width in wanted {
         // No upscaled copy: the viewer uses the original when it is small.
         if width == LARGE && long <= LARGE {
             continue;
         }
-        let small = if long > width { img.thumbnail(width, width) } else { img.clone() };
+        let small = if base_long > width { base.thumbnail(width, width) } else { base.clone() };
         let rgb = DynamicImage::ImageRgb8(small.to_rgb8());
         let target = media_root.join(variant_path(relative, width));
         let tmp = target.with_extension("jpg.tmp");
