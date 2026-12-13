@@ -684,6 +684,7 @@ async fn site_end_to_end() {
     let (status, body, _) = get(&app, "/projects/jinx-lab/day/12-06/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("12월 6일의 코스피") && body.contains("날짜 순위") && body.contains("href=\"/projects/jinx-lab/day/12-07/\""));
+    assert!(body.contains("<meta name=\"robots\" content=\"noindex, follow\">"), "day pages stay out of search");
     let (_, location) = {
         let (s, _, l) = get(&app, "/projects/jinx-lab/?m=3&d=4").await;
         (s, l)
@@ -757,8 +758,7 @@ async fn site_end_to_end() {
         section.contains("/projects/lunar-converter/1901/<") && section.contains("/projects/lunar-converter/2050/<"),
         "lunar years section"
     );
-    let (_, section, _) = get(&app, "/sitemap-jinx-days.xml").await;
-    assert!(section.contains("/projects/jinx-lab/day/12-06/<") && !section.contains("/blog/"), "jinx days section");
+    assert_eq!(get(&app, "/sitemap-jinx-days.xml").await.0, StatusCode::NOT_FOUND, "jinx day pages are noindex");
     let (_, section, _) = get(&app, "/sitemap-exchange-amounts.xml").await;
     assert!(section.contains("/projects/exchange-rate/jpy/10000/<") && !section.contains("/projects/exchange-rate/jpy/<"));
     let (status, _, _) = get(&app, "/sitemap-nope.xml").await;
@@ -809,8 +809,6 @@ async fn site_end_to_end() {
         "/projects/jinx-lab/<",
         "/projects/jinx-lab/friday-13th/<",
         "/projects/jinx-lab/zodiac-year/<",
-        "/projects/jinx-lab/day/12-06/<",
-        "/projects/jinx-lab/day/02-29/<",
         "/tools/originals/<",
         "/projects/public-holidays/<",
         "/projects/year-end-tax-calculator/<",
@@ -826,6 +824,7 @@ async fn site_end_to_end() {
     }
     assert_eq!(body.matches("https://unluckystrike.com/projects/<").count(), 1, "project index listed once");
     assert!(!body.contains("/projects/api/"));
+    assert!(!body.contains("/projects/jinx-lab/day/"), "noindex jinx day pages in sitemap");
     assert!(!body.contains("/projects/etf/EMPTY/"), "ETF without payments in sitemap");
     assert!(!body.contains("/projects/exchange-rate/eur/"), "currency without data in sitemap");
     assert!(!body.contains("/projects/apt-trade/11110/"), "district without trades in sitemap");

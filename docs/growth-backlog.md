@@ -29,8 +29,10 @@
 - [ ] 네비게이션의 GitHub 링크가 `JoHyukJun/unlucky-strike`를 가리킴 (확인함). 현재 저장소는 `psmng/unlucky-strike`. 의도 확인 필요.
 - [x] Google Search Console, 네이버 서치어드바이저 등록과 사이트맵 제출(Jo, 2026-12-06).
 - [x] 사이트맵을 섹션별로 나눔(`/sitemap.xml` 색인 + `/sitemap-<section>.xml` 9개)과 IndexNow 자동 제출(2026-12-07).
-- [ ] 2~3주 뒤(12월 말) Search Console 페이지 색인 보고서를 사이트맵 섹션별로 확인. 색인율이 낮은 템플릿 섹션(특히 `jinx-days` 366개,
+- [ ] 2~3주 뒤(12월 말) Search Console 페이지 색인 보고서를 사이트맵 섹션별로 확인. 색인율이 낮은 템플릿 섹션(
       `birth-years`, `exchange-amounts`)은 사이트맵에서 빼거나 noindex, 노출이 붙는 섹션은 확장.
+- [x] 징크스 연구소 날짜별 366쪽(`/projects/jinx-lab/day/<MM-DD>/`)은 구조가 거의 같은 얇은 템플릿 페이지라 사이트 신뢰도 위험.
+      → 페이지와 생일 링크는 그대로 두고 `noindex, follow`, 사이트맵 `jinx-days` 섹션 삭제(2026-12-13). 허브와 징크스 9쪽은 색인 유지.
 - [x] 사이트맵 전수 점검(2026-12-06, 627개): 모두 200·canonical 일치·h1 1개. `/projects/` 중복 제거, 한글 블로그 분류 canonical을
       사이트맵과 같은 퍼센트 인코딩으로, 연말정산·전월세 계산기를 catalog에 등록(메뉴·breadcrumb 누락), 짧은 description 7곳 보강.
 - [ ] og:title/og:description이 대부분 페이지에 없음(`<title>`로 폴백). 카카오톡 공유 미리보기를 보고 필요하면 base.html에서 기본값 출력.

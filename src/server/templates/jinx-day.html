@@ -4,7 +4,8 @@
 {% block title %}{{ r.label }} 코스피 - 역대 등락률과 오른 확률, 생일 증시 운{% endblock title %}
 {% block meta %}
 <meta name="description" content="{% if r.stat.n %}{{ first_year }}년 이후 {{ r.label }}에 코스피는 {{ r.stat.n }}번 중 {{ r.up_count }}번 올랐고 평균 등락률은 {{ r.stat.mean_text }}입니다. {% endif %}해마다 {{ r.label }}의 코스피 등락률과 가장 크게 오르고 내린 해, 날짜별 순위를 정리했습니다.">
-{% if not r.stat.n %}<meta name="robots" content="noindex">{% endif %}
+{# 366 near-identical day pages: kept for visitors (birthday links) but out of search; the hub and jinx pages carry the indexable content. #}
+<meta name="robots" content="noindex, follow">
 {% endblock meta %}
 {% block og_extra %}{% if r.stat.n %}
   <meta property="og:title" content="{{ r.label }}생의 증시 운: {{ r.stat.n }}번 중 {{ r.up_count }}번 상승, '{{ r.luck }}'">
