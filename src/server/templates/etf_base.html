@@ -1,48 +1,123 @@
 {% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set names = tickers[:3]|join("·") %}
 
-{% block title %}배당 ETF 분배금 지급 이력 - Unlucky Strike{% endblock title %}
-{% block meta %}<meta name="description" content="SCHD 등 배당 ETF의 분배금 지급일과 주당 배당금 이력을 표로 정리했습니다. 종목별 상세 페이지에서 지급 내역을 확인하세요. 참고용 정보이며 투자 권유가 아닙니다.">{% endblock meta %}
-
+{% block title %}배당 ETF 분배금 정리{% if names %} - {{ names }} 배당금·지급일·배당 주기{% else %} - 배당금·지급일·배당 주기{% endif %}{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if names %}{{ names }} 등 {% endif %}배당 ETF의 최근 분배금, 지급일, 배당 주기, 최근 12개월 합계와 1주당 세후 원화 배당금을 한 표로 정리했습니다. 보유 수량으로 월 배당금을 계산해 보세요. 투자 권유가 아닙니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("배당 ETF 분배금 정리", "배당 ETF 분배금 지급 이력과 세후 원화 배당금 계산기", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/etf.css') }}?v=20261213">
 {% endblock page_head %}
 
 {% block content %}
-<header>
-  <p><a href="{{ url('finance_dashboard') }}">금융 정보 허브</a> / 배당 · ETF</p>
-  <h1>ETF 종목 리스트</h1>
-  <p>관심 있는 ETF를 선택하면 배당금 추이를 확인할 수 있습니다.</p>
-</header>
+<h1>배당 ETF 분배금 정리</h1>
+<p class="etf-lead">ETF별 최근 분배금과 지급일, 배당 주기, 최근 12개월 분배금 합계를 비교합니다. 원화 금액은 {% if usd %}{{ usd.date }} 매매기준율 <a href="{{ usd.url }}">1달러 {{ usd.rate }}원</a>, {% endif %}미국 원천징수 15%를 뺀 1주 기준입니다.</p>
 
-{% if etf_list %}
-  <table>
-    <caption>ETF 목록</caption>
+<section class="box" aria-labelledby="etf-table-title">
+  <h2 id="etf-table-title">ETF별 분배금 <span class="etf-src">1주 기준</span></h2>
+  {% if rows %}
+  <div class="table-scroll">
+  <table class="data-table etf-table">
+    <caption class="sr-only">ETF별 최근 분배금, 지급일, 배당 주기, 최근 12개월 합계</caption>
     <thead>
       <tr>
-        <th scope="col">종목명</th>
-        <th scope="col">티커</th>
-        <th scope="col">설명</th>
-        <th scope="col">상세</th>
+        <th scope="col">티커<span class="etf-hide-sm"> · 종목명</span></th>
+        <th scope="col">주기</th>
+        <th scope="col" class="num">최근 분배금</th>
+        <th scope="col" class="num">지급일</th>
+        <th scope="col" class="num">12개월 합계</th>
+        <th scope="col" class="num etf-hide-sm">세후 원화(12개월)</th>
+        <th scope="col" class="num etf-hide-md">다음 지급</th>
       </tr>
     </thead>
     <tbody>
-    {% for etf in etf_list %}
+    {% for r in rows %}
       <tr>
-        <th scope="row">{{ etf.name }}</th>
-        <td>{{ etf.ticker }}</td>
-        <td>{{ etf.description|default("등록된 설명이 없습니다.")|truncatewords(24) }}</td>
-        <td><a href="{{ url('etf_detail', etf.ticker) }}">배당금 보기</a></td>
+        <th scope="row"><a href="{{ r.url }}">{{ r.ticker }}</a> <span class="etf-name etf-hide-sm">{{ r.name }}</span></th>
+        <td>{{ r.frequency or "-" }}</td>
+        {% if r.latest %}
+        <td class="num"><strong>{{ r.latest.amount }}</strong>{% if r.latest.change %} <small class="fx-{{ r.latest.change.dir }}">{{ r.latest.change.text }}</small>{% endif %}</td>
+        <td class="num">{{ r.latest.paid[2:] }}</td>
+        {% else %}
+        <td class="num muted" colspan="2">등록된 분배금 없음</td>
+        {% endif %}
+        <td class="num">{% if r.ttm %}{{ r.ttm }}{% if not r.full_year %}<small class="muted" title="등록 이력이 1년이 안 됩니다">*</small>{% endif %} <small class="muted">({{ r.ttm_count }}회)</small>{% else %}-{% endif %}</td>
+        <td class="num etf-hide-sm">{{ r.ttm_won_net or "-" }}</td>
+        <td class="num etf-hide-md">{% if r.next %}{{ r.next.paid[2:] }} <small class="muted">{{ r.next.amount }}</small>{% else %}<span class="muted">-</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-{% else %}
-  <p>ETF 데이터가 없습니다.</p>
-{% endif %}
+  </div>
+  <p class="box-note">분배금은 운용사 공시를 보고 직접 입력한 값입니다. 최근 분배금 옆 %는 직전 분배금 대비 변화, *는 등록 이력이 1년이 안 되어 12개월 합계가 실제보다 적을 수 있다는 뜻입니다. 주가 데이터가 없어 배당수익률은 계산기에 매수가를 넣어 확인하세요.</p>
+  {% else %}
+  <p class="fx-empty" role="status">아직 등록된 ETF가 없습니다.</p>
+  {% endif %}
+</section>
 
-<aside class="finance-disclaimer" aria-label="투자 유의사항">
+<div class="etf-cols">
+  <section class="box" aria-labelledby="etf-calc-title">
+    <h2 id="etf-calc-title">배당금 계산기 <span class="etf-src">세후 원화</span></h2>
+    {% include "_etf_calc.html" %}
+  </section>
+
+  <section class="box" aria-labelledby="etf-recent-title">
+    <h2 id="etf-recent-title">최근·예정 분배금</h2>
+    {% if events %}
+    <div class="table-scroll">
+    <table class="data-table etf-events">
+      <caption class="sr-only">최근 지급됐거나 지급 예정인 분배금</caption>
+      <thead><tr><th scope="col">지급일</th><th scope="col">티커</th><th scope="col" class="num">분배금</th><th scope="col" class="num">기준일</th></tr></thead>
+      <tbody>
+        {% for e in events %}
+        <tr{% if e.upcoming %} class="etf-upcoming"{% endif %}>
+          <td class="num">{{ e.paid[2:] }}{% if e.upcoming %} <small class="etf-tag">예정</small>{% endif %}</td>
+          <th scope="row"><a href="{{ e.url }}">{{ e.ticker }}</a></th>
+          <td class="num">{{ e.amount }}</td>
+          <td class="num muted">{{ e.record[2:] if e.record else "-" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="box-note">등록된 분배금이 없습니다.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="box" aria-labelledby="etf-links-title">
+  <h2 id="etf-links-title">함께 보면 좋은 정보</h2>
+  <ul class="inline-list">
+    <li><a href="{{ url('exchange_rate_currency', 'usd') }}">달러 환율</a></li>
+    <li><a href="{{ url('us_interest_rates') }}">미국 금리</a></li>
+    <li><a href="{{ url('us_economy') }}">미국 경제지표(CPI·고용)</a></li>
+    <li><a href="{{ url('finance_dashboard') }}">금융 정보 허브</a></li>
+    <li><a href="{{ url('deposit_rates') }}">예금 금리 비교</a></li>
+  </ul>
+</section>
+
+<section class="tool-guide">
+  <h2>분배금 표 읽는 법</h2>
+  <p>ETF가 주주에게 나눠 주는 돈을 분배금이라고 부릅니다. 개별 주식의 배당금과 같은 개념이라 흔히 배당금이라고도 합니다. <strong>기준일</strong>(배당락일)까지 ETF를 보유해야 분배금을 받고, <strong>지급일</strong>에 증권 계좌로 들어옵니다. 미국은 2024년 5월 결제 주기가 T+1로 바뀐 뒤 정기 분배금의 배당락일과 기준일이 같은 날입니다.</p>
+  <p><strong>12개월 합계</strong>는 오늘부터 거슬러 1년 동안 지급된 분배금을 더한 값이라, 매수가로 나누면 흔히 말하는 배당수익률(TTM)이 됩니다. 커버드콜 ETF처럼 분배금이 달마다 크게 바뀌는 상품은 최근 1회 금액보다 12개월 합계로 비교하는 편이 정확합니다.</p>
+  <h3>미국 ETF 분배금 세금</h3>
+  <p>미국 상장 ETF 분배금은 한미 조세조약에 따라 미국에서 15%를 원천징수하고 나머지가 달러로 입금됩니다. 국내 배당소득세율(14%, 지방세 포함 15.4%)보다 높은 세율로 이미 냈기 때문에 국내에서 따로 떼지는 않습니다. 다만 이자·배당 같은 금융소득이 한 해 2,000만 원을 넘으면 넘는 부분이 금융소득종합과세 대상이 됩니다. 국내 증시에 상장된 해외 투자 ETF는 분배금에서 15.4%를 뗍니다.</p>
+</section>
+
+{{ faq([
+  {"q": "배당 ETF 분배금은 언제 들어오나요?", "a": "ETF마다 지급 주기가 다릅니다. 월배당 ETF는 매달, 분기배당 ETF는 3·6·9·12월처럼 1년에 네 번 지급합니다. 기준일까지 보유하면 며칠 뒤 지급일에 계좌로 입금되며, 미국 ETF는 시차 때문에 국내 증권사 입금이 하루 이틀 늦을 수 있습니다."},
+  {"q": "세후 원화 배당금은 어떻게 계산하나요?", "a": "1주 분배금에서 미국 원천징수 15%를 빼고 보유 수량과 원/달러 환율을 곱합니다. 이 페이지의 원화 금액은 한국은행이 고시한 최근 매매기준율을 쓰며, 실제로 원화로 바꿀 때는 증권사 환전 수수료만큼 적어집니다."},
+  {"q": "배당수익률은 왜 표시하지 않나요?", "a": "상업적으로 쓸 수 있는 무료 ETF 시세 데이터가 없어 주가를 싣지 않습니다. 계산기에 매수가를 넣으면 최근 12개월 분배금 기준 배당수익률을 바로 계산합니다."},
+  {"q": "분배금 데이터는 어디서 가져오나요?", "a": "각 운용사가 발표한 분배금 공지를 보고 관리자가 직접 입력합니다. 공지 직후에는 반영이 늦을 수 있으니 정확한 금액은 운용사 홈페이지나 증권사에서 확인하세요."}
+]) }}
+
+<aside class="finance-disclaimer box" aria-label="투자 유의사항">
   <h2>투자 유의사항</h2>
-  <p>이 정보는 일반적인 정보 제공 목적이며 투자 권유나 매매 추천이 아닙니다. 배당 정보는 등록된 데이터 기준으로 지연·오류·누락될 수 있으니 공식 자료를 확인하세요. <strong>투자 판단과 그에 따른 책임은 본인에게 있습니다.</strong></p>
+  <p class="box-note">이 정보는 일반적인 정보 제공 목적이며 투자 권유나 매매 추천이 아닙니다. 분배금은 등록된 데이터 기준으로 지연·오류·누락될 수 있으니 운용사 공시를 확인하세요. 과거 분배금이 미래 분배금을 보장하지 않습니다. <strong>투자 판단과 그에 따른 책임은 본인에게 있습니다.</strong></p>
 </aside>
-
-{% endblock %}
+<script src="{{ static('projects/js/etf.js') }}?v=20261213"></script>
+{% endblock content %}

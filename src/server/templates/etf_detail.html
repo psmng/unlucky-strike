@@ -1,275 +1,159 @@
 {% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set t = etf.ticker %}
+{% set freq = frequency.label if frequency else "" %}
 
-{% block title %}ETF - {{ etf.ticker }}  - Unlucky Strike{% endblock %}
-
+{% block title %}{{ t }} 배당금 - {% if latest %}최근 분배금 {{ latest.amount }}, {% endif %}배당일·배당 이력·배당금 계산기{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ etf.name }}({{ t }}) 배당금 정리.{% if latest %} 최근 분배금은 {{ latest.paid }} 지급된 1주당 {{ latest.amount }}{% if freq %}, {{ freq }}{% endif %}입니다.{% endif %} 배당 지급일·기준일, 연도별 분배금, 세후 원화 배당금 계산기를 확인하세요.">
+{% if not has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(t ~ " 배당금", etf.name ~ " 분배금 지급 이력과 세후 원화 배당금 계산기", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/etf.css') }}?v=20261213">
 {% endblock page_head %}
 
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a> › <a href="{{ url('etf') }}">배당 ETF</a> › <span aria-current="page">{{ t }}</span>
+</nav>
+{% endblock breadcrumb %}
+
 {% block content %}
-<p><a href="{{ url('finance_dashboard') }}">금융 정보 허브</a> / <a href="{{ url('etf') }}">배당 · ETF</a></p>
-<h1>{{ etf.name }} 배당금 차트</h1>
-<p style="color:#555; margin-bottom:24px;">
-  {{ etf.description|default("해당 ETF에 대한 설명이 없습니다.") }}
-</p>
-<div style="margin-bottom:16px;">
-  <label for="chartType">차트 타입 선택:</label>
-  <select id="chartType">
-    <option value="bar">막대차트</option>
-    <option value="line">선차트</option>
-  </select>
-  <label for="dateType" style="margin-left:20px;">기준:</label>
-  <select id="dateType">
-    <option value="day">일별</option>
-    <option value="month">월별</option>
-    <option value="year">연별</option>
-  </select>
-  <label for="periodType" style="margin-left:20px;">기간:</label>
-  <select id="periodType">
-    <option value="1y">최근 1년</option>
-    <option value="6m">최근 6개월</option>
-    <option value="all">전체</option>
-  </select>
+<h1 class="etf-h1">{{ t }} 배당금 <small class="muted">{{ etf.name }}</small></h1>
+
+{% if latest %}
+<div class="fx-headline etf-headline">
+  <p class="fx-now"><span class="etf-k">최근 분배금</span> <strong>{{ latest.amount }}</strong>
+    {% if latest.change %}<span class="fx-{{ latest.change.dir }}">직전 대비 {{ latest.change.text }}</span>{% endif %}</p>
+  <p class="muted">지급일 {{ latest.paid }}{% if latest.record %} · 기준일 {{ latest.record }}{% endif %}{% if freq %} · {{ freq }}{% endif %}{% if latest.won_net %} · 1주 세후 약 <strong class="etf-won">{{ latest.won_net }}</strong>{% endif %}</p>
 </div>
-<div style="width:100%;max-width:700px;margin:0 auto;">
-  <canvas id="etf-chart"></canvas>
+{% elif not has_data %}
+<p class="fx-empty" role="status">아직 등록된 {{ t }} 분배금이 없습니다.</p>
+{% endif %}
+
+{% if upcoming %}
+<p class="etf-next" role="note"><strong>예정</strong> {% for u in upcoming %}{{ u.paid }} 지급 {{ u.amount }}{% if u.record %} (기준일 {{ u.record }}){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
+
+{% if has_data %}
+<div class="fx-cols etf-cols">
+  <section class="box" aria-labelledby="etf-sum">
+    <h2 id="etf-sum">{{ t }} 분배금 요약 <span class="etf-src">1주 기준</span></h2>
+    <div class="table-scroll">
+    <table class="data-table etf-kv">
+      <tbody>
+        {% if ttm %}<tr><th scope="row">최근 12개월 합계</th><td class="num"><strong>{{ ttm.amount }}</strong> <small class="muted">({{ ttm.count }}회)</small></td></tr>
+        {% if ttm.won_net %}<tr><th scope="row">12개월 세후 원화</th><td class="num">{{ ttm.won_net }}</td></tr>{% endif %}{% endif %}
+        {% if annualized %}<tr><th scope="row">연 환산 (최근 1회 × {{ frequency.per_year }})</th><td class="num">{{ annualized }}</td></tr>{% endif %}
+        <tr><th scope="row">배당 주기</th><td class="num">{{ freq or "-" }}</td></tr>
+        {% if growth %}<tr><th scope="row">{{ growth.year }}년 분배금 증감 (전년 대비)</th><td class="num fx-{{ growth.growth.dir }}">{{ growth.growth.text }}</td></tr>{% endif %}
+        <tr><th scope="row">등록된 지급 기록</th><td class="num">{{ count }}회 <small class="muted">({{ first_paid }}~)</small></td></tr>
+        {% if rate %}<tr><th scope="row">적용 환율</th><td class="num"><a href="{{ rate.url }}">{{ rate.rate }}원</a> <small class="muted">{{ rate.date[5:] }}</small></td></tr>{% endif %}
+      </tbody>
+    </table>
+    </div>
+    {% if ttm and not ttm.full_year %}<p class="box-note">등록 이력이 1년이 안 되어 12개월 합계가 실제보다 적을 수 있습니다.</p>{% endif %}
+    <p class="box-note">세후는 {% if currency == "KRW" %}배당소득세 15.4%{% else %}미국 원천징수 15%{% endif %}를 뺀 금액입니다.</p>
+  </section>
+
+  <section class="box" aria-labelledby="etf-calc-title">
+    <h2 id="etf-calc-title">{{ t }} 배당금 계산기</h2>
+    {% include "_etf_calc.html" %}
+  </section>
 </div>
-<aside class="finance-disclaimer" aria-label="투자 유의사항">
+
+{% if chart %}
+<section class="box" aria-labelledby="etf-chart-title">
+  <h2 id="etf-chart-title">{{ t }} 분배금 추이 <span class="etf-src">최근 {{ chart.count }}회</span></h2>
+  <figure class="fx-figure etf-figure">
+    <div class="etf-plot">
+      <svg viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="{{ t }} 최근 {{ chart.count }}회 분배금 막대그래프, 최대 {{ chart.max }}">
+        <line x1="0" y1="0" x2="600" y2="0"></line>
+        <line x1="0" y1="75" x2="600" y2="75"></line>
+        {% for b in chart.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}"{% if b.upcoming %} class="etf-bar-next"{% endif %}><title>{{ b.label }}</title></rect>{% endfor %}
+      </svg>
+      <span class="fx-axis fx-axis-hi">{{ chart.max }}</span>
+      <span class="fx-axis fx-axis-lo">0</span>
+    </div>
+    <figcaption><span>{{ chart.start }}</span><span>지급일 기준 · 1주당</span><span>{{ chart.end }}</span></figcaption>
+  </figure>
+</section>
+{% endif %}
+
+<section class="box" aria-labelledby="etf-annual-title">
+  <h2 id="etf-annual-title">연도별 {{ t }} 분배금</h2>
+  <div class="table-scroll">
+  <table class="data-table etf-annual">
+    <caption class="sr-only">연도별 지급 횟수와 1주당 분배금 합계</caption>
+    <thead><tr><th scope="col">연도</th><th scope="col" class="num">지급 횟수</th><th scope="col" class="num">1주 합계</th><th scope="col" class="num">전년 대비</th>{% if rate %}<th scope="col" class="num etf-hide-sm">원화 환산</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for y in annual %}
+      <tr>
+        <th scope="row">{{ y.year }}{% if y.current %} <small class="muted">진행 중</small>{% elif y.partial %} <small class="muted">일부</small>{% endif %}</th>
+        <td class="num">{{ y.count }}</td>
+        <td class="num">{{ y.total }}</td>
+        <td class="num{% if y.growth %} fx-{{ y.growth.dir }}{% endif %}">{{ y.growth.text if y.growth else "-" }}</td>
+        {% if rate %}<td class="num etf-hide-sm">{{ y.won }}</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">전년 대비는 두 해 모두 1년치 기록이 있을 때만 표시합니다.{% if rate %} 원화 환산은 세전 금액에 현재 환율을 곱한 값입니다.{% endif %}</p>
+</section>
+
+<section class="box" aria-labelledby="etf-history-title">
+  <h2 id="etf-history-title">{{ t }} 배당 지급 이력 <span class="etf-src">{{ count }}회</span></h2>
+  <div class="table-scroll">
+  <table class="data-table etf-history">
+    <caption class="sr-only">{{ t }} 분배금 기준일, 지급일, 1주당 금액</caption>
+    <thead><tr><th scope="col">지급일</th><th scope="col" class="num">기준일</th><th scope="col" class="num">1주 분배금</th><th scope="col" class="num">직전 대비</th>{% if rate %}<th scope="col" class="num etf-hide-sm">1주 세후 원화</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for h in history %}
+      <tr{% if h.upcoming %} class="etf-upcoming"{% endif %}>
+        <th scope="row">{{ h.paid }}{% if h.upcoming %} <small class="etf-tag">예정</small>{% endif %}</th>
+        <td class="num muted">{{ h.record or "-" }}</td>
+        <td class="num">{{ h.amount }}</td>
+        <td class="num{% if h.change %} fx-{{ h.change.dir }}{% endif %}">{{ h.change.text if h.change else "-" }}</td>
+        {% if rate %}<td class="num etf-hide-sm">{{ h.won_net }}</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">출처: 운용사 분배금 공지를 보고 직접 입력한 데이터입니다. 지연·누락될 수 있으니 정확한 금액은 운용사 공시를 확인하세요.{% if rate %} 원화는 {{ rate.date }} 한국은행 매매기준율 기준입니다.{% endif %}</p>
+</section>
+{% endif %}
+
+<section class="box" aria-labelledby="etf-others-title">
+  <h2 id="etf-others-title">다른 배당 ETF · 관련 정보</h2>
+  <ul class="inline-list">
+    {% for o in others %}<li><a href="{{ o.url }}">{{ o.ticker }} 배당금</a></li>{% endfor %}
+    <li><a href="{{ url('etf') }}">배당 ETF 전체</a></li>
+    <li><a href="{{ url('exchange_rate_currency', 'usd') }}">달러 환율</a></li>
+    <li><a href="{{ url('us_interest_rates') }}">미국 금리</a></li>
+    <li><a href="{{ url('finance_dashboard') }}">금융 정보 허브</a></li>
+  </ul>
+</section>
+
+<section class="tool-guide">
+  <h2>{{ etf.name }}({{ t }}) 소개</h2>
+  {% if etf.description %}<p>{{ etf.description }}</p>{% endif %}
+  <p>{{ t }}{% if freq %}는 {{ freq }} ETF로,{% else %}의{% endif %} 분배금은 기준일(배당락일)까지 보유한 주식 수만큼 지급일에 계좌로 들어옵니다.{% if currency == "USD" %} 미국 상장 ETF는 분배금에서 미국 세금 15%가 원천징수되고 남은 달러가 입금되며, 국내에서 따로 떼는 세금은 없습니다. 다만 한 해 이자·배당 금융소득이 2,000만 원을 넘으면 금융소득종합과세 대상이 됩니다.{% endif %}</p>
+</section>
+
+{{ faq([
+  {"q": t ~ " 배당금은 얼마인가요?", "a": ("가장 최근 분배금은 " ~ latest.paid ~ " 지급된 1주당 " ~ latest.amount ~ "입니다." ~ ((" 최근 12개월 동안 " ~ ttm.count ~ "회, 합계 " ~ ttm.amount ~ "를 지급했습니다.") if ttm else "")) if latest else "아직 등록된 분배금이 없습니다."},
+  {"q": t ~ " 배당일은 언제인가요?", "a": (t ~ "는 " ~ freq ~ " ETF입니다. " if freq else "") ~ (("최근에는 " ~ latest.record ~ " 기준일, " ~ latest.paid ~ " 지급일이었습니다.") if latest and latest.record else (("최근 지급일은 " ~ latest.paid ~ "입니다.") if latest else "")) ~ " 다음 일정은 운용사 공지가 나오면 이 페이지에 반영합니다."},
+  {"q": t ~ " 100주를 가지고 있으면 한 달에 얼마를 받나요?", "a": "위 배당금 계산기에 보유 수량을 넣으면 최근 12개월 분배금 기준 월 평균 세전·세후 금액과 원화 환산액을 바로 계산합니다. 분배금은 매번 달라질 수 있어 예상치로만 참고하세요."},
+  {"q": t ~ " 분배금에 세금은 얼마나 붙나요?", "a": "미국 상장 ETF 분배금은 미국에서 15%를 원천징수하고 입금됩니다. 국내 배당소득세(15.4%)보다 많이 냈기 때문에 국내에서 추가로 떼지 않지만, 금융소득이 연 2,000만 원을 넘으면 종합과세 대상입니다."}
+]) }}
+
+<aside class="finance-disclaimer box" aria-label="투자 유의사항">
   <h2>투자 유의사항</h2>
-  <p>이 정보는 일반적인 정보 제공 목적이며 투자 권유나 매매 추천이 아닙니다. 배당 정보는 등록된 데이터 기준으로 지연·오류·누락될 수 있으니 공식 자료를 확인하세요. <strong>투자 판단과 그에 따른 책임은 본인에게 있습니다.</strong></p>
+  <p class="box-note">이 정보는 일반적인 정보 제공 목적이며 투자 권유나 매매 추천이 아닙니다. 과거 분배금이 미래 분배금을 보장하지 않으며, 등록된 데이터는 지연·오류·누락될 수 있습니다. <strong>투자 판단과 그에 따른 책임은 본인에게 있습니다.</strong></p>
 </aside>
-<style>
-  #etf-chart {
-    width: 100% !important;
-    height: 50vh !important;
-    min-height: 320px;
-    max-height: 600px;
-  }
-  @media (max-width: 600px) {
-    #etf-chart {
-      height: 60vh !important;
-      min-height: 260px;
-      max-height: 80vh;
-    }
-  }
-</style>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-  // 원본 데이터
-  const rawLabels = {{ labels|tojson }};
-  const rawData = {{ amounts|tojson }}.map(x => Number.parseFloat(x).toFixed(6));
-  const currency = "{{ currency|default('원') }}";
-
-  function groupData(labels, data, type) {
-    const grouped = {};
-    labels.forEach((label, idx) => {
-      let key;
-      if (type === 'day') {
-        key = label;
-      } else if (type === 'month') {
-        key = label.slice(0, 7); // YYYY-MM
-      } else if (type === 'year') {
-        key = label.slice(0, 4); // YYYY
-      }
-      if (!grouped[key]) grouped[key] = 0;
-      grouped[key] = (parseFloat(grouped[key]) + parseFloat(data[idx])).toFixed(6);
-    });
-    return {
-      labels: Object.keys(grouped),
-      data: Object.values(grouped)
-    };
-  }
-
-  function filterPeriod(labels, data, periodType) {
-    if (periodType === 'all') {
-      return {labels, data};
-    }
-    const now = new Date();
-    let cutoff;
-    if (periodType === '6m') {
-      cutoff = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate());
-    } else if (periodType === '1y') {
-      cutoff = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
-    }
-    const filteredLabels = [];
-    const filteredData = [];
-    labels.forEach((label, idx) => {
-      const date = new Date(label);
-      if (date >= cutoff) {
-        filteredLabels.push(label);
-        filteredData.push(data[idx]);
-      }
-    });
-    return {labels: filteredLabels, data: filteredData};
-  }
-
-  let chartType = document.getElementById('chartType').value;
-  let dateType = document.getElementById('dateType').value;
-  let periodType = document.getElementById('periodType').value;
-
-  function getChartData() {
-    let grouped = groupData(rawLabels, rawData, dateType);
-    let filtered = filterPeriod(grouped.labels, grouped.data, periodType);
-    return filtered;
-  }
-
-  let chartData = getChartData();
-
-  // Chart.js responsive 설정
-  const ctx = document.getElementById('etf-chart').getContext('2d');
-  let chart = new Chart(ctx, {
-    type: chartType,
-    data: {
-      labels: chartData.labels,
-      datasets: [{
-        label: '배당금',
-        data: chartData.data,
-        backgroundColor: chartType === 'bar' ? 'rgba(60, 120, 216, 0.7)' : 'rgba(60, 120, 216, 0.2)',
-        borderColor: 'rgba(60, 120, 216, 1)',
-        borderWidth: 2,
-        borderRadius: chartType === 'bar' ? 6 : 0,
-        fill: chartType === 'line' ? false : true,
-        tension: chartType === 'line' ? 0.4 : 0
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          display: true,
-          labels: {
-            color: '#333',
-            font: { size: 14, family: 'Georgia, serif' }
-          }
-        },
-        title: {
-          display: true,
-          text: '{{ etf.ticker }} 배당금 추이',
-          font: { size: 20, family: 'Georgia, serif', weight: 'bold' },
-          color: '#222',
-          padding: {top: 16, bottom: 16}
-        },
-        tooltip: {
-          backgroundColor: '#f8f8f8',
-          titleColor: '#222',
-          bodyColor: '#222',
-          borderColor: '#aaa',
-          borderWidth: 1,
-          callbacks: {
-            label: function(context) {
-              return `배당금: ${Number.parseFloat(context.parsed.y).toFixed(6)} ${currency}`;
-            }
-          }
-        }
-      },
-      scales: {
-        x: {
-          title: {
-            display: true,
-            text: dateType === 'day' ? '지급일' : (dateType === 'month' ? '월' : '연도'),
-            font: { size: 15, family: 'Georgia, serif' },
-            color: '#333'
-          },
-          ticks: { color: '#555', font: { family: 'Georgia, serif' } },
-          grid: { color: '#eee' }
-        },
-        y: {
-          title: {
-            display: true,
-            text: `배당금(${currency})`,
-            font: { size: 15, family: 'Georgia, serif' },
-            color: '#333'
-          },
-          ticks: { color: '#555', font: { family: 'Georgia, serif' } },
-          grid: { color: '#eee' },
-          beginAtZero: true
-        }
-      }
-    }
-  });
-
-  function updateChart() {
-    chartType = document.getElementById('chartType').value;
-    dateType = document.getElementById('dateType').value;
-    periodType = document.getElementById('periodType').value;
-    chartData = getChartData();
-    chart.destroy();
-    chart = new Chart(ctx, {
-      type: chartType,
-      data: {
-        labels: chartData.labels,
-        datasets: [{
-          label: '배당금',
-          data: chartData.data,
-          backgroundColor: chartType === 'bar' ? 'rgba(60, 120, 216, 0.7)' : 'rgba(60, 120, 216, 0.2)',
-          borderColor: 'rgba(60, 120, 216, 1)',
-          borderWidth: 2,
-          borderRadius: chartType === 'bar' ? 6 : 0,
-          fill: chartType === 'line' ? false : true,
-          tension: chartType === 'line' ? 0.4 : 0
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            display: true,
-            labels: {
-              color: '#333',
-              font: { size: 14, family: 'Georgia, serif' }
-            }
-          },
-          title: {
-            display: true,
-            text: '{{ etf.ticker }} 배당금 추이',
-            font: { size: 20, family: 'Georgia, serif', weight: 'bold' },
-            color: '#222',
-            padding: {top: 16, bottom: 16}
-          },
-          tooltip: {
-            backgroundColor: '#f8f8f8',
-            titleColor: '#222',
-            bodyColor: '#222',
-            borderColor: '#aaa',
-            borderWidth: 1,
-            callbacks: {
-              label: function(context) {
-                return `배당금: ${Number.parseFloat(context.parsed.y).toFixed(6)} ${currency}`;
-              }
-            }
-          }
-        },
-        scales: {
-          x: {
-            title: {
-              display: true,
-              text: dateType === 'day' ? '지급일' : (dateType === 'month' ? '월' : '연도'),
-              font: { size: 15, family: 'Georgia, serif' },
-              color: '#333'
-            },
-            ticks: { color: '#555', font: { family: 'Georgia, serif' } },
-            grid: { color: '#eee' }
-          },
-          y: {
-            title: {
-              display: true,
-              text: `배당금(${currency})`,
-              font: { size: 15, family: 'Georgia, serif' },
-              color: '#333'
-            },
-            ticks: { color: '#555', font: { family: 'Georgia, serif' } },
-            grid: { color: '#eee' },
-            beginAtZero: true
-          }
-        }
-      }
-    });
-  }
-
-  document.getElementById('chartType').addEventListener('change', updateChart);
-  document.getElementById('dateType').addEventListener('change', updateChart);
-  document.getElementById('periodType').addEventListener('change', updateChart);
-</script>
-{% endblock %}
+<script src="{{ static('projects/js/etf.js') }}?v=20261213"></script>
+{% endblock content %}

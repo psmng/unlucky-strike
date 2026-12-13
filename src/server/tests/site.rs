@@ -103,6 +103,13 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_econ_release (release, release_date) VALUES ('cpi', current_date - 20), ('cpi', current_date + 12), ('jobs', current_date + 5)",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_usd', d::date, 1400 + (d::date - current_date) / 10.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
+        "INSERT INTO projects_currency (code, name) VALUES ('USD', '미국 달러')",
+        "INSERT INTO projects_etf (name, ticker, description) VALUES
+           ('JPMorgan Equity Premium Income ETF', 'JEPI', '월배당 커버드콜 ETF'), ('Weekly Test ETF', 'WKLY', ''), ('Empty ETF', 'EMPTY', '')",
+        "INSERT INTO projects_dividend (amount, paid_date, record_date, etf_id, currency_id)
+         SELECT 0.4 + (n % 3) * 0.01, current_date - n * 30, current_date - n * 30 - 4, 1, 1 FROM generate_series(1, 30) n
+         UNION ALL SELECT 0.4512, current_date + 10, current_date + 6, 1, 1
+         UNION ALL SELECT 0.1, current_date - n * 7, NULL, 2, 1 FROM generate_series(1, 3) n",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_jpy', d::date, 900.5, now() FROM generate_series(current_date - 2, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
@@ -216,6 +223,7 @@ async fn site_end_to_end() {
         "/projects/",
         "/projects/finance/",
         "/projects/etf/",
+        "/projects/etf/JEPI/",
         "/projects/lotto-number-generator/",
         "/projects/webcam-test/",
         "/projects/puzzle-arcade/2048/",
@@ -511,6 +519,26 @@ async fn site_end_to_end() {
     );
     assert!(body.contains(">솔리테어</a>") && body.contains(">첫 글</a>"));
 
+    // 배당 ETF: list, detail with history/annual/chart/calculator, empty and unknown tickers, hub panel.
+    let (status, body, _) = get(&app, "/projects/etf/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>배당 ETF 분배금 정리 - JEPI·WKLY 배당금"));
+    assert!(body.contains("href=\"/projects/etf/JEPI/\">JEPI</a>") && body.contains("월배당") && body.contains("주배당"));
+    assert!(body.contains("id=\"etf-calc-data\"") && body.contains("<small class=\"etf-tag\">예정</small>"));
+    assert!(body.contains("등록된 분배금 없음"), "ETF without payments is listed");
+    let (status, body, _) = get(&app, "/projects/etf/JEPI/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>JEPI 배당금 - 최근 분배금 $0."), "title");
+    assert!(body.contains("연도별 JEPI 분배금") && body.contains("JEPI 배당 지급 이력") && body.contains("$0.4512"));
+    assert!(body.contains("<svg viewBox=\"0 0 600 150\"") && body.contains("1,400.00원") && body.contains("월배당"));
+    assert!(body.contains("\"FAQPage\"") && !body.contains("noindex") && !body.contains("cdn.jsdelivr"));
+    let (status, body, _) = get(&app, "/projects/etf/EMPTY/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<meta name=\"robots\" content=\"noindex\">") && body.contains("아직 등록된 EMPTY 분배금이 없습니다"));
+    assert_eq!(get(&app, "/projects/etf/NOPE/").await.0, StatusCode::NOT_FOUND);
+    let (_, body, _) = get(&app, "/projects/finance/").await;
+    assert!(body.contains("id=\"mm-etf\"") && body.contains("href=\"/projects/etf/JEPI/\">JEPI</a>"));
+
     // Exchange rates: hub table, per-currency page, empty and unknown currencies.
     let (_, body, _) = get(&app, "/projects/exchange-rate/").await;
     assert!(body.contains("href=\"/projects/exchange-rate/usd/\">달러 환율</a>"));
@@ -751,6 +779,8 @@ async fn site_end_to_end() {
         "/projects/webcam-test/<",
         "/projects/vat-calculator/<",
         "/projects/etf/<",
+        "/projects/etf/JEPI/<",
+        "/projects/etf/WKLY/<",
         "/projects/exchange-rate/<",
         "/projects/exchange-rate/usd/<",
         "/projects/exchange-rate/jpy/<",
@@ -796,6 +826,7 @@ async fn site_end_to_end() {
     }
     assert_eq!(body.matches("https://unluckystrike.com/projects/<").count(), 1, "project index listed once");
     assert!(!body.contains("/projects/api/"));
+    assert!(!body.contains("/projects/etf/EMPTY/"), "ETF without payments in sitemap");
     assert!(!body.contains("/projects/exchange-rate/eur/"), "currency without data in sitemap");
     assert!(!body.contains("/projects/apt-trade/11110/"), "district without trades in sitemap");
     assert!(!body.contains("/blog/2<"), "draft in sitemap");

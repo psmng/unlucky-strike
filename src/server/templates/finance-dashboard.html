@@ -52,7 +52,7 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "환율, 증시, 한미 금리, 수익률 곡선, 유가, 은행 금리, 서울 아파트, 공모주 일정과 공시를 한 화면에 모은 금융 정보 허브", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_class %} page-wide mm-page{% endblock page_class %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-monitor.css') }}?v=20261211">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-monitor.css') }}?v=20261213">{% endblock page_head %}
 {% block sidebar %}{% endblock sidebar %}
 
 {% block content %}
@@ -229,7 +229,8 @@
     <p class="mm-note">공모주: OpenDART 증권신고서{% if calendar_synced_at %}(수집 {{ calendar_synced_at[5:] }}){% endif %}. 배당: 등록된 <a href="{{ url('etf') }}">ETF 배당 데이터</a>.</p>
   </section>
 
-  <section class="mm-panel mm-w4" id="us-macro" aria-labelledby="mm-usmacro">
+  <div class="mm-w4 mm-stack">
+  <section class="mm-panel" id="us-macro" aria-labelledby="mm-usmacro">
     <h2 id="mm-usmacro">미국 경제지표 <span class="mm-src">BLS · BEA · 연준</span> <a class="more" href="{{ url('us_economy') }}">상세 ›</a></h2>
     {% if us_macro %}
     <table class="mm-table">
@@ -245,6 +246,23 @@
     <p class="mm-note muted">미국 경제지표 데이터를 준비하고 있습니다.</p>
     {% endif %}
   </section>
+
+  <section class="mm-panel" id="etf" aria-labelledby="mm-etf">
+    <h2 id="mm-etf">배당 ETF <span class="mm-src">1주 분배금</span> <a class="more" href="{{ url('etf') }}">전체 ›</a></h2>
+    {% if etf_rows %}
+    <table class="mm-table">
+      <caption class="sr-only">배당 ETF 최근 분배금</caption>
+      <thead><tr><th scope="col">티커</th><th scope="col" class="num">최근</th><th scope="col" class="num">지급일</th><th scope="col" class="num">12개월</th></tr></thead>
+      <tbody>
+        {% for r in etf_rows[:6] %}<tr><th scope="row"><a href="{{ r.url }}">{{ r.ticker }}</a> <small class="muted">{{ r.frequency or "" }}</small></th>{% if r.latest %}<td class="num mm-val">{{ r.latest.amount }}</td><td class="num muted">{{ r.latest.paid[5:] }}</td>{% else %}<td class="num muted" colspan="2">-</td>{% endif %}<td class="num">{{ r.ttm or "-" }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    <p class="mm-note">운용사 공지 기준 직접 입력 · <a href="{{ url('etf') }}">세후 배당금 계산기</a></p>
+    {% else %}
+    <p class="mm-note muted">등록된 배당 ETF가 없습니다.</p>
+    {% endif %}
+  </section>
+  </div>
 
   <section class="mm-panel mm-w8" id="disclosures" aria-labelledby="fh-dart">
     <h2 id="fh-dart">최신 공시 <span class="mm-src">OpenDART 최근 7일{% if disclosure_retrieved_at %} · 수집 {{ disclosure_retrieved_at[5:] }}{% endif %}</span></h2>
@@ -281,6 +299,7 @@
       <li><a href="{{ url('stock_index') }}">코스피·코스닥 지수</a></li>
       <li><a href="{{ url('oil_price') }}">국제유가</a></li>
       <li><a href="{{ url('ipo') }}">공모주 청약 일정</a></li>
+      <li><a href="{{ url('etf') }}">배당 ETF 분배금</a></li>
       <li><a href="{{ url('deposit_rates') }}">예금 금리 비교</a></li>
       <li><a href="{{ url('savings_rates') }}">적금 금리 비교</a></li>
       <li><a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a></li>

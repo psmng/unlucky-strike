@@ -42,6 +42,7 @@
 .mm-w6 { grid-column: span 6; }
 .mm-w8 { grid-column: span 8; }
 .mm-w12 { grid-column: span 12; }
+.mm-stack { display: grid; gap: 8px; min-width: 0; }
 .mm-w12 .mm-links { columns: 4; }
 .mm-panel { border: 1px solid var(--line); border-top: 2px solid var(--text); background: var(--paper); min-width: 0; }
 .mm-panel > h2 {

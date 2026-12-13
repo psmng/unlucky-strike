@@ -1,0 +1,56 @@
+/* 배당 ETF list and detail pages (uses exchange-rate.css for fx-* pieces). */
+.etf-lead { margin: 0 0 10px; }
+.etf-src { margin-left: 4px; font-size: 11px; font-weight: 400; color: var(--muted); }
+
+.etf-table th[scope="row"] a,
+.etf-events th[scope="row"] a { font-weight: 700; }
+.etf-table td,
+.etf-events td,
+.etf-history th,
+.etf-history td,
+.etf-annual td { white-space: nowrap; }
+.etf-table th[scope="row"] { white-space: normal; min-width: 150px; }
+.etf-table .etf-name { display: block; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.3; }
+.etf-table small,
+.etf-events small { font-size: 11px; }
+
+.etf-upcoming { background: #fffbe8; }
+.etf-tag { display: inline-block; padding: 0 3px; border: 1px solid var(--accent); color: var(--accent); font-size: 10px; line-height: 14px; }
+
+.etf-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; }
+
+.etf-headline .etf-k { margin-right: 4px; font-size: 12px; color: var(--muted); }
+.etf-won { color: var(--text); }
+.etf-next { margin: -4px 0 10px; padding: 4px 8px; border: 1px solid var(--line); border-left: 3px solid var(--accent); font-size: 13px; }
+
+.etf-kv th[scope="row"] { font-weight: 400; }
+
+.etf-calc { padding: 8px 8px 4px; }
+.etf-calc input { width: 110px; }
+.etf-calc select { min-width: 90px; }
+.etf-calc-out { margin-top: 0; }
+.etf-calc-out th[scope="row"] { font-weight: 400; white-space: nowrap; }
+.etf-calc-note { display: block; min-height: 1.4em; margin: 4px 8px 0; font-weight: 700; }
+
+.etf-plot { position: relative; padding-right: 64px; }
+.etf-plot svg { display: block; width: 100%; height: 150px; overflow: visible; }
+.etf-plot rect { fill: var(--accent); }
+.etf-plot rect.etf-bar-next { fill: none; stroke: var(--accent); stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.etf-plot line { stroke: var(--dotted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+@media (max-width: 900px) {
+  .etf-hide-md { display: none; }
+}
+
+@media (max-width: 720px) {
+  .etf-cols { grid-template-columns: minmax(0, 1fr); }
+  .etf-hide-sm { display: none; }
+  .etf-calc input { width: 100%; }
+  .etf-calc label { flex: 1 1 130px; }
+  .etf-history th, .etf-history td,
+  .etf-table th, .etf-table td { padding: 2px 4px; }
+  .etf-table th[scope="row"] { min-width: 0; }
+  .etf-table .etf-name { display: none; }
+  .etf-table small.muted { display: none; }
+}
+.etf-h1 small { font-size: 15px; font-weight: 400; }

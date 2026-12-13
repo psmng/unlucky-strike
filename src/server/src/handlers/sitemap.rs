@@ -17,7 +17,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("pages", "home, about, tool and category indexes"),
     ("blog", "blog posts and blog categories"),
     ("tools", "tool and finance pages without arguments"),
-    ("finance", "per-currency exchange rates, stock indices, IPOs"),
+    ("finance", "per-currency exchange rates, stock indices, IPOs, ETF dividends"),
     ("exchange-amounts", "per-amount exchange rate pages"),
     ("salary", "per-salary take-home pay pages"),
     ("real-estate", "apartment subscription notices and per-district trade prices"),
@@ -140,6 +140,21 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
                 priority: "0.7",
             });
         }
+    }
+    // One page per ETF with at least one distribution (lastmod = latest entered payment).
+    let etfs: Vec<(String, chrono::NaiveDate)> = sqlx::query_as(
+        "SELECT e.ticker, max(d.paid_date) FROM projects_etf e JOIN projects_dividend d ON d.etf_id = e.id GROUP BY e.ticker ORDER BY e.ticker",
+    )
+    .fetch_all(db)
+    .await?;
+    for (ticker, latest) in &etfs {
+        entries.push(Entry {
+            section: "finance",
+            loc: format!("{site}{}", routes::reverse("etf_detail", std::slice::from_ref(ticker)).unwrap()),
+            lastmod: Some((*latest).min(crate::util::today_kst()).to_string()),
+            changefreq: "weekly",
+            priority: "0.6",
+        });
     }
     // One page per stored IPO (kept after the subscription ends).
     let ipos: Vec<(String, DateTime<Utc>)> =

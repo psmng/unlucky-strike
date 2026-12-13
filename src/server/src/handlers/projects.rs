@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::app::{AppError, HandlerResult, Req, Shared, redirect, render};
 use crate::catalog;
-use crate::handlers::{finance, home};
+use crate::handlers::home;
 
 /// Route name -> template for pages without server-side data.
 pub fn static_template(name: &str) -> Option<&'static str> {
@@ -59,7 +59,7 @@ pub async fn project_detail(app: &Shared, req: Req) -> HandlerResult {
         "lottery" => moved("lotto_number_generator"),
         "open-webcam-test" => moved("webcam_test"),
         "exchange-rate" => moved("exchange_rate"),
-        "etf" => finance::etf_list(app, req).await,
+        "etf" => crate::handlers::etf::list(app, req).await,
         "system-monitoring" => system_monitoring_moved(),
         // `/projects/<slug>` without the slash would otherwise 404 for every
         // tool page (`<project>` matches first, so APPEND_SLASH never runs).
