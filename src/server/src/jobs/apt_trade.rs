@@ -323,6 +323,8 @@ pub(crate) async fn refresh_regions(db: &PgPool, http: &reqwest::Client, key: &s
         eprintln!("Region list refresh skipped: only {} 시군구 found.", regions.len());
         return Ok(());
     }
+    let was_active: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT code, sido, name FROM projects_region WHERE active ORDER BY code").fetch_all(db).await?;
     let mut tx = db.begin().await?;
     sqlx::query("UPDATE projects_region SET active = false").execute(&mut *tx).await?;
     for (code, sido, name) in &regions {
@@ -339,7 +341,26 @@ pub(crate) async fn refresh_regions(db: &PgPool, http: &reqwest::Client, key: &s
     sqlx::query("UPDATE projects_region SET updated_at = now()").execute(&mut *tx).await?;
     tx.commit().await?;
     println!("Refreshed {} 시군구 from the 법정동코드 API.", regions.len());
+    for line in retired_report(&was_active, &regions) {
+        println!("{line}");
+    }
     Ok(())
+}
+
+/// One line per district that left the 법정동코드 list in a refresh, saying
+/// where its pages now point (`realestate::REGION_SUCCESSORS`), so a new
+/// 행정구역 change shows up in the job log.
+pub fn retired_report(was_active: &[(String, String, String)], now: &[(String, String, String)]) -> Vec<String> {
+    was_active
+        .iter()
+        .filter(|(code, _, _)| !now.iter().any(|r| r.0 == *code))
+        .map(|(code, sido, name)| match crate::handlers::realestate::successors(code) {
+            [] => format!(
+                "Retired 시군구 {code} {sido} {name}: no successor in REGION_SUCCESSORS; add one so its page points to the new district."
+            ),
+            new => format!("Retired 시군구 {code} {sido} {name} -> {}", new.join(", ")),
+        })
+        .collect()
 }
 
 /// (region, month) pairs to fetch this run: the recent months everywhere,
@@ -489,6 +510,17 @@ mod tests {
         assert_eq!(p[0], ("11110".to_string(), month_start(today, 0)));
         assert_eq!(p[6], ("11140".to_string(), month_start(today, 3)));
         assert_eq!(p[7], ("11110".to_string(), month_start(today, 4)));
+    }
+
+    #[test]
+    fn reports_retired_regions() {
+        let r = |c: &str, s: &str, n: &str| (c.to_string(), s.to_string(), n.to_string());
+        let before = vec![r("11680", "서울특별시", "강남구"), r("46150", "전라남도", "순천시"), r("99990", "가상도", "가상군")];
+        let after = vec![r("11680", "서울특별시", "강남구"), r("12150", "전남광주통합특별시", "순천시")];
+        let report = retired_report(&before, &after);
+        assert_eq!(report.len(), 2);
+        assert_eq!(report[0], "Retired 시군구 46150 전라남도 순천시 -> 12150");
+        assert!(report[1].starts_with("Retired 시군구 99990") && report[1].contains("no successor"));
     }
 
     #[test]

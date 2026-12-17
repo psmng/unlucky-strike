@@ -285,9 +285,11 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
 
 async fn sync_locked(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
     let key = service_key(api_key);
+    // Both jobs refresh the 시군구 list (at most weekly), so whichever runs
+    // first after a 행정구역 change switches both to the new codes.
+    super::apt_trade::refresh_regions(db, http, &key).await?;
     let today = crate::util::today_kst();
     let oldest = month_start(today, MONTHS - 1);
-    // The trade job keeps the 시군구 list fresh; both read the same table.
     let regions: Vec<(String,)> = sqlx::query_as("SELECT code FROM projects_region WHERE active ORDER BY code").fetch_all(db).await?;
     let regions: Vec<String> = regions.into_iter().map(|r| r.0).collect();
     let fetched: Vec<(String, NaiveDate)> =

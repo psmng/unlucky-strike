@@ -202,10 +202,11 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
             });
         }
     }
-    // One page per 시군구 with trades (empty ones are noindex).
+    // One page per current 시군구 with trades (empty ones are noindex, retired
+    // codes redirect or point to their successors).
     let districts: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
         "SELECT m.region_code, max(m.fetched_at) FROM projects_apttrade_month m JOIN projects_region r ON r.code = m.region_code
-         WHERE m.trades > 0 GROUP BY m.region_code ORDER BY m.region_code",
+         WHERE m.trades > 0 AND r.active GROUP BY m.region_code ORDER BY m.region_code",
     )
     .fetch_all(db)
     .await?;
