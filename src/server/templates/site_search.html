@@ -6,7 +6,7 @@
 {% block content %}
 <h1>{% if search_query %}'{{ search_query }}' 검색 결과{% else %}검색{% endif %}</h1>
 {% if not search_query %}
-<p class="lead">찾는 도구나 글의 이름을 위 검색창에 입력하세요. 예: 대출 이자, 글자수, PDF.</p>
+<p class="lead">찾는 도구나 글의 이름을 위 검색창에 입력하세요. 예: 대출 이자, 글자수, PDF, 아파트 이름(은마).</p>
 {% else %}
 <section class="box" aria-labelledby="search-tools">
   <h2 id="search-tools">도구 {{ tool_results|length }}건</h2>
@@ -20,6 +20,16 @@
   <p class="box-body">일치하는 도구가 없습니다. <a href="{{ url('tools_index') }}">전체 도구 목록</a>에서 찾아보세요.</p>
   {% endif %}
 </section>
+{% if complex_results %}
+<section class="box" aria-labelledby="search-apts">
+  <h2 id="search-apts">아파트 실거래가 {{ complex_results|length }}건</h2>
+  <ul>
+    {% for c in complex_results %}
+    <li><a href="{{ c.url }}">{{ c.name }}</a> <small class="muted">{{ c.place }} · 1년 매매 {{ c.trades }}건, 전월세 {{ c.rents }}건</small></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 <section class="box news" aria-labelledby="search-posts">
   <h2 id="search-posts">블로그 글 {{ post_results|length }}건</h2>
   <ul>

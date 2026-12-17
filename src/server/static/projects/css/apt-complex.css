@@ -1,0 +1,37 @@
+/* 아파트 단지 실거래가 page (apt-complex.html). */
+.ac-addr { margin: 0 0 10px; color: var(--muted); }
+.ac-summary { margin: 0 0 12px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--soft); }
+.ac-summary p { margin: 0; }
+.ac-summary p + p { margin-top: 4px; }
+.data-table tr.ac-main th, .data-table tr.ac-main td { background: #fbf7ef; }
+.ac-tabs { padding: 6px 8px 0; }
+.ac-tabs button { margin: 0 4px 4px 0; padding: 1px 8px; border: 1px solid var(--line); background: var(--paper); font-size: 13px; cursor: pointer; }
+.ac-tabs button[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: #fff; }
+.ac-figure { margin: 0; padding: 10px 8px 4px; }
+.ac-plot { position: relative; padding-left: 58px; }
+.ac-plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ac-plot line { stroke: var(--dotted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ac-plot circle { fill: var(--accent); fill-opacity: 0.45; }
+.ac-plot circle.ac-jeonse-dot { fill: var(--down); fill-opacity: 1; }
+.ac-plot polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ac-plot polyline.ac-sale { stroke: var(--accent-dark); }
+.ac-plot polyline.ac-jeonse { stroke: var(--down); stroke-dasharray: 5 3; }
+.ac-axis { position: absolute; left: 0; width: 54px; transform: translateY(-50%); font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ac-figure figcaption { display: flex; justify-content: space-between; margin: 4px 0 0 58px; font-size: 12px; color: var(--muted); }
+.ac-legend { margin: 6px 0 0; font-size: 12px; }
+.ac-legend span { display: inline-block; vertical-align: middle; margin-left: 6px; }
+.ac-key-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: 0.6; }
+.ac-key-sale { width: 16px; border-top: 2px solid var(--accent-dark); }
+.ac-key-jeonse { width: 16px; border-top: 2px dashed var(--down); }
+.ac-months { padding: 4px 8px 8px; }
+.ac-months summary { cursor: pointer; font-size: 13px; }
+.ac-months caption { text-align: left; font-weight: 700; padding: 6px 0 2px; }
+.data-table .ac-nowrap { white-space: nowrap; }
+@media (max-width: 760px) {
+  .ac-page .box > h2 .more { float: none; display: block; margin-top: 1px; }
+  .ac-kv { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ac-kv dd strong { font-size: 15px; }
+  .ac-plot { padding-left: 48px; }
+  .ac-axis { width: 44px; }
+  .ac-figure figcaption { margin-left: 48px; }
+}

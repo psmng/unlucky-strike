@@ -83,6 +83,10 @@ async fn app() -> Option<axum::Router> {
          VALUES ('11680', date_trunc('month', current_date)::date, 1, 1, 210000, 8167, 0, NULL, NULL, 1, 1, now()),
                 ('11680', (date_trunc('month', current_date) - interval '1 month')::date, 3, 2, 215000, 8300, 1, 60000, 180, 1, 0, now())",
         "UPDATE projects_region SET jeonse_ratio = 50.0, jeonse_ratio_pairs = 1 WHERE code = '11680'",
+        // A busy complex: 14 trades in a year, so its page is indexable.
+        "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
+         SELECT '11680', current_date - n * 25, '은마', '대치동', '316', 84.43, n, 260000 + n * 1000, 1979, false, n = 13
+         FROM generate_series(1, 13) n",
         // 2026 행정구역 changes as the 법정동코드 refresh leaves them.
         "INSERT INTO projects_region (code, sido, name) VALUES ('12150', '전남광주통합특별시', '순천시'),
            ('28275', '인천광역시', '서해구'), ('28290', '인천광역시', '검단구')",
@@ -172,6 +176,16 @@ async fn app() -> Option<axum::Router> {
         let stmt = stmt.replace("current_date", "(now() AT TIME ZONE 'Asia/Seoul')::date");
         sqlx::query(sqlx::AssertSqlSafe(stmt)).execute(&db).await.expect("seed");
     }
+    // Complex pages come from the seeded trades and rents (no API calls).
+    unluckystrike::jobs::apt_complex::build_all(&db, unluckystrike::util::today_kst()).await.expect("complexes");
+    // A complex page made before its 시군구 code was retired (ids 3 and 4).
+    sqlx::query(
+        "INSERT INTO projects_aptcomplex (region_code, dong, jibun, apt_name, summary)
+         VALUES ('46150', '조례동', '1', '순천자이', '{}'), ('12150', '조례동', '1', '순천자이', '{}')",
+    )
+    .execute(&db)
+    .await
+    .expect("complex seed");
     Some(router(state(config, db)))
 }
 
@@ -362,6 +376,7 @@ async fn site_end_to_end() {
         "/projects/apt-subscription/seoul/",
         "/projects/apt-trade/",
         "/projects/apt-trade/11680/",
+        "/projects/apt-trade/11680/2/",
     ] {
         let (_, body, _) = get(&app, path).await;
         assert!(body.contains("class=\"tool-guide\""), "{path}");
@@ -504,6 +519,42 @@ async fn site_end_to_end() {
     assert!(body.contains("noindex") && body.contains("행정구역 개편으로"));
     assert!(body.contains("href=\"/projects/apt-trade/28275/\">인천 서해구</a>, <a href=\"/projects/apt-trade/28290/\">인천 검단구</a>"));
     assert_eq!(get(&app, "/projects/apt-trade/99999/").await.0, StatusCode::NOT_FOUND);
+    // Complex pages: names on the district and hub pages link to them.
+    let (_, body, _) = get(&app, "/projects/apt-trade/11680/").await;
+    assert!(body.contains("<a href=\"/projects/apt-trade/11680/2/\">은마</a>"), "complex link in the district tables");
+    assert!(body.contains("id=\"ar-complexes\"") && body.contains("<summary>대치동 <small class=\"muted\">(2)</small></summary>"));
+    let (_, body, _) = get(&app, "/projects/apt-trade/").await;
+    assert!(body.contains("id=\"at-busy\"") && body.contains("<a href=\"/projects/apt-trade/11680/2/\">은마</a>"));
+    assert!(
+        body.contains(
+            "<a href=\"/projects/apt-trade/11680/2/\">은마</a> <small class=\"muted\">대치동</small></th><td class=\"num fx-hide-sm\">84.43"
+        ),
+        "top price row links its complex"
+    );
+    assert!(!body[body.find("id=\"at-busy\"").unwrap()..].contains("래미안대치팰리스"), "thin complex in the busy list");
+    let (status, body, _) = get(&app, "/projects/apt-trade/11680/2/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>은마 아파트 실거래가·전월세 시세 - 서울 강남구 대치동</title>"), "complex title");
+    assert!(body.contains("<h1>은마 아파트 실거래가</h1>") && !body.contains("noindex"));
+    assert!(body.contains("1979년 준공") && body.contains("최근 1년 매매 14건"));
+    assert!(body.contains("최근 매매 <small>전용 84㎡</small></dt><dd><strong>28억 5,000</strong>"), "latest trade of the main area");
+    assert!(body.contains("<s>25억</s> <small>해제</small>") && body.contains("직거래"));
+    assert!(body.contains("id=\"ac-chart\"") && body.contains("<circle") && !body.contains("class=\"ac-tabs\""));
+    assert!(body.contains("21억 5,000") && body.contains("6억/180"), "rents of the complex");
+    assert!(body.contains("\"@type\": \"ApartmentComplex\"") && body.contains("\"streetAddress\": \"대치동 316\""));
+    assert!(body.contains("id=\"ac-dong\"") && body.contains("<a href=\"/projects/apt-trade/11680/1/\">래미안대치팰리스</a>"));
+    assert!(body.contains("› <a href=\"/projects/apt-trade/11680/\">서울 강남구</a> › <span aria-current=\"page\">은마</span>"));
+    assert!(body.contains("은마 아파트 전용 84㎡(25.5평)는 최근 1년 동안 14건 거래됐고"), "summary sentence");
+    let (_, body, _) = get(&app, "/projects/apt-trade/11680/1/").await;
+    assert!(body.contains("<meta name=\"robots\" content=\"noindex\">"), "thin complex is noindex");
+    assert!(body.contains("전세가율</dt><dd><strong>50.0%</strong>"), "21억 전세 / 42억 매매");
+    let (status, _, location) = get(&app, "/projects/apt-trade/11650/2/").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/apt-trade/11680/2/")));
+    assert_eq!(get(&app, "/projects/apt-trade/11680/999/").await.0, StatusCode::NOT_FOUND);
+    let (status, _, location) = get(&app, "/projects/apt-trade/46150/3/").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/apt-trade/12150/4/")), "retired district");
+    let (_, body, _) = get(&app, "/search/?q=%EC%9D%80%EB%A7%88").await;
+    assert!(body.contains("id=\"search-apts\"") && body.contains("<a href=\"/projects/apt-trade/11680/2/\">은마</a>"));
     assert_eq!(get(&app, "/projects/apt-trade/abc/").await.0, StatusCode::NOT_FOUND);
 
     // IPO calendar and per-offering pages (past offerings stay).
@@ -891,6 +942,7 @@ async fn site_end_to_end() {
         "/projects/apt-subscription/2026000050/<",
         "/projects/apt-trade/<",
         "/projects/apt-trade/11680/<",
+        "/projects/apt-trade/11680/2/<",
     ] {
         assert!(body.contains(&format!("https://unluckystrike.com{loc}")), "sitemap {loc}");
     }
@@ -903,6 +955,7 @@ async fn site_end_to_end() {
     assert!(!body.contains("/projects/apt-trade/11110/"), "district without trades in sitemap");
     assert!(body.contains("/projects/apt-trade/12150/<") && !body.contains("/projects/apt-trade/46150/"), "current code in sitemap");
     assert!(!body.contains("/blog/2<"), "draft in sitemap");
+    assert!(!body.contains("/projects/apt-trade/11680/1/"), "thin complex in sitemap");
     let (_, body, _) = get(&app, "/robots.txt").await;
     assert!(body.contains("Disallow: /admin/") && body.contains("Sitemap: https://unluckystrike.com/sitemap.xml"));
     let (status, _, _) = get(&app, "/ads.txt").await;
@@ -1069,7 +1122,7 @@ async fn site_end_to_end() {
             ],
         ),
         ("/admin/system/jobs/?show=problem", vec!["aria-current=\"page\">문제 1", "공시 (OpenDART)"]),
-        ("/admin/system/jobs/?show=running&group=%EB%B6%80%EB%8F%99%EC%82%B0", vec!["아파트 실거래가", "aria-current=\"page\">부동산 4"]),
+        ("/admin/system/jobs/?show=running&group=%EB%B6%80%EB%8F%99%EC%82%B0", vec!["아파트 실거래가", "aria-current=\"page\">부동산 5"]),
         (
             "/admin/system/jobs/sync_apt_trades/",
             vec!["아파트 실거래가 (국토교통부)", "sync-apt-trades", "실행 기록", "중단됨", "수동", "1시간 2분", "매일 02시"],

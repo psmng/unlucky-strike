@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set m = s.main if s else none %}
+
+{% block title %}{{ name }} 실거래가·전월세 시세 - {{ region_label }} {{ dong }}{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ name }}({{ sido }} {{ region_name }} {{ dong }}{% if jibun %} {{ jibun }}{% endif %}{% if s and s.build_year %}, {{ s.build_year }}년 준공{% endif %}) 매매·전월세 실거래가.{% if m and m.last %} 전용 {{ m.label }} 최근 매매 {{ m.last.price }}({{ m.last.date }}{% if m.last.floor is not none %}, {{ m.last.floor }}층{% endif %}){% if m.jmed6 %}, 전세 중위 {{ m.jmed6 }}{% endif %}{% if m.ratio %}, 전세가율 {{ m.ratio }}%{% endif %}.{% endif %} 평형별 시세 추이와 같은 동 단지 비교를 국토교통부 실거래가로 정리했습니다.">
+{% if not indexable %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ ld_json({
+  "@context": "https://schema.org", "@type": "ApartmentComplex", "name": apt_name,
+  "address": {"@type": "PostalAddress", "addressCountry": "KR", "addressRegion": sido, "addressLocality": region_name,
+              "streetAddress": dong ~ (" " ~ jibun if jibun else "")},
+  "url": canonical_url
+}) }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261218">
+<link rel="stylesheet" href="{{ static('projects/css/apt-complex.css') }}?v=20261218">{% endblock page_head %}
+
+{% block page_class %} ac-page{% endblock page_class %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('apt_trade') }}">아파트 실거래가</a> › <a href="{{ region_url }}">{{ region_label }}</a> › <span aria-current="page">{{ apt_name }}</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ name }} 실거래가</h1>
+<p class="ac-addr">{{ sido }} {{ region_name }} {{ dong }}{% if jibun %} {{ jibun }}{% endif %}{% if s and s.build_year %} · {{ s.build_year }}년 준공{% if s.age is not none and s.age >= 0 %}({{ s.age }}년차){% endif %}{% endif %}{% if s %} · 최근 1년 매매 {{ s.n12 }}건, 전월세 {{ s.r12 }}건{% endif %}{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+
+{% if s %}
+<dl class="ar-kv ac-kv">
+  {% if m and m.last %}<div><dt>최근 매매 <small>전용 {{ m.label }}</small></dt><dd><strong>{{ m.last.price }}</strong> <small class="muted">{{ m.last.date }}{% if m.last.floor is not none %}, {{ m.last.floor }}층{% endif %}</small></dd></div>{% endif %}
+  {% if m and m.med12 %}<div><dt>1년 중위 매매가</dt><dd><strong>{{ m.med12 }}</strong>{% if m.yoy %} <small class="fx-{{ m.yoy.dir }}">전년 대비 {{ m.yoy.pct }}</small>{% endif %}</dd></div>{% endif %}
+  {% if m and m.jmed6 %}<div><dt>전세 중위 <small>최근 6개월</small></dt><dd><strong>{{ m.jmed6 }}</strong> <small class="muted">{{ m.jn6 }}건</small></dd></div>{% endif %}
+  {% if m and m.ratio %}<div><dt>전세가율</dt><dd><strong{% if m.ratio_high %} class="fx-up"{% endif %}>{{ m.ratio }}%</strong>{% if m.gap %} <small class="muted">갭 {{ m.gap }}</small>{% endif %}</dd></div>{% endif %}
+  {% if s.per_pyeong %}<div><dt>평당가 <small>전용 3.3㎡, 1년 중위</small></dt><dd><strong>{{ s.per_pyeong }}만원</strong>{% if s.vs_region %} <small class="fx-{{ s.vs_region.dir }}">{{ region_name }} 대비 {{ s.vs_region.pct }}</small>{% endif %}</dd></div>{% endif %}
+  {% if s.rank %}<div><dt>{{ region_name }} 평당가 순위</dt><dd><strong>{{ s.rank.rank }}위</strong> <small class="muted">거래 3건 이상 {{ s.rank.total }}개 단지 중</small></dd></div>{% endif %}
+</dl>
+
+{% if s.sentences %}<div class="ac-summary">{% for t in s.sentences %}<p>{{ t }}</p>{% endfor %}</div>{% endif %}
+
+<section class="box" aria-labelledby="ac-areas">
+  <h2 id="ac-areas">평형별 시세 <span class="more">매매 1년 · 전월세 6개월</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col" class="ac-nowrap">전용면적</th><th scope="col" class="num">최근 매매</th><th scope="col" class="num">1년 중위</th><th scope="col" class="num fx-hide-sm">1년 최고·최저</th><th scope="col" class="num">전세 중위</th><th scope="col" class="num">전세가율</th><th scope="col" class="num fx-hide-sm">월세 중위</th><th scope="col" class="num fx-hide-sm">거래</th></tr></thead>
+    <tbody>
+      {% for a in s.areas %}
+      <tr{% if a.main %} class="ac-main"{% endif %}><th scope="row" class="ac-nowrap">{{ a.label }} <small class="muted">({{ a.pyeong }})</small></th>
+        <td class="num">{% if a.last %}<strong>{{ a.last.price }}</strong> <small class="muted">{{ a.last.date[2:] }}</small>{% else %}-{% endif %}</td>
+        <td class="num">{{ a.med12 or "-" }}{% if a.yoy %} <small class="fx-{{ a.yoy.dir }}">{{ a.yoy.pct }}</small>{% endif %}</td>
+        <td class="num fx-hide-sm">{% if a.high %}{{ a.high.price }}{% if a.low and a.low.price != a.high.price %} · {{ a.low.price }}{% endif %}{% else %}-{% endif %}</td>
+        <td class="num">{{ a.jmed6 or "-" }}</td>
+        <td class="num">{% if a.ratio %}{% if a.ratio_high %}<strong class="fx-up">{{ a.ratio }}%</strong>{% else %}{{ a.ratio }}%{% endif %}{% else %}-{% endif %}</td>
+        <td class="num fx-hide-sm">{{ a.wolse or "-" }}</td>
+        <td class="num fx-hide-sm">{{ a.n12 }} / {{ a.jn6 + a.wn6 }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">면적은 전용면적을 1㎡ 단위로 묶었습니다(84.93㎡와 84.97㎡는 84㎡). 월세는 "보증금/월세"(만원), 거래는 매매(1년) / 전월세(6개월) 건수입니다. 전세가율은 같은 면적의 최근 6개월 전세 중위 ÷ 매매 중위이며, 6개월 안에 매매가 없으면 1년 매매 중위로 계산합니다.</p>
+</section>
+
+{% if s.charts %}
+<section class="box ac-chart" aria-labelledby="ac-chart">
+  <h2 id="ac-chart">시세 추이 <span class="more">최근 2년</span></h2>
+  {% if s.charts|length > 1 %}<div class="ac-tabs" role="group" aria-label="전용면적">{% for c in s.charts %}<button type="button" data-area="{{ c.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ c.key }}㎡</button>{% endfor %}</div>{% endif %}
+  {% for c in s.charts %}
+  <figure class="ac-figure" data-area-panel="{{ c.key }}"{% if not loop.first %} hidden{% endif %}>
+    <div class="ac-plot">
+      <span class="ac-axis" style="top:0">{{ c.hi }}</span><span class="ac-axis" style="top:50%">{{ c.mid }}</span><span class="ac-axis" style="top:100%">{{ c.lo }}</span>
+      <svg viewBox="0 0 600 240" role="img" aria-label="{{ apt_name }} 전용 {{ c.label }} 매매 {{ c.sales }}건과 월별 중위 매매가{% if c.has_jeonse %}·전세가{% endif %}, {{ c.start }}~{{ c.end }}, {{ c.lo }}~{{ c.hi }}">
+        <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="120" x2="600" y2="120"/><line x1="0" y1="240" x2="600" y2="240"/>
+        {% if c.jeonse_line %}<polyline class="ac-jeonse" points="{{ c.jeonse_line }}"/>{% endif %}
+        {% if c.single_jeonse %}<circle class="ac-jeonse-dot" cx="{{ c.single_jeonse.x }}" cy="{{ c.single_jeonse.y }}" r="5"/>{% endif %}
+        {% for d in c.dots %}<circle cx="{{ d.x }}" cy="{{ d.y }}" r="4"/>{% endfor %}
+        {% if c.sale_line %}<polyline class="ac-sale" points="{{ c.sale_line }}"/>{% endif %}
+      </svg>
+    </div>
+    <figcaption><span>{{ c.start }}</span><span>{{ c.middle }}</span><span>{{ c.end }}</span></figcaption>
+    <p class="ac-legend"><span class="ac-key-dot"></span> 매매 실거래 <span class="ac-key-sale"></span> 월별 매매 중위{% if c.has_jeonse %} <span class="ac-key-jeonse"></span> 월별 전세 중위{% endif %} <small class="muted">전용 {{ c.label }}</small></p>
+  </figure>
+  {% endfor %}
+  <details class="ac-months">
+    <summary>월별 표로 보기</summary>
+    {% for a in s.areas %}{% if a.months %}
+    <div class="table-scroll">
+    <table class="data-table">
+      <caption>전용 {{ a.label }} ({{ a.pyeong }}평)</caption>
+      <thead><tr><th scope="col">월</th><th scope="col" class="num">매매</th><th scope="col" class="num">매매 중위</th><th scope="col" class="num">전세</th><th scope="col" class="num">전세 중위</th></tr></thead>
+      <tbody>{% for mo in a.months %}<tr><th scope="row">{{ mo.month }}</th><td class="num">{{ mo.sn }}</td><td class="num">{{ mo.sp or "-" }}</td><td class="num">{{ mo.jn }}</td><td class="num">{{ mo.jp or "-" }}</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+    {% endif %}{% endfor %}
+  </details>
+</section>
+{% endif %}
+
+{% if s.trades %}
+<section class="box" aria-labelledby="ac-trades">
+  <h2 id="ac-trades">매매 실거래 <span class="more">최근 {{ s.trades|length }}건{% if s.trades_total > s.trades|length %} (2년 {{ s.trades_total }}건 중){% endif %}</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">계약일</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num">층</th><th scope="col" class="num">거래가</th></tr></thead>
+    <tbody>{% for t in s.trades %}<tr{% if t.cancelled %} class="muted"{% endif %}><td class="num">{{ t.date[2:] }}</td><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num">{{ t.floor if t.floor is not none else "-" }}</td><td class="num">{% if t.cancelled %}<s>{{ t.price }}</s> <small>해제</small>{% else %}<strong>{{ t.price }}</strong>{% endif %}{% if t.direct %} <small class="muted">직거래</small>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="box-note">출처: 국토교통부 아파트 매매 실거래가(공공데이터포털). 신고 기한이 계약 후 30일이라 최근 거래는 늘어날 수 있고, 해제(취소)된 거래는 줄을 그어 표시하며 중위가 계산에서 뺍니다. 직거래는 시세와 동떨어진 가격일 수 있습니다.</p>
+</section>
+{% endif %}
+
+{% if s.rents %}
+<section class="box" aria-labelledby="ac-rents">
+  <h2 id="ac-rents">전월세 실거래 <span class="more">최근 {{ s.rents|length }}건 · 1년 전세 {{ s.j12 }}건, 월세 {{ s.w12 }}건</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">계약일</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col">구분</th><th scope="col" class="num">보증금/월세</th><th scope="col" class="num fx-hide-sm">종전</th></tr></thead>
+    <tbody>{% for r in s.rents %}<tr><td class="num">{{ r.date[2:] }}</td><td class="num">{{ r.area }} ({{ r.pyeong }})</td><td class="num fx-hide-sm">{{ r.floor if r.floor is not none else "-" }}</td><td>{{ r.kind }}{% if r.renewal %} <small class="muted">갱신{% if r.rr_used %}·갱신권{% endif %}</small>{% endif %}</td><td class="num"><strong>{{ r.price }}</strong></td><td class="num fx-hide-sm">{{ r.previous or "-" }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  <p class="box-note">출처: 국토교통부 아파트 전월세 실거래가(공공데이터포털). 종전은 갱신 전 보증금/월세입니다.{% if s.renewals %} 최근 1년 전월세 {{ s.r12 }}건 중 갱신 계약은 {{ s.renewals }}건{% if s.rr_used %}, 그중 계약갱신요구권 사용은 {{ s.rr_used }}건{% endif %}입니다.{% endif %}{% if s.raise_pct %} 전세 갱신 {{ s.raise_n }}건의 보증금 인상률 중앙값은 {{ s.raise_pct }}%입니다(갱신요구권 사용 시 법정 상한 5%).{% endif %}</p>
+</section>
+{% endif %}
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}최근 2년 동안 이 단지의 매매·전월세 신고가 없습니다.{% else %}실거래가를 가져오려면 공공데이터포털 인증키(<code>DATA_GO_KR_API_KEY</code>) 설정이 필요합니다.{% endif %} <a href="{{ region_url }}">{{ region_label }} 아파트 실거래가</a>에서 다른 단지를 볼 수 있습니다.</p>
+{% endif %}
+
+{% if siblings %}
+<section class="box" aria-labelledby="ac-dong">
+  <h2 id="ac-dong">{{ dong }} 다른 아파트 <span class="more">평당가는 전용 3.3㎡당 1년 중위</span></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">아파트</th><th scope="col" class="num fx-hide-sm">준공</th><th scope="col" class="num">평당가</th><th scope="col" class="num">전세가율</th><th scope="col" class="num">1년 매매·전월세</th></tr></thead>
+    <tbody>{% for o in siblings %}<tr><th scope="row"><a href="{{ o.url }}">{{ o.name }}</a></th><td class="num fx-hide-sm">{{ o.built or "-" }}</td><td class="num">{{ o.per_pyeong ~ "만" if o.per_pyeong else "-" }}</td><td class="num">{{ o.ratio ~ "%" if o.ratio else "-" }}</td><td class="num">{{ o.trades }} · {{ o.rents }}</td></tr>{% endfor %}</tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+
+{% if similar %}
+<section class="box" aria-labelledby="ac-similar">
+  <h2 id="ac-similar">{{ region_name }}에서 평당가가 비슷한 아파트</h2>
+  <ul class="inline-list">{% for o in similar %}<li><a href="{{ o.url }}">{{ o.name }}</a> <small class="muted">{{ o.dong }}{% if o.per_pyeong %} · 평당 {{ o.per_pyeong }}만{% endif %}</small></li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>{{ name }} 살 때·전세 들어갈 때 함께 볼 것</h2>
+  <ul>
+    <li><a href="{{ region_url }}">{{ region_label }} 아파트 실거래가</a>: 구 전체 거래량, 전세가율, 주간 가격 동향</li>
+    <li><a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>와 <a href="{{ url('brokerage_fee_calculator') }}">중개수수료 계산기</a>로 거래 비용을 먼저 계산하세요.</li>
+    <li><a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>로 월 상환액을 확인하세요.</li>
+    <li>전세·월세라면 <a href="{{ url('jeonse_loan_rates') }}">전세대출 금리 비교</a>와 <a href="{{ url('rent_conversion_calculator') }}">전월세 전환율 계산기</a>, 면적은 <a href="{{ url('pyeong_calculator') }}">평수 계산기</a>로 확인하세요.</li>
+  </ul>
+  <h2>이 페이지 숫자 읽는 법</h2>
+  <ul>
+    <li><strong>중위 매매가</strong>는 거래가를 줄 세웠을 때 가운데 값이라 층·향이 특이한 한두 건에 덜 흔들립니다. 같은 단지라도 층과 동, 수리 상태에 따라 실제 가격은 다릅니다.</li>
+    <li><strong>전세가율</strong>이 80%를 넘으면 매매가가 조금만 내려도 보증금을 돌려받기 어려울 수 있습니다. 계약 전 등기부등본의 선순위 채권과 전세보증보험 가입 가능 여부를 꼭 확인하세요.</li>
+    <li><strong>갭</strong>은 매매 중위가에서 전세 중위가를 뺀 금액으로, 전세를 끼고 살 때 필요한 대략의 자기 자금입니다(세금·수수료 제외).</li>
+  </ul>
+</section>
+
+{{ faq([
+  {"q": name ~ " 실거래가는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 최근 매매가는 " ~ m.last.price ~ "만원(" ~ m.last.date ~ (", " ~ m.last.floor ~ "층" if m.last.floor is not none else "") ~ ")입니다." ~ (" 최근 1년 중위 매매가는 " ~ m.med12 ~ "만원입니다." if m.med12 else "")) if m and m.last else "최근 2년 동안 신고된 매매 거래가 없습니다."},
+  {"q": name ~ " 전세 시세는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 최근 6개월 전세 계약 " ~ m.jn6 ~ "건의 중위 보증금은 " ~ m.jmed6 ~ "만원입니다." ~ (" 월세는 보증금/월세 중위 " ~ m.wolse ~ "만원입니다." if m.wolse else "")) if m and m.jmed6 else "최근 6개월 동안 신고된 전세 계약이 없습니다."},
+  {"q": name ~ " 전세가율은 몇 %인가요?", "a": ("전용 " ~ m.label ~ " 기준 전세가율은 " ~ m.ratio ~ "%입니다" ~ (", 매매가와 전세가 차이(갭)는 " ~ m.gap ~ "만원입니다." if m.gap else ".")) if m and m.ratio else "같은 면적의 매매와 전세 거래가 함께 있어야 계산할 수 있어 아직 계산하지 못했습니다."},
+  {"q": name ~ "는 몇 년에 지어졌나요?", "a": (s.build_year ~ "년에 준공된 " ~ sido ~ " " ~ region_name ~ " " ~ dong ~ " 아파트입니다.") if s and s.build_year else "실거래 신고에 준공 연도가 없습니다."},
+  {"q": "실거래가 자료는 어디서 가져오나요?", "a": "국토교통부가 공공데이터포털에 공개하는 아파트 매매·전월세 실거래가를 매일 새벽 수집해 단지별로 정리합니다. 매매는 최근 2년, 전월세는 최근 13개월입니다. 참고용 정보이며 투자 권유가 아닙니다."}
+]) }}
+{% if s and s.charts|length > 1 %}<script src="{{ static('projects/js/apt-complex.js') }}?v=20261218" defer></script>{% endif %}
+{% endblock content %}

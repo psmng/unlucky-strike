@@ -260,6 +260,7 @@ pub async fn search(app: &Shared, req: Req) -> HandlerResult {
     let query: String = req.get("q").unwrap_or("").split_whitespace().collect::<Vec<_>>().join(" ").chars().take(100).collect();
     let tools: Vec<_> = catalog::search_tools(&query);
     let mut posts: Vec<PostItem> = Vec::new();
+    let mut complexes: Vec<Value> = Vec::new();
     if query.chars().count() > 1 {
         let pattern = crate::util::like_contains(&query);
         let ids: Vec<(i64,)> = sqlx::query_as(
@@ -270,6 +271,27 @@ pub async fn search(app: &Shared, req: Req) -> HandlerResult {
         .fetch_all(&app.db)
         .await?;
         posts = load_post_items(&app.db, &ids.iter().map(|r| r.0).collect::<Vec<_>>()).await?;
+        // 아파트 단지 by name ("은마", "헬리오시티"), busiest first.
+        #[allow(clippy::type_complexity)]
+        let rows: Vec<(i32, String, String, String, String, String, i32, i32)> = sqlx::query_as(
+            "SELECT c.id, c.region_code, r.sido, r.name, c.dong, c.apt_name, c.trades_12m, c.rents_12m
+             FROM projects_aptcomplex c JOIN projects_region r ON r.code = c.region_code AND r.active
+             WHERE c.summary IS NOT NULL AND replace(c.apt_name, ' ', '') ILIKE $1
+             ORDER BY c.trades_12m + c.rents_12m DESC, c.id LIMIT 20",
+        )
+        .bind(crate::util::like_contains(&query.replace(' ', "")))
+        .fetch_all(&app.db)
+        .await?;
+        complexes = rows
+            .iter()
+            .map(|(id, code, sido, region, dong, apt, trades, rents)| {
+                json!({
+                    "url": crate::handlers::aptcomplex::url(code, *id), "name": apt,
+                    "place": format!("{} {} {}", crate::handlers::realestate::short_sido(sido), region, dong),
+                    "trades": trades, "rents": rents,
+                })
+            })
+            .collect();
     }
     let tool_results: Vec<_> = tools.into_iter().map(|(t, category)| (t, json!({"title": category}))).collect();
     render(
@@ -280,6 +302,7 @@ pub async fn search(app: &Shared, req: Req) -> HandlerResult {
             "search_query": query,
             "tool_results": tool_results,
             "post_results": posts,
+            "complex_results": complexes,
         }),
     )
     .await

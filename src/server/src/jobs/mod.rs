@@ -1,6 +1,7 @@
 pub mod alerts;
 pub mod analytics;
 pub mod applyhome;
+pub mod apt_complex;
 pub mod apt_rent;
 pub mod apt_trade;
 pub mod dart;

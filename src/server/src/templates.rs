@@ -39,6 +39,11 @@ pub fn build_env(config: &Config) -> Environment<'static> {
     env.add_function("blogposting_jsonld", blogposting_jsonld);
     env.add_function("breadcrumb_jsonld", breadcrumb_jsonld);
     env.add_function("faqpage_jsonld", faqpage_jsonld);
+    // Any JSON-LD object a handler or template builds (e.g. ApartmentComplex).
+    env.add_function("ld_json", |data: Value| -> Result<Value, Error> {
+        let data = serde_json::to_value(&data).map_err(|e| Error::new(ErrorKind::InvalidOperation, e.to_string()))?;
+        Ok(jsonld(&data))
+    });
     env.add_function("admin_nav", || Value::from(Serde(crate::handlers::admin::groups_json())));
 
     env.add_filter("date", date_filter);
