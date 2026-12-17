@@ -329,7 +329,14 @@ impl Tool {
             }
     }
     pub fn view(&self) -> ToolView {
-        ToolView { title: self.title, summary: self.summary, url: self.url(), popular: self.popular, is_new: self.is_new }
+        ToolView {
+            title: self.title,
+            summary: self.summary,
+            keywords: self.keywords,
+            url: self.url(),
+            popular: self.popular,
+            is_new: self.is_new,
+        }
     }
 }
 
@@ -352,6 +359,7 @@ impl ToolCategory {
 pub struct ToolView {
     pub title: &'static str,
     pub summary: &'static str,
+    pub keywords: &'static str,
     pub url: String,
     pub popular: bool,
     pub is_new: bool,

@@ -1,43 +1,38 @@
 {% extends "base.html" %}
+{% from "_research.html" import crumb, pdf, more %}
+
+{% block title %}영상처리 실습 보고서 - 얼굴 인식·이동 물체 검출·나이 예측{% endblock title %}
+{% block meta %}<meta name="description" content="색상(RGB·HSI)과 히스토그램을 이용한 얼굴 인식, 차영상을 이용한 이동 물체 검출, CNN으로 얼굴·나이를 예측해 시청 연령을 제한하는 영상처리 실습 보고서 4편(2019)입니다.">{% endblock meta %}
+
+{% block breadcrumb %}{{ crumb("영상처리 실습") }}{% endblock breadcrumb %}
 
 {% block content %}
+<h1 id="image-processing">영상처리 실습 (Image Processing)</h1>
+<p class="lead">2019년에 OpenCV와 머신러닝으로 진행한 영상처리 실습 보고서 4편입니다. 피부색 범위로 얼굴을 찾는 방법부터 CNN으로 나이를 예측해 시청 연령을 제한하는 응용까지 담았습니다.</p>
 
-<h1 id="image-processing">Image Processing</h1>
-<hr>
 <section class="component">
-  <h3>Face Recognition Using Color</h3>
-  <div style="width:auto">
-    <br>
-    <embed src="{{ static('projects/project/imageprocessing/pdf/2019-07-31-Face-Recognition-Using-Color.pdf') }}" type="application/pdf" width="100%" height="1000px"/>
-    <br><br>
-  </div>
+  <h2>Face Recognition Using Color</h2>
+  <p>컬러를 이용한 얼굴 인식: RGB와 HSI 색 공간에서 피부색 범위를 정해 얼굴을 찾고 결과를 비교합니다.</p>
+  {{ pdf(static('projects/project/imageprocessing/pdf/2019-07-31-Face-Recognition-Using-Color.pdf'), "컬러를 이용한 얼굴 인식") }}
 </section>
 
 <section class="component">
-  <h3>Face Recognition Using Histogram</h3>
-  <div style="width:auto">
-    <br>
-    <embed src="{{ static('projects/project/imageprocessing/pdf/2019-07-31-Face-Recognition-Using-Histogram.pdf') }}" type="application/pdf" width="100%" height="1000px"/>
-    <br><br>
-  </div>
+  <h2>Face Recognition Using Histogram</h2>
+  <p>히스토그램을 이용한 얼굴 인식: 웹캠 영상에서 검출한 얼굴 영역의 히스토그램 중앙값으로 얼굴 색 범위를 구합니다.</p>
+  {{ pdf(static('projects/project/imageprocessing/pdf/2019-07-31-Face-Recognition-Using-Histogram.pdf'), "히스토그램을 이용한 얼굴 인식") }}
 </section>
 
 <section class="component">
-  <h3>Moving Detection Using Difference Image</h3>
-  <div style="width:auto">
-    <br>
-    <embed src="{{ static('projects/project/imageprocessing/pdf/2019-07-31-Moving-Object-Detection-Using-Difference-Image.pdf') }}" type="application/pdf" width="100%" height="1000px"/>
-    <br><br>
-  </div>
+  <h2>Moving Detection Using Difference Image</h2>
+  <p>차영상을 이용한 이동 물체 검출: 배경 영상과의 차이를 이진화·라벨링해 움직이는 물체를 찾습니다.</p>
+  {{ pdf(static('projects/project/imageprocessing/pdf/2019-07-31-Moving-Object-Detection-Using-Difference-Image.pdf'), "차영상을 이용한 이동 물체 검출") }}
 </section>
 
 <section class="component">
-  <h3>Face And Age Prediction Using CNN - Parental Age Limit</h3>
-  <div style="width:auto">
-    <br>
-    <embed src="{{ static('projects/project/imageprocessing/pdf/2019-07-31-Face-And-Age-Prediction-Using-CNN-Parental-Age-Limit.pdf') }}" type="application/pdf" width="100%" height="1000px"/>
-    <br><br>
-  </div>
+  <h2>Face And Age Prediction Using CNN - Parental Age Limit</h2>
+  <p>CNN을 이용한 얼굴·나이 예측: 영상에서 얼굴을 찾아 나이와 성별을 예측하고, 예측한 나이로 시청 연령을 제한합니다.</p>
+  {{ pdf(static('projects/project/imageprocessing/pdf/2019-07-31-Face-And-Age-Prediction-Using-CNN-Parental-Age-Limit.pdf'), "CNN을 이용한 얼굴·나이 예측") }}
 </section>
 
+{{ more("image-processing") }}
 {% endblock %}

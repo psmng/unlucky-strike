@@ -9,7 +9,7 @@ description: /projects/ 아래에 새 무료 웹 도구 페이지(계산기, 변
 아래에서 `<slug>`는 kebab-case, `<name>`은 snake_case입니다.
 
 ## 1. 검색 의도 정하기
-- 사람들이 실제로 검색할 한국어 주 검색어 1개와 보조 검색어 2~4개를 정합니다. title, description, h1, 카드 `data-search`에 씁니다.
+- 사람들이 실제로 검색할 한국어 주 검색어 1개와 보조 검색어 2~4개를 정합니다. title, description, h1, `catalog.rs`의 검색 키워드에 씁니다.
 - 기존 도구와 겹치면 새 페이지 대신 기존 페이지 확장을 먼저 제안합니다.
 
 ## 2. 코드 (모두 `src/server` 아래)
@@ -28,9 +28,8 @@ description: /projects/ 아래에 새 무료 웹 도구 페이지(계산기, 변
    핵심 동작 성공 시 `dataLayer.push({ event: "tool_use", tool: "<slug>", action: "..." })` (입력값은 넣지 않음).
 5. `static/projects/css/<slug>.css`: 기존 CSS 변수 사용, 360px 폭 확인.
 6. `src/catalog.rs`: 알맞은 `CATEGORIES` 분류에 `tool("<name>", "<제목>", "<요약>", "<검색 키워드>")` 추가(메뉴, /tools/ 목록, 홈,
-   breadcrumb, 관련 도구, 푸터, 사이트 검색에 자동 반영). 많이 쓸 도구면 `popular(...)`, 새 도구면 `new(...)`로 감쌉니다.
-   그리고 `templates/project_index.html`: 같은 카테고리 카드 근처에 `project-card` 추가(`{{ url('<name>') }}`),
-   `data-category`와 `data-search`(한국어/영어 동의어) 채우기.
+   breadcrumb, 관련 도구, 푸터, 사이트 검색, /projects/ 목록과 검색에 자동 반영). 검색 키워드에는 한국어/영어 동의어를 넣습니다.
+   많이 쓸 도구면 `popular(...)`, 새 도구면 `new(...)`로 감쌉니다.
 
 ## 3. 테스트
 - `tests/site.rs`가 `/projects/` 고정 경로 전체의 200 응답을 자동으로 확인합니다. 도구 고유 확인이 필요하면 `pages` 목록이나 개별 assert 추가.

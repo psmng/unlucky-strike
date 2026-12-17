@@ -1,18 +1,20 @@
 {% extends "base.html" %}
+{% from "_research.html" import crumb, pdf, more %}
+
+{% block title %}라즈베리 파이 딥러닝 흡연 검출 CCTV - Raspberry Pi Lab{% endblock title %}
+{% block meta %}<meta name="description" content="라즈베리 파이처럼 자원이 적은 장치에서 카메라 영상 속 흡연 장면을 직접 학습한 딥러닝 모델로 찾아내는 지능형 CCTV 연구(2019) 보고서입니다.">{% endblock meta %}
+
+{% block breadcrumb %}{{ crumb("라즈베리 파이 연구") }}{% endblock breadcrumb %}
 
 {% block content %}
+<h1 id="raspberry-pi-lab">라즈베리 파이 흡연 검출 CCTV (Raspberry Pi Lab)</h1>
+<p class="lead">라즈베리 파이처럼 컴퓨팅 자원이 한정된 환경에서 카메라 모듈로 들어오는 영상을 보고, 직접 학습한 딥러닝 모델로 흡연 장면을 찾아내는 지능형 CCTV를 만든 2019년 연구 기록입니다. 지금 이 사이트도 라즈베리 파이 4 한 대에서 돌아갑니다.</p>
 
-
-<h1 id="object-detection">Raspberry Pi Lab</h1>
-<hr>
 <section class="component">
-  <h3>Deep Learning for Smoking Detection Intelligent CCTV</h3>
-  <div style="width:auto">
-    <br>
-    <embed src="{{ static('projects/project/raspberrypi/pdf/2019-12-14-Deep-Learning-For-Somking-Detection-Intelligent-CCTV.pdf') }}" type="application/pdf" width="100%" height="1000px"/>
-    <br><br>
-  </div>
+  <h2>Deep Learning for Smoking Detection Intelligent CCTV</h2>
+  <p>딥 러닝을 이용한 흡연 검출 지능형 CCTV 보고서(2019-12-14).</p>
+  {{ pdf(static('projects/project/raspberrypi/pdf/2019-12-14-Deep-Learning-For-Somking-Detection-Intelligent-CCTV.pdf'), "딥 러닝을 이용한 흡연 검출 지능형 CCTV") }}
 </section>
 
+{{ more("raspberry-pi-lab") }}
 {% endblock %}
-
