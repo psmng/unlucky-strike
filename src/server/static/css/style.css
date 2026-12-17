@@ -1186,3 +1186,35 @@ blockquote {
 .season-strip ul::-webkit-scrollbar {
   display: none;
 }
+
+/* 2019 research pages (_research.html): PDF viewer on wide screens, link everywhere. */
+.rs-pdf {
+  margin: 6px 0;
+  font-weight: 700;
+}
+
+.rs-embed {
+  display: block;
+  width: 100%;
+  height: 900px;
+  margin: 6px 0 16px;
+  border: 1px solid var(--line);
+}
+
+.rs-videos iframe {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 12px;
+}
+
+@media (max-width: 760px) {
+  .rs-embed {
+    display: none;
+  }
+
+  .rs-videos iframe {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+}

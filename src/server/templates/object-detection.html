@@ -1,27 +1,28 @@
 {% extends "base.html" %}
+{% from "_research.html" import crumb, pdf, more %}
+
+{% block title %}모바일 실시간 객체 탐지 앱 연구 - CNN Object Detection{% endblock title %}
+{% block meta %}<meta name="description" content="스마트폰 카메라 영상을 TensorFlow CNN 모델로 분석해 사물을 실시간으로 인식하는 모바일 앱 연구(2019) 보고서와, 직접 찍은 사진으로 객체 탐지 모델을 학습해 안드로이드에 넣는 과정 정리입니다.">{% endblock meta %}
+
+{% block breadcrumb %}{{ crumb("모바일 실시간 객체 탐지") }}{% endblock breadcrumb %}
 
 {% block content %}
+<h1 id="object-detection">모바일 실시간 객체 탐지 (Object Detection)</h1>
+<p class="lead">스마트폰 카메라로 들어오는 영상을 TensorFlow로 학습한 CNN 모델로 분석해 사물을 실시간으로 인식하는 모바일 앱을 만든 2019년 연구 기록입니다(손장민·조혁준). 아래에 보고서와, 직접 찍은 사진으로 모델을 학습해 안드로이드 앱에 넣기까지의 작업 순서를 남겨 둡니다.</p>
 
-<h1 id="object-detection">Object Detection</h1>
-<hr>
 <section class="component">
-  <h3>Real-Time Object Detection Using CNN On Mobile Device</h3>
-  <div style="width:auto">
-    <br>
-    <embed src="{{ static('projects/project/objectdetection/pdf/2019-08-04-Real-Time-Object-Detection-Using-CNN-On-Mobile-Device.pdf') }}" type="application/pdf" width="100%" height="1000px"/>
-    <br><br>
-  </div>
+  <h2>Real-Time Object Detection Using CNN On Mobile Device</h2>
+  <p>CNN 기반의 모바일 디바이스 실시간 물체 탐지 애플리케이션 보고서(2019-08-04).</p>
+  {{ pdf(static('projects/project/objectdetection/pdf/2019-08-04-Real-Time-Object-Detection-Using-CNN-On-Mobile-Device.pdf'), "CNN 기반 모바일 실시간 물체 탐지") }}
 </section>
 
 <section class="component">
-  <h3>Object Detection Using Custom Model</h3>
-  <div style="width:auto">
-    <br>
-    <!-- Simply set the `src` attribute to your MD file and win -->
-    <zero-md src="{{ static('projects/project/objectdetection/markdown/2019-07-31-Object-Detection-Using-Custom-Model.md') }}"></zero-md>
-  </div>
+  <h2>Object Detection Using Custom Model</h2>
+  <p>사진 촬영, 라벨링, TFRecord 생성, 학습, tflite 변환, 안드로이드 탑재까지의 작업 기록(2019-07-31).</p>
+  <zero-md src="{{ static('projects/project/objectdetection/markdown/2019-07-31-Object-Detection-Using-Custom-Model.md') }}"></zero-md>
 </section>
 
+{{ more("object-detection") }}
 {% endblock %}
 
 {% block page_head %}

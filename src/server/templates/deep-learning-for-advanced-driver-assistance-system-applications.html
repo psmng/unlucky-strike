@@ -1,40 +1,36 @@
 {% extends "base.html" %}
+{% from "_research.html" import crumb, pdf, more %}
+
+{% block title %}딥러닝 첨단 운전자 보조 시스템 앱 연구 - jADAS{% endblock title %}
+{% block meta %}<meta name="description" content="스마트폰 카메라 영상을 CNN 딥러닝 모델로 분석해 앞차와의 거리 경보, 차선 변경 경보를 하는 운전자 보조(ADAS) 앱 jADAS 연구(2019)의 시연 영상, 보고서, 학습 기록입니다.">{% endblock meta %}
+
+{% block breadcrumb %}{{ crumb("jADAS") }}{% endblock breadcrumb %}
 
 {% block content %}
+<h1 id="jadas">딥러닝 운전자 보조 시스템 (jADAS)</h1>
+<p class="lead">스마트폰 카메라로 들어오는 영상을 CNN으로 학습한 딥러닝 모델로 분석해, 운전할 때 앞차와의 거리 경보와 차선 변경 경보를 주는 앱을 만든 2019년 연구 기록입니다. 시연 영상, 발표 자료와 보고서, 학습 과정 메모를 모았습니다.</p>
 
-<h1 id="about">jADAS</h1>
-<hr>
 <section class="component">
-  <h3>Deep Learning for Advanced Driver Assistance System Applications - Demo</h3>
-  <div style="width:auto">
-    <br>
-    <iframe width="560" height="315" src="https://www.youtube.com/embed/dirHL_QDYgg" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-    <br><br>
-    <iframe width="560" height="315" src="https://www.youtube.com/embed/wG1tRNJHmEk" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-    <br><br>
+  <h2>Deep Learning for Advanced Driver Assistance System Applications - Demo</h2>
+  <div class="rs-videos">
+    <iframe width="560" height="315" src="https://www.youtube.com/embed/dirHL_QDYgg" title="jADAS 시연 영상 1" loading="lazy" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+    <iframe width="560" height="315" src="https://www.youtube.com/embed/wG1tRNJHmEk" title="jADAS 시연 영상 2" loading="lazy" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
   </div>
 </section>
 
 <section class="component">
-  <h3>Deep Learning for Advanced Driver Assistance System Applications - Report</h3>
-  <div style="width:auto">
-    <br>
-    <embed src="{{ static('projects/project/jadas/pdf/2019-12-11-Deep-Learning-for-Advanced-Driver-Assistance-System-Applications-Presentation.pdf') }}" type="application/pdf" width="400" height="1000px"/>
-    <br><br>
-    <embed src="{{ static('projects/project/jadas/pdf/2019-12-11-Deep-Learning-for-Advanced-Driver-Assistance-System-Applications.pdf') }}" type="application/pdf" width="400" height="1000px"/>
-    <br><br>
-  </div>
+  <h2>Deep Learning for Advanced Driver Assistance System Applications - Report</h2>
+  <p>딥 러닝을 이용한 첨단 운전자 보조 시스템 애플리케이션 발표 자료와 보고서(2019-12-11).</p>
+  {{ pdf(static('projects/project/jadas/pdf/2019-12-11-Deep-Learning-for-Advanced-Driver-Assistance-System-Applications-Presentation.pdf'), "발표 자료") }}
+  {{ pdf(static('projects/project/jadas/pdf/2019-12-11-Deep-Learning-for-Advanced-Driver-Assistance-System-Applications.pdf'), "보고서") }}
 </section>
 
 <section class="component">
-  <h3>Deep Learning for Advanced Driver Assistance System Applications - README</h3>
-  <div style="width:auto">
-    <br>
-    <!-- Simply set the `src` attribute to your MD file and win -->
-    <zero-md src="{{ static('projects/project/jadas/markdown/2019-12-11-Deep-Learning-for-Advanced-Driver-Assistance-System-Applications.md') }}"></zero-md>>
-  </div>
+  <h2>Deep Learning for Advanced Driver Assistance System Applications - README</h2>
+  <zero-md src="{{ static('projects/project/jadas/markdown/2019-12-11-Deep-Learning-for-Advanced-Driver-Assistance-System-Applications.md') }}"></zero-md>
 </section>
 
+{{ more("deep-learning-for-advanced-driver-assistance-system-applications") }}
 {% endblock %}
 
 {% block page_head %}

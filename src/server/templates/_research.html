@@ -1,0 +1,31 @@
+{#- Shared bits for the 2019 research pages (/projects/<name>, no trailing slash). -#}
+{% macro crumb(title) %}
+<nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('project_index') }}">프로젝트</a> › <span aria-current="page">{{ title }}</span></nav>
+{% endmacro %}
+
+{#- A PDF report: an "open" link everywhere, the inline viewer on wide screens only
+    (phone browsers show an empty box for <embed> PDFs). -#}
+{% macro pdf(src, title) %}
+<p class="rs-pdf"><a href="{{ src }}" target="_blank" rel="noopener">PDF 열기: {{ title }}</a></p>
+<embed class="rs-embed" src="{{ src }}" type="application/pdf" title="{{ title }}">
+{% endmacro %}
+
+{% macro more(current) %}
+<section class="box">
+  <h2>다른 연구 기록</h2>
+  <ul>
+    {%- for p in [
+      ("object-detection", "모바일 실시간 객체 탐지 (Object Detection)"),
+      ("image-processing", "영상처리 실습 (Image Processing)"),
+      ("raspberry-pi-lab", "라즈베리 파이 흡연 검출 CCTV (Raspberry Pi Lab)"),
+      ("deep-learning-for-advanced-driver-assistance-system-applications", "딥러닝 운전자 보조 시스템 (jADAS)"),
+      ("cognitive-services", "Azure Cognitive Services 실습"),
+    ] %}
+    {%- if p[0] != current %}
+    <li><a href="{{ url('project_detail', p[0]) }}">{{ p[1] }}</a></li>
+    {%- endif %}
+    {%- endfor %}
+    <li><a href="{{ url('project_index') }}">프로젝트 전체 목록</a></li>
+  </ul>
+</section>
+{% endmacro %}

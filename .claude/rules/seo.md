@@ -17,7 +17,7 @@ paths:
 - [ ] 관련 도구로 가는 내부 링크 2~3개
 - [ ] 사이트맵에 포함되는지 확인. `/sitemap.xml`은 색인 파일이고 실제 URL은 섹션별 `/sitemap-<section>.xml`에 있습니다(`sitemap.rs`의 `SECTIONS`). 새 종류의 템플릿 페이지를 대량으로 만들면 섹션을 따로 두어 Search Console에서 색인율을 따로 봅니다.
 - [ ] `src/server/src/catalog.rs`에 도구 등록(메뉴, /tools/, breadcrumb JSON-LD, 관련 도구 링크 자동 생성)
-- [ ] `project_index.html`에 카드 추가, `data-search`에 한국어/영어 동의어 키워드
+- [ ] `catalog.rs` 검색 키워드에 한국어/영어 동의어(`/projects/` 목록과 검색도 catalog에서 자동 생성)
 
 ## URL
 - kebab-case 영어 slug, 끝 슬래시. 한 번 공개한 URL은 바꾸지 않습니다. 바꿔야 하면 301 리다이렉트를 추가합니다.

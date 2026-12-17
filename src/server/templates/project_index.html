@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_research.html" import crumb %}
 
 {% block title %}전체 프로젝트 - 무료 계산기·금융·재미 도구 모음 | Unlucky Strike{% endblock title %}
 
@@ -7,328 +8,42 @@
 {% endblock meta %}
 
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/project-index.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/project-index.css') }}?v=20261218">
 {% endblock page_head %}
 
 {% block content %}
-<header class="project-header">
-  <div>
-    <h1 id="project">프로젝트</h1>
-    <p>실험과 도구를 모은 프로젝트 목록입니다.</p>
-  </div>
-  <span class="project-total">28 projects</span>
-</header>
+<h1 id="project">프로젝트</h1>
+<p class="lead">Unlucky Strike에서 만든 무료 도구 {{ tool_categories|map(attribute="tools")|map("length")|sum }}개와 지난 연구·실험 기록을 한곳에 모았습니다. 이름이나 하고 싶은 일(예: 대출, 환율, 글자수)로 찾아보세요.</p>
 
-<div class="project-toolbar" aria-label="프로젝트 탐색">
-  <label class="project-search">
-    <span class="sr-only">프로젝트 검색</span>
-    <input id="project-search" type="search" placeholder="프로젝트 검색" autocomplete="off">
-  </label>
-  <div class="project-filters" role="group" aria-label="카테고리">
-    <button type="button" class="project-filter is-active" data-filter="all" aria-pressed="true">전체</button>
-    <button type="button" class="project-filter" data-filter="ai" aria-pressed="false">AI / Vision</button>
-    <button type="button" class="project-filter" data-filter="data" aria-pressed="false">데이터</button>
-    <button type="button" class="project-filter" data-filter="tool" aria-pressed="false">도구</button>
-  </div>
+<div class="pj-search" role="search">
+  <label for="project-search">프로젝트 검색</label>
+  <input id="project-search" type="search" placeholder="예: 대출, 환율, 사주" autocomplete="off">
+  <output id="project-count" class="muted" aria-live="polite"></output>
 </div>
 
-<section class="project-grid" aria-labelledby="project">
-  <article class="project-card" data-category="ai" data-search="object detection cnn mobile computer vision tensorflow 객체 탐지">
-    <span class="project-category">AI / Vision</span>
-    <h3>Object Detection</h3>
-    <p>모바일 환경을 위한 실시간 객체 탐지 프로젝트입니다.</p>
-    <a class="project-link" href="/projects/object-detection">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
+{% for category in tool_categories %}
+<section class="box pj-group" aria-labelledby="pj-{{ category.slug }}">
+  <h2 id="pj-{{ category.slug }}">{{ category.title }} <a class="more" href="{{ category.url }}">{{ category.title }} 모두 보기 ›</a></h2>
+  <ul class="pj-list">
+    {% for tool in category.tools %}
+    <li data-search="{{ tool.keywords }}"><a href="{{ tool.url }}">{{ tool.title }}</a> <span class="muted">{{ tool.summary }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
 
-  <article class="project-card" data-category="ai" data-search="raspberry pi smoking detection cctv deep learning 흡연 감지">
-    <span class="project-category">AI / Edge</span>
-    <h3>Raspberry Pi Lab</h3>
-    <p>Raspberry Pi와 딥러닝을 이용한 흡연 감지 CCTV입니다.</p>
-    <a class="project-link" href="/projects/raspberry-pi-lab">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="ai" data-search="adas driver assistance deep learning autonomous 운전자 보조">
-    <span class="project-category">AI / Mobility</span>
-    <h3>jADAS</h3>
-    <p>첨단 운전자 보조 시스템을 위한 딥러닝 응용 프로젝트입니다.</p>
-    <a class="project-link" href="/projects/deep-learning-for-advanced-driver-assistance-system-applications">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="ai" data-search="image processing computer vision histogram recognition 이미지 처리">
-    <span class="project-category">AI / Vision</span>
-    <h3>Image Processing</h3>
-    <p>색상, 히스토그램, 움직임 차분 기반 이미지 처리 예제입니다.</p>
-    <a class="project-link" href="/projects/image-processing">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="microsoft azure cognitive services api vision text 클라우드">
-    <span class="project-category">API / Cloud</span>
-    <h3>Cognitive Services</h3>
-    <p>Microsoft Azure 인지 서비스 API를 연동한 예제입니다.</p>
-    <a class="project-link" href="/projects/cognitive-services">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="data" data-search="etf dividend distribution calculator jepi 배당 etf 분배금 배당금 계산기 월배당 배당일 금융">
-    <span class="project-category">Finance / Dividends</span>
-    <h3>배당 ETF 분배금</h3>
-    <p>ETF별 최근 분배금, 지급일, 배당 주기, 연도별 합계를 보고 세후 원화 배당금을 계산합니다.</p>
-    <a class="project-link" href="/projects/etf/">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="data" data-search="finance dashboard dart disclosure ipo calendar delayed stock quote exchange rate interest rate commodity 금융 대시보드 공시 캘린더 시세 환율 금리 원자재">
-    <span class="project-category">Finance / Dashboard</span>
-    <h3>금융 정보 허브</h3>
-    <p>공시, 일정, 지연 시세와 거시지표를 한곳에서 살펴보는 금융 대시보드입니다.</p>
-    <a class="project-link" href="{{ url('finance_dashboard') }}">대시보드 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-
-  <article class="project-card" data-category="tool" data-search="2048 minesweeper memory solitaire puzzle browser game 퍼즐">
-    <span class="project-category">Browser Game</span>
-    <h3>Puzzle Arcade</h3>
-    <p>2048, 지뢰찾기, 카드 짝맞추기와 솔리테어를 제공합니다.</p>
-    <a class="project-link" href="/projects/puzzle-arcade/">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="모임 도구 사다리타기 팀 나누기 룰렛 랜덤 추첨 정산 n빵 더치페이 송금 링크">
-    <span class="project-category">Group Tools</span>
-    <h3>모임 한판</h3>
-    <p>사다리타기, 공평한 팀 나누기, 룰렛과 링크 공유 정산을 한곳에서 즐겨보세요.</p>
-    <a class="project-link" href="{{ url('gathering_tools') }}">같이 시작하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="image compressor resize rotate flip jpg png webp browser privacy 이미지 압축">
-    <span class="project-category">Image Tool</span>
-    <h3>Image Compressor</h3>
-    <p>크기 조정과 압축, 회전 및 이미지 형식 변환을 제공합니다.</p>
-    <a class="project-link" href="/projects/image-compressor/">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="pdf merge split reorder page browser pdf-lib privacy 문서">
-    <span class="project-category">Document Tool</span>
-    <h3>PDF Tools</h3>
-    <p>PDF 병합, 분할과 페이지 순서 변경을 브라우저에서 처리합니다.</p>
-    <a class="project-link" href="/projects/pdf-tools/">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="hwp hwpx hangul 한글 converter text html markdown browser privacy 한글 변환">
-    <span class="project-category">Document Tool</span>
-    <h3>HWP Converter</h3>
-    <p>한글 HWPX 문서를 텍스트, HTML과 Markdown으로 변환합니다.</p>
-    <a class="project-link" href="/projects/hwp-converter/">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="글자수 자소서 character counter word count hangul 한글">
-    <span class="project-category">Text Tool</span>
-    <h3>글자수 세기</h3>
-    <p>자소서와 문서 글자수를 공백 기준별로 즉시 계산합니다.</p>
-    <a class="project-link" href="/projects/character-counter/">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="regex regexp regular expression 정규식 tester matcher replacement capture group">
-    <span class="project-category">Developer Tool</span>
-    <h3>Regex Tester</h3>
-    <p>정규식 매칭, 캡처 그룹과 치환 결과를 확인합니다.</p>
-    <a class="project-link" href="/projects/regex-tester/">프로젝트 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="날짜 계산기 디데이 d-day 근속일수 입사일 만 나이 생일 date calculator">
-    <span class="project-category">Date Tool</span>
-    <h3>날짜 계산기</h3>
-    <p>D-day, 입사일 기준 근속일수와 생년월일 기준 만 나이를 계산합니다.</p>
-    <a class="project-link" href="{{ url('date_calculator') }}">계산기 열기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="단위 변환기 평수 계산기 평 제곱미터 m2 ㎡ 길이 무게 부피 온도 데이터 unit converter">
-    <span class="project-category">Unit Converter</span>
-    <h3>단위 변환기</h3>
-    <p>평수와 ㎡를 비롯해 길이, 무게, 부피, 온도와 데이터 단위를 변환합니다.</p>
-    <a class="project-link" href="{{ url('unit_converter') }}">변환하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="퍼센트 계산기 할인율 할인 가격 세일 가격 인상 인하 percentage discount calculator">
-    <span class="project-category">Everyday Calculator</span>
-    <h3>할인 · 퍼센트 계산기</h3>
-    <p>할인 가격, 특정 비율의 금액과 가격 변동률을 계산합니다.</p>
-    <a class="project-link" href="{{ url('percentage_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="대출 계산기 대출 이자 원리금균등 월 상환금 상환액 mortgage loan payment interest calculator">
-    <span class="project-category">Finance Calculator</span>
-    <h3>대출 상환 계산기</h3>
-    <p>대출 금액, 금리와 기간으로 월 상환금과 총 이자를 추정합니다.</p>
-    <a class="project-link" href="{{ url('loan_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="BMI 계산기 체질량지수 비만도 키 몸무게 건강 body mass index">
-    <span class="project-category">Health Calculator</span>
-    <h3>BMI 계산기</h3>
-    <p>키와 몸무게로 체질량지수와 성인 기준 범위를 확인합니다.</p>
-    <a class="project-link" href="{{ url('bmi_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="연봉 실수령액 계산기 월급 세후 4대보험 국민연금 건강보험 소득세 salary take-home pay net">
-    <span class="project-category">Salary Calculator</span>
-    <h3>연봉 실수령액 계산기</h3>
-    <p>2026·2027년 4대보험과 간이세액표로 월 실수령액을 계산합니다.</p>
-    <a class="project-link" href="{{ url('salary_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="연봉 실수령액 표 연봉별 월급 세후 2026 2027 연봉 3000 4000 5000 1억 실수령액 salary table">
-    <span class="project-category">Salary Table</span>
-    <h3>연봉 실수령액 표</h3>
-    <p>연봉 1,800만 원부터 3억 원까지 월 실수령액과 공제액을 한눈에 봅니다.</p>
-    <a class="project-link" href="{{ url('salary_table') }}">표 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="시급 계산기 주휴수당 계산기 최저임금 최저시급 알바 월급 연봉 시급 환산 주급 hourly wage minimum wage">
-    <span class="project-category">Wage Calculator</span>
-    <h3>시급 계산기 (주휴수당)</h3>
-    <p>시급으로 주휴수당, 월급, 연봉을 계산하고 월급을 시급으로 바꿉니다.</p>
-    <a class="project-link" href="{{ url('hourly_wage_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="퇴직금 계산기 평균임금 재직일수 퇴직 severance pay">
-    <span class="project-category">Severance Calculator</span>
-    <h3>퇴직금 계산기</h3>
-    <p>입사일, 퇴직일, 최근 3개월 급여로 법정 퇴직금을 계산합니다.</p>
-    <a class="project-link" href="{{ url('severance_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="실업급여 계산기 구직급여 상한액 하한액 소정급여일수 수급 조건 퇴사 unemployment benefit">
-    <span class="project-category">Unemployment Benefit</span>
-    <h3>실업급여 계산기</h3>
-    <p>퇴직 전 월급과 가입기간으로 구직급여 하루 금액, 받는 기간, 총액을 계산합니다.</p>
-    <a class="project-link" href="{{ url('unemployment_benefit_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="적금 이자 계산기 예금 이자 단리 복리 월복리 이자소득세 만기 savings deposit interest">
-    <span class="project-category">Savings Calculator</span>
-    <h3>적금 이자 계산기</h3>
-    <p>예금·적금의 만기 이자와 세후 수령액을 계산합니다.</p>
-    <a class="project-link" href="{{ url('savings_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-  <article class="project-card" data-category="tool" data-search="만 나이 계산기 나이 계산 연 나이 세는 나이 띠 별자리 생일 국민연금 수령 나이 age calculator">
-    <span class="project-category">Age Calculator</span>
-    <h3>만 나이 계산기</h3>
-    <p>만 나이, 연 나이, 띠와 다음 생일까지 남은 날을 계산합니다.</p>
-    <a class="project-link" href="{{ url('age_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="음력 양력 변환 음력양력변환 양력 음력 변환기 음력 생일 양력 날짜 윤달 띠 간지 일진 음력 달력 설날 추석 lunar solar calendar converter">
-    <span class="project-category">Lunar Calendar</span>
-    <h3>음력 양력 변환기</h3>
-    <p>양력↔음력 변환, 윤달과 띠, 음력 생일의 해마다 양력 날짜를 알려 줍니다.</p>
-    <a class="project-link" href="{{ url('lunar_converter') }}">변환하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="부가세 계산기 부가가치세 공급가액 합계 vat 간이과세자 일반과세자 납부세액 vat calculator">
-    <span class="project-category">VAT Calculator</span>
-    <h3>부가세 계산기</h3>
-    <p>공급가액과 부가세 포함 금액을 변환하고 납부세액을 계산합니다.</p>
-    <a class="project-link" href="{{ url('vat_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="평수 계산기 평 제곱미터 ㎡ m2 아파트 평형 전용면적 공급면적 전용률 pyeong area">
-    <span class="project-category">Pyeong Calculator</span>
-    <h3>평수 계산기</h3>
-    <p>㎡와 평을 바꾸고 아파트 평형과 전용률을 계산합니다.</p>
-    <a class="project-link" href="{{ url('pyeong_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="중도상환수수료 계산기 중도상환 조기상환 대출 수수료 면제 prepayment fee loan">
-    <span class="project-category">Prepayment Fee</span>
-    <h3>중도상환수수료 계산기</h3>
-    <p>대출을 일찍 갚을 때의 수수료와 면제 날짜를 계산합니다.</p>
-    <a class="project-link" href="{{ url('prepayment_fee_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="연말정산 계산기 환급액 결정세액 소득공제 세액공제 신용카드 연금저축 월세 13월의 월급 year-end tax refund">
-    <span class="project-category">Year-end Tax</span>
-    <h3>연말정산 계산기</h3>
-    <p>총급여와 공제 항목으로 연말정산 환급액을 미리 계산합니다.</p>
-    <a class="project-link" href="{{ url('year_end_tax_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="2027 공휴일 연휴 대체공휴일 연차 꿀팁 달력 설날 추석 빨간날 public holidays calendar korea">
-    <span class="project-category">Holidays</span>
-    <h3>2027 공휴일·연휴 달력</h3>
-    <p>2027년 공휴일과 대체공휴일, 연차를 쓰면 가장 길게 쉬는 날을 정리합니다.</p>
-    <a class="project-link" href="{{ url('public_holidays') }}">보러 가기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="전월세 전환율 계산기 전세 월세 전환 보증금 월세 법정 상한 기준금리 rent conversion jeonse">
-    <span class="project-category">Rent Conversion</span>
-    <h3>전월세 전환율 계산기</h3>
-    <p>전세와 월세를 서로 바꾸고 법정 전환율 상한을 확인합니다.</p>
-    <a class="project-link" href="{{ url('rent_conversion_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="취득세 계산기 아파트 취득세 부동산 취등록세 생애최초 감면 다주택 중과 오피스텔 acquisition tax">
-    <span class="project-category">Acquisition Tax</span>
-    <h3>취득세 계산기</h3>
-    <p>집값과 주택 수로 취득세, 지방교육세, 농어촌특별세를 계산합니다.</p>
-    <a class="project-link" href="{{ url('acquisition_tax_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="자동차세 계산기 연납 할인 1월 연납 배기량 차령 경감 전기차 경차 car tax">
-    <span class="project-category">Car Tax</span>
-    <h3>자동차세 계산기</h3>
-    <p>배기량과 등록 연도로 자동차세와 1월 연납 할인 금액을 계산합니다.</p>
-    <a class="project-link" href="{{ url('car_tax_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="부동산 중개수수료 계산기 복비 중개보수 요율표 매매 전세 월세 brokerage fee">
-    <span class="project-category">Brokerage Fee</span>
-    <h3>부동산 중개수수료 계산기</h3>
-    <p>매매·전세·월세 거래의 복비 상한액을 요율표로 계산합니다.</p>
-    <a class="project-link" href="{{ url('brokerage_fee_calculator') }}">계산하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="data" data-search="경제 출생증명서 태어난 날 생일 환율 물가 코스피 화폐가치 그때 돈 가치 년생 경제 위기 imf birth year economy inflation">
-    <span class="project-category">Finance / History</span>
-    <h3>경제 출생증명서</h3>
-    <p>태어난 달의 환율·물가·코스피, 그때 100만원의 지금 가치와 살면서 겪은 경제 위기를 증명서로 발급합니다.</p>
-    <a class="project-link" href="{{ url('birth_economy') }}">발급받기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="data" data-search="징크스 연구소 13일의 금요일 월요일 효과 1월 효과 산타랠리 셀인메이 10월 폭락 숫자 4 생일 주가 코스피 미신 검증 jinx superstition stock market">
-    <span class="project-category">Data / Jinx</span>
-    <h3>징크스 연구소</h3>
-    <p>13일의 금요일, 산타 랠리, 월요일 효과 같은 증시 징크스를 1995년부터의 코스피 데이터로 검증합니다.</p>
-    <a class="project-link" href="{{ url('jinx_lab') }}">판정 보기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="CD 판본 해독기 초판 재판 구별 IFPI 코드 SID 몰드 마스터링 매트릭스 런아웃 각인 프레스 공장 음반 수집 cd pressing decoder matrix runout">
-    <span class="project-category">CD Pressing</span>
-    <h3>CD 판본 해독기</h3>
-    <p>CD 안쪽 링의 IFPI 코드와 매트릭스 글자로 만든 공장, 생산 시기, 초판·재판 단서를 읽어 줍니다.</p>
-    <a class="project-link" href="{{ url('cd_pressing_decoder') }}">해독하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="사주 성격 테스트 심리테스트 성향 테스트 일간 오행 만세력 사주팔자 무료 사주 궁합 saju personality test">
-    <span class="project-category">Saju Test</span>
-    <h3>사주 성격 테스트</h3>
-    <p>생년월일 사주와 10문항 성향 테스트로 내 유형, 궁합, 부족한 오행을 알려 줍니다.</p>
-    <a class="project-link" href="{{ url('saju_test') }}">테스트하기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="로또 번호 생성기 로또 번호 추천 자동 번호 6/45 당첨금 실수령액 세금 lotto number generator">
-    <span class="project-category">Lotto</span>
-    <h3>로또 번호 생성기</h3>
-    <p>고정수·제외수를 지정해 로또 번호를 뽑고 당첨금 실수령액을 계산합니다.</p>
-    <a class="project-link" href="{{ url('lotto_number_generator') }}">번호 뽑기 <span aria-hidden="true">→</span></a>
-  </article>
-
-  <article class="project-card" data-category="tool" data-search="웹캠 테스트 카메라 테스트 마이크 테스트 캠 해상도 webcam camera microphone test">
-    <span class="project-category">Webcam Test</span>
-    <h3>웹캠 테스트</h3>
-    <p>카메라와 마이크가 작동하는지, 실제 해상도는 얼마인지 확인합니다.</p>
-    <a class="project-link" href="{{ url('webcam_test') }}">테스트하기 <span aria-hidden="true">→</span></a>
-  </article>
+<section class="box pj-group" aria-labelledby="pj-research">
+  <h2 id="pj-research">연구·실험 기록 <span class="muted">2019</span></h2>
+  <ul class="pj-list">
+    <li data-search="object detection 객체 탐지 물체 인식 cnn tensorflow 모바일 안드로이드 ai"><a href="{{ url('project_detail', 'object-detection') }}">모바일 실시간 객체 탐지 (Object Detection)</a> <span class="muted">CNN으로 스마트폰 카메라 속 사물 인식</span></li>
+    <li data-search="image processing 영상처리 얼굴 인식 opencv 차영상 나이 예측 ai"><a href="{{ url('project_detail', 'image-processing') }}">영상처리 실습 (Image Processing)</a> <span class="muted">얼굴 인식, 이동 물체 검출, 나이 예측</span></li>
+    <li data-search="raspberry pi 라즈베리 파이 cctv 흡연 검출 딥러닝 ai"><a href="{{ url('project_detail', 'raspberry-pi-lab') }}">라즈베리 파이 흡연 검출 CCTV (Raspberry Pi Lab)</a> <span class="muted">작은 장치에서 돌아가는 딥러닝 CCTV</span></li>
+    <li data-search="jadas adas 운전자 보조 차선 차간 거리 딥러닝 ai mobility"><a href="{{ url('project_detail', 'deep-learning-for-advanced-driver-assistance-system-applications') }}">딥러닝 운전자 보조 시스템 (jADAS)</a> <span class="muted">앞차 거리·차선 변경 경보 앱</span></li>
+    <li data-search="azure cognitive services computer vision ocr 얼굴 인식 마이크로소프트 api cloud"><a href="{{ url('project_detail', 'cognitive-services') }}">Azure Cognitive Services 실습</a> <span class="muted">얼굴 찾기, 글자 추출, 이미지 분석</span></li>
+  </ul>
 </section>
 
-<p id="project-empty" class="project-empty" hidden>검색 결과가 없습니다.</p>
+<p id="project-empty" class="pj-empty" hidden>찾는 도구가 없습니다. <a href="{{ url('home_contact') }}">새 도구를 제안</a>해 주세요.</p>
 
-<script src="{{ static('projects/js/project-index.js') }}"></script>
+<script src="{{ static('projects/js/project-index.js') }}?v=20261218"></script>
 {% endblock %}

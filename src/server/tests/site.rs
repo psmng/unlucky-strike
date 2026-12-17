@@ -267,6 +267,31 @@ async fn site_end_to_end() {
     assert!(body.contains("if (phone && guide) { a.hidden = true; return; }"));
     assert!(body.contains("class=\"masthead-all\""));
 
+    // /projects/ lists every catalog tool plus the 2019 research pages, which keep
+    // their addresses (no trailing slash), canonical and 200 with Korean titles.
+    let (_, body, _) = get(&app, "/projects/").await;
+    for category in unluckystrike::catalog::CATEGORIES {
+        for tool in category.tools {
+            assert!(body.contains(&format!("href=\"{}\"", tool.url())), "{}", tool.url());
+        }
+    }
+    for page in [
+        "object-detection",
+        "image-processing",
+        "raspberry-pi-lab",
+        "deep-learning-for-advanced-driver-assistance-system-applications",
+        "cognitive-services",
+    ] {
+        let path = format!("/projects/{page}");
+        assert!(body.contains(&format!("href=\"{path}\"")), "{path}");
+        let (status, page_body, _) = get(&app, &path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(page_body.contains(&format!("<link rel=\"canonical\" href=\"https://unluckystrike.com{path}\">")), "{path}");
+        assert!(page_body.contains("<meta name=\"description\""), "{path}");
+        assert!(!page_body.contains("noindex"), "{path}");
+        assert!(!page_body.contains("<title>Unlucky Strike</title>"), "{path}");
+    }
+
     // Contact page and blog comment form are in Korean, with labelled fields.
     let (_, body, _) = get(&app, "/contact").await;
     assert!(body.contains("<h1 id=\"contact\">문의</h1>"));

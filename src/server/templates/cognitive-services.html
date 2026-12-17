@@ -1,64 +1,29 @@
 {% extends "base.html" %}
+{% from "_research.html" import crumb, more %}
+
+{% block title %}Azure Cognitive Services 실습 - 얼굴 인식·글자 추출·이미지 분석{% endblock title %}
+{% block meta %}<meta name="description" content="Microsoft Azure Cognitive Services(Computer Vision API)로 이미지 속 얼굴 찾기, 인쇄된 글자 추출(OCR), 이미지 내용 분석을 해 본 2019년 실습 기록입니다.">{% endblock meta %}
+
+{% block breadcrumb %}{{ crumb("Azure Cognitive Services") }}{% endblock breadcrumb %}
 
 {% block content %}
+<h1 id="cognitive-services">Azure Cognitive Services 실습</h1>
+<p class="lead">Microsoft Azure Cognitive Services의 Computer Vision API를 브라우저에서 불러 이미지 주소를 넣으면 결과를 그려 주던 2019년 실습 페이지입니다. 공개 페이지에 API 키를 둘 수 없어 지금은 체험 기능을 내리고 어떤 실습이었는지만 남겨 둡니다.</p>
 
-<h1 id="cognitive-services">Cognitive Services</h1>
-<hr>
 <section class="component">
-  <h3>Face Detection</h3>
-  <div>
-    <p>Enter the URL to an image that includes a face or faces, then click the <strong>Analyze face</strong> button.</p>
-
-    Image to analyze: <input type="text" name="inputImage" id="inputImage" value="http://image.xportsnews.com/contents/images/upload/article/2016/1028/1477605658625406.jpg" />
-    <button onclick="processImage()">Analyze face</button>
-    <br><br>
-    <div id="wrapper" style="width:1020px; display:table;">
-        <div id="imageDiv" style="width:420px; display:table-cell;">
-        Source image:
-        <br><br>
-        <canvas id="sourceImage"></canvas>       
-        <canvas id="tooltip" width="280" height="180" style="display:none;position:absolute;background-color:orange;"></canvas> 
-      </div>
-    </div>
-  </div>
+  <h2>Face Detection</h2>
+  <p>얼굴이 있는 이미지 주소를 넣으면 얼굴 위치를 찾아 사각형으로 표시하고, 마우스를 올리면 나이·성별 같은 분석 결과를 보여 주었습니다.</p>
 </section>
 
 <section class="component">
-  <h3>Extract Printed Text</h3>
-  <div>
-    <p>Enter the URL to an image that includes a printed text, then click the <strong>Analyze printed text</strong> button.</p>
-
-    Image to analyze: <input type="text" name="inputTextImage" id="inputTextImage" value="https://jsbin.firejune.com/assets/tesseract/eng_bw.png" />
-    <button onclick="extractPrintedTextImage()">Analyze printed text</button>
-    <br><br>
-    <div id="wrapper" style="width:1020px; display:table;">
-      <div id="imageDiv" style="width:420px; display:table-cell;">
-        Source image:
-        <br><br>
-        <canvas id="sourceTextImage"></canvas>
-        <canvas id="tooltipTI" width="200" height="50" style="display:none;position:absolute;background-color:orange;"></canvas>
-      </div>
-    </div>
-  </div>
+  <h2>Extract Printed Text</h2>
+  <p>인쇄된 글자가 있는 이미지에서 글자 영역과 내용을 뽑아내는 OCR 실습입니다.</p>
 </section>
 
 <section class="component">
-  <h3>Analyze Image</h3>
-  <div>
-    <p>Enter the URL to an image, then click the <strong>Analyze image</strong> button.</p>
-
-    Image to analyze: <input type="text" name="inputAnalyzeImage" id="inputAnalyzeImage" value="https://www.udiscovermusic.com/wp-content/uploads/2014/12/Beatles-dior.jpg" />
-    <button onclick="analyzeImage()">Analyze image</button>
-    <br><br>
-    <div id="wrapper" style="width:1020px; display:table;">
-      <div id="imageDiv" style="width:420px; display:table-cell;">
-        Source image:
-        <br><br>
-        <canvas id="sourceAnalyzeImage"></canvas>       
-        <canvas id="tooltipAI" width="250" height="50" style="display:none;position:absolute;background-color:orange;"></canvas> 
-      </div>
-    </div>
-  </div>
+  <h2>Analyze Image</h2>
+  <p>이미지의 분류, 내용을 설명하는 문장, 주요 색상을 받아 보는 실습입니다.</p>
 </section>
 
+{{ more("cognitive-services") }}
 {% endblock %}
