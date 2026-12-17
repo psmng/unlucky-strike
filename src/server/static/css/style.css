@@ -190,6 +190,7 @@ a:focus {
 }
 
 .global-nav ul {
+  position: relative;
   display: flex;
   margin: 0;
   padding: 0;
@@ -785,6 +786,21 @@ blockquote {
   min-height: 250px;
 }
 
+/* Phone-only unit in front of a tool's usage guide (see ad_unit.html ad_mode). */
+.ad-mobile-mid ins {
+  min-height: 250px;
+}
+
+@media (min-width: 761px) {
+  .ad-mobile-mid {
+    display: none;
+  }
+}
+
+.masthead-all {
+  display: none;
+}
+
 .ad-side-tall ins {
   min-height: 600px;
 }
@@ -880,20 +896,34 @@ blockquote {
 }
 
 @media (max-width: 760px) {
+  /* Phones: the header takes two short rows (logo + 전체 도구, search) so the tool starts
+     high on the first screen. 블로그/소개/문의 stay in the menu and the footer. */
+  .util-bar {
+    display: none;
+  }
+
   .masthead .wrap {
     flex-wrap: wrap;
-    gap: 10px;
-    padding-top: 10px;
-    padding-bottom: 10px;
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
 
   .brand img {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
   }
 
   .brand-name {
-    font-size: 22px;
+    font-size: 20px;
+  }
+
+  .masthead-all {
+    display: block;
+    margin-left: auto;
+    padding: 6px 0;
+    color: var(--muted);
+    font-size: 13px;
   }
 
   .site-search {
@@ -1057,13 +1087,33 @@ blockquote {
 }
 
 @media (max-width: 760px) {
+  /* One scrolling row; the fade on the right says there is more. */
+  .global-nav .wrap {
+    position: relative;
+    padding-right: 0;
+  }
+
+  .global-nav .wrap::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 28px;
+    background: linear-gradient(to right, rgba(43, 43, 43, 0), var(--nav));
+    pointer-events: none;
+  }
+
   .global-nav ul {
-    flex-wrap: wrap;
-    overflow: visible;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .global-nav li:last-child a {
+    margin-right: 20px;
   }
 
   .global-nav a {
-    padding: 5px 10px;
+    padding: 7px 10px;
   }
 }
 
@@ -1121,11 +1171,18 @@ blockquote {
 .season-strip li::before { content: "› "; color: var(--muted); }
 
 @media (max-width: 760px) {
-  .season-strip { display: block; padding: 6px 8px; }
-  .season-label { display: block; margin-bottom: 2px; }
+  /* One line on phones; the links scroll sideways inside the strip. */
+  .season-strip { align-items: center; margin-bottom: 8px; padding: 4px 8px; }
   .season-strip ul {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px 8px;
+    flex-wrap: nowrap;
+    gap: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+  .season-strip li { white-space: nowrap; }
+}
+
+.global-nav ul::-webkit-scrollbar,
+.season-strip ul::-webkit-scrollbar {
+  display: none;
 }

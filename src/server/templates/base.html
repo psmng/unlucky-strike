@@ -27,7 +27,7 @@
   {% block structured_data %}{% endblock structured_data %}
   {% if current_tool %}{{ breadcrumb_jsonld(current_category, current_tool) }}{% elif current_category %}{{ breadcrumb_jsonld(current_category) }}{% endif %}
 
-  <link rel="stylesheet" href="{{ static('css/style.css') }}?v=20261217">
+  <link rel="stylesheet" href="{{ static('css/style.css') }}?v=20261218">
   {% block page_head %}{% endblock page_head %}
 
   <!-- Google Analytics 4 (gtag.js). Do not add the same ID as a GTM tag: it would double count. -->
@@ -71,6 +71,7 @@
         <img src="{{ static('images/logo.svg') }}" width="52" height="52" alt="">
         <span class="brand-name">Unlucky Strike</span>
       </a>
+      <a class="masthead-all" href="{{ url('tools_index') }}">전체 도구</a>
       <form class="site-search" role="search" action="{{ url('site_search') }}" method="get">
         <label for="site-search-q" class="sr-only">도구나 글 검색</label>
         <input id="site-search-q" type="search" name="q" value="{{ search_query|default('') }}" placeholder="도구나 글 검색 (예: 대출 이자, 글자수)" autocomplete="off">
@@ -94,6 +95,11 @@
     </div>
   </nav>
   {% endwith %}
+  <script>(function () {
+    // Phones show the menu as one scrolling row: bring the current section into view.
+    var ul = document.querySelector(".global-nav ul"), cur = ul && ul.querySelector("[aria-current]");
+    if (cur && cur.offsetLeft + cur.offsetWidth > ul.clientWidth) ul.scrollLeft = cur.offsetLeft - 24;
+  })();</script>
 
   {% block layout %}
   <div class="wrap page{% block page_class %}{% endblock page_class %}">
@@ -111,6 +117,9 @@
       {% include "_season_strip.html" %}
       {% block content %}
       {% endblock %}
+      {% block mid_ad %}
+      {% with ad_class="ad-mobile-mid", ad_place="mobile_mid", ad_mode="mid" %}{% include "ad_unit.html" %}{% endwith %}
+      {% endblock mid_ad %}
       {% block content_ad %}
       {% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
       {% endblock content_ad %}
@@ -119,7 +128,7 @@
     {% block sidebar %}
     <aside class="site-side" aria-label="사이드바">
       {% block side_ad %}
-      {% with ad_class="ad-side", ad_place="side" %}{% include "ad_unit.html" %}{% endwith %}
+      {% with ad_class="ad-side", ad_place="side", ad_mode="side" %}{% include "ad_unit.html" %}{% endwith %}
       {% endblock side_ad %}
       {% if related_tools %}
       <section class="box">

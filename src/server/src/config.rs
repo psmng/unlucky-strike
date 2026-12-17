@@ -63,6 +63,7 @@ pub const AD_PLACEMENTS: &[(&str, &str)] = &[
     ("blog", "ADSENSE_SLOT_BLOG"),
     ("home_content", "ADSENSE_SLOT_HOME_CONTENT"),
     ("home_side", "ADSENSE_SLOT_HOME_SIDE"),
+    ("mobile_mid", "ADSENSE_SLOT_MOBILE_MID"),
 ];
 
 /// Ad unit per placement: the placement's variable, else `ADSENSE_SLOT_DEFAULT`,

@@ -253,6 +253,14 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert!(!body.contains("adsbygoogle"));
 
+    // Tool pages carry the phone-only unit for the usage guide; the sidebar unit
+    // steps aside on phones there, and the header has the phone 전체 도구 link.
+    let (_, body, _) = get(&app, "/projects/loan-calculator/").await;
+    assert_eq!(body.matches("class=\"ad-slot ad-mobile-mid\"").count(), 1);
+    assert!(body.contains("guide.parentNode.insertBefore(a, guide)"));
+    assert!(body.contains("if (phone && guide) { a.hidden = true; return; }"));
+    assert!(body.contains("class=\"masthead-all\""));
+
     // Contact page and blog comment form are in Korean, with labelled fields.
     let (_, body, _) = get(&app, "/contact").await;
     assert!(body.contains("<h1 id=\"contact\">문의</h1>"));
