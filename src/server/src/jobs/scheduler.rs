@@ -102,8 +102,6 @@ const DAILY: &[&str] = &[
     "sync_history_data",
     "sync_analytics",
     "sync_apt_subscriptions",
-    // After the 00:00 KST rents and 02:00 KST trades; reads the DB only.
-    "sync_apt_complexes",
 ];
 const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"];
 /// Apartment trades alone at 02:00 KST: thousands of calls, done before the
@@ -115,6 +113,9 @@ const APT_RENTS: &[&str] = &["sync_apt_rents"];
 /// after that is a handful of calls and picks up revisions.
 const PRICE_INDEX: &[&str] = &["sync_disclosures", "sync_price_index"];
 const DISCLOSURES: &[&str] = &["sync_disclosures"];
+/// 아파트 단지 summaries alone at 06:00 KST: DB only, after the 00:00 KST
+/// rents and 02:00 KST trades, away from the busy 03:00 KST daily jobs.
+const APT_COMPLEXES: &[&str] = &["sync_apt_complexes"];
 /// An hour after the daily data jobs, so sitemap lastmod values are fresh.
 const INDEXNOW: &[&str] = &["sync_indexnow"];
 const SCHEDULE: &[(u32, &[&str])] = &[
@@ -134,6 +135,7 @@ const SCHEDULE: &[(u32, &[&str])] = &[
     (17, APT_TRADES),
     (18, DAILY),
     (19, INDEXNOW),
+    (21, APT_COMPLEXES),
     (22, DISCLOSURES),
     (23, DISCLOSURES),
 ];
@@ -340,9 +342,10 @@ mod tests {
         assert_eq!(next_run_after(t("2026-12-06T15:00:00Z")), t("2026-12-06T17:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T17:00:00Z")), t("2026-12-06T18:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T19:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T22:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T21:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 10);
+        assert_eq!(jobs_at(18).len(), 9);
+        assert_eq!(jobs_at(21), ["sync_apt_complexes"]);
         assert_eq!(jobs_at(17), ["sync_apt_trades"]);
         assert_eq!(
             jobs_at(1),
