@@ -27,28 +27,20 @@
   <div class="box-body">
     {% for comment in comments %}
     <blockquote>
-    <p>
-      On {{ comment.created_on|date }}&nbsp;
-      <b>{{ comment.author }}</b> wrote:
-    </p>
+    <p><b>{{ comment.author }}</b> · <time datetime="{{ comment.created_on|date('Y-m-d') }}">{{ comment.created_on|date("Y.m.d") }}</time></p>
     <p>{{ comment.body }}</p>
     </blockquote>
     {% endfor %}
 
     {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
-    <form action="/blog/{{ post.pk }}" method="post">
+    <form action="/blog/{{ post.pk }}" method="post" class="comment-form">
       {{ csrf_input() }}
-      <div class="form-group">
-          <input type="text" name="author" class="field-row" placeholder="Your Name" maxlength="60" required id="id_author" value="{{ form_values.author }}">
-      </div>
-      <br>
-      <div class="form-group">
-          <textarea name="body" cols="40" rows="10" class="field-row-stacked" placeholder="Leave a comment." required id="id_body">{{ form_values.body }}</textarea>
-      </div>
-      <p>확인 코드: <b>{{ comment_validator }}</b></p>
-      <div class="form-group">
-          <input type="text" name="verification" class="field-row" placeholder="Input verification code" maxlength="10" required id="id_verification">
-      </div>
+      <label for="id_author">이름</label>
+      <input type="text" name="author" maxlength="60" required id="id_author" value="{{ form_values.author }}" autocomplete="nickname">
+      <label for="id_body">댓글</label>
+      <textarea name="body" rows="6" required id="id_body">{{ form_values.body }}</textarea>
+      <label for="id_verification">확인 코드 <b>{{ comment_validator }}</b>를 그대로 입력하세요</label>
+      <input type="text" name="verification" maxlength="10" required id="id_verification" inputmode="numeric" autocomplete="off">
       <input type="hidden" name="current_comment_validator" value="{{ comment_validator }}">
       <div style="position:absolute;left:-9999px" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
       <button type="submit" class="btn btn-primary">댓글 등록</button>

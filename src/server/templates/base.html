@@ -27,7 +27,7 @@
   {% block structured_data %}{% endblock structured_data %}
   {% if current_tool %}{{ breadcrumb_jsonld(current_category, current_tool) }}{% elif current_category %}{{ breadcrumb_jsonld(current_category) }}{% endif %}
 
-  <link rel="stylesheet" href="{{ static('css/style.css') }}?v=20261212">
+  <link rel="stylesheet" href="{{ static('css/style.css') }}?v=20261217">
   {% block page_head %}{% endblock page_head %}
 
   <!-- Google Analytics 4 (gtag.js). Do not add the same ID as a GTM tag: it would double count. -->
@@ -39,9 +39,11 @@
     gtag('config', 'G-Q1ZMP076V4');
   </script>
 
+  {% block adsense %}
   <!-- Google AdSense-->
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9643916358036281"
   crossorigin="anonymous"></script>
+  {% endblock adsense %}
 
 </head>
 
@@ -116,7 +118,9 @@
 
     {% block sidebar %}
     <aside class="site-side" aria-label="사이드바">
+      {% block side_ad %}
       {% with ad_class="ad-side", ad_place="side" %}{% include "ad_unit.html" %}{% endwith %}
+      {% endblock side_ad %}
       {% if related_tools %}
       <section class="box">
         <h2>관련 도구</h2>
@@ -150,9 +154,11 @@
       </section>
       {% endif %}
       {% endblock sidebar_extra %}
+      {% block side_ad_tall %}
       <div class="side-sticky">
         {% with ad_class="ad-side-tall", ad_place="side_tall" %}{% include "ad_unit.html" %}{% endwith %}
       </div>
+      {% endblock side_ad_tall %}
     </aside>
     {% endblock sidebar %}
   </div>
