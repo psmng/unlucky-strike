@@ -83,6 +83,12 @@ async fn app() -> Option<axum::Router> {
          VALUES ('11680', date_trunc('month', current_date)::date, 1, 1, 210000, 8167, 0, NULL, NULL, 1, 1, now()),
                 ('11680', (date_trunc('month', current_date) - interval '1 month')::date, 3, 2, 215000, 8300, 1, 60000, 180, 1, 0, now())",
         "UPDATE projects_region SET jeonse_ratio = 50.0, jeonse_ratio_pairs = 1 WHERE code = '11680'",
+        // 2026 행정구역 changes as the 법정동코드 refresh leaves them.
+        "INSERT INTO projects_region (code, sido, name) VALUES ('12150', '전남광주통합특별시', '순천시'),
+           ('28275', '인천광역시', '서해구'), ('28290', '인천광역시', '검단구')",
+        "UPDATE projects_region SET active = false WHERE code IN ('46150', '28260')",
+        "INSERT INTO projects_apttrade_month (region_code, deal_month, trades, median_price, median_pyeong_price, fetched_at)
+         VALUES ('12150', (date_trunc('month', current_date) - interval '1 month')::date, 2, 22750, 874, now())",
         "INSERT INTO projects_priceindex_area (cls_id, name, full_name, region_code, depth, sort_order)
          VALUES ('500001', '전국', '전국', NULL, 0, 1), ('500003', '서울', '서울', NULL, 0, 2),
                 ('510020', '강남구', '서울>강남지역>동남권>강남구', '11680', 3, 3)",
@@ -462,6 +468,16 @@ async fn site_end_to_end() {
     let (status, body, _) = get(&app, "/projects/apt-trade/11110/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("noindex"));
+    // Retired codes: one successor redirects, a split links the new districts.
+    let (status, _, location) = get(&app, "/projects/apt-trade/46150/").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/apt-trade/12150/")));
+    let (status, body, _) = get(&app, "/projects/apt-trade/12150/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>전남광주 순천시 아파트 실거래가 - "), "merged 시도 title");
+    let (status, body, _) = get(&app, "/projects/apt-trade/28260/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("noindex") && body.contains("행정구역 개편으로"));
+    assert!(body.contains("href=\"/projects/apt-trade/28275/\">인천 서해구</a>, <a href=\"/projects/apt-trade/28290/\">인천 검단구</a>"));
     assert_eq!(get(&app, "/projects/apt-trade/99999/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/apt-trade/abc/").await.0, StatusCode::NOT_FOUND);
 
@@ -860,6 +876,7 @@ async fn site_end_to_end() {
     assert!(!body.contains("/projects/etf/EMPTY/"), "ETF without payments in sitemap");
     assert!(!body.contains("/projects/exchange-rate/eur/"), "currency without data in sitemap");
     assert!(!body.contains("/projects/apt-trade/11110/"), "district without trades in sitemap");
+    assert!(body.contains("/projects/apt-trade/12150/<") && !body.contains("/projects/apt-trade/46150/"), "current code in sitemap");
     assert!(!body.contains("/blog/2<"), "draft in sitemap");
     let (_, body, _) = get(&app, "/robots.txt").await;
     assert!(body.contains("Disallow: /admin/") && body.contains("Sitemap: https://unluckystrike.com/sitemap.xml"));

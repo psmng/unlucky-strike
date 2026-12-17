@@ -15,7 +15,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 use super::get_json;
-use crate::handlers::realestate::short_sido;
+use crate::handlers::realestate::{short_sido, sido_aliases};
 
 const LIST_URL: &str = "https://www.reb.or.kr/r-one/openapi/SttsApiTbl.do";
 const DATA_URL: &str = "https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do";
@@ -108,7 +108,24 @@ pub fn parse_obs(rows: &[&Value]) -> Vec<Obs> {
 
 /// Short 시도 names R-ONE uses as path parts ("서울>도심권>종로구").
 const SIDO: &[&str] = &[
-    "서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남", "제주",
+    "서울",
+    "부산",
+    "대구",
+    "인천",
+    "광주",
+    "대전",
+    "울산",
+    "세종",
+    "경기",
+    "강원",
+    "충북",
+    "충남",
+    "전북",
+    "전남",
+    "경북",
+    "경남",
+    "제주",
+    "전남광주",
 ];
 
 /// Our 시군구 code for an R-ONE area path, if it is one. `regions` is
@@ -118,7 +135,9 @@ pub fn match_region(full_name: &str, regions: &[(String, String, String)]) -> Op
     let last = *parts.last()?;
     // The deepest 시도 in the path ("전남광주>광주>광산구" -> 광주).
     let (si, sido) = parts.iter().enumerate().rev().find(|(_, p)| SIDO.contains(p))?;
-    let in_sido: Vec<&(String, String, String)> = regions.iter().filter(|r| short_sido(&r.1) == *sido).collect();
+    // A merged 시도 (전남광주통합특별시) still appears as its former 시도 (전남, 광주).
+    let in_sido: Vec<&(String, String, String)> =
+        regions.iter().filter(|r| short_sido(&r.1) == *sido || sido_aliases(&r.1).iter().any(|a| short_sido(a) == *sido)).collect();
     if si + 1 == parts.len() {
         // 세종 has no 시군구 below it: the 시도 row is the district.
         return (in_sido.len() == 1 && *sido == "세종").then(|| in_sido[0].0.clone());
@@ -172,7 +191,9 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Res
     if tables.len() < TABLES.len() {
         anyhow::bail!("R-ONE weekly apartment tables not found among {} tables (found {:?})", list.len(), tables);
     }
-    let regions: Vec<(String, String, String)> = sqlx::query_as("SELECT code, sido, name FROM projects_region").fetch_all(db).await?;
+    // Current districts only: a retired code (행정구역 change) has no data.
+    let regions: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT code, sido, name FROM projects_region WHERE active").fetch_all(db).await?;
     let this_year: i32 = crate::util::today_kst().format("%Y").to_string().parse()?;
     let mut saved = 0;
     for (kind, table) in &tables {
@@ -240,7 +261,9 @@ mod tests {
             ("11680", "서울특별시", "강남구"),
             ("41111", "경기도", "수원시 장안구"),
             ("41150", "경기도", "의정부시"),
-            ("29200", "광주광역시", "광산구"),
+            ("12150", "전남광주통합특별시", "순천시"),
+            ("12210", "전남광주통합특별시", "동구"),
+            ("12330", "전남광주통합특별시", "광산구"),
             ("26110", "부산광역시", "중구"),
             ("36110", "세종특별자치시", "세종시"),
         ]
@@ -256,7 +279,12 @@ mod tests {
         assert_eq!(match_region("서울>강남지역>동남권>강남구", &r).as_deref(), Some("11680"));
         assert_eq!(match_region("수도권>경기>경부1권>수원시>장안구", &r).as_deref(), Some("41111"));
         assert_eq!(match_region("경기>의정부시", &r).as_deref(), Some("41150"));
-        assert_eq!(match_region("전남광주>광주>광산구", &r).as_deref(), Some("29200"));
+        // 전남광주통합특별시 (2026-07) under the survey's former 시도 names, or its own.
+        assert_eq!(match_region("전남광주>광주>광산구", &r).as_deref(), Some("12330"));
+        assert_eq!(match_region("광주>동구", &r).as_deref(), Some("12210"));
+        assert_eq!(match_region("전남>순천시", &r).as_deref(), Some("12150"));
+        assert_eq!(match_region("전남광주>순천시", &r).as_deref(), Some("12150"));
+        assert_eq!(match_region("전남>여수시", &r), None);
         assert_eq!(match_region("세종", &r).as_deref(), Some("36110"));
         assert_eq!(match_region("부산>중구", &r).as_deref(), Some("26110"));
         // Aggregates are not districts.

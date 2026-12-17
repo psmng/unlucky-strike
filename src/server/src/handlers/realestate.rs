@@ -347,17 +347,25 @@ async fn subscriptions_page(app: &Shared, req: Req, area: Option<&(&str, &str)>)
 }
 
 /// The 시군구 of an address ("서울특별시 강남구 개포동 …"), from the region list.
+/// A merged 시도's districts also match addresses under the former 시도
+/// names ("전라남도 순천시 …" for 전남광주통합특별시 순천시).
 pub fn region_of<'a>(address: &str, regions: &'a [(String, String, String)]) -> Option<&'a (String, String, String)> {
-    let in_sido: Vec<&(String, String, String)> = regions.iter().filter(|r| address.starts_with(&r.1)).collect();
+    // (region, length of the 시도 name the address starts with)
+    let in_sido: Vec<(&(String, String, String), usize)> = regions
+        .iter()
+        .filter_map(|r| {
+            std::iter::once(r.1.as_str()).chain(sido_aliases(&r.1).iter().copied()).find(|s| address.starts_with(s)).map(|s| (r, s.len()))
+        })
+        .collect();
     in_sido
         .iter()
-        .filter(|r| {
-            let rest = address[r.1.len()..].trim_start();
+        .filter(|(r, len)| {
+            let rest = address[*len..].trim_start();
             rest.starts_with(&r.2) && rest[r.2.len()..].chars().next().is_none_or(char::is_whitespace)
         })
-        .max_by_key(|r| r.2.len())
-        .copied()
-        .or_else(|| (in_sido.len() == 1).then(|| in_sido[0]))
+        .max_by_key(|(r, _)| r.2.len())
+        .map(|(r, _)| *r)
+        .or_else(|| (in_sido.len() == 1).then(|| in_sido[0].0))
 }
 
 async fn regions(app: &Shared) -> anyhow::Result<Vec<(String, String, String)>> {
@@ -407,6 +415,7 @@ pub async fn subscription(app: &Shared, req: Req) -> HandlerResult {
 /// "서울특별시" -> "서울", "충청북도" -> "충북"; unknown names unchanged.
 pub fn short_sido(sido: &str) -> String {
     const MAP: &[(&str, &str)] = &[
+        ("전남광주", "전남광주"),
         ("서울", "서울"),
         ("부산", "부산"),
         ("대구", "대구"),
@@ -427,6 +436,69 @@ pub fn short_sido(sido: &str) -> String {
         ("제주", "제주"),
     ];
     MAP.iter().find(|(prefix, _)| sido.starts_with(prefix)).map(|(_, s)| s.to_string()).unwrap_or_else(|| sido.to_string())
+}
+
+/// Former 시도 names still used for a merged 시도: 청약 addresses written
+/// before the merger and the 한국부동산원 weekly survey's area paths.
+pub fn sido_aliases(sido: &str) -> &'static [&'static str] {
+    if sido.starts_with("전남광주") { &["전라남도", "광주광역시"] } else { &[] }
+}
+
+/// Name of the 시도 row of the weekly price index for a district the survey
+/// does not cover itself ("전남광주" splits back into 광주 구 and 전남 시군).
+pub fn index_sido(sido: &str, name: &str) -> String {
+    if sido.starts_with("전남광주") {
+        return if name.ends_with('구') { "광주" } else { "전남" }.to_string();
+    }
+    short_sido(sido)
+}
+
+/// 시군구 codes retired by 행정구역 changes and the codes that took over their
+/// area. The 국토교통부 실거래가 APIs answer a district's whole history,
+/// months before the change included, under the new code only, so the old
+/// code has no data: its page redirects (one successor) or links the new
+/// districts (a split). `jobs::apt_trade::refresh_regions` logs retired codes
+/// missing here; add them with the codes the 법정동코드 refresh brought in.
+pub const REGION_SUCCESSORS: &[(&str, &[&str])] = &[
+    // 2026-02-01 화성시 일반구 신설: 만세구, 효행구, 병점구, 동탄구.
+    ("41590", &["41591", "41593", "41595", "41597"]),
+    // 2026-07-01 인천 행정체제 개편: 중구·동구 -> 제물포구·영종구, 서구 -> 서해구·검단구.
+    ("28110", &["28125", "28155"]),
+    ("28140", &["28125"]),
+    ("28260", &["28275", "28290"]),
+    // 2026-07-01 전남광주통합특별시 출범: 광주 5개 구와 전남 22개 시군.
+    ("29110", &["12210"]),
+    ("29140", &["12240"]),
+    ("29155", &["12270"]),
+    ("29170", &["12300"]),
+    ("29200", &["12330"]),
+    ("46110", &["12110"]),
+    ("46130", &["12130"]),
+    ("46150", &["12150"]),
+    ("46170", &["12170"]),
+    ("46230", &["12190"]),
+    ("46710", &["12710"]),
+    ("46720", &["12720"]),
+    ("46730", &["12730"]),
+    ("46770", &["12740"]),
+    ("46780", &["12750"]),
+    ("46790", &["12760"]),
+    ("46800", &["12770"]),
+    ("46810", &["12780"]),
+    ("46820", &["12790"]),
+    ("46830", &["12800"]),
+    ("46840", &["12810"]),
+    ("46860", &["12820"]),
+    ("46870", &["12830"]),
+    ("46880", &["12840"]),
+    ("46890", &["12850"]),
+    ("46900", &["12860"]),
+    ("46910", &["12870"]),
+];
+
+/// The codes that replaced a retired 시군구 code (empty for a current code).
+pub fn successors(code: &str) -> &'static [&'static str] {
+    REGION_SUCCESSORS.iter().find(|(old, _)| *old == code).map(|(_, new)| *new).unwrap_or(&[])
 }
 
 fn pyeong(area: f64) -> String {
@@ -498,13 +570,17 @@ async fn trades_hub_page(app: &Shared, today: NaiveDate) -> anyhow::Result<Value
         }
     }
     let monthly: Vec<(NaiveDate, i64, i64)> = sqlx::query_as(
-        "SELECT deal_month, sum(trades)::int8, count(*) FROM projects_apttrade_month WHERE deal_month >= $1 GROUP BY 1 ORDER BY 1 DESC",
+        "SELECT m.deal_month, sum(m.trades)::int8, count(*) FROM projects_apttrade_month m
+         JOIN projects_region r ON r.code = m.region_code AND r.active
+         WHERE m.deal_month >= $1 GROUP BY 1 ORDER BY 1 DESC",
     )
     .bind(month_start(today, 12))
     .fetch_all(&app.db)
     .await?;
     let rent_monthly: Vec<(NaiveDate, i64, i64)> = sqlx::query_as(
-        "SELECT deal_month, sum(jeonse)::int8, sum(wolse)::int8 FROM projects_aptrent_month WHERE deal_month >= $1 GROUP BY 1",
+        "SELECT m.deal_month, sum(m.jeonse)::int8, sum(m.wolse)::int8 FROM projects_aptrent_month m
+         JOIN projects_region r ON r.code = m.region_code AND r.active
+         WHERE m.deal_month >= $1 GROUP BY 1",
     )
     .bind(month_start(today, 12))
     .fetch_all(&app.db)
@@ -560,12 +636,29 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
         return Err(AppError::NotFound);
     }
     let today = today_kst();
-    let (sido, name, active, ratio, ratio_pairs): (String, String, bool, Option<Decimal>, Option<i32>) =
+    #[allow(clippy::type_complexity)]
+    let region: Option<(String, String, bool, Option<Decimal>, Option<i32>)> =
         sqlx::query_as("SELECT sido, name, active, jeonse_ratio, jeonse_ratio_pairs FROM projects_region WHERE code = $1")
             .bind(&code)
             .fetch_optional(&app.db)
+            .await?;
+    // A retired code (행정구역 change): its history lives under the new code.
+    let moved_to = successors(&code);
+    if let [only] = moved_to
+        && !region.as_ref().is_some_and(|r| r.2)
+    {
+        let url = crate::routes::reverse("apt_trade_region", &[only.to_string()]).unwrap_or_default();
+        return Ok(crate::app::redirect(&url, true));
+    }
+    let (sido, name, active, ratio, ratio_pairs) = region.ok_or(AppError::NotFound)?;
+    let successor_rows: Vec<(String, String, String)> = if active || moved_to.is_empty() {
+        Vec::new()
+    } else {
+        sqlx::query_as("SELECT code, sido, name FROM projects_region WHERE code = ANY($1) ORDER BY code")
+            .bind(moved_to.iter().map(|c| c.to_string()).collect::<Vec<_>>())
+            .fetch_all(&app.db)
             .await?
-            .ok_or(AppError::NotFound)?;
+    };
     let months: Vec<(NaiveDate, i32, Option<i32>, Option<i32>, DateTime<Utc>)> = sqlx::query_as(
         "SELECT deal_month, trades, median_price, median_pyeong_price, fetched_at FROM projects_apttrade_month
          WHERE region_code = $1 ORDER BY deal_month DESC",
@@ -627,14 +720,16 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
         .and_then(|t| rent_months.iter().find(|r| r.deal_month == t.0 && r.contracts > 0))
         .or_else(|| rent_months.iter().find(|r| r.deal_month < month_start(today, 0) && r.contracts > 0));
     let short = short_sido(&sido);
-    let weekly = crate::handlers::priceindex::for_region(&app.db, &code, &short).await?;
+    let weekly = crate::handlers::priceindex::for_region(&app.db, &code, &index_sido(&sido, &name)).await?;
+    let sido_patterns: Vec<String> =
+        std::iter::once(sido.as_str()).chain(sido_aliases(&sido).iter().copied()).map(|s| format!("{s}%")).collect();
     let open_subs: Vec<(String, String, Option<NaiveDate>, String)> = sqlx::query_as(
         "SELECT pblanc_no, house_name, coalesce(special_start, receipt_start), address FROM projects_aptsubscription
-         WHERE coalesce(receipt_end, receipt_start, special_end) >= $1 AND address LIKE $2 || '%'
+         WHERE coalesce(receipt_end, receipt_start, special_end) >= $1 AND address LIKE ANY($2)
          ORDER BY coalesce(special_start, receipt_start) LIMIT 10",
     )
     .bind(today)
-    .bind(&sido)
+    .bind(&sido_patterns)
     .fetch_all(&app.db)
     .await?;
     let all_regions = regions(app).await?;
@@ -660,6 +755,10 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
             "short_sido": short,
             "name": name,
             "active": active,
+            "successors": successor_rows.iter().map(|(c, s, n)| json!({
+                "url": crate::routes::reverse("apt_trade_region", std::slice::from_ref(c)).unwrap_or_default(),
+                "name": format!("{} {}", short_sido(s), n),
+            })).collect::<Vec<_>>(),
             "has_data": has_data,
             "latest": latest_full.map(|m| json!({
                 "month": month_label(m.0), "trades": fmt_num(m.1 as f64, 0),
@@ -793,6 +892,10 @@ mod tests {
         assert_eq!(short_sido("충청남도"), "충남");
         assert_eq!(short_sido("광주광역시"), "광주");
         assert_eq!(short_sido("경기도"), "경기");
+        assert_eq!(short_sido("전남광주통합특별시"), "전남광주");
+        assert_eq!(index_sido("전남광주통합특별시", "광산구"), "광주");
+        assert_eq!(index_sido("전남광주통합특별시", "담양군"), "전남");
+        assert_eq!(index_sido("경기도", "화성시 동탄구"), "경기");
     }
 
     #[test]
@@ -825,5 +928,29 @@ mod tests {
         assert_eq!(region_of("세종특별자치시 산울동 1", &regions).unwrap().0, "36110");
         assert!(region_of("경기도 성남시 분당구", &regions).is_none());
         assert!(region_of("부산광역시 중구", &regions).is_none());
+        // 전남광주통합특별시 districts, also under the former 시도 names.
+        let merged =
+            vec![r("12150", "전남광주통합특별시", "순천시"), r("12210", "전남광주통합특별시", "동구"), r("26170", "부산광역시", "동구")];
+        assert_eq!(region_of("전남광주통합특별시 순천시 조례동 1", &merged).unwrap().0, "12150");
+        assert_eq!(region_of("전라남도 순천시 해룡면 신대리", &merged).unwrap().0, "12150");
+        assert_eq!(region_of("광주광역시 동구 학동 1", &merged).unwrap().0, "12210");
+        assert_eq!(region_of("부산광역시 동구 초량동", &merged).unwrap().0, "26170");
+    }
+
+    #[test]
+    fn region_successors_are_well_formed() {
+        let five = |c: &str| c.len() == 5 && c.chars().all(|ch| ch.is_ascii_digit());
+        for (old, new) in REGION_SUCCESSORS {
+            assert!(five(old) && !new.is_empty() && new.iter().all(|c| five(c) && c != old), "{old}");
+            // A successor is a current code, never itself retired.
+            assert!(new.iter().all(|c| successors(c).is_empty()), "{old}");
+        }
+        let mut olds: Vec<&str> = REGION_SUCCESSORS.iter().map(|(o, _)| *o).collect();
+        olds.sort();
+        olds.dedup();
+        assert_eq!(olds.len(), REGION_SUCCESSORS.len(), "duplicate old code");
+        assert_eq!(successors("46150"), ["12150"]);
+        assert_eq!(successors("28260"), ["28275", "28290"]);
+        assert!(successors("11680").is_empty());
     }
 }
