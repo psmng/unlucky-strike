@@ -1,5 +1,9 @@
 {#- One AdSense unit. Set ad_class (layout) and ad_place (placement name in
-    config::AD_PLACEMENTS, which picks the ad unit id from ADSENSE_SLOT_* env). -#}
+    config::AD_PLACEMENTS, which picks the ad unit id from ADSENSE_SLOT_* env).
+    Optional ad_mode, for tool pages on phones (<= 760px) that have a usage guide
+    (.tool-guide): "mid" moves the unit in front of the guide and shows it only
+    there; "side" hides the sidebar unit there, so the two do not stack at the
+    end of the page. Hidden units are never requested. -#}
 <aside class="ad-slot {{ ad_class }}" aria-label="광고">
   <span class="ad-label">광고</span>
   <ins class="adsbygoogle"
@@ -8,5 +12,19 @@
       data-ad-slot="{{ ad_slots[ad_place] or ad_slots.default }}"
       data-ad-format="auto"
       data-full-width-responsive="true"></ins>
+  {%- if ad_mode %}
+  <script>(function (a) {
+    var phone = window.matchMedia("(max-width: 760px)").matches,
+        guide = document.querySelector(".site-main .tool-guide");
+    {%- if ad_mode == "mid" %}
+    if (!phone || !guide) { a.hidden = true; return; }
+    guide.parentNode.insertBefore(a, guide);
+    {%- else %}
+    if (phone && guide) { a.hidden = true; return; }
+    {%- endif %}
+    (adsbygoogle = window.adsbygoogle || []).push({});
+  })(document.currentScript.parentNode);</script>
+  {%- else %}
   <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+  {%- endif %}
 </aside>
