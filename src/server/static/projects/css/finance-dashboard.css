@@ -423,3 +423,8 @@
   .mk-cards { grid-template-columns: minmax(0, 1fr); }
   .pr-form input { width: 120px; }
 }
+/* 아파트 실거래가 시군구 page: complexes by 법정동 */
+.ar-dongs { padding: 4px 8px 8px; }
+.ar-dongs details { border-bottom: 1px dotted var(--dotted); padding: 3px 0; }
+.ar-dongs summary { cursor: pointer; }
+.ar-dongs .inline-list { margin: 4px 0 2px; }

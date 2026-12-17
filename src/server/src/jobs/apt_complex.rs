@@ -1,0 +1,726 @@
+//! 아파트 단지 pages job: no API calls. Reads the 매매 (`projects_apttrade`)
+//! and 전월세 (`projects_aptrent`) rows the trade and rent jobs collected,
+//! one 시군구 at a time, and keeps one row per complex in
+//! `projects_aptcomplex` with everything its page shows (per-area prices,
+//! monthly medians, 전세가율, recent deals, rank in the district), so a
+//! complex page reads a single row.
+//!
+//! A complex is (시군구, 법정동, 지번, 단지명) as the 국토교통부 data writes
+//! it. Rows are never deleted, so ids (and URLs) stay the same; a complex
+//! whose deals all aged out keeps its row with `summary` NULL.
+//!
+//! Only the busiest complexes are indexable (sitemap, no noindex): the top
+//! [`INDEX_LIMIT`] by 12-month trades with at least [`INDEX_MIN_TRADES`],
+//! and a complex once indexed stays so while it has [`KEEP_MIN_TRADES`], so
+//! pages near the cut do not flip between index and noindex.
+//!
+//! Windows are whole months (this month included), so a summary changes
+//! only when deals change or a month turns, and unchanged rows are not
+//! rewritten.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+
+use super::apt_trade::{median, month_start};
+
+/// Complexes indexed by trade count (the first batch; raise to widen).
+pub const INDEX_LIMIT: i64 = 500;
+/// 12-month trades a complex needs to enter the index.
+pub const INDEX_MIN_TRADES: i32 = 12;
+/// 12-month trades an indexed complex needs to stay indexed.
+pub const KEEP_MIN_TRADES: i32 = 6;
+/// Months of 매매 shown (the trade job keeps 24).
+pub const SALE_MONTHS: u32 = 24;
+/// Months of 전월세 shown (the rent job keeps 13).
+pub const RENT_MONTHS: u32 = 13;
+/// Recent 전월세 contracts kept per complex.
+const RECENT_RENTS: usize = 40;
+/// 12-month trades a complex needs to be ranked by price in its district.
+const RANK_MIN_TRADES: u32 = 3;
+const LOCK_ID: i64 = 0x4150_5443_4d50; // "APTCMP"
+const SUMMARY_VERSION: u8 = 1;
+
+/// One deal of a summary: date, price or 보증금 (만원), floor.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct Deal {
+    pub d: NaiveDate,
+    pub p: i32,
+    pub f: Option<i16>,
+}
+
+/// One 매매 (short keys: a busy complex has hundreds).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct TradePt {
+    pub d: NaiveDate,
+    /// 전용면적 ㎡
+    pub a: f64,
+    pub f: Option<i16>,
+    /// 만원
+    pub p: i32,
+    /// 해제
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub c: bool,
+    /// 직거래
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub x: bool,
+}
+
+/// One 전월세 contract.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct RentPt {
+    pub d: NaiveDate,
+    pub a: f64,
+    pub f: Option<i16>,
+    /// 보증금 만원
+    pub dep: i32,
+    /// 월세 만원 (0 = 전세)
+    pub m: i32,
+    /// 갱신 계약
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rn: bool,
+    /// 계약갱신요구권 사용
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rr: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pd: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pm: Option<i32>,
+}
+
+/// One month of one area: 매매 count and median, 전세 count and median.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct MonthPt {
+    pub m: NaiveDate,
+    pub sn: u32,
+    pub sp: Option<i32>,
+    pub jn: u32,
+    pub jp: Option<i32>,
+}
+
+/// Prices of one 전용면적 group (whole ㎡, e.g. 84.93 and 84.97 -> 84).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct AreaStat {
+    pub key: i32,
+    pub lo: f64,
+    pub hi: f64,
+    /// 매매 in the last 12 months and the 12 before (해제 excluded).
+    pub n12: u32,
+    pub n_prev: u32,
+    pub last: Option<Deal>,
+    pub med12: Option<i32>,
+    pub med_prev: Option<i32>,
+    pub med3: Option<i32>,
+    pub high: Option<Deal>,
+    pub low: Option<Deal>,
+    /// 매매 median of the last 6 months (the 전세가율 base).
+    pub sale6: Option<i32>,
+    /// 전세 / 월세 of the last 6 months.
+    pub jn6: u32,
+    pub jmed6: Option<i32>,
+    pub jlast: Option<Deal>,
+    pub wn6: u32,
+    pub wdep6: Option<i32>,
+    pub wrent6: Option<i32>,
+    /// 전세 median over 매매 median (6 months, else 매매 over 12 months), %.
+    pub ratio: Option<f64>,
+    /// True when the ratio used the 12-month 매매 median.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ratio_12m: bool,
+    pub months: Vec<MonthPt>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct Summary {
+    pub v: u8,
+    pub build_year: Option<i16>,
+    /// 매매 (해제 excluded) in the last 12 / 3 months and the 12 before.
+    pub n12: u32,
+    pub n3: u32,
+    pub n_prev: u32,
+    /// 전월세 in the last 12 months: all, 전세, 월세.
+    pub r12: u32,
+    pub j12: u32,
+    pub w12: u32,
+    /// Median 매매 price per 3.3㎡ (전용), last 12 months, 만원.
+    pub per_pyeong: Option<i32>,
+    pub last_trade: Option<NaiveDate>,
+    pub last_rent: Option<NaiveDate>,
+    pub areas: Vec<AreaStat>,
+    /// Key of the area with the most deals.
+    pub main: Option<i32>,
+    /// 매매 of the last 24 months, newest first, 해제 included.
+    pub trades: Vec<TradePt>,
+    /// Newest 전월세 contracts.
+    pub rents: Vec<RentPt>,
+    /// 갱신 contracts in the last 12 months, those using the 갱신요구권, and
+    /// the median 보증금 raise of 전세 renewals (%).
+    pub renewals: u32,
+    pub rr_used: u32,
+    pub raise_n: u32,
+    pub raise_pct: Option<f64>,
+    /// Place by `per_pyeong` among the district's complexes with enough trades.
+    pub rank: Option<(u32, u32)>,
+    pub region_per_pyeong: Option<i32>,
+}
+
+/// A 매매 row as read from the trade table.
+#[derive(Debug, Clone)]
+pub struct TradeRow {
+    pub deal_date: NaiveDate,
+    pub apt_name: String,
+    pub dong: String,
+    pub jibun: String,
+    pub area: f64,
+    pub floor: Option<i16>,
+    pub price: i32,
+    pub build_year: Option<i16>,
+    pub cancelled: bool,
+    pub direct: bool,
+}
+
+/// A 전월세 row as read from the rent table.
+#[derive(Debug, Clone)]
+pub struct RentRow {
+    pub deal_date: NaiveDate,
+    pub apt_name: String,
+    pub dong: String,
+    pub jibun: String,
+    pub area: f64,
+    pub floor: Option<i16>,
+    pub deposit: i32,
+    pub monthly_rent: i32,
+    pub build_year: Option<i16>,
+    pub renewal: bool,
+    pub rr_used: bool,
+    pub pre_deposit: Option<i32>,
+    pub pre_monthly_rent: Option<i32>,
+}
+
+/// (법정동, 지번, 단지명)
+pub type Key = (String, String, String);
+
+fn med(values: &mut [f64]) -> Option<i32> {
+    values.sort_by(f64::total_cmp);
+    median(values).map(|v| v.round() as i32)
+}
+
+fn med_f(values: &mut [f64]) -> Option<f64> {
+    values.sort_by(f64::total_cmp);
+    median(values)
+}
+
+fn area_key(area: f64) -> i32 {
+    area.floor() as i32
+}
+
+fn round1(v: f64) -> f64 {
+    (v * 10.0).round() / 10.0
+}
+
+/// Group a district's rows by complex. A row without a 지번 joins the only
+/// complex of that name in its 법정동 that has one (both APIs leave the
+/// 지번 out now and then).
+pub fn group(trades: Vec<TradeRow>, rents: Vec<RentRow>) -> BTreeMap<Key, (Vec<TradeRow>, Vec<RentRow>)> {
+    let mut jibuns: HashMap<(String, String), HashSet<String>> = HashMap::new();
+    for (dong, name, jibun) in
+        trades.iter().map(|t| (&t.dong, &t.apt_name, &t.jibun)).chain(rents.iter().map(|r| (&r.dong, &r.apt_name, &r.jibun)))
+    {
+        if !jibun.is_empty() {
+            jibuns.entry((dong.clone(), name.clone())).or_default().insert(jibun.clone());
+        }
+    }
+    let key = |dong: &str, name: &str, jibun: &str| -> Key {
+        let jibun = if jibun.is_empty() {
+            match jibuns.get(&(dong.to_string(), name.to_string())) {
+                Some(set) if set.len() == 1 => set.iter().next().unwrap().clone(),
+                _ => String::new(),
+            }
+        } else {
+            jibun.to_string()
+        };
+        (dong.to_string(), jibun, name.to_string())
+    };
+    let mut out: BTreeMap<Key, (Vec<TradeRow>, Vec<RentRow>)> = BTreeMap::new();
+    for t in trades {
+        out.entry(key(&t.dong, &t.apt_name, &t.jibun)).or_default().0.push(t);
+    }
+    for r in rents {
+        out.entry(key(&r.dong, &r.apt_name, &r.jibun)).or_default().1.push(r);
+    }
+    out
+}
+
+fn per_pyeong(price: i32, area: f64) -> Option<f64> {
+    (area > 0.0).then(|| price as f64 / (area / 3.3058))
+}
+
+/// The page data of one complex. Rank and district median are filled by
+/// [`rank`] once the whole district is summarized.
+pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Summary {
+    let m12 = month_start(today, 11);
+    let m24 = month_start(today, 23);
+    let m6 = month_start(today, 5);
+    let m3 = month_start(today, 2);
+    let live: Vec<&TradeRow> = trades.iter().filter(|t| !t.cancelled && t.deal_date >= m24).collect();
+    let rents: Vec<&RentRow> = rents.iter().filter(|r| r.deal_date >= month_start(today, RENT_MONTHS - 1)).collect();
+
+    let mut keys: Vec<i32> = live.iter().map(|t| area_key(t.area)).chain(rents.iter().map(|r| area_key(r.area))).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let mut areas = Vec::new();
+    for key in keys {
+        let sales: Vec<&&TradeRow> = live.iter().filter(|t| area_key(t.area) == key).collect();
+        let leases: Vec<&&RentRow> = rents.iter().filter(|r| area_key(r.area) == key).collect();
+        let all_areas: Vec<f64> = sales.iter().map(|t| t.area).chain(leases.iter().map(|r| r.area)).collect();
+        let lo = all_areas.iter().copied().fold(f64::MAX, f64::min);
+        let hi = all_areas.iter().copied().fold(f64::MIN, f64::max);
+        let s12: Vec<&&&TradeRow> = sales.iter().filter(|t| t.deal_date >= m12).collect();
+        let sprev: Vec<&&&TradeRow> = sales.iter().filter(|t| t.deal_date < m12).collect();
+        let deal = |t: &TradeRow| Deal { d: t.deal_date, p: t.price, f: t.floor };
+        let last = sales.iter().max_by_key(|t| t.deal_date).map(|t| deal(t));
+        let high = s12.iter().max_by_key(|t| (t.price, t.deal_date)).map(|t| deal(t));
+        let low = s12.iter().min_by_key(|t| (t.price, std::cmp::Reverse(t.deal_date))).map(|t| deal(t));
+        let prices = |rows: &[&&&TradeRow]| -> Option<i32> { med(&mut rows.iter().map(|t| t.price as f64).collect::<Vec<_>>()) };
+        let s6: Vec<&&&TradeRow> = s12.iter().copied().filter(|t| t.deal_date >= m6).collect();
+        let s3: Vec<&&&TradeRow> = s12.iter().copied().filter(|t| t.deal_date >= m3).collect();
+        let j6: Vec<&&&RentRow> = leases.iter().filter(|r| r.deal_date >= m6 && r.monthly_rent == 0).collect();
+        let w6: Vec<&&&RentRow> = leases.iter().filter(|r| r.deal_date >= m6 && r.monthly_rent > 0).collect();
+        let jmed6 = med(&mut j6.iter().map(|r| r.deposit as f64).collect::<Vec<_>>());
+        let (med12, sale6) = (prices(&s12), prices(&s6));
+        let (base, ratio_12m) = match (sale6, med12) {
+            (Some(s), _) => (Some(s), false),
+            (None, Some(s)) => (Some(s), true),
+            _ => (None, false),
+        };
+        let ratio = match (jmed6, base) {
+            (Some(j), Some(s)) if s > 0 => Some(round1(j as f64 / s as f64 * 100.0)).filter(|r| (10.0..=150.0).contains(r)),
+            _ => None,
+        };
+        let mut months = Vec::new();
+        for back in (0..SALE_MONTHS).rev() {
+            let start = month_start(today, back);
+            let end = month_start(today, back.saturating_sub(1));
+            let in_month = |d: NaiveDate| d >= start && (back == 0 || d < end);
+            let ms: Vec<f64> = sales.iter().filter(|t| in_month(t.deal_date)).map(|t| t.price as f64).collect();
+            let mj: Vec<f64> = leases.iter().filter(|r| r.monthly_rent == 0 && in_month(r.deal_date)).map(|r| r.deposit as f64).collect();
+            if ms.is_empty() && mj.is_empty() {
+                continue;
+            }
+            let (sn, jn) = (ms.len() as u32, mj.len() as u32);
+            months.push(MonthPt { m: start, sn, sp: med(&mut ms.clone()), jn, jp: med(&mut mj.clone()) });
+        }
+        areas.push(AreaStat {
+            key,
+            lo: round1(lo),
+            hi: round1(hi),
+            n12: s12.len() as u32,
+            n_prev: sprev.len() as u32,
+            last,
+            med12,
+            med_prev: prices(&sprev),
+            med3: prices(&s3),
+            high,
+            low,
+            sale6,
+            jn6: j6.len() as u32,
+            jmed6,
+            jlast: j6.iter().max_by_key(|r| r.deal_date).map(|r| Deal { d: r.deal_date, p: r.deposit, f: r.floor }),
+            wn6: w6.len() as u32,
+            wdep6: med(&mut w6.iter().map(|r| r.deposit as f64).collect::<Vec<_>>()),
+            wrent6: med(&mut w6.iter().map(|r| r.monthly_rent as f64).collect::<Vec<_>>()),
+            ratio,
+            ratio_12m: ratio.is_some() && ratio_12m,
+            months,
+        });
+    }
+    let main = areas
+        .iter()
+        .max_by_key(|a| (a.n12, a.jn6 + a.wn6, a.n_prev, std::cmp::Reverse(a.key)))
+        .filter(|a| a.n12 + a.n_prev + a.jn6 + a.wn6 > 0)
+        .map(|a| a.key)
+        .or_else(|| areas.first().map(|a| a.key));
+
+    let mut sorted_trades: Vec<&TradeRow> = trades.iter().filter(|t| t.deal_date >= m24).collect();
+    sorted_trades.sort_by(|a, b| b.deal_date.cmp(&a.deal_date).then(b.price.cmp(&a.price)));
+    let mut sorted_rents = rents.clone();
+    sorted_rents.sort_by(|a, b| b.deal_date.cmp(&a.deal_date).then(b.deposit.cmp(&a.deposit)));
+    let r12: Vec<&&RentRow> = rents.iter().filter(|r| r.deal_date >= m12).collect();
+    let mut raises: Vec<f64> = r12
+        .iter()
+        .filter(|r| r.renewal && r.monthly_rent == 0 && r.pre_monthly_rent.unwrap_or(0) == 0)
+        .filter_map(|r| r.pre_deposit.filter(|p| *p > 0).map(|p| (r.deposit - p) as f64 / p as f64 * 100.0))
+        .filter(|v| (-50.0..=100.0).contains(v))
+        .collect();
+    let build_year = {
+        let mut years: Vec<i16> = trades.iter().filter_map(|t| t.build_year).chain(rents.iter().filter_map(|r| r.build_year)).collect();
+        years.sort_unstable();
+        // The most common year (a later 동 can differ); ties go to the earlier.
+        let mut best: Option<(usize, i16)> = None;
+        for chunk in years.chunk_by(|a, b| a == b) {
+            if best.is_none_or(|(n, _)| chunk.len() > n) {
+                best = Some((chunk.len(), chunk[0]));
+            }
+        }
+        best.map(|(_, y)| y)
+    };
+    Summary {
+        v: SUMMARY_VERSION,
+        build_year,
+        n12: live.iter().filter(|t| t.deal_date >= m12).count() as u32,
+        n3: live.iter().filter(|t| t.deal_date >= m3).count() as u32,
+        n_prev: live.iter().filter(|t| t.deal_date < m12).count() as u32,
+        r12: r12.len() as u32,
+        j12: r12.iter().filter(|r| r.monthly_rent == 0).count() as u32,
+        w12: r12.iter().filter(|r| r.monthly_rent > 0).count() as u32,
+        per_pyeong: med(&mut live.iter().filter(|t| t.deal_date >= m12).filter_map(|t| per_pyeong(t.price, t.area)).collect::<Vec<_>>()),
+        last_trade: live.iter().map(|t| t.deal_date).max(),
+        last_rent: rents.iter().map(|r| r.deal_date).max(),
+        areas,
+        main,
+        trades: sorted_trades
+            .iter()
+            .map(|t| TradePt { d: t.deal_date, a: t.area, f: t.floor, p: t.price, c: t.cancelled, x: t.direct })
+            .collect(),
+        rents: sorted_rents
+            .iter()
+            .take(RECENT_RENTS)
+            .map(|r| RentPt {
+                d: r.deal_date,
+                a: r.area,
+                f: r.floor,
+                dep: r.deposit,
+                m: r.monthly_rent,
+                rn: r.renewal,
+                rr: r.rr_used,
+                pd: r.pre_deposit,
+                pm: r.pre_monthly_rent,
+            })
+            .collect(),
+        renewals: r12.iter().filter(|r| r.renewal).count() as u32,
+        rr_used: r12.iter().filter(|r| r.rr_used).count() as u32,
+        raise_n: raises.len() as u32,
+        raise_pct: med_f(&mut raises).map(round1),
+        rank: None,
+        region_per_pyeong: None,
+    }
+}
+
+/// Fill each summary's place by price per 3.3㎡ among the district's
+/// complexes with enough trades, and the district's median over all deals.
+pub fn rank(summaries: &mut [Summary], region_per_pyeong: Option<i32>) {
+    let mut prices: Vec<i32> = summaries.iter().filter(|s| s.n12 >= RANK_MIN_TRADES).filter_map(|s| s.per_pyeong).collect::<Vec<_>>();
+    prices.sort_unstable_by(|a, b| b.cmp(a));
+    let total = prices.len() as u32;
+    for s in summaries.iter_mut() {
+        s.region_per_pyeong = region_per_pyeong;
+        s.rank = match s.per_pyeong {
+            Some(p) if s.n12 >= RANK_MIN_TRADES => prices.iter().position(|v| *v == p).map(|i| (i as u32 + 1, total)),
+            _ => None,
+        };
+    }
+}
+
+fn num(d: &Decimal) -> f64 {
+    d.to_string().parse().unwrap_or(0.0)
+}
+
+/// Summarize one 시군구 and store it; returns the number of complexes.
+pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::Result<usize> {
+    #[allow(clippy::type_complexity)]
+    let trades: Vec<(NaiveDate, String, String, String, Decimal, Option<i16>, i32, Option<i16>, bool, bool)> = sqlx::query_as(
+        "SELECT deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct
+         FROM projects_apttrade WHERE region_code = $1 AND deal_date >= $2",
+    )
+    .bind(code)
+    .bind(month_start(today, SALE_MONTHS - 1))
+    .fetch_all(db)
+    .await?;
+    #[allow(clippy::type_complexity)]
+    let rents: Vec<(
+        NaiveDate,
+        String,
+        String,
+        String,
+        Decimal,
+        Option<i16>,
+        i32,
+        i32,
+        Option<i16>,
+        bool,
+        bool,
+        Option<i32>,
+        Option<i32>,
+    )> = sqlx::query_as(
+        "SELECT deal_date, apt_name, dong, jibun, area, floor, deposit, monthly_rent, build_year, renewal, rr_used, pre_deposit,
+                pre_monthly_rent
+         FROM projects_aptrent WHERE region_code = $1 AND deal_date >= $2",
+    )
+    .bind(code)
+    .bind(month_start(today, RENT_MONTHS - 1))
+    .fetch_all(db)
+    .await?;
+    let trades: Vec<TradeRow> = trades
+        .into_iter()
+        .map(|(deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)| TradeRow {
+            deal_date,
+            apt_name,
+            dong,
+            jibun,
+            area: num(&area),
+            floor,
+            price,
+            build_year,
+            cancelled,
+            direct,
+        })
+        .collect();
+    let rents: Vec<RentRow> = rents
+        .into_iter()
+        .map(|(deal_date, apt_name, dong, jibun, area, floor, deposit, monthly_rent, build_year, renewal, rr_used, pd, pm)| RentRow {
+            deal_date,
+            apt_name,
+            dong,
+            jibun,
+            area: num(&area),
+            floor,
+            deposit,
+            monthly_rent,
+            build_year,
+            renewal,
+            rr_used,
+            pre_deposit: pd,
+            pre_monthly_rent: pm,
+        })
+        .collect();
+    let m12 = month_start(today, 11);
+    let region_per_pyeong = med(&mut trades
+        .iter()
+        .filter(|t| !t.cancelled && t.deal_date >= m12)
+        .filter_map(|t| per_pyeong(t.price, t.area))
+        .collect::<Vec<_>>());
+    let groups = group(trades, rents);
+    let keys: Vec<Key> = groups.keys().cloned().collect();
+    let mut summaries: Vec<Summary> = groups.values().map(|(t, r)| summarize(t, r, today)).collect();
+    rank(&mut summaries, region_per_pyeong);
+    let main_ratio = |s: &Summary| -> Option<Decimal> {
+        let area = s.areas.iter().find(|a| Some(a.key) == s.main)?;
+        area.ratio.and_then(|r| Decimal::try_from(r).ok()).map(|d| d.round_dp(1))
+    };
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "INSERT INTO projects_aptcomplex (region_code, dong, jibun, apt_name, build_year, trades_12m, trades_3m, rents_12m,
+           median_pyeong, jeonse_ratio, last_deal, summary, changed_at)
+         SELECT $1, d, j, n, y, t12, t3, r12, pp, jr, ld, s, now()
+         FROM UNNEST($2::text[], $3::text[], $4::text[], $5::int2[], $6::int4[], $7::int4[], $8::int4[], $9::int4[], $10::numeric[],
+                     $11::date[], $12::jsonb[]) AS x(d, j, n, y, t12, t3, r12, pp, jr, ld, s)
+         ON CONFLICT (region_code, dong, jibun, apt_name) DO UPDATE SET build_year = EXCLUDED.build_year,
+           trades_12m = EXCLUDED.trades_12m, trades_3m = EXCLUDED.trades_3m, rents_12m = EXCLUDED.rents_12m,
+           median_pyeong = EXCLUDED.median_pyeong, jeonse_ratio = EXCLUDED.jeonse_ratio, last_deal = EXCLUDED.last_deal,
+           summary = EXCLUDED.summary, changed_at = now()
+         WHERE projects_aptcomplex.summary IS DISTINCT FROM EXCLUDED.summary",
+    )
+    .bind(code)
+    .bind(keys.iter().map(|k| crate::util::truncate_chars(&k.0, 60)).collect::<Vec<_>>())
+    .bind(keys.iter().map(|k| crate::util::truncate_chars(&k.1, 40)).collect::<Vec<_>>())
+    .bind(keys.iter().map(|k| crate::util::truncate_chars(&k.2, 200)).collect::<Vec<_>>())
+    .bind(summaries.iter().map(|s| s.build_year).collect::<Vec<_>>())
+    .bind(summaries.iter().map(|s| s.n12 as i32).collect::<Vec<_>>())
+    .bind(summaries.iter().map(|s| s.n3 as i32).collect::<Vec<_>>())
+    .bind(summaries.iter().map(|s| s.r12 as i32).collect::<Vec<_>>())
+    .bind(summaries.iter().map(|s| s.per_pyeong).collect::<Vec<_>>())
+    .bind(summaries.iter().map(main_ratio).collect::<Vec<_>>())
+    .bind(summaries.iter().map(|s| s.last_trade.max(s.last_rent)).collect::<Vec<_>>())
+    .bind(summaries.iter().map(|s| serde_json::to_value(s).unwrap_or_default()).collect::<Vec<_>>())
+    .execute(&mut *tx)
+    .await?;
+    // Complexes of this district with no deal left in the windows.
+    sqlx::query(
+        "UPDATE projects_aptcomplex c SET summary = NULL, trades_12m = 0, trades_3m = 0, rents_12m = 0, median_pyeong = NULL,
+           jeonse_ratio = NULL, indexed = false, changed_at = now()
+         WHERE c.region_code = $1 AND c.summary IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM UNNEST($2::text[], $3::text[], $4::text[]) AS k(d, j, n)
+                           WHERE k.d = c.dong AND k.j = c.jibun AND k.n = c.apt_name)",
+    )
+    .bind(code)
+    .bind(keys.iter().map(|k| crate::util::truncate_chars(&k.0, 60)).collect::<Vec<_>>())
+    .bind(keys.iter().map(|k| crate::util::truncate_chars(&k.1, 40)).collect::<Vec<_>>())
+    .bind(keys.iter().map(|k| crate::util::truncate_chars(&k.2, 200)).collect::<Vec<_>>())
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(keys.len())
+}
+
+/// Choose the indexable complexes (see the module comment).
+pub async fn update_index(db: &PgPool) -> anyhow::Result<()> {
+    sqlx::query(
+        "WITH top AS (
+           SELECT c.id FROM projects_aptcomplex c JOIN projects_region r ON r.code = c.region_code AND r.active
+           WHERE c.summary IS NOT NULL AND c.trades_12m >= $1
+           ORDER BY c.trades_12m DESC, c.rents_12m DESC, c.id LIMIT $2),
+         keep AS (
+           SELECT c.id FROM projects_aptcomplex c JOIN projects_region r ON r.code = c.region_code AND r.active
+           WHERE c.indexed AND c.summary IS NOT NULL AND c.trades_12m >= $3),
+         want AS (SELECT id FROM top UNION SELECT id FROM keep)
+         UPDATE projects_aptcomplex c SET indexed = (c.id IN (SELECT id FROM want))
+         WHERE c.indexed IS DISTINCT FROM (c.id IN (SELECT id FROM want))",
+    )
+    .bind(INDEX_MIN_TRADES)
+    .bind(INDEX_LIMIT)
+    .bind(KEEP_MIN_TRADES)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Summarize every current 시군구 as of `today`, then pick the indexed set.
+pub async fn build_all(db: &PgPool, today: NaiveDate) -> anyhow::Result<(usize, usize)> {
+    let regions: Vec<(String,)> = sqlx::query_as("SELECT code FROM projects_region WHERE active ORDER BY code").fetch_all(db).await?;
+    let mut complexes = 0;
+    for (code,) in &regions {
+        complexes += build_region(db, code, today).await?;
+    }
+    update_index(db).await?;
+    Ok((regions.len(), complexes))
+}
+
+/// sync_apt_complexes.
+pub async fn sync(db: &PgPool) -> anyhow::Result<()> {
+    let mut lock = db.acquire().await?;
+    let (locked,): (bool,) = sqlx::query_as("SELECT pg_try_advisory_lock($1)").bind(LOCK_ID).fetch_one(&mut *lock).await?;
+    if !locked {
+        println!("Another sync_apt_complexes run is in progress; skipping.");
+        return Ok(());
+    }
+    let result = build_all(db, crate::util::today_kst()).await;
+    sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_ID).execute(&mut *lock).await?;
+    let (regions, complexes) = result?;
+    let (indexed,): (i64,) = sqlx::query_as("SELECT count(*) FROM projects_aptcomplex WHERE indexed").fetch_one(db).await?;
+    println!("Summarized {complexes} apartment complex(es) in {regions} district(s); {indexed} indexed.");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
+
+    fn trade(date: &str, name: &str, jibun: &str, area: f64, price: i32) -> TradeRow {
+        TradeRow {
+            deal_date: d(date),
+            apt_name: name.into(),
+            dong: "대치동".into(),
+            jibun: jibun.into(),
+            area,
+            floor: Some(5),
+            price,
+            build_year: Some(1979),
+            cancelled: false,
+            direct: false,
+        }
+    }
+
+    fn rent(date: &str, name: &str, jibun: &str, area: f64, deposit: i32, monthly: i32) -> RentRow {
+        RentRow {
+            deal_date: d(date),
+            apt_name: name.into(),
+            dong: "대치동".into(),
+            jibun: jibun.into(),
+            area,
+            floor: Some(3),
+            deposit,
+            monthly_rent: monthly,
+            build_year: Some(1979),
+            renewal: false,
+            rr_used: false,
+            pre_deposit: None,
+            pre_monthly_rent: None,
+        }
+    }
+
+    #[test]
+    fn groups_rows_without_jibun() {
+        let trades = vec![trade("2026-11-02", "은마", "316", 84.43, 280000), trade("2026-11-03", "은마", "", 76.79, 250000)];
+        let rents = vec![rent("2026-11-04", "은마", "", 84.43, 70000, 0), rent("2026-11-05", "쌍용", "", 84.0, 50000, 0)];
+        let g = group(trades, rents);
+        assert_eq!(g.len(), 2);
+        let eunma = &g[&("대치동".to_string(), "316".to_string(), "은마".to_string())];
+        assert_eq!((eunma.0.len(), eunma.1.len()), (2, 1));
+        assert!(g.contains_key(&("대치동".to_string(), String::new(), "쌍용".to_string())));
+    }
+
+    #[test]
+    fn summarizes_a_complex() {
+        let today = d("2026-12-17");
+        let mut trades = vec![
+            trade("2026-12-03", "은마", "316", 84.43, 290000),
+            trade("2026-10-10", "은마", "316", 84.97, 270000),
+            trade("2026-03-01", "은마", "316", 84.43, 250000),
+            trade("2025-06-01", "은마", "316", 84.43, 220000),
+            trade("2026-11-20", "은마", "316", 76.79, 240000),
+        ];
+        let mut cancelled = trade("2026-11-25", "은마", "316", 84.43, 400000);
+        cancelled.cancelled = true;
+        trades.push(cancelled);
+        let mut renewal = rent("2026-11-01", "은마", "316", 84.43, 84000, 0);
+        renewal.renewal = true;
+        renewal.rr_used = true;
+        renewal.pre_deposit = Some(80000);
+        let rents = vec![rent("2026-12-01", "은마", "316", 84.43, 90000, 0), renewal, rent("2026-09-01", "은마", "316", 84.43, 30000, 250)];
+        let s = summarize(&trades, &rents, today);
+        assert_eq!((s.n12, s.n3, s.n_prev, s.r12, s.j12, s.w12), (4, 3, 1, 3, 2, 1));
+        assert_eq!(s.build_year, Some(1979));
+        assert_eq!(s.main, Some(84));
+        assert_eq!(s.areas.len(), 2);
+        let a = &s.areas[1];
+        assert_eq!((a.key, a.lo, a.hi, a.n12, a.n_prev), (84, 84.4, 85.0, 3, 1));
+        assert_eq!(a.last, Some(Deal { d: d("2026-12-03"), p: 290000, f: Some(5) }));
+        assert_eq!((a.med12, a.med_prev, a.sale6, a.med3), (Some(270000), Some(220000), Some(280000), Some(280000)));
+        assert_eq!(a.high.as_ref().map(|h| h.p), Some(290000));
+        assert_eq!(a.low.as_ref().map(|h| h.p), Some(250000));
+        // 전세 median 87,000 over 매매 median 280,000 (6 months).
+        assert_eq!((a.jn6, a.jmed6, a.ratio, a.ratio_12m), (2, Some(87000), Some(31.1), false));
+        assert_eq!((a.wn6, a.wdep6, a.wrent6), (1, Some(30000), Some(250)));
+        assert_eq!(a.months.first().map(|m| m.m), Some(d("2025-06-01")));
+        let dec = a.months.last().unwrap();
+        assert_eq!((dec.m, dec.sn, dec.sp, dec.jn, dec.jp), (d("2026-12-01"), 1, Some(290000), 1, Some(90000)));
+        // The cancelled deal is listed but not counted.
+        assert_eq!(s.trades.len(), 6);
+        assert!(s.trades[1].c);
+        assert_eq!(s.last_trade, Some(d("2026-12-03")));
+        assert_eq!((s.renewals, s.rr_used, s.raise_n, s.raise_pct), (1, 1, 1, Some(5.0)));
+        // 270,000 / (84.97 / 3.3058) etc.: median of four prices per 3.3㎡.
+        assert!(s.per_pyeong.unwrap() > 9000);
+    }
+
+    #[test]
+    fn falls_back_to_a_year_of_sales_for_the_ratio() {
+        let today = d("2026-12-17");
+        let trades = vec![trade("2026-02-01", "은마", "316", 84.43, 200000)];
+        let rents = vec![rent("2026-12-01", "은마", "316", 84.43, 100000, 0)];
+        let s = summarize(&trades, &rents, today);
+        assert_eq!((s.areas[0].ratio, s.areas[0].ratio_12m), (Some(50.0), true));
+    }
+
+    #[test]
+    fn ranks_by_price_per_pyeong() {
+        let today = d("2026-12-17");
+        let mk = |price: i32, n: usize| {
+            let trades: Vec<TradeRow> = (0..n).map(|_| trade("2026-11-01", "x", "1", 84.0, price)).collect();
+            summarize(&trades, &[], today)
+        };
+        let mut list = vec![mk(100000, 3), mk(300000, 3), mk(500000, 1)];
+        rank(&mut list, Some(5000));
+        assert_eq!(list[0].rank, Some((2, 2)));
+        assert_eq!(list[1].rank, Some((1, 2)));
+        assert_eq!(list[2].rank, None);
+        assert_eq!(list[2].region_per_pyeong, Some(5000));
+    }
+}

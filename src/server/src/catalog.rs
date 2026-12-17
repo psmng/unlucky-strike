@@ -398,7 +398,7 @@ pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'st
         "exchange_rate_currency" | "exchange_rate_amount" => ("exchange_rate", &[][..]),
         "ipo_detail" => ("ipo", &[][..]),
         "apt_subscription_detail" => ("apt_subscription", &[][..]),
-        "apt_trade_region" => ("apt_trade", &[][..]),
+        "apt_trade_region" | "apt_complex" => ("apt_trade", &[][..]),
         "salary_table" | "salary_amount" => ("salary_calculator", &[][..]),
         "saju_type" => ("saju_test", &[][..]),
         "lunar_converter_year" => ("lunar_converter", &[][..]),

@@ -50,6 +50,7 @@ pub const JOBS: &[JobInfo] = &[
     JobInfo { name: "sync_apt_subscriptions", label: "아파트 청약 (청약홈)", group: "부동산" },
     JobInfo { name: "sync_apt_trades", label: "아파트 실거래가 (국토교통부)", group: "부동산" },
     JobInfo { name: "sync_apt_rents", label: "아파트 전월세 실거래가 (국토교통부)", group: "부동산" },
+    JobInfo { name: "sync_apt_complexes", label: "아파트 단지별 시세 집계 (매매·전월세 표에서)", group: "부동산" },
     JobInfo { name: "sync_price_index", label: "주간 아파트 가격지수 (한국부동산원)", group: "부동산" },
     JobInfo { name: "sync_analytics", label: "방문 분석 (GA4, Search Console)", group: "사이트 운영" },
     JobInfo { name: "sync_indexnow", label: "IndexNow 제출", group: "사이트 운영" },
@@ -101,6 +102,8 @@ const DAILY: &[&str] = &[
     "sync_history_data",
     "sync_analytics",
     "sync_apt_subscriptions",
+    // After the 00:00 KST rents and 02:00 KST trades; reads the DB only.
+    "sync_apt_complexes",
 ];
 const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"];
 /// Apartment trades alone at 02:00 KST: thousands of calls, done before the
@@ -244,6 +247,7 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
         "sync_apt_subscriptions" => super::applyhome::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_apt_trades" => super::apt_trade::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_apt_rents" => super::apt_rent::sync(db, http, &config.data_go_kr_api_key).await,
+        "sync_apt_complexes" => super::apt_complex::sync(db).await,
         "sync_price_index" => super::price_index::sync(db, http, &config.reb_api_key).await,
         "sync_macro_data" => {
             let keys =
@@ -338,7 +342,7 @@ mod tests {
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T19:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T22:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 9);
+        assert_eq!(jobs_at(18).len(), 10);
         assert_eq!(jobs_at(17), ["sync_apt_trades"]);
         assert_eq!(
             jobs_at(1),
@@ -348,7 +352,7 @@ mod tests {
         assert_eq!(jobs_at(15), ["sync_apt_rents"]);
         assert_eq!(jobs_at(6), ["sync_disclosures", "sync_price_index"]);
         assert!(jobs_at(14).is_empty());
-        assert_eq!(all_jobs().len(), 14);
+        assert_eq!(all_jobs().len(), 15);
         assert_eq!(hours_of("sync_analytics"), [18]);
         assert_eq!(longest_gap_hours("sync_analytics"), 24);
         assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);

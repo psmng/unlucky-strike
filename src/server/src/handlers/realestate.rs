@@ -593,12 +593,25 @@ async fn trades_hub_page(app: &Shared, today: NaiveDate) -> anyhow::Result<Value
     .await?;
     let weekly = crate::handlers::priceindex::overview(&app.db, 5).await?;
     let region_count = rows.len() as i64;
-    let top: Vec<(String, String, String, NaiveDate, String, String, Decimal, Option<i16>, i32)> = sqlx::query_as(
-        "SELECT t.region_code, r.sido, r.name, t.deal_date, t.apt_name, t.dong, t.area, t.floor, t.price
-         FROM projects_apttrade t JOIN projects_region r ON r.code = t.region_code
-         WHERE t.deal_date >= $1 AND NOT t.cancelled ORDER BY t.price DESC, t.deal_date DESC LIMIT 10",
+    #[allow(clippy::type_complexity)]
+    let top: Vec<(String, String, String, NaiveDate, String, String, Decimal, Option<i16>, i32, Option<i32>)> = sqlx::query_as(
+        "SELECT t.region_code, r.sido, r.name, t.deal_date, t.apt_name, t.dong, t.area, t.floor, t.price, c.id
+         FROM (SELECT * FROM projects_apttrade WHERE deal_date >= $1 AND NOT cancelled ORDER BY price DESC, deal_date DESC LIMIT 10) t
+         JOIN projects_region r ON r.code = t.region_code
+         LEFT JOIN LATERAL (SELECT id FROM projects_aptcomplex c WHERE c.region_code = t.region_code AND c.dong = t.dong
+                            AND c.apt_name = t.apt_name AND c.summary IS NOT NULL ORDER BY c.trades_12m DESC LIMIT 1) c ON true
+         ORDER BY t.price DESC, t.deal_date DESC",
     )
     .bind(today - Duration::days(30))
+    .fetch_all(&app.db)
+    .await?;
+    // The busiest complexes nationwide (the indexed set), linked from here.
+    #[allow(clippy::type_complexity)]
+    let busy: Vec<(i32, String, String, String, String, String, i32, i32, Option<i32>, Option<Decimal>)> = sqlx::query_as(
+        "SELECT c.id, c.region_code, r.sido, r.name, c.dong, c.apt_name, c.trades_3m, c.trades_12m, c.median_pyeong, c.jeonse_ratio
+         FROM projects_aptcomplex c JOIN projects_region r ON r.code = c.region_code AND r.active
+         WHERE c.indexed ORDER BY c.trades_3m DESC, c.trades_12m DESC, c.id LIMIT 20",
+    )
     .fetch_all(&app.db)
     .await?;
     let synced: Option<(DateTime<Utc>,)> =
@@ -619,8 +632,16 @@ async fn trades_hub_page(app: &Shared, today: NaiveDate) -> anyhow::Result<Value
             "has_rent": !rent_monthly.is_empty(),
             "national_ratio": national_ratio.map(|(r, n)| json!({"ratio": fmt_num(r, 1), "districts": n})),
             "weekly": weekly,
-            "top": top.iter().map(|(code, sido, name, date, apt, dong, area, floor, price)| json!({
+            "busy": busy.iter().map(|(id, code, sido, name, dong, apt, n3, n12, per_pyeong, ratio)| json!({
+                "url": crate::handlers::aptcomplex::url(code, *id), "apt": apt, "dong": dong,
+                "region": format!("{} {}", short_sido(sido), name),
+                "region_url": crate::routes::reverse("apt_trade_region", std::slice::from_ref(code)).unwrap_or_default(),
+                "n3": n3, "n12": n12, "per_pyeong": per_pyeong.map(|v| fmt_num(v as f64, 0)),
+                "ratio": ratio.as_ref().map(|r| fmt_num(num(r), 1)),
+            })).collect::<Vec<_>>(),
+            "top": top.iter().map(|(code, sido, name, date, apt, dong, area, floor, price, complex)| json!({
                 "url": crate::routes::reverse("apt_trade_region", std::slice::from_ref(code)).unwrap_or_default(),
+                "complex_url": complex.map(|id| crate::handlers::aptcomplex::url(code, id)),
                 "region": format!("{} {}", short_sido(sido), name), "date": date.to_string(), "apt": apt, "dong": dong,
                 "area": fmt_num(num(area), 2), "pyeong": pyeong(num(area)), "floor": floor, "price": eok(*price as i64),
             })).collect::<Vec<_>>(),
@@ -733,6 +754,30 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
     .fetch_all(&app.db)
     .await?;
     let all_regions = regions(app).await?;
+    // Complex pages (`sync_apt_complexes`): names in the tables link to them.
+    let complex_rows: Vec<(i32, String, String, i32, i32)> = sqlx::query_as(
+        "SELECT id, dong, apt_name, trades_12m, rents_12m FROM projects_aptcomplex
+         WHERE region_code = $1 AND summary IS NOT NULL ORDER BY dong, trades_12m + rents_12m DESC, apt_name, id",
+    )
+    .bind(&code)
+    .fetch_all(&app.db)
+    .await?;
+    let mut links: std::collections::HashMap<(&str, &str), String> = std::collections::HashMap::new();
+    let mut by_dong: Vec<(String, Vec<Value>)> = Vec::new();
+    for (id, dong, apt, trades, rents) in &complex_rows {
+        let url = crate::handlers::aptcomplex::url(&code, *id);
+        links.entry((dong.as_str(), apt.as_str())).or_insert_with(|| url.clone());
+        let item = json!({"url": url, "name": apt, "trades": trades, "rents": rents});
+        match by_dong.last_mut() {
+            Some((d, list)) if d == dong => list.push(item),
+            _ => by_dong.push((dong.clone(), vec![item])),
+        }
+    }
+    let link = |mut v: Value| -> Value {
+        let url = links.get(&(v["dong"].as_str().unwrap_or(""), v["apt"].as_str().unwrap_or(""))).cloned();
+        v["url"] = json!(url);
+        v
+    };
     let subs: Vec<Value> = open_subs
         .iter()
         .filter(|(_, _, _, address)| region_of(address, &all_regions).is_some_and(|r| r.0 == code))
@@ -776,20 +821,22 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
                 })
             }).collect::<Vec<_>>(),
             "rent_latest": rent_latest.map(rent_summary),
-            "recent_rents": recent_rents.iter().map(rent_view).collect::<Vec<_>>(),
+            "recent_rents": recent_rents.iter().map(rent_view).map(link).collect::<Vec<_>>(),
             "has_rent": !rent_months.is_empty(),
             "jeonse_ratio": ratio.as_ref().map(|r| json!({"ratio": fmt_num(num(r), 1), "pairs": ratio_pairs, "months": crate::jobs::apt_rent::RATIO_MONTHS})),
             "complex_ratios": complex_ratios.iter().map(|(_, apt, dong, area, price, n, deposit, jn, ratio)| json!({
                 "apt": apt, "dong": dong, "area": fmt_num(num(area), 2), "pyeong": pyeong(num(area)),
                 "price": eok(price.round() as i64), "trades": n, "jeonse": eok(deposit.round() as i64), "rents": jn,
                 "ratio": fmt_num(*ratio, 1), "high": *ratio >= 80.0,
-            })).collect::<Vec<_>>(),
+            })).map(link).collect::<Vec<_>>(),
             "weekly": weekly,
-            "recent": recent.iter().map(trade_view).collect::<Vec<_>>(),
-            "top_price": top_price.iter().map(trade_view).collect::<Vec<_>>(),
+            "recent": recent.iter().map(trade_view).map(link).collect::<Vec<_>>(),
+            "top_price": top_price.iter().map(trade_view).map(link).collect::<Vec<_>>(),
             "complexes": complexes.iter().map(|(apt, dong, n, median, max, last)| json!({
                 "apt": apt, "dong": dong, "count": n, "median": eok(median.round() as i64), "max": eok(*max as i64), "last": last.to_string(),
-            })).collect::<Vec<_>>(),
+            })).map(link).collect::<Vec<_>>(),
+            "complex_dongs": by_dong.iter().map(|(d, list)| json!({"dong": d, "complexes": list})).collect::<Vec<_>>(),
+            "complex_count": complex_rows.len(),
             "subscriptions": subs,
             "neighbors": neighbors,
             "synced_at": months.iter().map(|m| m.4).chain(rent_months.iter().map(|m| m.fetched_at)).max().as_ref().map(kst),

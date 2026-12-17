@@ -6,7 +6,7 @@
 <meta name="description" content="{{ sido }} {{ name }} 아파트 매매·전월세 실거래가와 최근 거래 내역, 월별 거래량, 중위 거래가, 전세 시세, 단지별 전세가율{% if weekly %}, 주간 아파트 가격 변동률{% endif %}을 국토교통부 실거래가{% if weekly %}·한국부동산원{% endif %} 자료로 정리했습니다.">
 {% if not has_data %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261211">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261218">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">
@@ -37,7 +37,7 @@
     <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th><th scope="col" class="num fx-hide-sm">건축</th></tr></thead>
     <tbody>
       {% for t in recent %}
-      <tr{% if t.cancelled %} class="muted"{% endif %}><td class="num">{{ t.date[2:] }}</td><th scope="row">{{ t.apt }} <small class="muted">{{ t.dong }}</small></th><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num">{% if t.cancelled %}<s>{{ t.price }}</s> <small>해제</small>{% else %}<strong>{{ t.price }}</strong>{% endif %}{% if t.direct %} <small class="muted">직거래</small>{% endif %}</td><td class="num fx-hide-sm">{{ t.built or "-" }}</td></tr>
+      <tr{% if t.cancelled %} class="muted"{% endif %}><td class="num">{{ t.date[2:] }}</td><th scope="row">{% if t.url %}<a href="{{ t.url }}">{{ t.apt }}</a>{% else %}{{ t.apt }}{% endif %} <small class="muted">{{ t.dong }}</small></th><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num">{% if t.cancelled %}<s>{{ t.price }}</s> <small>해제</small>{% else %}<strong>{{ t.price }}</strong>{% endif %}{% if t.direct %} <small class="muted">직거래</small>{% endif %}</td><td class="num fx-hide-sm">{{ t.built or "-" }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -62,7 +62,7 @@
     <div class="table-scroll">
     <table class="data-table">
       <thead><tr><th scope="col">아파트</th><th scope="col" class="num">거래</th><th scope="col" class="num">중위가</th><th scope="col" class="num fx-hide-sm">최고가</th></tr></thead>
-      <tbody>{% for c in complexes %}<tr><th scope="row">{{ c.apt }} <small class="muted">{{ c.dong }}</small></th><td class="num">{{ c.count }}</td><td class="num">{{ c.median }}</td><td class="num fx-hide-sm">{{ c.max }}</td></tr>{% endfor %}</tbody>
+      <tbody>{% for c in complexes %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url }}">{{ c.apt }}</a>{% else %}{{ c.apt }}{% endif %} <small class="muted">{{ c.dong }}</small></th><td class="num">{{ c.count }}</td><td class="num">{{ c.median }}</td><td class="num fx-hide-sm">{{ c.max }}</td></tr>{% endfor %}</tbody>
     </table>
     </div>
     {% else %}<p class="box-body muted">최근 3개월 거래가 없습니다.</p>{% endif %}
@@ -101,7 +101,7 @@
   <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num">매매 중위</th><th scope="col" class="num">전세 중위</th><th scope="col" class="num">전세가율</th></tr></thead>
-    <tbody>{% for c in complex_ratios %}<tr><th scope="row">{{ c.apt }} <small class="muted">{{ c.dong }}</small></th><td class="num">{{ c.area }} ({{ c.pyeong }})</td><td class="num">{{ c.price }} <small class="muted">{{ c.trades }}건</small></td><td class="num">{{ c.jeonse }} <small class="muted">{{ c.rents }}건</small></td><td class="num">{% if c.high %}<strong class="fx-up">{{ c.ratio }}%</strong>{% else %}{{ c.ratio }}%{% endif %}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for c in complex_ratios %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url }}">{{ c.apt }}</a>{% else %}{{ c.apt }}{% endif %} <small class="muted">{{ c.dong }}</small></th><td class="num">{{ c.area }} ({{ c.pyeong }})</td><td class="num">{{ c.price }} <small class="muted">{{ c.trades }}건</small></td><td class="num">{{ c.jeonse }} <small class="muted">{{ c.rents }}건</small></td><td class="num">{% if c.high %}<strong class="fx-up">{{ c.ratio }}%</strong>{% else %}{{ c.ratio }}%{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
   <p class="box-note">전세가율이 80% 이상이면 붉게 표시했습니다. 매매가가 내리면 보증금을 돌려받기 어려운 이른바 깡통전세 위험이 커지므로, 계약 전 등기부등본과 선순위 채권, 전세보증보험 가입 가능 여부를 꼭 확인하세요.</p>
@@ -116,7 +116,7 @@
     <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col">구분</th><th scope="col" class="num">보증금/월세</th><th scope="col" class="num fx-hide-sm">종전</th></tr></thead>
     <tbody>
       {% for r in recent_rents %}
-      <tr><td class="num">{{ r.date[2:] }}</td><th scope="row">{{ r.apt }} <small class="muted">{{ r.dong }}</small></th><td class="num">{{ r.area }} ({{ r.pyeong }})</td><td class="num fx-hide-sm">{{ r.floor if r.floor is not none else "-" }}</td><td>{{ r.kind }}{% if r.renewal %} <small class="muted">갱신{% if r.rr_used %}·갱신권{% endif %}</small>{% endif %}</td><td class="num"><strong>{{ r.price }}</strong></td><td class="num fx-hide-sm">{{ r.previous or "-" }}</td></tr>
+      <tr><td class="num">{{ r.date[2:] }}</td><th scope="row">{% if r.url %}<a href="{{ r.url }}">{{ r.apt }}</a>{% else %}{{ r.apt }}{% endif %} <small class="muted">{{ r.dong }}</small></th><td class="num">{{ r.area }} ({{ r.pyeong }})</td><td class="num fx-hide-sm">{{ r.floor if r.floor is not none else "-" }}</td><td>{{ r.kind }}{% if r.renewal %} <small class="muted">갱신{% if r.rr_used %}·갱신권{% endif %}</small>{% endif %}</td><td class="num"><strong>{{ r.price }}</strong></td><td class="num fx-hide-sm">{{ r.previous or "-" }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -131,13 +131,27 @@
   <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th></tr></thead>
-    <tbody>{% for t in top_price %}<tr><td class="num">{{ t.date[2:] }}</td><th scope="row">{{ t.apt }} <small class="muted">{{ t.dong }}</small></th><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num"><strong>{{ t.price }}</strong></td></tr>{% endfor %}</tbody>
+    <tbody>{% for t in top_price %}<tr><td class="num">{{ t.date[2:] }}</td><th scope="row">{% if t.url %}<a href="{{ t.url }}">{{ t.apt }}</a>{% else %}{{ t.apt }}{% endif %} <small class="muted">{{ t.dong }}</small></th><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num"><strong>{{ t.price }}</strong></td></tr>{% endfor %}</tbody>
   </table>
   </div>
 </section>
 {% endif %}
 {% else %}
 <p class="fx-empty" role="status">{% if has_key %}이 지역의 실거래가를 아직 수집하지 못했습니다. 매일 새벽 수집 뒤에 표시됩니다.{% else %}실거래가를 가져오려면 공공데이터포털 인증키(<code>DATA_GO_KR_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+{% if complex_dongs %}
+<section class="box" aria-labelledby="ar-complexes">
+  <h2 id="ar-complexes">{{ name }} 단지별 실거래가 <span class="more">{{ complex_count }}개 단지, 법정동별 · 괄호는 1년 매매·전월세 건수</span></h2>
+  <div class="ar-dongs">
+  {% for g in complex_dongs %}
+  <details{% if complex_dongs|length == 1 %} open{% endif %}>
+    <summary>{{ g.dong }} <small class="muted">({{ g.complexes|length }})</small></summary>
+    <ul class="inline-list">{% for c in g.complexes %}<li><a href="{{ c.url }}">{{ c.name }}</a> <small class="muted">({{ c.trades }}·{{ c.rents }})</small></li>{% endfor %}</ul>
+  </details>
+  {% endfor %}
+  </div>
+</section>
 {% endif %}
 
 {% if subscriptions %}

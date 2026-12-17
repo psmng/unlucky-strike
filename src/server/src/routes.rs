@@ -80,6 +80,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("apt_subscription_detail", "projects/apt-subscription/<slug:pblanc_no>/"),
     ("apt_trade", "projects/apt-trade/"),
     ("apt_trade_region", "projects/apt-trade/<slug:code>/"),
+    ("apt_complex", "projects/apt-trade/<slug:code>/<int:complex>/"),
     ("stock_index", "projects/stock-index/"),
     ("stock_index_detail", "projects/stock-index/<slug:index>/"),
     ("oil_price", "projects/oil-price/"),

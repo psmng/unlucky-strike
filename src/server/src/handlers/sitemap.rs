@@ -21,6 +21,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("exchange-amounts", "per-amount exchange rate pages"),
     ("salary", "per-salary take-home pay pages"),
     ("real-estate", "apartment subscription notices and per-district trade prices"),
+    ("apt-complexes", "per-complex apartment trade prices (the indexed complexes only)"),
     ("originals", "saju types and jinx pages"),
     ("birth-years", "경제 출생증명서 per year"),
     ("lunar-years", "음력 달력 per year"),
@@ -216,6 +217,23 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
             loc: format!("{site}{}", routes::reverse("apt_trade_region", std::slice::from_ref(code)).unwrap()),
             lastmod: day(&Some(*fetched)),
             changefreq: "daily",
+            priority: "0.6",
+        });
+    }
+    // One page per busy 아파트 단지 (`jobs::apt_complex` picks them; the other
+    // complex pages are noindex and left out on purpose).
+    let complexes: Vec<(String, i32, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT c.region_code, c.id, c.changed_at FROM projects_aptcomplex c JOIN projects_region r ON r.code = c.region_code AND r.active
+         WHERE c.indexed AND c.summary IS NOT NULL ORDER BY c.trades_12m DESC, c.id",
+    )
+    .fetch_all(db)
+    .await?;
+    for (code, id, changed) in &complexes {
+        entries.push(Entry {
+            section: "apt-complexes",
+            loc: format!("{site}{}", crate::handlers::aptcomplex::url(code, *id)),
+            lastmod: day(&Some(*changed)),
+            changefreq: "weekly",
             priority: "0.6",
         });
     }
