@@ -80,7 +80,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
                 name.clone(),
                 json!({
                     "date": date.to_string(), "title": name, "kind": kind,
-                    "amount": amount.to_string(), "currency": currency,
+                    "amount": amount.normalize().to_string(), "currency": currency,
                     "source_url": source_url, "source_name": "등록 배당 데이터",
                 }),
             ));

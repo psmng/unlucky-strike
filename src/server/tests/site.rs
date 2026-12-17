@@ -248,6 +248,21 @@ async fn site_end_to_end() {
         assert_eq!(status, StatusCode::OK, "{name} {path}");
     }
 
+    // Error pages carry no ads (AdSense: no ads on screens without publisher content).
+    let (status, body, _) = get(&app, "/no-such-page/").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(!body.contains("adsbygoogle"));
+
+    // Contact page and blog comment form are in Korean, with labelled fields.
+    let (_, body, _) = get(&app, "/contact").await;
+    assert!(body.contains("<h1 id=\"contact\">문의</h1>"));
+    assert!(!body.contains("disabled"));
+    let (_, body, _) = get(&app, "/blog/1").await;
+    for id in ["id_author", "id_body", "id_verification"] {
+        assert!(body.contains(&format!("<label for=\"{id}\">")), "{id}");
+    }
+    assert!(!body.contains("Your Name"));
+
     // Tool pages: description, WebApplication JSON-LD, breadcrumb and related tools.
     let (_, body, _) = get(&app, "/projects/loan-calculator/").await;
     assert!(body.contains("<meta name=\"description\""));

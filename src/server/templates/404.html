@@ -15,4 +15,8 @@
   </ul>
 </section>
 {% endblock content %}
+{#- No ads on error pages (AdSense: no ads on screens without publisher content). -#}
+{% block adsense %}{% endblock adsense %}
 {% block content_ad %}{% endblock content_ad %}
+{% block side_ad %}{% endblock side_ad %}
+{% block side_ad_tall %}{% endblock side_ad_tall %}
