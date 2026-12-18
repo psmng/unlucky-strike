@@ -29,6 +29,7 @@ commands:
   sync-apt-trades           fetch apartment trade prices per 시군구 now (backfills 2 years over a few runs)
   sync-apt-rents            fetch apartment 전월세 contracts per 시군구 now (backfills 13 months over a few runs)
   sync-apt-complexes        rebuild the per-complex apartment pages from the stored trades and rents now (no API calls)
+  sync-lotto                fetch 로또 6/45 winning numbers and prizes (동행복권) now (backfills every round)
   sync-price-index          fetch the weekly apartment price index from 한국부동산원 R-ONE now (backfills 2 years)
   send-test-alert           post a test message to the server alert Discord webhook
   backfill-analytics [days] fetch GA4 and Search Console data for the last N days (default 90, max 480)

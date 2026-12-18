@@ -6,7 +6,8 @@
 //! analytics for the admin dashboard run with the daily jobs (청약 notices also
 //! with the intraday ones), apartment rents at 15:00 UTC (00:00 KST) and
 //! trades at 17:00 UTC (02:00 KST), the weekly apartment price index at
-//! 06:00 UTC (15:00 KST, after the Thursday 14:00 release), and new or
+//! 06:00 UTC (15:00 KST, after the Thursday 14:00 release), 로또 results at
+//! 12:00 and 14:00 UTC (21:00 and 23:00 KST, after the Saturday draw), and new or
 //! changed sitemap URLs go to IndexNow at 19:00 UTC (04:00 KST). A failed job is retried every hour until it succeeds.
 //! Every run is recorded in `scheduler_job_status`, and the host is sampled
 //! every 5 minutes into `server_metric` (see `monitor.rs`, /admin/system/).
@@ -34,7 +35,7 @@ pub struct JobInfo {
     pub group: &'static str,
 }
 
-pub const GROUPS: &[&str] = &["금융 시장", "공시·금융상품", "부동산", "사이트 운영"];
+pub const GROUPS: &[&str] = &["금융 시장", "공시·금융상품", "부동산", "생활 정보", "사이트 운영"];
 
 pub const JOBS: &[JobInfo] = &[
     JobInfo { name: "sync_exchange_rates", label: "환율 (ECOS)", group: "금융 시장" },
@@ -52,6 +53,7 @@ pub const JOBS: &[JobInfo] = &[
     JobInfo { name: "sync_apt_rents", label: "아파트 전월세 실거래가 (국토교통부)", group: "부동산" },
     JobInfo { name: "sync_apt_complexes", label: "아파트 단지별 시세 집계 (매매·전월세 표에서)", group: "부동산" },
     JobInfo { name: "sync_price_index", label: "주간 아파트 가격지수 (한국부동산원)", group: "부동산" },
+    JobInfo { name: "sync_lotto", label: "로또 당첨번호·당첨금 (동행복권)", group: "생활 정보" },
     JobInfo { name: "sync_analytics", label: "방문 분석 (GA4, Search Console)", group: "사이트 운영" },
     JobInfo { name: "sync_indexnow", label: "IndexNow 제출", group: "사이트 운영" },
 ];
@@ -102,6 +104,7 @@ const DAILY: &[&str] = &[
     "sync_history_data",
     "sync_analytics",
     "sync_apt_subscriptions",
+    "sync_lotto",
 ];
 const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"];
 /// Apartment trades alone at 02:00 KST: thousands of calls, done before the
@@ -116,6 +119,10 @@ const DISCLOSURES: &[&str] = &["sync_disclosures"];
 /// 아파트 단지 summaries alone at 06:00 KST: DB only, after the 00:00 KST
 /// rents and 02:00 KST trades, away from the busy 03:00 KST daily jobs.
 const APT_COMPLEXES: &[&str] = &["sync_apt_complexes"];
+/// 로또 is drawn on Saturdays at 20:35 KST: look at 21:00 and 23:00 KST (and
+/// with the 03:00 KST daily jobs). Other days it asks for one round and
+/// finds nothing new.
+const LOTTO: &[&str] = &["sync_lotto"];
 /// An hour after the daily data jobs, so sitemap lastmod values are fresh.
 const INDEXNOW: &[&str] = &["sync_indexnow"];
 const SCHEDULE: &[(u32, &[&str])] = &[
@@ -131,6 +138,8 @@ const SCHEDULE: &[(u32, &[&str])] = &[
     (9, DISCLOSURES),
     (10, DISCLOSURES),
     (11, DISCLOSURES),
+    (12, LOTTO),
+    (14, LOTTO),
     (15, APT_RENTS),
     (17, APT_TRADES),
     (18, DAILY),
@@ -251,6 +260,7 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
         "sync_apt_rents" => super::apt_rent::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_apt_complexes" => super::apt_complex::sync(db).await,
         "sync_price_index" => super::price_index::sync(db, http, &config.reb_api_key).await,
+        "sync_lotto" => super::lotto::sync(db, http).await,
         "sync_macro_data" => {
             let keys =
                 super::macro_data::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key, discord: &config.discord_webhook_url };
@@ -338,13 +348,17 @@ mod tests {
     fn schedules_next_run() {
         let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
         assert_eq!(next_run_after(t("2026-12-06T06:30:00Z")), t("2026-12-06T07:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T15:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T12:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T12:00:00Z")), t("2026-12-06T14:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T14:00:00Z")), t("2026-12-06T15:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T15:00:00Z")), t("2026-12-06T17:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T17:00:00Z")), t("2026-12-06T18:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T19:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T21:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 9);
+        assert_eq!(jobs_at(18).len(), 10);
+        assert_eq!(jobs_at(12), ["sync_lotto"]);
+        assert_eq!(hours_of("sync_lotto"), [12, 14, 18]);
         assert_eq!(jobs_at(21), ["sync_apt_complexes"]);
         assert_eq!(jobs_at(17), ["sync_apt_trades"]);
         assert_eq!(
@@ -354,8 +368,8 @@ mod tests {
         assert_eq!(jobs_at(5), ["sync_disclosures"]);
         assert_eq!(jobs_at(15), ["sync_apt_rents"]);
         assert_eq!(jobs_at(6), ["sync_disclosures", "sync_price_index"]);
-        assert!(jobs_at(14).is_empty());
-        assert_eq!(all_jobs().len(), 15);
+        assert!(jobs_at(13).is_empty());
+        assert_eq!(all_jobs().len(), 16);
         assert_eq!(hours_of("sync_analytics"), [18]);
         assert_eq!(longest_gap_hours("sync_analytics"), 24);
         assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);
