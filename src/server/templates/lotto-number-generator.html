@@ -1,35 +1,57 @@
 {% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_lotto.html" import balls %}
 
 {% block title %}로또 번호 생성기 - 로또 번호 추천, 자동번호, 실수령액{% endblock title %}
 {% block meta %}
-<meta name="description" content="로또 6/45 번호를 최대 10게임까지 무작위로 뽑는 무료 로또 번호 생성기입니다. 꼭 넣을 번호와 뺄 번호를 고르고, 당첨금 세금과 실수령액도 계산하세요.">
+<meta name="description" content="로또 6/45 번호를 최대 10게임까지 무작위로 뽑는 무료 로또 번호 생성기입니다. 번호판에서 고정수·제외수를 고르고, 최근 많이 나온 번호 위주 같은 옵션과 당첨금 실수령액 계산도 쓸 수 있습니다.">
 {% endblock meta %}
-{% block structured_data %}{{ webapp_jsonld("로또 번호 생성기", "로또 6/45 번호를 최대 10게임까지 무작위로 뽑는 무료 로또 번호 생성기입니다. 꼭 넣을 번호와 뺄 번호를 고르고, 당첨금 세금과 실수령액도 계산하세요.", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block structured_data %}{{ webapp_jsonld("로또 번호 생성기", "로또 6/45 번호를 최대 10게임까지 무작위로 뽑는 무료 로또 번호 생성기입니다. 고정수와 제외수를 고르고, 당첨금 세금과 실수령액도 계산하세요.", "UtilitiesApplication") }}{% endblock structured_data %}
 {% block page_head %}
 <link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">
-<link rel="stylesheet" href="{{ static('projects/css/lotto-number-generator.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/lotto-number-generator.css') }}?v=20261218">
 {% endblock page_head %}
 
 {% block content %}
 <h1>로또 번호 생성기</h1>
-<p>1부터 45까지 중복 없는 번호 6개를 무작위로 뽑습니다. 고정수(꼭 넣을 번호)와 제외수(뺄 번호)를 지정할 수 있습니다.</p>
+<p>1부터 45까지 중복 없는 번호 6개를 무작위로 뽑습니다. 번호판에서 꼭 넣을 번호(고정수)와 뺄 번호(제외수)를 고를 수 있습니다.</p>
+
+{% if latest %}
+<p class="lotto-strip"><a href="{{ results_url }}"><strong>{{ latest.round }}회 당첨번호</strong></a> <small class="muted">{{ latest.short_date }}</small> {{ balls(latest, "sm") }} <a class="lotto-strip-more" href="{{ results_url }}">회차별 당첨번호 ›</a></p>
+{% endif %}
 
 <section class="everyday-calculator wide-calculator" aria-label="로또 번호 뽑기">
   <div class="everyday-fields">
     <label class="everyday-field" for="lotto-games">게임 수
       <select id="lotto-games">
         <option value="1">1게임</option>
-        <option value="5" selected>5게임</option>
+        <option value="2">2게임</option>
+        <option value="3">3게임</option>
+        <option value="5" selected>5게임 (한 장)</option>
         <option value="10">10게임</option>
       </select>
     </label>
-    <label class="everyday-field" for="lotto-include">고정수 (최대 5개, 쉼표로 구분)
-      <input id="lotto-include" type="text" inputmode="numeric" placeholder="예: 7, 23" autocomplete="off">
-    </label>
-    <label class="everyday-field" for="lotto-exclude">제외수 (쉼표로 구분)
-      <input id="lotto-exclude" type="text" inputmode="numeric" placeholder="예: 1, 45" autocomplete="off">
+    <label class="everyday-field" for="lotto-mode">뽑는 방식
+      <select id="lotto-mode">
+        <option value="random" selected>완전 무작위</option>
+        {% if has_data %}<option value="hot">최근 {{ window }}회 많이 나온 번호 위주</option>
+        <option value="cold">최근 {{ window }}회 덜 나온 번호 위주</option>{% endif %}
+      </select>
     </label>
   </div>
+
+  <fieldset class="lotto-board-wrap">
+    <legend>번호판 <small>한 번 누르면 <span class="tag-fix">고정</span>, 두 번 누르면 <span class="tag-out">제외</span>, 세 번 누르면 해제</small></legend>
+    <div class="lotto-board" id="lotto-board" role="group" aria-label="1부터 45까지 번호판"></div>
+    <p class="lotto-board-status"><span id="lotto-board-status" aria-live="polite">고정 0개 · 제외 0개</span> <button type="button" id="lotto-board-reset" class="lotto-link-button">번호판 초기화</button></p>
+  </fieldset>
+
+  <div class="lotto-options">
+    {% if latest %}<label><input type="checkbox" id="lotto-no-last"> 직전 {{ latest.round }}회 당첨번호 빼기</label>{% endif %}
+    <label><input type="checkbox" id="lotto-no-run"> 연속번호 3개 이상 빼기</label>
+    <label><input type="checkbox" id="lotto-no-skew"> 홀짝 6:0, 0:6 빼기</label>
+  </div>
+
   <div class="lotto-actions">
     <button type="button" id="lotto-draw" class="everyday-button lotto-primary">번호 뽑기</button>
     <button type="button" id="lotto-copy" class="everyday-button">결과 복사</button>
@@ -37,9 +59,10 @@
   <p id="lotto-error" class="everyday-error" role="status" aria-live="polite"></p>
   <ol id="lotto-results" class="lotto-results" aria-live="polite"></ol>
 </section>
+<script type="application/json" id="lotto-gen-data">{{ gen_data|safe }}</script>
 
-<section class="everyday-calculator wide-calculator lotto-tax" aria-label="로또 당첨금 실수령액 계산">
-  <h2>로또 당첨금 실수령액 계산</h2>
+<section class="everyday-calculator wide-calculator lotto-tax" aria-labelledby="lotto-tax-title">
+  <h2 id="lotto-tax-title">로또 당첨금 실수령액 계산</h2>
   <div class="everyday-fields">
     <label class="everyday-field" for="lotto-prize">당첨금 (원)
       <input id="lotto-prize" type="number" min="0" step="1" value="2000000000" inputmode="numeric">
@@ -49,18 +72,20 @@
     <div><dt>세금 (소득세 + 지방소득세)</dt><dd id="lotto-tax">-</dd></div>
     <div class="result-strong"><dt>실수령액</dt><dd id="lotto-net">-</dd></div>
   </dl>
+  {% if latest and latest.ranks %}<p class="box-note">최근 {{ latest.round }}회 1등 1게임당 당첨금은 {{ latest.ranks[0].prize_short }}{% if latest.ranks[0].taxed %}, 세후 약 {{ latest.ranks[0].net_short }}{% endif %}입니다. <a href="{{ results_url }}#lr-draw">등수별 당첨금 보기</a></p>{% endif %}
 </section>
 
-<p class="everyday-note">번호는 브라우저의 암호학적 난수(crypto.getRandomValues)로 뽑으며 당첨 확률을 높여 주지 않습니다. 세금은 복권 구입비 1,000원을 필요경비로 뺀 원천징수 추정치입니다. 입력값은 저장되지 않습니다.</p>
+<p class="everyday-note">번호는 브라우저의 암호학적 난수(crypto.getRandomValues)로 뽑으며, 어떤 방식으로 뽑아도 당첨 확률은 똑같습니다. 세금은 복권 구입비 1,000원을 필요경비로 뺀 원천징수 추정치입니다. 입력값은 저장되지 않습니다.</p>
 
-{% from "_tool_guide.html" import faq %}
 <section class="tool-guide" aria-labelledby="guide-title">
   <h2 id="guide-title">로또 번호 생성기 사용법</h2>
   <ol>
     <li><strong>게임 수</strong>를 고릅니다. 로또는 한 게임에 1,000원이고, 한 장(5게임)을 한 번에 뽑으려면 5게임을 고르세요.</li>
-    <li>꼭 넣고 싶은 번호가 있으면 <strong>고정수</strong>에, 빼고 싶은 번호가 있으면 <strong>제외수</strong>에 쉼표로 구분해 적습니다.</li>
-    <li><strong>번호 뽑기</strong>를 누르면 게임마다 번호 6개가 작은 순서로 나옵니다. <strong>결과 복사</strong>로 메모장이나 메신저에 붙여 넣을 수 있습니다.</li>
+    <li>꼭 넣고 싶은 번호는 <strong>번호판</strong>에서 한 번 눌러 고정수로, 빼고 싶은 번호는 두 번 눌러 제외수로 정합니다. 고정수는 5개까지 정할 수 있습니다.</li>
+    <li>필요하면 <strong>뽑는 방식</strong>과 연속번호·홀짝 쏠림 빼기 같은 옵션을 고릅니다.</li>
+    <li><strong>번호 뽑기</strong>를 누르면 게임마다 번호 6개가 작은 순서로 나옵니다. <strong>결과 복사</strong>로 메모장이나 메신저에 붙여 넣고, 번호 옆 <strong>역대 당첨 조회</strong>로 그 조합이 과거에 몇 등이었을지 확인할 수 있습니다.</li>
   </ol>
+  {% if has_data %}<p>최근 {{ window }}회 동안 많이 나온 번호와 오래 안 나온 번호, 홀짝·합계 분포, 이번 주와 지난 회차 결과는 <a href="{{ results_url }}">로또 당첨번호</a> 페이지에 함께 정리했습니다(<a href="{{ results_url }}#lr-stats">번호 통계 바로 보기</a>).</p>{% endif %}
 
   <h2>로또 6/45 당첨 기준과 확률</h2>
   <div class="table-scroll">
@@ -75,7 +100,7 @@
     </tbody>
   </table>
   </div>
-  <p>확률은 45개 중 6개를 고르는 경우의 수(8,145,060가지)로 계산한 값입니다. 추첨은 매주 토요일 오후 8시 35분경이고, 당첨금은 지급개시일부터 1년 안에 받아야 합니다.</p>
+  <p>확률은 45개 중 6개를 고르는 경우의 수(8,145,060가지)로 계산한 값입니다. 추첨은 매주 토요일 오후 8시 35분경이고, 당첨금은 지급개시일부터 1년 안에 받아야 합니다.{% if next %} 다음 추첨은 제{{ next.round }}회, {{ next.date_text }}입니다.{% endif %}</p>
 
   <h2>로또 당첨금 세금</h2>
   <div class="table-scroll">
@@ -91,11 +116,12 @@
   <p>예를 들어 1등 당첨금이 20억 원이면 3억 원까지는 22%, 나머지 17억 원에는 33%가 적용되어 세금은 약 6억 2,700만 원, 실수령액은 약 13억 7,300만 원입니다. 세율 기준은 <a href="https://www.dhlottery.co.kr/guide/wnrGuide" rel="nofollow noopener" target="_blank">동행복권 당첨금 지급 안내</a>를 따릅니다.</p>
 </section>
 {{ faq([
-  {"q": "로또 번호 생성기를 쓰면 당첨 확률이 올라가나요?", "a": "아니요. 로또는 매 회차 45개 공 중 6개를 무작위로 추첨하므로 어떤 번호 조합이든 1등 확률은 똑같이 8,145,060분의 1입니다. 이 생성기는 번호 고르기를 편하게 해 줄 뿐입니다."},
+  {"q": "로또 번호 생성기를 쓰면 당첨 확률이 올라가나요?", "a": "아니요. 로또는 매 회차 45개 공 중 6개를 무작위로 추첨하므로 어떤 번호 조합이든 1등 확률은 똑같이 8,145,060분의 1입니다. 많이 나온 번호 위주 같은 옵션도 재미로 고르는 방식일 뿐 확률을 바꾸지 않습니다."},
   {"q": "자동 번호와 이 생성기는 무엇이 다른가요?", "a": "판매점의 자동 선택처럼 무작위로 뽑는 것은 같습니다. 여기서는 고정수와 제외수를 정하거나 여러 게임을 미리 뽑아 두었다가, 판매점이나 동행복권 사이트에서 수동 선택으로 입력할 수 있습니다."},
+  {"q": "많이 나온 번호 위주는 어떻게 뽑나요?", "a": "최근 100회 당첨번호에서 번호마다 나온 횟수를 세어, 많이 나온 번호일수록 뽑힐 가능성을 조금 높게 둡니다. 덜 나온 번호 위주는 그 반대입니다. 기준 자료는 로또 당첨번호 페이지의 번호 통계와 같습니다."},
   {"q": "로또 1등 당첨금 세금은 얼마인가요?", "a": "200만 원을 넘으면 3억 원까지는 22%, 3억 원을 넘는 부분은 33%를 원천징수합니다. 1등 20억 원이면 세금은 약 6억 2,700만 원입니다. 위 실수령액 계산기에 금액을 넣으면 바로 확인할 수 있습니다."},
   {"q": "4등과 5등 당첨금은 얼마인가요?", "a": "4등(4개 일치)은 5만 원, 5등(3개 일치)은 5천 원으로 고정입니다. 둘 다 200만 원 이하라 세금이 없고 복권 판매점에서 바로 받을 수 있습니다."},
   {"q": "뽑은 번호가 저장되나요?", "a": "아니요. 번호는 브라우저 안에서 만들어지며 서버로 보내거나 저장하지 않습니다. 필요하면 결과 복사 버튼으로 따로 보관하세요."}
 ]) }}
-<script src="{{ static('projects/js/lotto-number-generator.js') }}"></script>
+<script src="{{ static('projects/js/lotto-number-generator.js') }}?v=20261218"></script>
 {% endblock %}

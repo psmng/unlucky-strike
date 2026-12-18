@@ -293,7 +293,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "games",
         title: "게임·모임",
-        description: "사다리타기, 팀 나누기, 룰렛, 정산 같은 모임 도구, 로또 번호 생성기와 2048, 지뢰찾기, 솔리테어 퍼즐 게임입니다.",
+        description: "사다리타기, 팀 나누기, 룰렛, 정산 같은 모임 도구, 로또 번호 생성기와 로또 당첨번호·번호 통계, 2048, 지뢰찾기, 솔리테어 퍼즐 게임입니다.",
         tools: &[
             popular(tool(
                 "gathering_tools",
@@ -305,7 +305,13 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "lotto_number_generator",
                 "로또 번호 생성기",
                 "로또 번호 추천, 실수령액",
-                "로또 번호 생성기 추천 자동 6/45 당첨금 실수령액 세금",
+                "로또 번호 생성기 추천 자동 6/45 당첨금 실수령액 세금 고정수 제외수",
+            )),
+            new(tool(
+                "lotto_results",
+                "로또 당첨번호",
+                "회차별 당첨번호, 번호 통계",
+                "로또 당첨번호 조회 이번주 회차별 결과 1등 당첨금 당첨자 보너스 내 번호 당첨 확인 통계 많이 나온 번호 안 나온 번호",
             )),
             tool("puzzle_arcade", "퍼즐 아케이드", "브라우저 퍼즐 게임 모음", "퍼즐 게임 아케이드"),
             tool("game_2048", "2048", "숫자 합치기 퍼즐", "2048 게임 퍼즐"),
@@ -437,7 +443,8 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("lunar_converter", &["age_calculator", "saju_test", "public_holidays", "date_calculator"]),
     ("date_calculator", &["public_holidays", "lunar_converter", "age_calculator", "jinx_lab", "birth_economy"]),
     ("public_holidays", &["year_end_tax_calculator", "lunar_converter", "salary_calculator", "hourly_wage_calculator", "date_calculator"]),
-    ("lotto_number_generator", &["jinx_lab", "saju_test", "percentage_calculator"]),
+    ("lotto_number_generator", &["lotto_results", "jinx_lab", "saju_test", "percentage_calculator"]),
+    ("lotto_results", &["lotto_number_generator", "jinx_lab", "saju_test", "birth_economy"]),
     ("exchange_rate", &["birth_economy", "stock_index", "interest_rates", "oil_price"]),
     ("stock_index", &["jinx_lab", "birth_economy", "exchange_rate", "ipo"]),
     ("interest_rates", &["us_interest_rates", "deposit_rates", "mortgage_rates", "loan_calculator"]),

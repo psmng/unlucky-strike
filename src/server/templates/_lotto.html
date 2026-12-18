@@ -1,0 +1,10 @@
+{#- Shared markup for the 로또 pages (styles in projects/css/lotto-number-generator.css).
+    ball(b): one ball, b = {"n": .., "band": 1~5}.
+    balls(d): a draw's six numbers + bonus, d = draw_json from handlers/lotto.rs. -#}
+{% macro ball(b, extra="") %}<span class="lotto-ball ball-{{ b.band }}{{ extra }}">{{ b.n }}</span>{% endmacro %}
+
+{% macro balls(d, size="") %}<span class="lotto-balls{% if size %} lotto-balls-{{ size }}{% endif %}" role="img" aria-label="당첨번호 {{ d.numbers|map(attribute='n')|join(', ') }}, 보너스 {{ d.bonus.n }}">{% for b in d.numbers %}{{ ball(b) }}{% endfor %}<span class="lotto-plus" aria-hidden="true">+</span>{{ ball(d.bonus, " is-bonus") }}</span>{% endmacro %}
+
+{% macro pick(balls) %}<span class="lotto-balls lotto-balls-sm">{% for b in balls %}<span class="lotto-ball {% if b.hit %}ball-{{ b.band }}{% elif b.bonus_hit %}ball-{{ b.band }} is-bonus{% else %}is-miss{% endif %}">{{ b.n }}</span>{% endfor %}</span>{% endmacro %}
+
+{% macro source(fetched_at) %}<p class="box-note lotto-source">자료: <a href="https://www.dhlottery.co.kr/lt645/result" rel="nofollow noopener" target="_blank">동행복권 로또6/45 당첨결과</a>{% if fetched_at %} · 마지막 확인 {{ fetched_at }}{% endif %}. 당첨금 지급은 동행복권 발표가 기준입니다. 복권은 만 19세 이상만 구매할 수 있습니다.</p>{% endmacro %}

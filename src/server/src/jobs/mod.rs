@@ -11,6 +11,7 @@ pub mod fx;
 pub mod google;
 pub mod history;
 pub mod indexnow;
+pub mod lotto;
 pub mod macro_data;
 pub mod markets;
 pub mod monitor;

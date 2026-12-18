@@ -37,7 +37,6 @@ pub fn static_template(name: &str) -> Option<&'static str> {
         "acquisition_tax_calculator" => "acquisition-tax-calculator.html",
         "car_tax_calculator" => "car-tax-calculator.html",
         "brokerage_fee_calculator" => "brokerage-fee-calculator.html",
-        "lotto_number_generator" => "lotto-number-generator.html",
         "webcam_test" => "webcam-test.html",
         _ => return None,
     })
