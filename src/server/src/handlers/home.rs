@@ -9,7 +9,7 @@ use crate::handlers::markets::{self, Series};
 use crate::handlers::{monitor, priceindex};
 use crate::holidays;
 use crate::routes::reverse;
-use crate::util::{kst, today_kst};
+use crate::util::today_kst;
 
 pub async fn page(app: &Shared, req: Req, template: &str) -> HandlerResult {
     render(app, &req, template, json!({})).await
@@ -203,14 +203,8 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
     let ids: Vec<(i64,)> =
         sqlx::query_as("SELECT id::int8 FROM blog_post WHERE status = 1 ORDER BY created_on DESC, id DESC LIMIT 8").fetch_all(db).await?;
     let latest_posts: Vec<PostItem> = load_post_items(db, &ids.iter().map(|r| r.0).collect::<Vec<_>>()).await?;
-    let galleries: Vec<(String, String, chrono::DateTime<chrono::Utc>)> =
-        sqlx::query_as("SELECT title, slug, created_at FROM gallery_gallery ORDER BY created_at DESC, id DESC LIMIT 6")
-            .fetch_all(db)
-            .await?;
-    let latest_galleries: Vec<_> = galleries
-        .into_iter()
-        .map(|(title, slug, created_at)| json!({"title": title, "slug": slug, "created_at": kst(&created_at)}))
-        .collect();
+    // Newest public photo posts (albums are optional, so posts, not albums).
+    let latest_photos = crate::handlers::gallery::latest_posts(db, &app.config.media_dir, 6).await?;
 
     // Market strip and policy rates: about 100 days of 9 series, one query.
     let mut metrics = monitor::headline_metrics();
@@ -234,7 +228,7 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
             "recent_tools": tool_views(RECENT_TOOLS),
             "originals": catalog::originals(),
             "latest_posts": latest_posts,
-            "latest_galleries": latest_galleries,
+            "latest_photos": latest_photos,
             "headline": headline,
             "market_date": market_date.map(md),
             "rates": policy_rates(&data),

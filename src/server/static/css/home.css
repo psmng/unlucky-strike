@@ -103,6 +103,56 @@
   column-gap: 10px;
 }
 
+/* Gallery: newest photo posts, 3 x 2 square tiles */
+.box > ul.hm-photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 6px 8px 8px;
+}
+
+.box > ul.hm-photos > li {
+  padding: 0;
+  border: 0;
+}
+
+.hm-photos a {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--soft);
+}
+
+.hm-photos img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hm-photos a:hover img,
+.hm-photos a:focus-visible img {
+  opacity: .85;
+}
+
+.hm-photo-n {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 0 4px;
+  background: rgba(0, 0, 0, .55);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.hm-empty {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--muted);
+}
+
 /* Schedule */
 .hm-schedule li {
   display: flex;

@@ -13,7 +13,7 @@
   <meta name="twitter:description" content="">
 {% endblock og_extra %}
 {% block structured_data %}{{ website_jsonld() }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('css/home.css') }}?v=20261212">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('css/home.css') }}?v=20261218">{% endblock page_head %}
 
 {% macro chg(c) -%}
 {% if c %}<td class="num fx-{{ c.dir }}">{{ c.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}
@@ -157,15 +157,17 @@
         </ul>
       </section>
 
-      <section class="box news" aria-labelledby="hm-gallery-title">
+      <section class="box" aria-labelledby="hm-gallery-title">
         <h2 id="hm-gallery-title">갤러리 <a class="more" href="{{ url('gallery:gallery_index') }}">갤러리 ›</a></h2>
-        <ul>
-          {% for gallery in latest_galleries %}
-          <li><a href="{{ url('gallery:gallery_detail', gallery.slug) }}">{{ gallery.title }}</a><time datetime="{{ gallery.created_at|date('Y-m-d') }}">{{ gallery.created_at|date("m.d") }}</time></li>
-          {% else %}
-          <li>아직 사진이 없습니다.</li>
+        {% if latest_photos %}
+        <ul class="hm-photos">
+          {% for post in latest_photos %}
+          <li><a href="{{ url('gallery:post_detail', post.pk) }}" title="{{ post.caption|default('사진 게시물 #' ~ post.pk) }}"><img src="{{ post.thumbnail.thumb }}" alt="{{ post.caption|default('사진 게시물 #' ~ post.pk) }}" loading="lazy" decoding="async" width="640" height="640">{% if post.photo_count > 1 %}<span class="hm-photo-n" aria-label="사진 {{ post.photo_count }}장">❐ {{ post.photo_count }}</span>{% endif %}</a></li>
           {% endfor %}
         </ul>
+        {% else %}
+        <p class="hm-empty">아직 사진이 없습니다.</p>
+        {% endif %}
       </section>
     </div>
   </main>
