@@ -26,7 +26,8 @@ pub const ROUTES: &[(&str, &str)] = &[
     // gallery
     ("gallery:gallery_index", "gallery/"),
     ("gallery:photo_upload", "gallery/upload/"),
-    ("gallery:gallery_detail", "gallery/album/<slug:slug>/"),
+    // str, not slug: album slugs made in admin keep Korean letters.
+    ("gallery:gallery_detail", "gallery/album/<str:slug>/"),
     ("gallery:post_detail", "gallery/post/<int:pk>/"),
     ("gallery:post_like", "gallery/post/<int:pk>/like/"),
     ("gallery:tagged_photos", "gallery/tag/<str:name>/"),

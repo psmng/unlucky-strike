@@ -221,6 +221,12 @@
     var specs = ["사진 " + photos.length + "장"];
     if (data.taken_date) { specs.unshift("촬영 " + data.taken_date); }
     spec.textContent = specs.join(" · ");
+    if (data.album && data.album.url) {
+      spec.appendChild(document.createTextNode(" · 앨범 "));
+      var album = el("a", null, data.album.title || "");
+      album.href = data.album.url;
+      spec.appendChild(album);
+    }
     body.appendChild(spec);
     post.appendChild(body);
 
@@ -255,6 +261,7 @@
       text.id = label.htmlFor;
       text.placeholder = "댓글 달기";
       text.required = true;
+      text.maxLength = 1000;
       text.autocomplete = "off";
       var send = el("button", null, "게시");
       send.type = "submit";

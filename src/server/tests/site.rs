@@ -864,7 +864,10 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::OK);
     assert!(index.contains("<sitemapindex"), "sitemap.xml is an index");
     let mut body = String::new();
-    for (slug, _) in unluckystrike::handlers::sitemap::SECTIONS {
+    // The gallery section is empty until the upload checks add photo posts
+    // (see gallery_site_checks); an empty section is left out of the index.
+    assert!(!index.contains("sitemap-gallery.xml"), "empty gallery section listed");
+    for (slug, _) in unluckystrike::handlers::sitemap::SECTIONS.iter().filter(|(s, _)| *s != "gallery") {
         let loc = format!("https://unluckystrike.com/sitemap-{slug}.xml");
         assert!(index.contains(&format!("<loc>{loc}</loc>")), "index lists {slug}");
         let (status, section, _) = get(&app, &format!("/sitemap-{slug}.xml")).await;
@@ -1233,6 +1236,7 @@ async fn site_end_to_end() {
     assert_eq!((clicks, impressions), (4, 50));
 
     gallery_upload_checks(&app, &db, &cookie).await;
+    gallery_site_checks(&app, &db, &cookie).await;
 
     let response = app
         .clone()
@@ -1273,6 +1277,114 @@ fn multipart_body(fields: &[(&str, &str)], files: &[(&str, &[u8])]) -> (String, 
     }
     body.extend(format!("--{boundary}--\r\n").as_bytes());
     (format!("multipart/form-data; boundary={boundary}"), body)
+}
+
+/// The gallery around uploaded posts: the home page photos (posts without an
+/// album used to leave it saying there were no photos), album links with a
+/// Korean slug, structured data, the sitemap, comment limits, and photo
+/// files removed with their post in admin.
+async fn gallery_site_checks(app: &axum::Router, db: &sqlx::PgPool, session_cookie: &str) {
+    let csrf = "abcdefghijklmnopqrstuvwxyz0123456789ABCD";
+    let cookies = format!("{session_cookie}; csrftoken={csrf}");
+    let post_form = |path: String, body: String| {
+        let request = Request::post(path.as_str())
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header(header::COOKIE, cookies.clone())
+            .body(Body::from(body))
+            .unwrap();
+        let app = app.clone();
+        async move { app.oneshot(request).await.unwrap().status() }
+    };
+    let (newest,): (i64,) = sqlx::query_as(
+        "SELECT p.id::int8 FROM gallery_post p WHERE p.is_public AND EXISTS (SELECT 1 FROM gallery_photo ph WHERE ph.post_id = p.id)
+         ORDER BY p.created_at DESC, p.id DESC LIMIT 1",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    let post_url = format!("/gallery/post/{newest}/");
+
+    // Home: newest photo posts as tiles, not the album list.
+    let (status, home, _) = get(app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(home.contains("class=\"hm-photos\"") && home.contains(&format!("href=\"{post_url}\"")), "home photos");
+    assert!(!home.contains("아직 사진이 없습니다"), "home should not say there are no photos");
+    // A private post stays off the home page and the sitemap.
+    let (hidden,): (i64,) = sqlx::query_as(
+        "INSERT INTO gallery_post (caption, is_public, created_at, updated_at) VALUES ('비공개 글', false, now(), now()) RETURNING id::int8",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    sqlx::query(r#"INSERT INTO gallery_photo (post_id, image, "order", created_at) VALUES ($1, 'gallery/hidden.png', 0, now())"#)
+        .bind(hidden)
+        .execute(db)
+        .await
+        .unwrap();
+    let (_, home, _) = get(app, "/").await;
+    assert!(!home.contains(&format!("/gallery/post/{hidden}/")), "private post on home");
+
+    // An album with a Korean slug (admin keeps Korean letters in slugs).
+    let (album,): (i64,) = sqlx::query_as(
+        "INSERT INTO gallery_gallery (title, slug, description, created_at) VALUES ('여행', '여행-사진', '', now()) RETURNING id::int8",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE gallery_post SET gallery_id = $1 WHERE id = $2").bind(album).bind(newest).execute(db).await.unwrap();
+    let album_url = "/gallery/album/%EC%97%AC%ED%96%89-%EC%82%AC%EC%A7%84/";
+    let (_, index, _) = get(app, "/gallery/").await;
+    assert!(index.contains("class=\"gp-albums\"") && index.contains(album_url), "album links on the gallery page");
+    let (status, page, _) = get(app, album_url).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains(&format!("href=\"{post_url}\"")), "album lists its post");
+
+    // Post page: breadcrumb through the album, structured data.
+    let (_, page, _) = get(app, &post_url).await;
+    for text in [
+        "class=\"breadcrumb\"",
+        album_url,
+        "\"@type\": \"ImageGallery\"",
+        "\"@type\": \"BreadcrumbList\"",
+        "contentUrl",
+        "og:type\" content=\"article",
+    ] {
+        assert!(page.contains(text), "post page should contain {text}");
+    }
+
+    // Sitemap: public photo posts and their album, not the private post.
+    let (_, index_xml, _) = get(app, "/sitemap.xml").await;
+    assert!(index_xml.contains("/sitemap-gallery.xml"), "{index_xml}");
+    let (status, xml, _) = get(app, "/sitemap-gallery.xml").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(xml.contains(&format!("{post_url}</loc>")) && xml.contains(&format!("{album_url}</loc>")), "{xml}");
+    assert!(!xml.contains(&format!("/gallery/post/{hidden}/")), "private post in sitemap");
+
+    // Comments: a normal one is kept, an over-long one refused.
+    let comments = || async {
+        sqlx::query_as::<_, (i64,)>("SELECT count(*) FROM gallery_comment WHERE post_id = $1").bind(newest).fetch_one(db).await.unwrap().0
+    };
+    assert_eq!(
+        post_form(post_url.clone(), format!("csrfmiddlewaretoken={csrf}&text=%EC%A2%8B%EC%95%84%EC%9A%94")).await,
+        StatusCode::FOUND
+    );
+    assert_eq!(comments().await, 1);
+    let long = "a".repeat(1001);
+    assert_eq!(post_form(post_url.clone(), format!("csrfmiddlewaretoken={csrf}&text={long}")).await, StatusCode::BAD_REQUEST);
+    assert_eq!(comments().await, 1);
+
+    // Deleting the post in admin also deletes its photo files and copies.
+    let media = std::env::temp_dir().join("us-test-media");
+    let (image,): (String,) =
+        sqlx::query_as("SELECT image FROM gallery_photo WHERE post_id = $1 LIMIT 1").bind(newest).fetch_one(db).await.unwrap();
+    let copy = media.join(unluckystrike::thumbs::variant_path(&image, unluckystrike::thumbs::SMALL));
+    std::fs::write(&copy, b"copy").unwrap();
+    assert!(media.join(&image).exists());
+    let status = post_form(format!("/admin/gallery-posts/{newest}/delete/"), format!("csrfmiddlewaretoken={csrf}")).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert!(!media.join(&image).exists() && !copy.exists(), "photo files removed with the post");
+    let (_, home, _) = get(app, "/").await;
+    assert!(!home.contains(&format!("href=\"{post_url}\"")), "deleted post gone from home");
 }
 
 /// /gallery/upload/ the way phones use it: photos well over axum's 2 MB
