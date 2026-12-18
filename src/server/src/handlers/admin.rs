@@ -13,7 +13,7 @@ use serde_json::{Value as Json, json};
 
 use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, redirect, render};
 use crate::auth;
-use crate::handlers::gallery::{check_image, media_url, save_image};
+use crate::handlers::gallery::{check_image, media_url, remove_photo_files, save_image};
 use crate::jobs::macro_data::MACRO_METRICS;
 
 #[derive(Clone)]
@@ -908,10 +908,9 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
                             }
                         }
                     }
-                    if r.photos {
-                        save_photos(app, &mut tx, id, &submitted).await?;
-                    }
+                    let removed = if r.photos { save_photos(app, &mut tx, id, &submitted).await? } else { Vec::new() };
                     tx.commit().await?;
+                    remove_photo_files(&app.db, &app.config.media_dir, removed).await;
                     let target = if first("_continue") == "1" {
                         format!("/admin/{}/{id}/change/?saved=1", r.slug)
                     } else {
@@ -1047,12 +1046,15 @@ async fn save_photos(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     post_id: i64,
     submitted: &Submitted,
-) -> Result<(), AppError> {
+) -> Result<Vec<String>, AppError> {
     let delete: Vec<i64> =
         submitted.fields.get("delete_photo").map(|v| v.iter().filter_map(|s| s.parse().ok()).collect()).unwrap_or_default();
-    for pid in &delete {
-        sqlx::query("DELETE FROM gallery_photo WHERE id = $1 AND post_id = $2").bind(pid).bind(post_id).execute(&mut **tx).await?;
-    }
+    // The files go once the transaction commits (see the caller).
+    let removed: Vec<(String,)> = sqlx::query_as("DELETE FROM gallery_photo WHERE id = ANY($1) AND post_id = $2 RETURNING image")
+        .bind(&delete)
+        .bind(post_id)
+        .fetch_all(&mut **tx)
+        .await?;
     for (key, values) in &submitted.fields {
         if let Some(pid) = key.strip_prefix("order_").and_then(|s| s.parse::<i64>().ok()) {
             if let Some(order) = values.first().and_then(|v| v.trim().parse::<i32>().ok()).filter(|o| *o >= 0) {
@@ -1087,7 +1089,7 @@ async fn save_photos(
         order += 1;
     }
     crate::thumbs::spawn(app.config.media_dir.clone(), stored);
-    Ok(())
+    Ok(removed.into_iter().map(|r| r.0).collect())
 }
 
 /// What `before_delete` also removes, in words for the confirm page.
@@ -1096,7 +1098,7 @@ fn cascade_text(slug: &str) -> &'static str {
         "posts" => "이 글의 댓글과 분류 연결도 함께 지워집니다.",
         "categories" => "글과의 분류 연결이 지워집니다. 글 자체는 남습니다.",
         "galleries" => "이 앨범의 사진 게시물은 남고, 앨범 없음으로 바뀝니다.",
-        "gallery-posts" => "사진 기록, 태그 연결, 좋아요, 댓글도 함께 지워집니다.",
+        "gallery-posts" => "사진 파일, 태그 연결, 좋아요, 댓글도 함께 지워집니다.",
         "tags" => "게시물과의 태그 연결이 지워집니다. 게시물은 남습니다.",
         "etfs" => "이 ETF의 배당 기록도 함께 지워집니다.",
         "currencies" => "이 통화로 적은 배당 기록도 함께 지워집니다.",
@@ -1121,11 +1123,18 @@ async fn delete(app: &Shared, mut req: Req) -> HandlerResult {
     if req.is_post() {
         req.form().await?;
         let mut tx = app.db.begin().await?;
+        // A photo post's files go with it, once the rows are gone.
+        let photo_files: Vec<(String,)> = if r.photos {
+            sqlx::query_as("SELECT image FROM gallery_photo WHERE post_id = $1").bind(pk).fetch_all(&mut *tx).await?
+        } else {
+            Vec::new()
+        };
         for stmt in &r.before_delete {
             sqlx::query(*stmt).bind(pk).execute(&mut *tx).await?;
         }
         sqlx::query(AssertSqlSafe(format!("DELETE FROM {} WHERE id = $1", r.table))).bind(pk).execute(&mut *tx).await?;
         tx.commit().await?;
+        remove_photo_files(&app.db, &app.config.media_dir, photo_files.into_iter().map(|r| r.0).collect()).await;
         return Ok(redirect(&format!("/admin/{}/?deleted=1", r.slug), false));
     }
     render(
