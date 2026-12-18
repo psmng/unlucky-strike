@@ -29,7 +29,8 @@ const fn h(month: u32, day: u32, name: &'static str, kind: Kind) -> Holiday {
 
 use Kind::{National as N, Public as P, Substitute as S};
 
-/// 2027 from 한국천문연구원 월력요항 (published 2026-06).
+/// 2027 from the 월력요항 (우주항공청, published 2026-06-29; checked
+/// against 한국천문연구원 천문우주정보 2026-12-18).
 static Y2027: &[Holiday] = &[
     h(1, 1, "신정(1월 1일)", P),
     h(2, 6, "설날 연휴", P),
@@ -142,6 +143,17 @@ pub struct Month {
     /// Weeks from Sunday; `None` pads days outside the month.
     pub weeks: Vec<Vec<Option<Cell>>>,
     pub holidays: Vec<String>,
+    /// Holidays on Monday to Friday (days a weekday worker gets off).
+    pub weekday_off: usize,
+    /// Monday to Friday days that are not holidays (근무일수).
+    pub workdays: usize,
+}
+
+/// A main holiday break (설날, 추석) for the summary lines.
+#[derive(Serialize)]
+pub struct Season {
+    pub text: String,
+    pub days: i64,
 }
 
 #[derive(Serialize)]
@@ -154,6 +166,10 @@ pub struct Report {
     pub substitutes: usize,
     /// Weekends plus weekday holidays, for a Monday-to-Friday worker.
     pub days_off: usize,
+    /// Monday to Friday days that are not holidays, for the whole year.
+    pub workdays: usize,
+    pub seol: Option<Season>,
+    pub chuseok: Option<Season>,
     pub breaks: Vec<Break>,
     pub tips: Vec<Tip>,
     pub months: Vec<Month>,
@@ -286,10 +302,28 @@ pub fn report(year: i32, today: NaiveDate) -> Option<Report> {
     tips.sort_by_key(|t| t.span.0);
 
     let months = (1..=12).map(|m| month_grid(year, m, list)).collect();
+    let workdays = all.len() - days_off;
+    let season = |name: &str| breaks.iter().find(|b| b.names.contains(&name)).map(|b| Season { text: b.text.clone(), days: b.days });
+    let (seol, chuseok) = (season("설날"), season("추석"));
     let next = list.iter().find(|x| date(year, x) >= today).map(row);
     let next_in = list.iter().map(|x| date(year, x)).find(|d| *d >= today).map(|d| (d - today).num_days());
 
-    Some(Report { year, ganji: ganji(year), rows, weekday_holidays, substitutes, days_off, breaks, tips, months, next, next_in })
+    Some(Report {
+        year,
+        ganji: ganji(year),
+        rows,
+        weekday_holidays,
+        substitutes,
+        days_off,
+        workdays,
+        seol,
+        chuseok,
+        breaks,
+        tips,
+        months,
+        next,
+        next_in,
+    })
 }
 
 /// "2월 10일(수)~12일(금)" style text for leave days, grouping consecutive days.
@@ -312,6 +346,7 @@ fn month_grid(year: i32, month: u32, list: &[Holiday]) -> Month {
     let mut weeks: Vec<Vec<Option<Cell>>> = Vec::new();
     let mut week: Vec<Option<Cell>> = (0..first.weekday().num_days_from_sunday()).map(|_| None).collect();
     let mut holidays = Vec::new();
+    let (mut weekday_off, mut workdays) = (0, 0);
     for d in first.iter_days().take_while(|d| d.month() == month) {
         let hol = list.iter().find(|x| x.month == month && x.day == d.day());
         let cls = match (hol, d.weekday()) {
@@ -319,6 +354,13 @@ fn month_grid(year: i32, month: u32, list: &[Holiday]) -> Month {
             (None, Weekday::Sat) => "sat",
             _ => "",
         };
+        if !is_weekend(d) {
+            if hol.is_some() {
+                weekday_off += 1;
+            } else {
+                workdays += 1;
+            }
+        }
         if let Some(x) = hol {
             holidays.push(format!("{}일 {}", d.day(), x.name));
         }
@@ -333,7 +375,7 @@ fn month_grid(year: i32, month: u32, list: &[Holiday]) -> Month {
         }
         weeks.push(week);
     }
-    Month { month, weeks, holidays }
+    Month { month, weeks, holidays, weekday_off, workdays }
 }
 
 #[cfg(test)]
@@ -355,6 +397,13 @@ mod tests {
         assert_eq!(r.breaks[1].text, "2월 6일(토)~9일(화)");
         assert_eq!(r.breaks[1].days, 4);
         assert_eq!(r.next_in, Some(26));
+        assert_eq!(r.workdays, 365 - 119);
+        assert_eq!(r.months.iter().map(|m| m.workdays).sum::<usize>(), r.workdays);
+        // 2월: 설 연휴 8·9일, 평일 20일 중 근무일 18일. 5월: 3·5·13일 쉬고 18일.
+        assert_eq!((r.months[1].weekday_off, r.months[1].workdays), (2, 18));
+        assert_eq!((r.months[4].weekday_off, r.months[4].workdays), (3, 18));
+        assert_eq!(r.seol.as_ref().map(|s| (s.text.as_str(), s.days)), Some(("2월 6일(토)~9일(화)", 4)));
+        assert_eq!(r.chuseok.as_ref().map(|s| (s.text.as_str(), s.days)), Some(("9월 14일(화)~16일(목)", 3)));
         assert_eq!(featured_year(d(2026, 12, 6)), 2027);
         assert_eq!(featured_year(d(2027, 3, 1)), 2027);
     }
