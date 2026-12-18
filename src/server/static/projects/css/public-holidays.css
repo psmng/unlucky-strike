@@ -31,3 +31,5 @@
 .hol-month .off { color: var(--accent); font-weight: bold; }
 .hol-month .sat { color: #1f5fa8; }
 .hol-month-note { font-size: .8em; color: var(--muted); margin: 2px 0 0; }
+.hol-month-table th[scope="row"] { font-weight: normal; text-align: left; white-space: nowrap; }
+.hol-month-table tfoot th, .hol-month-table tfoot td { font-weight: bold; }
