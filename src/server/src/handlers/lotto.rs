@@ -39,12 +39,16 @@ impl Data {
     }
 }
 
-/// All draws (about 1,300 small rows) and their statistics, read at most
-/// every 5 minutes; the job adds one row a week.
-static DATA: crate::util::TtlCache<(), Data> = crate::util::TtlCache::new(std::time::Duration::from_secs(300));
+/// All draws (about 1,300 small rows) and their statistics. Keyed by the
+/// row count and the last fetch time, so a sync shows up on the next request
+/// (a time-only cache kept serving the empty table for minutes after the
+/// first backfill); the key query is one index-free aggregate over ~1,300 rows.
+static DATA: crate::util::TtlCache<(i64, Option<DateTime<Utc>>), Data> = crate::util::TtlCache::new(std::time::Duration::from_secs(3600));
 
 pub async fn load(db: &PgPool) -> anyhow::Result<Arc<Data>> {
-    DATA.get_or_load((), || load_fresh(db)).await
+    let key: (i64, Option<DateTime<Utc>>) =
+        sqlx::query_as("SELECT count(*), max(fetched_at) FROM projects_lottodraw").fetch_one(db).await?;
+    DATA.get_or_load(key, || load_fresh(db)).await
 }
 
 type Row = (i32, NaiveDate, Vec<i16>, i16, Option<Vec<i64>>, Option<Vec<i64>>, Option<i64>);
