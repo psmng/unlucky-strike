@@ -180,8 +180,9 @@ pub async fn save(db: &PgPool, draws: &[Draw]) -> anyhow::Result<usize> {
     Ok(changed)
 }
 
-/// Rounds to ask for: every missing round up to `latest`, rounds whose
-/// prizes are still missing, and the newest stored round.
+/// Rounds to ask for: every missing round up to `latest` and recent rounds
+/// whose prizes are still missing. Empty on most days (draws are weekly), so
+/// the job then makes no request at all.
 pub fn wanted(stored: &[(i32, bool)], latest: i32) -> Vec<i32> {
     let mut out: Vec<i32> = Vec::new();
     let mut have = vec![false; latest.max(0) as usize + 1];
@@ -195,9 +196,6 @@ pub fn wanted(stored: &[(i32, bool)], latest: i32) -> Vec<i32> {
         }
     }
     out.extend((1..=latest).filter(|r| !have[*r as usize]));
-    if let Some(newest) = stored.iter().map(|(r, _)| *r).filter(|r| *r <= latest).max() {
-        out.push(newest);
-    }
     out.sort_unstable();
     out.dedup();
     out
@@ -220,6 +218,10 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client) -> anyhow::Result<()> {
     let latest = lotto::latest_drawn(now);
     let stored: Vec<(i32, bool)> = sqlx::query_as("SELECT round, winners IS NOT NULL FROM projects_lottodraw").fetch_all(db).await?;
     let want = wanted(&stored, latest);
+    if want.is_empty() {
+        println!("Lotto: up to date through round {latest}; nothing to fetch (next draw is on Saturday).");
+        return Ok(());
+    }
     let mut got: Vec<i32> = Vec::new();
     let mut changed = 0;
     for (i, (from, to)) in ranges(&want).into_iter().enumerate() {
@@ -300,10 +302,15 @@ mod tests {
     #[test]
     fn picks_rounds_and_ranges() {
         assert_eq!(wanted(&[], 3), vec![1, 2, 3]);
-        assert_eq!(wanted(&[(1, true), (2, true), (3, true)], 4), vec![3, 4]);
-        assert_eq!(wanted(&[(1, true), (2, false), (3, true)], 3), vec![2, 3]);
-        assert_eq!(wanted(&[(1, false), (2, true), (3, true), (4, true), (5, true), (6, true)], 6), vec![6], "old round not re-read");
-        assert_eq!(wanted(&[(1, true), (3, true)], 3), vec![2, 3]);
+        assert_eq!(wanted(&[(1, true), (2, true), (3, true)], 4), vec![4]);
+        assert_eq!(wanted(&[(1, true), (2, true), (3, true)], 3), Vec::<i32>::new(), "nothing new: no request");
+        assert_eq!(wanted(&[(1, true), (2, false), (3, true)], 3), vec![2]);
+        assert_eq!(
+            wanted(&[(1, false), (2, true), (3, true), (4, true), (5, true), (6, true)], 6),
+            Vec::<i32>::new(),
+            "old round not re-read"
+        );
+        assert_eq!(wanted(&[(1, true), (3, true)], 3), vec![2]);
         let all: Vec<i32> = (1..=250).collect();
         assert_eq!(ranges(&all), vec![(1, 100), (101, 200), (201, 250)]);
         assert_eq!(ranges(&[3, 4, 9]), vec![(3, 4), (9, 9)]);

@@ -120,8 +120,9 @@ const DISCLOSURES: &[&str] = &["sync_disclosures"];
 /// rents and 02:00 KST trades, away from the busy 03:00 KST daily jobs.
 const APT_COMPLEXES: &[&str] = &["sync_apt_complexes"];
 /// 로또 is drawn on Saturdays at 20:35 KST: look at 21:00 and 23:00 KST (and
-/// with the 03:00 KST daily jobs). Other days it asks for one round and
-/// finds nothing new.
+/// with the 03:00 KST daily jobs, for prizes announced late). The schedule
+/// has no weekdays, so it runs daily, but when no round or prize is missing
+/// it only reads the DB and makes no request to 동행복권.
 const LOTTO: &[&str] = &["sync_lotto"];
 /// An hour after the daily data jobs, so sitemap lastmod values are fresh.
 const INDEXNOW: &[&str] = &["sync_indexnow"];
