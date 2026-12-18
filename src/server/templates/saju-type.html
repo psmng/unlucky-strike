@@ -24,7 +24,7 @@
 {% block content %}
 {% if shown %}
 <section class="saju-shared el-card-{{ dm.element }}" aria-label="공유된 결과">
-  <p class="saju-card-kicker">친구가 공유한 사주 성격 테스트 결과</p>
+  <p class="saju-card-kicker">공유된 사주 성격 테스트 결과</p>
   <p class="saju-card-title">{{ shown.headline }}</p>
   <p class="saju-card-sub">{{ name }} 일간 × 지금은 {{ shown.element.name }} 기운 · <strong>{{ shown.relation.name }}</strong></p>
   <p>{{ shown.relation.text }}</p>
@@ -78,7 +78,7 @@
     <li><a href="{{ url('saju_type', m.slug) }}"><strong>{{ m.kind }}</strong> {{ m.stem }} 일간 · {{ m.nature }} ({{ m.title }})</a><span>{{ m.text }}</span></li>
     {% endfor %}
   </ul>
-  <p class="muted">일간끼리 본 기본 궁합입니다. 실제 사람 사이의 궁합은 서로의 노력이 가장 큰 변수예요.</p>
+  <p class="muted">일간끼리 본 기본 궁합입니다. 실제 사람 사이의 궁합은 서로의 노력이 가장 큰 변수입니다.</p>
 </section>
 
 {% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}

@@ -14,7 +14,7 @@
   <h1 class="sr-only">{{ post.caption|default("사진 게시물 #" ~ post.pk) }}</h1>
   <article class="gp-post">
     <header class="gp-head">
-      <span class="gp-id">POST #{{ post.pk }}</span>
+      <span class="gp-id">게시물 #{{ post.pk }}</span>
       {% if post.username %}<span class="gp-user">{{ post.username }}</span>{% endif %}
       <time datetime="{{ post.created_at }}">{{ post.created_at|date("Y-m-d H:i") }}</time>
       {% if not post.is_public %}<span class="gp-badge">비공개</span>{% endif %}

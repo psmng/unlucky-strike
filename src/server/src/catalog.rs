@@ -135,7 +135,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
             new(tool(
                 "public_holidays",
                 "2027 공휴일·연휴 달력",
-                "대체공휴일, 연차 꿀팁",
+                "대체공휴일, 연차 활용 추천",
                 "공휴일 2027 2027년 공휴일 연휴 대체공휴일 연차 꿀팁 달력 2027달력 설날 추석 빨간날 황금연휴 징검다리",
             )),
             new(tool("savings_calculator", "적금 이자 계산기", "예금·적금 세후 이자", "적금 예금 이자 단리 복리 월복리 이자소득세 만기")),
@@ -262,7 +262,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "originals",
         title: "재미·발견",
-        description: "언럭키 스트라이크가 직접 만든 데이터 놀이터입니다. 태어난 날의 경제를 보여 주는 경제 출생증명서, 증시 징크스를 데이터로 검증하는 징크스 연구소, 사주 성격 테스트, CD 안쪽 코드를 읽어 주는 CD 판본 해독기처럼 다른 곳에 없는 재미있는 발견을 모았습니다.",
+        description: "공공 데이터를 활용해 Unlucky Strike가 직접 만든 서비스입니다. 태어난 날의 환율·물가·코스피를 보여 주는 경제 출생증명서, 증시 징크스를 코스피 데이터로 검증하는 징크스 연구소, 사주 성격 테스트, CD 안쪽 코드로 제조 공장과 판본을 확인하는 CD 판본 해독기를 제공합니다.",
         tools: &[
             popular(new(tool(
                 "birth_economy",
@@ -273,7 +273,7 @@ pub static CATEGORIES: &[ToolCategory] = &[
             popular(new(tool(
                 "jinx_lab",
                 "징크스 연구소",
-                "13일의 금요일·산타 랠리 진짜일까",
+                "13일의 금요일·산타 랠리 데이터 검증",
                 "징크스 연구소 13일의 금요일 월요일 효과 1월 효과 산타랠리 셀인메이 10월 폭락 숫자 4 띠 생일 주가 코스피 미신 검증 언럭키",
             ))),
             popular(tool(

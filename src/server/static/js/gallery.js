@@ -128,7 +128,7 @@
   function buildPost(data, opts) {
     var post = el("article", "gp-post");
     var head = el("header", "gp-head");
-    head.appendChild(el("span", "gp-id", "POST #" + data.id));
+    head.appendChild(el("span", "gp-id", "게시물 #" + data.id));
     if (data.uploaded_by) { head.appendChild(el("span", "gp-user", data.uploaded_by)); }
     var time = el("time", null, shortTime(data.created_at));
     time.dateTime = data.created_at || "";

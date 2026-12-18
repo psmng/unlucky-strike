@@ -428,7 +428,7 @@
     $("saju-app").scrollIntoView({ block: "start" });
   });
   $("saju-copy").addEventListener("click", function () {
-    var done = function () { $("saju-share-status").textContent = "링크를 복사했어요. 카카오톡이나 메시지에 붙여 넣으세요."; };
+    var done = function () { $("saju-share-status").textContent = "링크를 복사했습니다. 카카오톡이나 메시지에 붙여 넣으세요."; };
     if (navigator.clipboard) navigator.clipboard.writeText(lastUrl).then(done, function () { $("saju-share-status").textContent = lastUrl; });
     else $("saju-share-status").textContent = lastUrl;
     track("share");
