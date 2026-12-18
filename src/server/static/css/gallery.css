@@ -16,6 +16,32 @@
   flex: none;
 }
 
+/* Album links above the grid */
+.gp-albums {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 8px 0 0;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.gp-albums-label {
+  font-weight: 700;
+}
+
+.gp-albums ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* ---------- Grid ---------- */
 .gp-grid {
   display: grid;

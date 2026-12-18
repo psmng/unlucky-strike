@@ -36,7 +36,8 @@ commands:
   set-password <username>   change a user's password (password from stdin)
   check-templates           load every template (used in tests/CI)
   strip-photo-location      remove GPS location from photos already under MEDIA_DIR
-  make-thumbnails           make the missing 640/1440 px copies of gallery photos under MEDIA_DIR/gallery";
+  make-thumbnails           make the missing 640/1440 px copies of gallery photos under MEDIA_DIR/gallery
+  prune-gallery-files [--delete]  list (or delete) files under MEDIA_DIR/gallery that no photo uses";
 
 fn read_password() -> anyhow::Result<String> {
     if let Ok(p) = std::env::var("NEW_PASSWORD") {
@@ -141,6 +142,26 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
             println!("Checked {photos} photos, wrote {written} copies, {failed} failed.");
+        }
+        "prune-gallery-files" => {
+            let db = connect_as(&config, DbRole::Admin).await?;
+            let orphans = unluckystrike::handlers::gallery::orphan_gallery_files(&db, &config.media_dir).await?;
+            let delete = args.iter().any(|a| a == "--delete");
+            let mut bytes = 0u64;
+            for relative in &orphans {
+                let path = config.media_dir.join(relative);
+                bytes += std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+                if delete {
+                    std::fs::remove_file(&path)?;
+                }
+                println!("{}{relative}", if delete { "deleted " } else { "" });
+            }
+            let mb = bytes as f64 / 1_048_576.0;
+            if delete {
+                println!("Deleted {} unused files ({mb:.1} MB).", orphans.len());
+            } else {
+                println!("{} unused files ({mb:.1} MB). Run with --delete to remove them.", orphans.len());
+            }
         }
         "create-user" | "set-password" => {
             let username = args.get(1).ok_or_else(|| anyhow::anyhow!("{USAGE}"))?;

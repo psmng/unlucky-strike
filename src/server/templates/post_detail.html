@@ -3,10 +3,13 @@
 {% block title %}{% if post.caption %}{{ post.title_text }} - {% endif %}갤러리 | Unlucky Strike{% endblock %}
 {% block meta %}<meta name="description" content="{% if post.caption %}{{ post.desc_text }}{% else %}Unlucky Strike 갤러리 사진 게시물 #{{ post.pk }}{% endif %}">{% if not post.is_public %}<meta name="robots" content="noindex">{% endif %}{% endblock meta %}
 {% block og_image %}{% if og_image %}{{ og_image }}{% else %}{{ site_url }}{{ static('images/unluckystrike_og.png') }}{% endif %}{% endblock og_image %}
+{% block og_type %}article{% endblock og_type %}
+{% block structured_data %}{% if post.is_public %}{% for item in jsonld %}{{ ld_json(item) }}{% endfor %}{% endif %}{% endblock structured_data %}
 {% block twitter_card %}{% if og_image %}summary_large_image{% else %}summary{% endif %}{% endblock twitter_card %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('css/gallery.css') }}?v=20261210">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('css/gallery.css') }}?v=20261218">{% endblock page_head %}
 
 {% block content %}
+<nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('gallery:gallery_index') }}">갤러리</a>{% if post.album %} › <a href="{{ url('gallery:gallery_detail', post.album.slug) }}">{{ post.album.title }}</a>{% endif %} › <span aria-current="page">#{{ post.pk }}</span></nav>
 <section class="gp-page" aria-label="사진 게시물">
   <h1 class="sr-only">{{ post.caption|default("사진 게시물 #" ~ post.pk) }}</h1>
   <article class="gp-post">
@@ -42,7 +45,7 @@
     <div class="gp-body">
       {% if post.caption %}<p class="gp-caption">{{ post.caption }}</p>{% endif %}
       {% if post.tags %}<p class="gp-tags">{% for tag in post.tags %}<a href="{{ url('gallery:tagged_photos', tag) }}">#{{ tag }}</a> {% endfor %}</p>{% endif %}
-      <p class="gp-spec">{% if post.taken_date %}촬영 {{ post.taken_date }} · {% endif %}사진 {{ post.photos|length }}장</p>
+      <p class="gp-spec">{% if post.taken_date %}촬영 {{ post.taken_date }} · {% endif %}사진 {{ post.photos|length }}장{% if post.album %} · 앨범 <a href="{{ url('gallery:gallery_detail', post.album.slug) }}">{{ post.album.title }}</a>{% endif %}</p>
     </div>
 
     <section class="gp-comments" aria-label="댓글">
@@ -58,7 +61,7 @@
       <form method="post" action="{{ post.url }}" class="gp-comment-form">
         {{ csrf_input() }}
         <label for="gp-comment" class="sr-only">댓글</label>
-        <input type="text" name="text" id="gp-comment" placeholder="댓글 달기" required autocomplete="off">
+        <input type="text" name="text" id="gp-comment" placeholder="댓글 달기" required maxlength="1000" autocomplete="off">
         <button type="submit">게시</button>
       </form>
       {% endif %}
@@ -71,5 +74,5 @@
     {% if older %}<a href="{{ url('gallery:post_detail', older) }}" rel="next">이전 글 ›</a>{% else %}<span></span>{% endif %}
   </nav>
 </section>
-<script src="{{ static('js/gallery.js') }}?v=20261210" defer></script>
+<script src="{{ static('js/gallery.js') }}?v=20261218" defer></script>
 {% endblock %}

@@ -16,6 +16,7 @@ use crate::util::{KST, escape_html};
 pub const SECTIONS: &[(&str, &str)] = &[
     ("pages", "home, about, tool and category indexes"),
     ("blog", "blog posts and blog categories"),
+    ("gallery", "public photo posts and albums that have them"),
     ("tools", "tool and finance pages without arguments"),
     ("finance", "per-currency exchange rates, stock indices, IPOs, ETF dividends"),
     ("exchange-amounts", "per-amount exchange rate pages"),
@@ -69,6 +70,40 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
             lastmod: day(modified),
             changefreq: "weekly",
             priority: "0.6",
+        });
+    }
+    // Public photo posts that have a photo, and the albums holding them.
+    let photo_posts: Vec<(i64, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT p.id::int8, p.updated_at FROM gallery_post p
+         WHERE p.is_public AND EXISTS (SELECT 1 FROM gallery_photo ph WHERE ph.post_id = p.id)
+         ORDER BY p.created_at DESC, p.id DESC",
+    )
+    .fetch_all(db)
+    .await?;
+    for (id, modified) in &photo_posts {
+        entries.push(Entry {
+            section: "gallery",
+            loc: format!("{site}{}", routes::reverse("gallery:post_detail", &[id.to_string()]).unwrap()),
+            lastmod: day(&Some(*modified)),
+            changefreq: "monthly",
+            priority: "0.4",
+        });
+    }
+    let albums: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT g.slug, max(p.updated_at) FROM gallery_gallery g JOIN gallery_post p ON p.gallery_id = g.id AND p.is_public
+         WHERE EXISTS (SELECT 1 FROM gallery_photo ph WHERE ph.post_id = p.id)
+         GROUP BY g.id, g.slug ORDER BY max(p.created_at) DESC",
+    )
+    .fetch_all(db)
+    .await?;
+    for (slug, modified) in &albums {
+        let Some(path) = routes::reverse("gallery:gallery_detail", &[slug.clone()]) else { continue };
+        entries.push(Entry {
+            section: "gallery",
+            loc: format!("{site}{path}"),
+            lastmod: day(&Some(*modified)),
+            changefreq: "weekly",
+            priority: "0.4",
         });
     }
     for name in

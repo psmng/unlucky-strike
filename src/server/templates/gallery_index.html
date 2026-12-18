@@ -2,7 +2,7 @@
 
 {% block title %}갤러리 - 사진 기록 | Unlucky Strike{% endblock %}
 {% block meta %}<meta name="description" content="Unlucky Strike 갤러리. 여행과 일상, 라즈베리파이 작업 사진을 모았습니다.">{% endblock meta %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('css/gallery.css') }}?v=20261210">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('css/gallery.css') }}?v=20261218">{% endblock page_head %}
 
 {% block content %}
 <section class="gp-index" aria-labelledby="gp-title">
@@ -11,6 +11,12 @@
     {% if user.is_authenticated %}<a class="btn btn-primary" href="{{ url('gallery:photo_upload') }}">+ 사진 올리기</a>{% endif %}
   </div>
   <p class="lead">여행과 일상, 라즈베리파이 작업 사진. 사진을 누르면 게시물이 열립니다.</p>
+  {% if albums %}
+  <nav class="gp-albums" aria-label="앨범">
+    <span class="gp-albums-label">앨범</span>
+    <ul>{% for album in albums %}<li><a href="{{ url('gallery:gallery_detail', album.slug) }}">{{ album.title }} <span class="muted">{{ album.count }}</span></a></li>{% endfor %}</ul>
+  </nav>
+  {% endif %}
   {% include "_photo_grid.html" %}
 </section>
 {% endblock %}
