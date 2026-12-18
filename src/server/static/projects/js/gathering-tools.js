@@ -32,7 +32,7 @@
     }
     const normalized = lines.map(name => name.normalize("NFKC").toLocaleLowerCase());
     if (new Set(normalized).size !== normalized.length) {
-      throw new Error("같은 이름이 여러 번 있어요. 구분할 수 있도록 이름을 바꿔주세요.");
+      throw new Error("같은 이름이 중복되었습니다. 구분할 수 있도록 이름을 바꿔 주세요.");
     }
     return lines;
   }
@@ -75,7 +75,7 @@
       people = linesFrom($("ladder-people"), 12, 24);
       outcomes = $("ladder-outcomes").value.split(/\r?\n/).map(value => value.trim());
       if (outcomes.length !== people.length || outcomes.some(value => !value)) {
-        throw new Error("도착 결과도 참가자 수와 똑같이 입력하고, 빈 줄은 지워주세요.");
+        throw new Error("도착 결과는 참가자 수와 같은 개수로 입력하고, 빈 줄은 지워 주세요.");
       }
       if (outcomes.some(value => Array.from(value).length > 32)) {
         throw new Error("도착 결과는 32자 이내로 입력하세요.");
@@ -102,7 +102,7 @@
     });
 
     renderLadder();
-    setStatus(ladderStatus, "사다리가 완성됐어요! 위 이름을 눌러 결과를 공개하세요.", false);
+    setStatus(ladderStatus, "사다리를 만들었습니다. 위 이름을 눌러 결과를 확인하세요.", false);
   }
 
   function renderLadder(selectedIndex) {
@@ -197,7 +197,7 @@
       const people = linesFrom($("team-people"), 24, 24);
       const count = Number($("team-count").value);
       if (!Number.isInteger(count) || count < 2 || count > 12 || count > people.length) {
-        throw new Error("팀 수는 2~12개이며 참가자 수보다 많을 수 없어요.");
+        throw new Error("팀 수는 2~12개이며 참가자 수보다 많을 수 없습니다.");
       }
       for (let index = people.length - 1; index > 0; index--) {
         const swapIndex = randomInt(index + 1);
@@ -219,7 +219,7 @@
         card.append(title, list);
         results.appendChild(card);
       });
-      setStatus(status, people.length + "명, " + count + "팀으로 나눴어요. 인원 차이는 최대 1명이에요.", false);
+      setStatus(status, people.length + "명, " + count + "팀으로 나눴습니다. 팀 간 인원 차이는 최대 1명입니다.", false);
     } catch (error) {
       setStatus(status, error.message, true);
     }
@@ -296,7 +296,7 @@
         rouletteCanvas.style.transform = "rotate(0deg)";
       }
       drawWheel(rouletteItems());
-      if (!wheelSpinning) setStatus(rouletteStatus, "오늘의 선택을 기다리는 중!", false);
+      if (!wheelSpinning) setStatus(rouletteStatus, "선택지를 확인한 뒤 룰렛을 돌리세요.", false);
     } catch (error) {
       rouletteContext.clearRect(0, 0, rouletteCanvas.width, rouletteCanvas.height);
       rouletteCanvas.setAttribute("aria-label", "룰렛 선택지를 확인해 주세요.");
@@ -324,7 +324,7 @@
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     rouletteCanvas.style.transition = reducedMotion ? "none" : "transform 4.2s cubic-bezier(.12,.72,.16,1)";
     rouletteCanvas.style.transform = "rotate(" + (wheelRotation * 180 / Math.PI) + "deg)";
-    setStatus(rouletteStatus, "두근두근… 운명의 결과를 고르는 중!", false);
+    setStatus(rouletteStatus, "결과를 고르는 중입니다…", false);
     let announced = false;
     let spinTimeout;
     const announce = () => {
@@ -332,7 +332,7 @@
       announced = true;
       window.clearTimeout(spinTimeout);
       wheelSpinning = false;
-      setStatus(rouletteStatus, "오늘의 선택은… " + items[selected] + "!", false);
+      setStatus(rouletteStatus, "결과: " + items[selected], false);
     };
     if (reducedMotion) window.setTimeout(announce, 0);
     else {
@@ -358,7 +358,7 @@
     $("bill-link").value = "";
     $("bill-link-wrap").hidden = true;
     billResults.replaceChildren();
-    setStatus(billStatus, "내역이 바뀌었어요. 다시 정산해 주세요.", false);
+    setStatus(billStatus, "내역이 바뀌었습니다. 다시 정산해 주세요.", false);
     setStatus(billShareStatus, "", false);
   }
 
@@ -388,7 +388,7 @@
 
   function addExpense(data) {
     if (expenseContainer.children.length >= MAX_EXPENSES) {
-      setStatus(billStatus, "지출은 한 정산에 최대 " + MAX_EXPENSES + "건까지 추가할 수 있어요.", true);
+      setStatus(billStatus, "지출은 한 정산에 최대 " + MAX_EXPENSES + "건까지 추가할 수 있습니다.", true);
       return;
     }
     const row = document.createElement("div");
@@ -431,7 +431,7 @@
     });
 
     row.append(
-      createField("무엇을 샀나요?", description),
+      createField("지출 내용", description),
       createField("금액 (원)", amount),
       createField("결제한 사람", payer),
       remove
@@ -473,7 +473,7 @@
       return { description, amount, payer };
     });
     const total = expenses.reduce((sum, expense) => sum + expense.amount, 0);
-    if (!Number.isSafeInteger(total)) throw new Error("총액이 안전하게 계산할 수 있는 범위를 넘었어요.");
+    if (!Number.isSafeInteger(total)) throw new Error("총액이 계산할 수 있는 범위를 넘었습니다.");
     return { people, expenses, total };
   }
 
@@ -511,7 +511,7 @@
     });
     if (!Number.isSafeInteger(balances.reduce((sum, value) => sum + value, 0))) {
       billResults.replaceChildren();
-      setStatus(billStatus, "정산 금액의 합계가 너무 커 계산할 수 없어요.", true);
+      setStatus(billStatus, "정산 금액의 합계가 너무 커 계산할 수 없습니다.", true);
       return null;
     }
 
@@ -551,7 +551,7 @@
     transferList.className = "bill-transfers";
     if (!transfers.length) {
       const item = document.createElement("li");
-      item.textContent = "서로 주고받을 금액이 없어요. 깔끔하게 정산 완료!";
+      item.textContent = "주고받을 금액이 없습니다. 정산이 끝났습니다.";
       transferList.appendChild(item);
     }
     transfers.forEach(transfer => {
@@ -566,7 +566,7 @@
     });
 
     billResults.replaceChildren(summary, shares, transferList);
-    setStatus(billStatus, "원 단위까지 맞춰 정산했어요. 송금 내역을 확인해 보세요.", false);
+    setStatus(billStatus, "원 단위까지 맞춰 정산했습니다. 송금 내역을 확인하세요.", false);
     return bill;
   }
 
@@ -586,7 +586,7 @@
 
   function decodeShareData(encoded) {
     if (encoded.length > 16000 || !/^[A-Za-z0-9_-]+$/.test(encoded)) {
-      throw new Error("공유 링크의 형식이 올바르지 않아요.");
+      throw new Error("공유 링크의 형식이 올바르지 않습니다.");
     }
     const base64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
     const binary = atob(base64 + "=".repeat((4 - base64.length % 4) % 4));
@@ -595,25 +595,25 @@
     if (!payload || payload.version !== 1 || !Array.isArray(payload.people)
       || !Array.isArray(payload.expenses) || payload.expenses.length < 1
       || payload.expenses.length > MAX_EXPENSES) {
-      throw new Error("이 공유 링크의 정산 데이터는 지원하지 않는 형식이에요.");
+      throw new Error("이 공유 링크의 정산 데이터는 지원하지 않는 형식입니다.");
     }
     const normalized = payload.people.map(person => String(person).normalize("NFKC").toLocaleLowerCase());
     if (payload.people.length < 2 || payload.people.length > 12
       || payload.people.some(person => typeof person !== "string" || !person.trim() || Array.from(person).length > 24)
       || new Set(normalized).size !== normalized.length) {
-      throw new Error("공유 링크에 유효하지 않은 참석자 정보가 있어요.");
+      throw new Error("공유 링크에 유효하지 않은 참석자 정보가 있습니다.");
     }
     const expenses = payload.expenses.map(entry => {
       if (!Array.isArray(entry) || entry.length !== 3 || typeof entry[0] !== "string"
         || !entry[0].trim() || Array.from(entry[0]).length > 60
         || !Number.isSafeInteger(entry[1]) || entry[1] < 1 || entry[1] > MAX_AMOUNT
         || !Number.isInteger(entry[2]) || entry[2] < 0 || entry[2] >= payload.people.length) {
-        throw new Error("공유 링크에 유효하지 않은 지출 정보가 있어요.");
+        throw new Error("공유 링크에 유효하지 않은 지출 정보가 있습니다.");
       }
       return { description: entry[0], amount: entry[1], payer: entry[2] };
     });
     if (!Number.isSafeInteger(expenses.reduce((sum, expense) => sum + expense.amount, 0))) {
-      throw new Error("공유 링크의 정산 총액이 너무 커요.");
+      throw new Error("공유 링크의 정산 총액이 너무 큽니다.");
     }
     return { people: payload.people, expenses };
   }
@@ -628,17 +628,17 @@
       bill.expenses.forEach(addExpense);
       selectTab($("tab-bill"));
       calculateBill();
-      setStatus(billShareStatus, "공유받은 정산 내역을 불러왔어요. 금액과 참석자를 확인해 주세요.", false);
+      setStatus(billShareStatus, "공유받은 정산 내역을 불러왔습니다. 금액과 참석자를 확인하세요.", false);
     } catch (error) {
       selectTab($("tab-bill"));
-      setStatus(billShareStatus, "정산 링크를 열 수 없어요: " + error.message, true);
+      setStatus(billShareStatus, "정산 링크를 열 수 없습니다: " + error.message, true);
     }
   }
 
   $("bill-share").addEventListener("click", async () => {
     const bill = calculateBill();
     if (!bill) {
-      setStatus(billShareStatus, "입력 오류를 먼저 고쳐야 공유 링크를 만들 수 있어요.", true);
+      setStatus(billShareStatus, "입력 오류를 먼저 고쳐야 공유 링크를 만들 수 있습니다.", true);
       return;
     }
     const url = new URL(window.location.href);
@@ -649,23 +649,23 @@
     $("bill-link-wrap").hidden = false;
     try {
       if (navigator.share) {
-        await navigator.share({ title: "모임 한판 정산", text: "우리 모임 정산 내역을 확인해 주세요.", url: shareUrl });
-        setStatus(billShareStatus, "정산 링크를 공유했어요.", false);
+        await navigator.share({ title: "모임 한판 정산", text: "모임 정산 내역을 확인해 주세요.", url: shareUrl });
+        setStatus(billShareStatus, "정산 링크를 공유했습니다.", false);
       } else if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(shareUrl);
-        setStatus(billShareStatus, "정산 링크를 복사했어요. 친구에게 붙여넣어 보내세요.", false);
+        setStatus(billShareStatus, "정산 링크를 복사했습니다. 대화방에 붙여 넣어 보내세요.", false);
       } else {
         $("bill-link").focus();
         $("bill-link").select();
-        setStatus(billShareStatus, "링크를 선택했어요. 복사해서 친구에게 보내세요.", false);
+        setStatus(billShareStatus, "링크를 선택했습니다. 복사해서 보내세요.", false);
       }
     } catch (error) {
       if (error.name === "AbortError") {
-        setStatus(billShareStatus, "공유가 취소됐어요. 아래 링크를 복사해 직접 보낼 수 있어요.", false);
+        setStatus(billShareStatus, "공유를 취소했습니다. 아래 링크를 복사해 직접 보낼 수 있습니다.", false);
       } else {
         $("bill-link").focus();
         $("bill-link").select();
-        setStatus(billShareStatus, "자동 공유에 실패했어요. 아래 링크를 복사해 보내세요.", true);
+        setStatus(billShareStatus, "자동 공유에 실패했습니다. 아래 링크를 복사해 보내세요.", true);
       }
     }
   });

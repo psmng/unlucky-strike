@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 
-{% block title %}Puzzle Arcade - 무료 퍼즐 게임 모음 (2048·지뢰찾기·솔리테어){% endblock title %}
+{% block title %}퍼즐 아케이드 - 무료 퍼즐 게임 모음 (2048·지뢰찾기·솔리테어){% endblock title %}
 {% block meta %}
 <meta name="description" content="설치 없이 브라우저에서 바로 하는 무료 퍼즐 게임 모음. 2048, 지뢰찾기, 카드 짝맞추기, 솔리테어를 즐기고 최고 기록에 도전하세요.">
 {% endblock meta %}
-{% block structured_data %}{{ webapp_jsonld("Puzzle Arcade", "설치 없이 브라우저에서 바로 하는 무료 퍼즐 게임 모음. 2048, 지뢰찾기, 카드 짝맞추기, 솔리테어를 즐기고 최고 기록에 도전하세요.", "GameApplication") }}{% endblock structured_data %}
+{% block structured_data %}{{ webapp_jsonld("퍼즐 아케이드", "설치 없이 브라우저에서 바로 하는 무료 퍼즐 게임 모음. 2048, 지뢰찾기, 카드 짝맞추기, 솔리테어를 즐기고 최고 기록에 도전하세요.", "GameApplication") }}{% endblock structured_data %}
 
 {% block page_head %}
 <link rel="stylesheet" href="{{ static('projects/css/puzzle-arcade.css') }}">

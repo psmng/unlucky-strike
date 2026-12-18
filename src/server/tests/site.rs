@@ -1449,7 +1449,7 @@ async fn gallery_upload_checks(app: &axum::Router, db: &sqlx::PgPool, session_co
     assert!(image.starts_with("gallery/") && image.ends_with(".jpg"), "{image}");
     let (status, html, _) = get(app, &url).await;
     assert_eq!(status, StatusCode::OK);
-    for text in ["POST #", "gp-track", "바다", "#여행", "gallery.js", "summary_large_image", "갤러리 목록"] {
+    for text in ["게시물 #", "gp-track", "바다", "#여행", "gallery.js", "summary_large_image", "갤러리 목록"] {
         assert!(html.contains(text), "post page should contain {text}");
     }
     // The viewer's JSON for the same post.

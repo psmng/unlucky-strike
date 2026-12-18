@@ -111,7 +111,7 @@
         <h2 id="hm-fun-title">재미·발견 <a class="more" href="{{ url('tools_category', 'originals') }}">더 보기 ›</a></h2>
         <ul>
           {% for tool in originals %}<li><a href="{{ tool.url }}">{{ tool.title }}</a> <small class="muted">{{ tool.summary }}</small></li>{% endfor %}
-          <li><a href="{{ today.jinx_url }}">{{ today.md }} 코스피는 운이 좋았을까?</a></li>
+          <li><a href="{{ today.jinx_url }}">{{ today.md }} 역대 코스피 등락 기록</a></li>
         </ul>
         <form class="hm-birth" action="{{ url('birth_economy') }}" method="get">
           <label for="hm-birth-d">내 생일로 보기</label>
@@ -180,7 +180,7 @@
       <ul>
         {% if today.next_holiday %}<li>다음 공휴일 <a href="{{ url('public_holidays') }}">{{ today.next_holiday.name }}</a> <span class="muted">{{ today.next_holiday.date }}</span> <strong class="hm-dday">D-{{ today.next_holiday.days }}</strong></li>{% endif %}
         <li>올해 남은 날 <strong>{{ today.year_left }}일</strong> <a class="muted" href="{{ url('date_calculator') }}">날짜 계산 ›</a></li>
-        {% if today.lunar_url %}<li><a href="{{ today.lunar_url }}?d={{ today.iso }}">오늘은 음력 몇 월 며칠?</a></li>{% endif %}
+        {% if today.lunar_url %}<li><a href="{{ today.lunar_url }}?d={{ today.iso }}">오늘의 음력 날짜</a></li>{% endif %}
         <li><a href="{{ today.jinx_url }}">오늘 날짜의 코스피 성적</a></li>
       </ul>
     </section>

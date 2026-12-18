@@ -17,7 +17,7 @@
     {{ csrf_input() }}
 
     <div class="field">
-      <label for="id_images">사진 <span class="hint">(여러 장 선택 가능, 다시 누르면 더 추가)</span></label>
+      <label for="id_images">사진 <span class="hint">(여러 장 선택 가능, 다시 고르면 목록에 추가)</span></label>
       <div id="dropzone" class="dropzone">
         <input type="file" name="images" accept="image/*" multiple required id="id_images">
         <p class="dz-instruction" aria-hidden="true"><strong>눌러서 사진 고르기</strong><span class="dz-desktop"> 또는 여기로 끌어 놓기</span></p>
@@ -25,7 +25,7 @@
       <p id="photo-summary" class="photo-summary" aria-live="polite"></p>
       <ul id="photo-list" class="photo-list"></ul>
       <p class="hint">JPG, PNG, GIF, WebP. 한 장 {{ max_file_mb }}MB, 한 번에 {{ max_mb }}MB까지.</p>
-      <label class="check js-only"><input type="checkbox" id="id_shrink"> 용량 줄여서 올리기 <span class="hint">(긴 변 2560px, 데이터가 느릴 때)</span></label>
+      <label class="check js-only"><input type="checkbox" id="id_shrink"> 용량 줄여서 올리기 <span class="hint">(긴 변 2560px로 축소, 느린 네트워크용)</span></label>
     </div>
 
     <div class="field">
@@ -36,7 +36,7 @@
     <div class="field">
       <label for="id_taken_date">촬영일</label>
       <input type="date" name="taken_date" id="id_taken_date" value="{{ values.taken_date }}">
-      <small id="taken-hint" class="hint" hidden>사진 정보에서 촬영일을 채웠습니다. 다르면 고치세요.</small>
+      <small id="taken-hint" class="hint" hidden>사진 정보에서 촬영일을 채웠습니다. 다르면 수정하세요.</small>
     </div>
 
     <div class="field">

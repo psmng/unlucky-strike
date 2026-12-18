@@ -6,7 +6,7 @@
 {% block structured_data %}{{ webapp_jsonld("2048", "같은 숫자 타일을 합쳐 2048을 만드는 퍼즐 게임을 설치 없이 무료로 즐기세요. 키보드와 모바일 스와이프를 지원합니다.", "GameApplication") }}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/puzzle-arcade.css') }}">{% endblock page_head %}
 {% block content %}
-<p><a href="{{ url('puzzle_arcade') }}">← Puzzle Arcade</a></p>
+<p><a href="{{ url('puzzle_arcade') }}">← 퍼즐 아케이드</a></p>
 <h1>2048</h1>
 <section class="arcade-panel" aria-label="2048">
   <div class="game-toolbar">
