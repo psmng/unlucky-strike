@@ -1,8 +1,9 @@
-//! 로또 pages: the number generator (/projects/lotto-number-generator/),
-//! 당첨번호 (/projects/lotto-results/ and one page per round,
-//! /projects/lotto-results/<round>/) and 번호 통계
-//! (/projects/lotto-statistics/). All read `projects_lottodraw`, which
-//! `jobs::lotto` fills; with no rows yet the pages say so and stay noindex.
+//! 로또 pages: the number generator (/projects/lotto-number-generator/) and
+//! one 당첨번호 page (/projects/lotto-results/) with the latest or a chosen
+//! round, every round's numbers, a ticket check and number statistics. Both
+//! read `projects_lottodraw`, which `jobs::lotto` fills; with no rows yet the
+//! 당첨번호 page says so and stays noindex. No page per round on purpose:
+//! Jo chose one page over 1,000+ near-alike URLs (2026-12-18).
 
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use crate::app::{AppError, HandlerResult, Req, Shared, redirect, render};
+use crate::app::{HandlerResult, Req, Shared, render};
 use crate::handlers::{PageInfo, strict_page};
 use crate::lotto::{self, Draw, Stats, comma, won_short};
 use crate::routes::reverse;
@@ -67,8 +68,9 @@ async fn load_fresh(db: &PgPool) -> anyhow::Result<Data> {
     Ok(Data { draws, stats, fetched_at: fetched.map(|(t,)| t.with_timezone(&*KST).format("%Y-%m-%d %H:%M").to_string()) })
 }
 
+/// A round shown in the panel of the one 로또 page.
 pub fn round_url(round: i32) -> String {
-    reverse("lotto_round", &[round.to_string()]).unwrap()
+    format!("{}?round={round}", reverse("lotto_results", &[]).unwrap())
 }
 
 fn ball(n: i16) -> Value {
@@ -160,7 +162,6 @@ fn common(data: &Data, now: chrono::NaiveDateTime) -> Value {
         "next": next_json(now),
         "latest": data.latest().map(draw_json),
         "results_url": reverse("lotto_results", &[]).unwrap(),
-        "statistics_url": reverse("lotto_statistics", &[]).unwrap(),
         "generator_url": reverse("lotto_number_generator", &[]).unwrap(),
     })
 }
@@ -224,152 +225,39 @@ fn history_json(data: &Data, pick: &[i16]) -> Value {
     })
 }
 
-pub async fn results(app: &Shared, req: Req) -> HandlerResult {
-    let data = load(&app.db).await?;
-    // The round box: ?round=1200 goes to that round's page.
-    if let Some(raw) = req.get("round") {
-        let latest = data.latest().map(|d| d.round).unwrap_or(0);
-        return match raw.trim().trim_end_matches('회').trim().parse::<i32>() {
-            Ok(r) if (1..=latest + 1).contains(&r) => Ok(redirect(&round_url(r), false)),
-            _ => Ok(redirect(&format!("{}#lr-jump", reverse("lotto_results", &[]).unwrap()), false)),
-        };
-    }
-    let now = now_kst();
-    let count = data.draws.len() as i64;
-    let page: PageInfo = strict_page(req.get("page"), count, PER_PAGE)?;
-    let start = page.offset(PER_PAGE) as usize;
-    let rows: Vec<Value> = data.draws.iter().rev().skip(start).take(PER_PAGE as usize).map(draw_json).collect();
-    let recent: Vec<Value> = data.draws.iter().rev().skip(1).take(4).map(draw_json).collect();
-    // Every page by its round range, so each round is two clicks from here.
-    let pages: Vec<Value> = (1..=page.num_pages)
-        .filter(|_| count > 0)
-        .map(|p| {
-            let hi = data.draws.len() as i64 - (p - 1) * PER_PAGE;
-            let lo = (hi - PER_PAGE + 1).max(1);
-            let at = |i: i64| data.draws[(i - 1) as usize].round;
-            json!({"n": p, "label": format!("{}~{}", at(lo), at(hi)), "current": p == page.number})
-        })
-        .collect();
-    let (my_text, pick) = read_pick(&req);
-    let (history, my_error) = match pick {
-        Some(Ok(p)) if !data.draws.is_empty() => (Some(history_json(&data, &p)), None),
-        Some(Err(e)) => (None, Some(e)),
-        _ => (None, None),
-    };
-    let hot: Vec<Value> = top(&data.stats, |a, b| b.recent.cmp(&a.recent).then(a.n.cmp(&b.n)), 6);
-    let cold: Vec<Value> = top(&data.stats, |a, b| b.gap.cmp(&a.gap).then(a.n.cmp(&b.n)), 6);
-    render(
-        app,
-        &req,
-        "lotto-results.html",
-        merge(
-            common(&data, now),
-            json!({
-                "rows": rows, "page": page, "pages": pages, "recent": recent, "hot": hot, "cold": cold, "window": data.stats.recent_window,
-                "my_text": my_text, "my_error": my_error, "history": history,
-                "first_round": data.draws.first().map(|d| d.round),
-            }),
-        ),
-    )
-    .await
-}
-
-pub async fn round(app: &Shared, req: Req) -> HandlerResult {
-    let round: i32 = req.route.param("round").parse().map_err(|_| AppError::NotFound)?;
-    let data = load(&app.db).await?;
-    let now = now_kst();
-    let Some(d) = data.get(round) else {
-        // The coming draw (or one drawn but not collected yet) gets a
-        // "추첨 전 / 집계 중" page, noindex; anything else is a 404.
-        let (next_round, _) = lotto::next_draw(now);
-        let newest = data.latest().map(|d| d.round).unwrap_or(0);
-        if round < 1 || round > next_round || round <= newest {
-            return Err(AppError::NotFound);
-        }
-        let date = lotto::draw_date(round);
-        return render(
-            app,
-            &req,
-            "lotto-round.html",
-            merge(
-                common(&data, now),
-                json!({
-                    "pending": true, "round": round, "drawn": round < next_round,
-                    "date_text": lotto::date_text(date), "date": date.to_string(),
-                    "prev": data.get(round - 1).map(|p| json!({"round": p.round, "url": round_url(p.round)})),
-                }),
-            ),
-        )
-        .await;
-    };
-    let prev = data.get(round - 1);
-    let next = data.get(round + 1);
-    let (next_round, _) = lotto::next_draw(now);
+/// The selected draw with what the panel shows around it.
+fn selected_json(data: &Data, d: &Draw) -> Value {
+    let prev = data.get(d.round - 1);
     // Numbers this draw shares with the one before (이월수), and how often
     // each number had come up by this round.
     let carried: Vec<i16> = prev.map(|p| d.numbers.iter().copied().filter(|n| p.numbers.contains(n)).collect()).unwrap_or_default();
-    let upto: Vec<&Draw> = data.draws.iter().take_while(|x| x.round <= round).collect();
+    let upto: Vec<&Draw> = data.draws.iter().take_while(|x| x.round <= d.round).collect();
     let counts: Vec<Value> = d
         .numbers
         .iter()
         .map(|&n| {
             let times = upto.iter().filter(|x| x.numbers.contains(&n)).count();
             let before = upto.iter().rev().skip(1).find(|x| x.numbers.contains(&n)).map(|x| x.round);
-            json!({"n": n, "band": lotto::band(n), "times": times, "gap": before.map(|b| round - b), "before": before,
-                   "before_url": before.map(round_url)})
+            json!({"n": n, "band": lotto::band(n), "times": times, "gap": before.map(|b| d.round - b), "before": before})
         })
         .collect();
-    let (my_text, pick) = read_pick(&req);
-    let (check, my_error) = match pick {
-        Some(Ok(p)) => {
-            let rank = d.rank_of(&p);
-            let prize = rank.and_then(|r| d.prizes.map(|pz| won_short(pz[r - 1])));
-            (
-                Some(json!({"balls": pick_balls(&p, Some(d)), "matches": d.matches(&p), "rank": rank, "prize": prize,
-                         "text": p.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")})),
-                None,
-            )
-        }
-        Some(Err(e)) => (None, Some(e)),
-        None => (None, None),
-    };
-    let nearby: Vec<Value> = data
-        .draws
-        .iter()
-        .filter(|x| x.round != round && (x.round - round).abs() <= 3)
-        .rev()
-        .map(|x| {
-            json!({"round": x.round, "url": round_url(x.round), "date": x.date.to_string(),
-                        "numbers": x.numbers.iter().map(|&n| ball(n)).collect::<Vec<_>>(), "bonus": ball(x.bonus)})
-        })
-        .collect();
-    render(
-        app,
-        &req,
-        "lotto-round.html",
-        merge(
-            common(&data, now),
-            json!({
-                "pending": false, "round": round, "draw": draw_json(d),
-                "prev": prev.map(|p| json!({"round": p.round, "url": round_url(p.round)})),
-                "next_link": next.map(|n| json!({"round": n.round, "url": round_url(n.round)}))
-                    .or_else(|| (round + 1 == next_round).then(|| json!({"round": round + 1, "url": round_url(round + 1), "pending": true}))),
-                "is_latest": data.latest().is_some_and(|l| l.round == round),
-                "carried": carried, "counts": counts, "nearby": nearby,
-                "my_text": my_text, "my_error": my_error, "check": check,
-            }),
-        ),
+    merge(
+        draw_json(d),
+        json!({
+            "prev": prev.map(|p| p.round),
+            "next_round": data.get(d.round + 1).map(|n| n.round),
+            "is_latest": data.latest().is_some_and(|l| l.round == d.round),
+            "carried": carried,
+            "counts": counts,
+        }),
     )
-    .await
 }
 
-pub async fn statistics(app: &Shared, req: Req) -> HandlerResult {
-    let data = load(&app.db).await?;
-    let now = now_kst();
+/// Number statistics for the 통계 part of the page.
+fn stats_json(data: &Data) -> Value {
     let s = &data.stats;
     let n = s.rounds.max(1) as f64;
     let max_count = s.numbers.iter().map(|x| x.count).max().unwrap_or(1).max(1) as f64;
-    let max_recent = s.numbers.iter().map(|x| x.recent).max().unwrap_or(1).max(1) as f64;
     let numbers: Vec<Value> = s
         .numbers
         .iter()
@@ -378,8 +266,7 @@ pub async fn statistics(app: &Shared, req: Req) -> HandlerResult {
                 "n": x.n, "band": x.band, "count": x.count, "bonus": x.bonus, "recent": x.recent,
                 "pct": format!("{:.2}", x.count as f64 / n * 100.0),
                 "bar": format!("{:.1}", x.count as f64 / max_count * 100.0),
-                "recent_bar": format!("{:.1}", x.recent as f64 / max_recent * 100.0),
-                "last_round": x.last_round, "gap": x.gap, "last_url": x.last_round.map(round_url),
+                "last_round": x.last_round, "gap": x.gap,
             })
         })
         .collect();
@@ -401,10 +288,7 @@ pub async fn statistics(app: &Shared, req: Req) -> HandlerResult {
     let announced: Vec<&Draw> = data.draws.iter().filter(|d| d.winners.is_some()).collect();
     let with_winner: Vec<&&Draw> = announced.iter().filter(|d| d.winners.unwrap()[0] > 0).collect();
     let rec = |d: Option<&&Draw>| {
-        d.map(|d| {
-            json!({"round": d.round, "url": round_url(d.round), "date": d.date.to_string(),
-                         "winners": d.winners.unwrap()[0], "prize": won_short(d.prizes.unwrap()[0])})
-        })
+        d.map(|d| json!({"round": d.round, "date": d.date.to_string(), "winners": d.winners.unwrap()[0], "prize": won_short(d.prizes.unwrap()[0])}))
     };
     let records = json!({
         "max_prize": rec(with_winner.iter().max_by_key(|d| d.prizes.unwrap()[0]).copied()),
@@ -416,22 +300,83 @@ pub async fn statistics(app: &Shared, req: Req) -> HandlerResult {
         "avg_winners": (!announced.is_empty()).then(|| format!("{:.1}", announced.iter().map(|d| d.winners.unwrap()[0]).sum::<i64>() as f64 / announced.len() as f64)),
     });
     let by = |order: fn(&lotto::NumberStat, &lotto::NumberStat) -> std::cmp::Ordering| top(s, order, 6);
+    json!({
+        "rounds": s.rounds, "first_round": s.first_round, "last_round": s.last_round, "window": s.recent_window,
+        "average_sum": format!("{:.1}", s.average_sum), "expected_count": format!("{:.1}", s.rounds as f64 * 6.0 / 45.0),
+        "consecutive_pct": pct(s.with_consecutive),
+        "numbers": numbers,
+        "hot_all": by(|a, b| b.count.cmp(&a.count).then(a.n.cmp(&b.n))),
+        "cold_all": by(|a, b| a.count.cmp(&b.count).then(a.n.cmp(&b.n))),
+        "hot_recent": by(|a, b| b.recent.cmp(&a.recent).then(a.n.cmp(&b.n))),
+        "long_gap": by(|a, b| b.gap.cmp(&a.gap).then(a.n.cmp(&b.n))),
+        "odd": dist(&s.odd), "high": dist(&s.high), "repeats": dist(&s.repeats), "sums": sums, "bands": bands,
+        "records": records,
+    })
+}
+
+/// /projects/lotto-results/: one page for everything. `?round=N` shows that
+/// round in the top panel, `?my=...` checks a ticket against it and against
+/// every draw; both are noindex with the canonical on the plain page.
+pub async fn results(app: &Shared, req: Req) -> HandlerResult {
+    let data = load(&app.db).await?;
+    let now = now_kst();
+    let newest = data.latest().map(|d| d.round).unwrap_or(0);
+    let (next_round, _) = lotto::next_draw(now);
+    let asked = req.get("round").map(|r| r.trim().trim_end_matches('회').trim()).filter(|r| !r.is_empty());
+    let mut round_error: Option<String> = None;
+    let mut pending: Option<Value> = None;
+    let mut selected = data.latest();
+    if let Some(raw) = asked {
+        match raw.parse::<i32>() {
+            Ok(r) if data.get(r).is_some() => selected = data.get(r),
+            // The coming draw (or one drawn but not collected yet).
+            Ok(r) if r > newest && r <= next_round => {
+                let date = lotto::draw_date(r);
+                pending = Some(json!({"round": r, "drawn": r < next_round, "date_text": lotto::date_text(date)}));
+            }
+            _ => round_error = Some(format!("1회부터 {}회 사이 회차를 입력하세요.", newest.max(1))),
+        }
+    }
+    let count = data.draws.len() as i64;
+    let page: PageInfo = strict_page(req.get("page"), count, PER_PAGE)?;
+    let start = page.offset(PER_PAGE) as usize;
+    let rows: Vec<Value> = data.draws.iter().rev().skip(start).take(PER_PAGE as usize).map(draw_json).collect();
+    // Every page by its round range, so each round is two clicks from here.
+    let pages: Vec<Value> = (1..=page.num_pages)
+        .filter(|_| count > 0)
+        .map(|p| {
+            let hi = data.draws.len() as i64 - (p - 1) * PER_PAGE;
+            let lo = (hi - PER_PAGE + 1).max(1);
+            let at = |i: i64| data.draws[(i - 1) as usize].round;
+            json!({"n": p, "label": format!("{}~{}", at(lo), at(hi)), "current": p == page.number})
+        })
+        .collect();
+    let (my_text, pick) = read_pick(&req);
+    let (check, history, my_error) = match pick {
+        Some(Ok(p)) if !data.draws.is_empty() => {
+            let check = selected.filter(|_| pending.is_none()).map(|d| {
+                let rank = d.rank_of(&p);
+                json!({"round": d.round, "balls": pick_balls(&p, Some(d)), "matches": d.matches(&p), "rank": rank,
+                       "prize": rank.and_then(|r| d.prizes.map(|pz| won_short(pz[r - 1])))})
+            });
+            (check, Some(history_json(&data, &p)), None)
+        }
+        Some(Err(e)) => (None, None, Some(e)),
+        _ => (None, None, None),
+    };
     render(
         app,
         &req,
-        "lotto-statistics.html",
+        "lotto-results.html",
         merge(
             common(&data, now),
             json!({
-                "s": {"rounds": s.rounds, "first_round": s.first_round, "last_round": s.last_round, "window": s.recent_window,
-                      "average_sum": format!("{:.1}", s.average_sum), "consecutive_pct": pct(s.with_consecutive)},
-                "numbers": numbers,
-                "hot_all": by(|a, b| b.count.cmp(&a.count).then(a.n.cmp(&b.n))),
-                "cold_all": by(|a, b| a.count.cmp(&b.count).then(a.n.cmp(&b.n))),
-                "hot_recent": by(|a, b| b.recent.cmp(&a.recent).then(a.n.cmp(&b.n))),
-                "long_gap": by(|a, b| b.gap.cmp(&a.gap).then(a.n.cmp(&b.n))),
-                "odd": dist(&s.odd), "high": dist(&s.high), "repeats": dist(&s.repeats), "sums": sums, "bands": bands,
-                "records": records,
+                "draw": if pending.is_some() { None } else { selected.map(|d| selected_json(&data, d)) },
+                "pending": pending, "round_error": round_error, "asked_round": asked.map(str::to_string),
+                "rows": rows, "page": page, "pages": pages,
+                "my_text": my_text, "my_error": my_error, "check": check, "history": history,
+                "first_round": data.draws.first().map(|d| d.round),
+                "stats": (!data.draws.is_empty()).then(|| stats_json(&data)),
             }),
         ),
     )
@@ -444,6 +389,6 @@ mod tests {
 
     #[test]
     fn urls() {
-        assert_eq!(round_url(1254), "/projects/lotto-results/1254/");
+        assert_eq!(round_url(1254), "/projects/lotto-results/?round=1254");
     }
 }

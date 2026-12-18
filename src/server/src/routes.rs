@@ -93,8 +93,6 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("exchange_rate_amount", "projects/exchange-rate/<slug:currency>/<int:amount>/"),
     ("lotto_number_generator", "projects/lotto-number-generator/"),
     ("lotto_results", "projects/lotto-results/"),
-    ("lotto_round", "projects/lotto-results/<int:round>/"),
-    ("lotto_statistics", "projects/lotto-statistics/"),
     ("webcam_test", "projects/webcam-test/"),
     ("lunar_converter", "projects/lunar-converter/"),
     ("lunar_converter_year", "projects/lunar-converter/<int:year>/"),

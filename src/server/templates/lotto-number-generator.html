@@ -17,7 +17,7 @@
 <p>1부터 45까지 중복 없는 번호 6개를 무작위로 뽑습니다. 번호판에서 꼭 넣을 번호(고정수)와 뺄 번호(제외수)를 고를 수 있습니다.</p>
 
 {% if latest %}
-<p class="lotto-strip"><a href="{{ latest.url }}"><strong>{{ latest.round }}회 당첨번호</strong></a> <small class="muted">{{ latest.short_date }}</small> {{ balls(latest, "sm") }} <a class="lotto-strip-more" href="{{ results_url }}">회차별 당첨번호 ›</a></p>
+<p class="lotto-strip"><a href="{{ results_url }}"><strong>{{ latest.round }}회 당첨번호</strong></a> <small class="muted">{{ latest.short_date }}</small> {{ balls(latest, "sm") }} <a class="lotto-strip-more" href="{{ results_url }}">회차별 당첨번호 ›</a></p>
 {% endif %}
 
 <section class="everyday-calculator wide-calculator" aria-label="로또 번호 뽑기">
@@ -72,7 +72,7 @@
     <div><dt>세금 (소득세 + 지방소득세)</dt><dd id="lotto-tax">-</dd></div>
     <div class="result-strong"><dt>실수령액</dt><dd id="lotto-net">-</dd></div>
   </dl>
-  {% if latest and latest.ranks %}<p class="box-note">최근 {{ latest.round }}회 1등 1게임당 당첨금은 {{ latest.ranks[0].prize_short }}{% if latest.ranks[0].taxed %}, 세후 약 {{ latest.ranks[0].net_short }}{% endif %}입니다. <a href="{{ latest.url }}">등수별 당첨금 보기</a></p>{% endif %}
+  {% if latest and latest.ranks %}<p class="box-note">최근 {{ latest.round }}회 1등 1게임당 당첨금은 {{ latest.ranks[0].prize_short }}{% if latest.ranks[0].taxed %}, 세후 약 {{ latest.ranks[0].net_short }}{% endif %}입니다. <a href="{{ results_url }}#lr-draw">등수별 당첨금 보기</a></p>{% endif %}
 </section>
 
 <p class="everyday-note">번호는 브라우저의 암호학적 난수(crypto.getRandomValues)로 뽑으며, 어떤 방식으로 뽑아도 당첨 확률은 똑같습니다. 세금은 복권 구입비 1,000원을 필요경비로 뺀 원천징수 추정치입니다. 입력값은 저장되지 않습니다.</p>
@@ -85,7 +85,7 @@
     <li>필요하면 <strong>뽑는 방식</strong>과 연속번호·홀짝 쏠림 빼기 같은 옵션을 고릅니다.</li>
     <li><strong>번호 뽑기</strong>를 누르면 게임마다 번호 6개가 작은 순서로 나옵니다. <strong>결과 복사</strong>로 메모장이나 메신저에 붙여 넣고, 번호 옆 <strong>역대 당첨 조회</strong>로 그 조합이 과거에 몇 등이었을지 확인할 수 있습니다.</li>
   </ol>
-  {% if has_data %}<p>최근 {{ window }}회 동안 많이 나온 번호와 오래 안 나온 번호, 홀짝·합계 분포는 <a href="{{ statistics_url }}">로또 번호 통계</a>에, 이번 주와 지난 회차 결과는 <a href="{{ results_url }}">로또 당첨번호</a>에 정리했습니다.</p>{% endif %}
+  {% if has_data %}<p>최근 {{ window }}회 동안 많이 나온 번호와 오래 안 나온 번호, 홀짝·합계 분포, 이번 주와 지난 회차 결과는 <a href="{{ results_url }}">로또 당첨번호</a> 페이지에 함께 정리했습니다(<a href="{{ results_url }}#lr-stats">번호 통계 바로 보기</a>).</p>{% endif %}
 
   <h2>로또 6/45 당첨 기준과 확률</h2>
   <div class="table-scroll">
@@ -118,7 +118,7 @@
 {{ faq([
   {"q": "로또 번호 생성기를 쓰면 당첨 확률이 올라가나요?", "a": "아니요. 로또는 매 회차 45개 공 중 6개를 무작위로 추첨하므로 어떤 번호 조합이든 1등 확률은 똑같이 8,145,060분의 1입니다. 많이 나온 번호 위주 같은 옵션도 재미로 고르는 방식일 뿐 확률을 바꾸지 않습니다."},
   {"q": "자동 번호와 이 생성기는 무엇이 다른가요?", "a": "판매점의 자동 선택처럼 무작위로 뽑는 것은 같습니다. 여기서는 고정수와 제외수를 정하거나 여러 게임을 미리 뽑아 두었다가, 판매점이나 동행복권 사이트에서 수동 선택으로 입력할 수 있습니다."},
-  {"q": "많이 나온 번호 위주는 어떻게 뽑나요?", "a": "최근 100회 당첨번호에서 번호마다 나온 횟수를 세어, 많이 나온 번호일수록 뽑힐 가능성을 조금 높게 둡니다. 덜 나온 번호 위주는 그 반대입니다. 기준 자료는 로또 번호 통계 페이지와 같습니다."},
+  {"q": "많이 나온 번호 위주는 어떻게 뽑나요?", "a": "최근 100회 당첨번호에서 번호마다 나온 횟수를 세어, 많이 나온 번호일수록 뽑힐 가능성을 조금 높게 둡니다. 덜 나온 번호 위주는 그 반대입니다. 기준 자료는 로또 당첨번호 페이지의 번호 통계와 같습니다."},
   {"q": "로또 1등 당첨금 세금은 얼마인가요?", "a": "200만 원을 넘으면 3억 원까지는 22%, 3억 원을 넘는 부분은 33%를 원천징수합니다. 1등 20억 원이면 세금은 약 6억 2,700만 원입니다. 위 실수령액 계산기에 금액을 넣으면 바로 확인할 수 있습니다."},
   {"q": "4등과 5등 당첨금은 얼마인가요?", "a": "4등(4개 일치)은 5만 원, 5등(3개 일치)은 5천 원으로 고정입니다. 둘 다 200만 원 이하라 세금이 없고 복권 판매점에서 바로 받을 수 있습니다."},
   {"q": "뽑은 번호가 저장되나요?", "a": "아니요. 번호는 브라우저 안에서 만들어지며 서버로 보내거나 저장하지 않습니다. 필요하면 결과 복사 버튼으로 따로 보관하세요."}

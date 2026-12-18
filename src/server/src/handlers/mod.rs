@@ -84,8 +84,6 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "public_holidays" => holidays::page(app, req).await,
         "lotto_number_generator" => lotto::generator(app, req).await,
         "lotto_results" => lotto::results(app, req).await,
-        "lotto_round" => lotto::round(app, req).await,
-        "lotto_statistics" => lotto::statistics(app, req).await,
         "lunar_converter" => lunar::index(app, req).await,
         "cd_pressing_decoder" => cdcode::index(app, req).await,
         "lunar_converter_year" => lunar::year(app, req).await,

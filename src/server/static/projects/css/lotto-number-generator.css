@@ -1,5 +1,5 @@
-/* 로또 pages: balls and the number board. Shared by the generator,
-   /projects/lotto-results/ (+ per round) and /projects/lotto-statistics/. */
+/* 로또 pages: balls and the number board. Shared by the generator and
+   /projects/lotto-results/. */
 
 .lotto-actions {
   display: flex;

@@ -23,7 +23,6 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("salary", "per-salary take-home pay pages"),
     ("real-estate", "apartment subscription notices and per-district trade prices"),
     ("apt-complexes", "per-complex apartment trade prices (the indexed complexes only)"),
-    ("lotto-rounds", "로또 당첨번호 per round"),
     ("originals", "saju types and jinx pages"),
     ("birth-years", "경제 출생증명서 per year"),
     ("lunar-years", "음력 달력 per year"),
@@ -271,18 +270,6 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
             lastmod: day(&Some(*changed)),
             changefreq: "weekly",
             priority: "0.6",
-        });
-    }
-    // One 로또 당첨번호 page per collected round, newest first.
-    let rounds: Vec<(i32, DateTime<Utc>)> =
-        sqlx::query_as("SELECT round, changed_at FROM projects_lottodraw ORDER BY round DESC").fetch_all(db).await?;
-    for (i, (round, changed)) in rounds.iter().enumerate() {
-        entries.push(Entry {
-            section: "lotto-rounds",
-            loc: format!("{site}{}", crate::handlers::lotto::round_url(*round)),
-            lastmod: day(&Some(*changed)),
-            changefreq: if i < 2 { "weekly" } else { "yearly" },
-            priority: if i < 4 { "0.7" } else { "0.4" },
         });
     }
     // One page per salary ("연봉 4000 실수령액"), computed without data.

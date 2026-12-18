@@ -786,14 +786,16 @@ async fn site_end_to_end() {
     assert!(!body.contains("noindex"));
     assert_eq!(get(&app, "/projects/birth-economy/1964/").await.0, StatusCode::NOT_FOUND);
 
-    // 로또: generator with the latest draw, results hub, one page per round, statistics.
+    // 로또: generator with the latest draw, and one 당첨번호 page (chosen
+    // round, ticket check, statistics, full list). No page per round.
     let now = chrono::Utc::now().with_timezone(&*unluckystrike::util::KST).naive_local();
     let latest = unluckystrike::lotto::latest_drawn(now);
     let last = test_draw(latest);
     let last_text = last.numbers.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
     let (status, body, _) = get(&app, "/projects/lotto-number-generator/").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains(&format!("href=\"/projects/lotto-results/{latest}/\"")) && body.contains("id=\"lotto-gen-data\""));
+    assert!(body.contains(&format!("{latest}회 당첨번호</strong>")) && body.contains("id=\"lotto-gen-data\""));
+    assert!(body.contains("href=\"/projects/lotto-results/#lr-stats\""), "generator links to the stats part");
     assert!(body.contains("\"recent\":[") && !body.contains("&quot;recent"), "generator JSON is not escaped");
     assert!(body.contains("value=\"hot\"") && body.contains("id=\"lotto-board\"") && body.contains("FAQPage"));
     let (status, body, _) = get(&app, "/projects/lotto-results/").await;
@@ -802,44 +804,41 @@ async fn site_end_to_end() {
     assert!(body.contains(&format!("당첨번호는 {last_text}, 보너스 {}", last.bonus)), "results description");
     assert!(!body.contains("noindex") && body.contains("href=\"/projects/lotto-results/?page=2#lr-all\""));
     assert!(body.contains("동행복권 로또6/45 당첨결과"), "source line");
+    assert!(body.contains(&format!("aria-label=\"당첨번호 {last_text}, 보너스 {}\"", last.bonus)));
+    assert!(body.contains("등수별 당첨금과 당첨자 수") && body.contains("55,000,000원") && body.contains("비과세"));
+    assert!(body.contains(&format!("href=\"/projects/lotto-results/?round={}#lr-draw\" rel=\"nofollow\">‹ {}회", latest - 1, latest - 1)));
+    assert!(body.contains(&format!("{}회(추첨 전)", latest + 1)), "next round link");
+    assert!(body.contains("번호 통계") && body.contains("1등 당첨금 기록"), "statistics part");
+    assert_eq!(body.matches("<tr data-n=").count(), 45);
+    assert!(body.contains("lotto-results.js"));
     assert_eq!(get(&app, "/projects/lotto-results/?page=2").await.0, StatusCode::OK);
     assert_eq!(get(&app, "/projects/lotto-results/?page=999").await.0, StatusCode::NOT_FOUND);
-    let (status, _, location) = get(&app, "/projects/lotto-results/?round=5").await;
-    assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some("/projects/lotto-results/5/")));
-    let (status, _, location) = get(&app, "/projects/lotto-results/?round=abc").await;
-    assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some("/projects/lotto-results/#lr-jump")));
-    // Checking a ticket against every draw (the latest numbers win at least once).
+    // A chosen round shows in the same page, noindex (canonical stays the plain page).
+    let (status, body, _) = get(&app, "/projects/lotto-results/?round=5").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("제5회 당첨번호") && body.contains("noindex"), "round 5 in the panel");
+    assert!(body.contains("rel=\"canonical\" href=\"https://unluckystrike.com/projects/lotto-results/\""), "canonical");
+    let (_, body, _) = get(&app, "/projects/lotto-results/?round=13%ED%9A%8C").await;
+    assert!(body.contains("제13회 당첨번호") && body.contains("다음 회차로 이월"), "round without a 1등 winner");
+    let (status, body, _) = get(&app, &format!("/projects/lotto-results/?round={}", latest + 1)).await;
+    assert_eq!(status, StatusCode::OK, "the coming round");
+    assert!(body.contains("noindex") && body.contains("오후 8시 35분</strong>에 추첨"));
+    for bad in ["abc".to_string(), "0".to_string(), (latest + 2).to_string()] {
+        let (status, body, _) = get(&app, &format!("/projects/lotto-results/?round={bad}")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains(&format!("1회부터 {latest}회 사이 회차를 입력하세요.")), "round error for {bad}");
+    }
+    // Checking a ticket: the chosen round plus every draw (the latest numbers win at least once).
     let my = last.numbers.iter().map(|n| n.to_string()).collect::<Vec<_>>().join("+");
     let (status, body, _) = get(&app, &format!("/projects/lotto-results/?my={my}")).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("번 당첨</strong>") && body.contains("noindex"), "history check");
+    assert!(body.contains("1등 당첨</strong>") && body.contains("번 당첨</strong>") && body.contains("noindex"), "ticket check");
+    let (_, body, _) = get(&app, &format!("/projects/lotto-results/?round=5&my={my}")).await;
+    assert!(body.contains("<strong>5회</strong>") && body.contains("name=\"round\" value=\"5\""), "check against round 5");
     let (_, body, _) = get(&app, "/projects/lotto-results/?my=1+2+3").await;
     assert!(body.contains("번호 6개를 입력하세요."));
-    // One round.
-    let (status, body, _) = get(&app, &format!("/projects/lotto-results/{latest}/")).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains(&format!("<h1>로또 {latest}회 당첨번호</h1>")) && body.contains("등수별 당첨금과 당첨자 수"));
-    assert!(body.contains(&format!("aria-label=\"당첨번호 {last_text}, 보너스 {}\"", last.bonus)));
-    assert!(body.contains("55,000,000원") && body.contains("비과세") && !body.contains("noindex"));
-    assert!(body.contains(&format!("href=\"/projects/lotto-results/{}/\" rel=\"prev\"", latest - 1)));
-    assert!(body.contains(&format!("{}회(추첨 전)", latest + 1)), "next round link");
-    let (_, body, _) = get(&app, &format!("/projects/lotto-results/{latest}/?my={my}")).await;
-    assert!(body.contains("1등 당첨</strong>"), "ticket check");
-    let (status, body, _) = get(&app, &format!("/projects/lotto-results/{}/", latest + 1)).await;
-    assert_eq!(status, StatusCode::OK, "the coming round");
-    assert!(body.contains("noindex") && body.contains("오후 8시 35분에 추첨"));
-    assert_eq!(get(&app, &format!("/projects/lotto-results/{}/", latest + 2)).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(get(&app, "/projects/lotto-results/0/").await.0, StatusCode::NOT_FOUND);
-    // A round without a 1등 winner (made-up data: round % 13 == 0).
-    let (_, body, _) = get(&app, "/projects/lotto-results/13/").await;
-    assert!(body.contains("다음 회차로 이월"));
-    let (status, body, _) = get(&app, "/projects/lotto-statistics/").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("번호별 출현 횟수") && body.contains(&format!("1회부터 {latest}회까지")) && body.contains("1등 당첨금 기록"));
-    assert_eq!(body.matches("<tr data-n=").count(), 45);
-    let (_, section, _) = get(&app, "/sitemap-lotto-rounds.xml").await;
-    assert!(section.contains("/projects/lotto-results/1/<") && section.contains(&format!("/projects/lotto-results/{latest}/<")));
-    assert!(!section.contains(&format!("/projects/lotto-results/{}/<", latest + 1)), "coming round not in sitemap");
+    assert_eq!(get(&app, "/projects/lotto-results/5/").await.0, StatusCode::NOT_FOUND, "no page per round");
+    assert_eq!(get(&app, "/projects/lotto-statistics/").await.0, StatusCode::NOT_FOUND, "no statistics page");
 
     // 음력 양력 변환기 and per-year 음력 달력 pages.
     let (status, body, _) = get(&app, "/projects/lunar-converter/").await;
@@ -985,7 +984,6 @@ async fn site_end_to_end() {
         "/projects/salary-calculator/<",
         "/projects/lotto-number-generator/<",
         "/projects/lotto-results/<",
-        "/projects/lotto-statistics/<",
         "/projects/webcam-test/<",
         "/projects/vat-calculator/<",
         "/projects/etf/<",
