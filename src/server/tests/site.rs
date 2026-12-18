@@ -939,6 +939,23 @@ async fn site_end_to_end() {
             && body.contains("12월 31일은 공휴일인가요?")
             && body.contains("1월 1일부터 3일까지 사흘")
     );
+    assert!(
+        body.contains("2027년 월별 빨간날과 근무일수")
+            && body.contains("<strong>246일</strong>")
+            && body.contains("2027년 설날 연휴: 2월 6일(토)~9일(화), 4일")
+            && body.contains("2027년 추석 연휴: 9월 14일(화)~16일(목), 3일")
+            && body.contains("href=\"/projects/lunar-converter/2027/\"")
+            && body.contains("설날 연휴 2월 6일(토)~9일(화) 4일,"),
+        "holiday season sections"
+    );
+    let (_, body, _) = get(&app, "/projects/vat-calculator/").await;
+    assert!(
+        body.contains("금액별 부가세 표")
+            && body.contains("909,091원")
+            && body.contains("2027년 1월 25일(월)")
+            && body.contains("100만 원 부가세는 얼마인가요?"),
+        "vat guide sections"
+    );
 
     // Sitemap index and section sitemaps, robots, ads.txt, IndexNow key.
     let (status, index, _) = get(&app, "/sitemap.xml").await;

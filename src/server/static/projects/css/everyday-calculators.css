@@ -283,3 +283,4 @@
 .everyday-calculator [hidden] {
   display: none !important;
 }
+.vat-amounts th[scope="row"] { white-space: nowrap; }
