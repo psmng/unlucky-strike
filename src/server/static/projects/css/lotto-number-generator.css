@@ -1,3 +1,6 @@
+/* 로또 pages: balls and the number board. Shared by the generator,
+   /projects/lotto-results/ (+ per round) and /projects/lotto-statistics/. */
+
 .lotto-actions {
   display: flex;
   flex-wrap: wrap;
@@ -20,7 +23,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 6px 10px;
   padding: 8px 0;
   border-bottom: 1px solid #ddd;
 }
@@ -31,8 +34,27 @@
   font-weight: 700;
 }
 
+.lotto-meta {
+  color: #555;
+  font-size: 12px;
+}
+
+.lotto-history-link {
+  font-size: 12px;
+}
+
+/* ---------- Balls ---------- */
+.lotto-balls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+
 .lotto-ball {
   display: inline-flex;
+  flex: none;
   width: 38px;
   height: 38px;
   align-items: center;
@@ -43,6 +65,40 @@
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
 }
 
+.lotto-balls-lg .lotto-ball {
+  width: 46px;
+  height: 46px;
+  font-size: 19px;
+}
+
+.lotto-balls-sm {
+  gap: 3px;
+}
+
+.lotto-balls-sm .lotto-ball,
+.lotto-ball.lotto-ball-sm {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+
+.lotto-plus {
+  color: #777;
+  font-weight: 700;
+}
+
+.lotto-ball.is-miss {
+  border: 1px solid #bbb;
+  background: #fff;
+  color: #777;
+  text-shadow: none;
+}
+
+.lotto-ball.is-bonus {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: -5px;
+}
+
 /* Official ball colors by range: 1-10, 11-20, 21-30, 31-40, 41-45. */
 .ball-1 { background: #fbc400; }
 .ball-2 { background: #69c8f2; }
@@ -50,6 +106,121 @@
 .ball-4 { background: #aaa; }
 .ball-5 { background: #b0d840; }
 
+/* ---------- Latest draw strip (generator) ---------- */
+.lotto-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 12px;
+  padding: 6px 8px;
+  border: 1px solid var(--line, #d6d6d6);
+  background: #fff;
+  font-size: 13px;
+}
+
+.lotto-strip-more {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+/* ---------- Number board ---------- */
+.lotto-board-wrap {
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 8px 10px 6px;
+  border: 1px solid #ccc;
+  background: #fff;
+}
+
+.lotto-board-wrap legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lotto-board-wrap legend small {
+  color: #555;
+  font-weight: 400;
+}
+
+.tag-fix,
+.tag-out {
+  padding: 0 3px;
+  color: #fff;
+  font-weight: 700;
+}
+
+.tag-fix { background: var(--accent, #a4161a); }
+.tag-out { background: #555; }
+
+.lotto-board {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 460px;
+  margin-top: 4px;
+}
+
+.lotto-cell {
+  min-width: 0;
+  min-height: 34px;
+  padding: 0;
+  border: 1px solid #bbb;
+  background: #fafafa;
+  font: 700 14px Arial, sans-serif;
+}
+
+.lotto-cell.is-fix {
+  border-color: var(--accent-dark, #7a0f12);
+  background: var(--accent, #a4161a);
+  color: #fff;
+}
+
+.lotto-cell.is-out {
+  border-color: #999;
+  background: #e6e6e6;
+  color: #999;
+  text-decoration: line-through;
+}
+
+.lotto-board-status {
+  margin: 6px 0 0;
+  color: #555;
+  font-size: 12px;
+}
+
+.lotto-link-button {
+  min-height: 0;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link, #1a0dab);
+  font-size: 12px;
+  font-weight: 400;
+  text-decoration: underline;
+}
+
+.lotto-link-button:hover {
+  background: none;
+}
+
+.lotto-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.lotto-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---------- Tax calculator ---------- */
 .lotto-tax {
   margin-top: 16px;
 }
@@ -63,10 +234,35 @@
   margin-top: 12px;
 }
 
+@media (max-width: 30rem) {
+  .lotto-balls-lg .lotto-ball {
+    width: 40px;
+    height: 40px;
+    font-size: 17px;
+  }
+}
+
 @media (max-width: 24rem) {
   .lotto-ball {
     width: 34px;
     height: 34px;
     font-size: 14px;
+  }
+
+  .lotto-balls-lg .lotto-ball {
+    width: 38px;
+    height: 38px;
+    font-size: 16px;
+  }
+
+  .lotto-balls-sm .lotto-ball,
+  .lotto-ball.lotto-ball-sm {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+
+  .lotto-board {
+    gap: 3px;
   }
 }
