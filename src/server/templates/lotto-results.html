@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_lotto.html" import ball, balls, pick, source %}
+
+{% block title %}{% if latest %}로또 당첨번호 조회 - {{ latest.round }}회 당첨번호와 회차별 당첨 결과{% else %}로또 당첨번호 조회 - 회차별 당첨번호와 1등 당첨금{% endif %}{% if page.number > 1 %} ({{ page.number }}쪽){% endif %}{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if latest %}로또 6/45 {{ latest.round }}회({{ latest.date_text }}) 당첨번호는 {{ latest.numbers_text }}, 보너스 {{ latest.bonus.n }}입니다.{% if latest.rank1_prize %} 1등 {{ latest.rank1_winners }}명, 1게임당 {{ latest.rank1_prize }}.{% endif %} 1회부터 {{ latest.round }}회까지 회차별 당첨번호와 내 번호 역대 당첨 조회를 제공합니다.{% else %}로또 6/45 최신 회차 당첨번호와 1회부터 회차별 당첨번호, 1등 당첨금과 당첨자 수, 내 번호 역대 당첨 조회를 제공합니다.{% endif %}">
+{% if not has_data or my_text %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("로또 당첨번호 조회", "로또 6/45 회차별 당첨번호, 1등 당첨금, 내 번호 역대 당첨 조회", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/lotto-number-generator.css') }}?v=20261218">
+<link rel="stylesheet" href="{{ static('projects/css/lotto-results.css') }}?v=20261218">
+{% endblock page_head %}
+
+{% block content %}
+<h1>로또 당첨번호</h1>
+<p>로또 6/45의 최신 회차 당첨번호와 1회부터 모든 회차의 당첨번호·1등 당첨금을 정리했습니다. 매주 토요일 추첨이 끝나면 자동으로 새 회차를 반영합니다.</p>
+
+{% if latest %}
+<section class="lotto-latest" aria-labelledby="lr-latest">
+  <h2 id="lr-latest"><a href="{{ latest.url }}">제{{ latest.round }}회 당첨번호</a> <small>{{ latest.date_text }} 추첨</small></h2>
+  {{ balls(latest, "lg") }}
+  <dl class="lotto-facts">
+    {% if latest.ranks %}
+    <div><dt>1등 당첨금 (1게임)</dt><dd><strong>{{ latest.ranks[0].prize_short }}</strong>{% if latest.ranks[0].taxed %}<br><small>세후 약 {{ latest.ranks[0].net_short }}</small>{% endif %}</dd></div>
+    <div><dt>1등 당첨자</dt><dd>{{ latest.ranks[0].winners }}명</dd></div>
+    <div><dt>2등 (1게임)</dt><dd>{{ latest.ranks[1].prize_short }} · {{ latest.ranks[1].winners }}명</dd></div>
+    {% else %}
+    <div><dt>당첨금</dt><dd>집계 중입니다. 발표되면 자동으로 반영합니다.</dd></div>
+    {% endif %}
+    {% if latest.total_sales %}<div><dt>총 판매금액</dt><dd>{{ latest.total_sales }}</dd></div>{% endif %}
+  </dl>
+  <p class="lotto-latest-links"><a class="btn" href="{{ latest.url }}">{{ latest.round }}회 등수별 당첨금 보기 ›</a> <a class="btn" href="#lr-check">내 번호 당첨 확인</a></p>
+</section>
+{% else %}
+<p class="lotto-empty" role="status">당첨번호 자료를 모으는 중입니다. 첫 수집이 끝나면 이 페이지에 최신 회차부터 표시합니다.</p>
+{% endif %}
+
+<p class="lotto-next">다음 추첨: <strong>제{{ next.round }}회 {{ next.date_text }} 오후 8시 35분</strong> ({{ next.when }}){% if next.sales_open %}. 판매는 추첨일 오후 8시에 마감합니다.{% else %}. 이번 회차 판매는 마감되었습니다.{% endif %}</p>
+
+<section class="box" id="lr-check" aria-labelledby="lr-check-title">
+  <h2 id="lr-check-title">내 번호 역대 당첨 조회</h2>
+  <form class="lotto-check-form" action="{{ results_url }}#lr-check" method="get">
+    <label for="lr-my">번호 6개 (띄어쓰기나 쉼표로 구분)</label>
+    <input id="lr-my" name="my" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 3 11 23 30 41 45" value="{{ my_text or '' }}" required>
+    <button type="submit">조회</button>
+  </form>
+  {% if my_error %}<p class="everyday-error" role="alert">{{ my_error }}</p>{% endif %}
+  {% if history %}
+  <div class="lotto-history" role="status">
+    <p>{{ pick(history.balls) }}</p>
+    <p>이 번호를 1회부터 {{ history.draws }}회 동안 매주 샀다면{% if history.any %} <strong>{{ history.any }}번 당첨</strong>되었습니다.{% else %} 한 번도 3개 이상 맞지 않았습니다.{% endif %} 구매액은 {{ history.spent }}{% if history.any %}, 당첨금 합계는 약 {{ history.total_prize }}(세전){% endif %}입니다.</p>
+    <div class="table-scroll">
+    <table class="data-table lotto-wins">
+      <thead><tr><th scope="col">1등</th><th scope="col">2등</th><th scope="col">3등</th><th scope="col">4등</th><th scope="col">5등</th></tr></thead>
+      <tbody><tr>{% for w in history.wins %}<td class="num">{{ w }}번</td>{% endfor %}</tr></tbody>
+    </table>
+    </div>
+    {% if history.rounds %}
+    <ul class="lotto-won-list">
+      {% for r in history.rounds %}<li><a href="{{ r.url }}">{{ r.round }}회</a> <span class="lotto-rank rank-{{ r.rank }}">{{ r.rank }}등</span> {{ pick(r.balls) }}{% if r.prize %} <small>{{ r.prize }}</small>{% endif %}</li>{% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% endif %}
+  <p class="box-note">입력한 번호는 조회에만 쓰고 저장하지 않습니다. 번호를 정하지 않았다면 <a href="{{ generator_url }}">로또 번호 생성기</a>로 뽑아 보세요.</p>
+</section>
+
+{% if recent %}
+<div class="lotto-two">
+  <section class="box" aria-labelledby="lr-recent">
+    <h2 id="lr-recent">지난 회차 당첨번호</h2>
+    <ul class="lotto-recent">
+      {% for d in recent %}<li><a href="{{ d.url }}">{{ d.round }}회</a> <small class="muted">{{ d.short_date }}</small> {{ balls(d, "sm") }}</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="box" aria-labelledby="lr-hot">
+    <h2 id="lr-hot">최근 {{ window }}회 번호 흐름 <a class="more" href="{{ statistics_url }}">번호 통계 ›</a></h2>
+    <p class="box-body">많이 나온 번호<br><span class="lotto-balls lotto-balls-sm">{% for b in hot %}{{ ball(b) }}{% endfor %}</span></p>
+    <p class="box-body">오래 안 나온 번호<br><span class="lotto-balls lotto-balls-sm">{% for b in cold %}{{ ball(b) }}{% endfor %}</span></p>
+    <p class="box-note">지난 결과일 뿐 다음 회차 확률과는 관계가 없습니다.</p>
+  </section>
+</div>
+{% endif %}
+
+{% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
+
+{% if rows %}
+<section class="box" id="lr-all" aria-labelledby="lr-all-title">
+  <h2 id="lr-all-title">회차별 로또 당첨번호 {% if first_round %}<span class="more">{{ first_round }}회~{{ latest.round }}회</span>{% endif %}</h2>
+  <form class="lotto-jump" id="lr-jump" action="{{ results_url }}" method="get">
+    <label for="lr-round">회차로 찾기</label>
+    <input id="lr-round" name="round" type="number" min="1" max="{{ next.round }}" inputmode="numeric" placeholder="예: {{ latest.round - 100 if latest.round > 100 else 1 }}" required>
+    <button type="submit">이동</button>
+  </form>
+  <div class="table-scroll">
+  <table class="data-table lotto-table">
+    <thead><tr><th scope="col">회차</th><th scope="col">추첨일</th><th scope="col">당첨번호 + 보너스</th><th scope="col" class="num">1등 당첨금</th><th scope="col" class="num">1등</th></tr></thead>
+    <tbody>
+      {% for d in rows %}
+      <tr>
+        <th scope="row"><a href="{{ d.url }}">{{ d.round }}회</a></th>
+        <td><time datetime="{{ d.date }}">{{ d.short_date }}</time></td>
+        <td>{{ balls(d, "sm") }}</td>
+        <td class="num">{% if d.rank1_winners == 0 %}<small>1등 없음(이월)</small>{% else %}{{ d.rank1_prize or "-" }}{% endif %}</td>
+        <td class="num">{% if d.rank1_winners is not none %}{{ d.rank1_winners }}명{% else %}-{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if page.has_other_pages %}
+  <nav class="pager lotto-pager" aria-label="회차 범위">
+    {% for p in pages %}{% if p.current %}<span class="page-link is-current" aria-current="page">{{ p.label }}</span>{% else %}<a class="page-link" href="{{ results_url }}{% if p.n > 1 %}?page={{ p.n }}{% endif %}#lr-all">{{ p.label }}</a>{% endif %}{% endfor %}
+  </nav>
+  {% endif %}
+  {{ source(fetched_at) }}
+</section>
+{% endif %}
+
+<section class="tool-guide" aria-labelledby="lr-guide">
+  <h2 id="lr-guide">로또 6/45 추첨과 당첨 기준</h2>
+  <p>로또 6/45는 1부터 45까지 번호 중 6개를 고르는 복권입니다. 매주 토요일 오후 8시 35분쯤 MBC 생방송으로 공 6개와 보너스 공 1개를 뽑고, 판매는 추첨일 오후 8시에 마감합니다. 한 게임은 1,000원이고 판매점에서는 한 번에 10만 원어치까지, 동행복권 인터넷·모바일에서는 한 회차에 1인당 5,000원까지 살 수 있습니다.</p>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">등수</th><th scope="col">당첨 조건</th><th scope="col">확률</th><th scope="col">당첨금</th></tr></thead>
+    <tbody>
+      <tr><td>1등</td><td>6개 번호 일치</td><td>1 / 8,145,060</td><td>총 당첨금에서 4·5등 금액을 뺀 금액의 75%를 1등끼리 나눔</td></tr>
+      <tr><td>2등</td><td>5개 + 보너스 번호 일치</td><td>1 / 1,357,510</td><td>같은 금액의 12.5%를 나눔</td></tr>
+      <tr><td>3등</td><td>5개 일치</td><td>1 / 35,724</td><td>같은 금액의 12.5%를 나눔</td></tr>
+      <tr><td>4등</td><td>4개 일치</td><td>1 / 733</td><td>50,000원 (고정)</td></tr>
+      <tr><td>5등</td><td>3개 일치</td><td>약 1 / 45</td><td>5,000원 (고정)</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>당첨금은 지급 개시일부터 1년 안에 받아야 합니다. 4·5등은 복권 판매점, 2·3등은 농협은행 지점, 1등은 농협은행 본점에서 받습니다. 200만 원을 넘는 당첨금은 세금을 떼고 지급하며, 세후 금액은 <a href="{{ generator_url }}#lotto-tax-title">당첨금 실수령액 계산기</a>로 확인할 수 있습니다.</p>
+</section>
+{{ faq([
+  {"q": "이번 주 로또 당첨번호는 언제 나오나요?", "a": "추첨은 매주 토요일 오후 8시 35분쯤입니다. 이 페이지는 추첨 뒤 동행복권 발표를 받아 토요일 밤 9시와 11시쯤 새 회차를 반영하고, 등수별 당첨금이 늦게 발표되면 다음 날 새벽에 다시 확인합니다."},
+  {"q": "내 번호가 예전에 당첨된 적이 있는지 볼 수 있나요?", "a": "위의 내 번호 역대 당첨 조회에 번호 6개를 넣으면 1회부터 최신 회차까지 몇 등에 몇 번 당첨됐을지와 당첨 회차를 보여 줍니다. 입력한 번호는 저장하지 않습니다."},
+  {"q": "지난 회차 당첨번호는 어디서 보나요?", "a": "아래 회차별 로또 당첨번호 표에서 50회씩 볼 수 있고, 회차로 찾기에 회차 번호를 넣으면 그 회차의 등수별 당첨금과 당첨자 수 페이지로 바로 이동합니다."},
+  {"q": "많이 나온 번호를 고르면 당첨 확률이 높아지나요?", "a": "아니요. 매 회차 추첨은 이전 결과와 상관없이 이루어지므로 어떤 조합이든 1등 확률은 8,145,060분의 1로 같습니다. 번호별 출현 횟수는 재미로 참고하세요."},
+  {"q": "로또는 몇 살부터 살 수 있나요?", "a": "만 19세 이상만 살 수 있습니다. 동행복권 인터넷·모바일에서는 한 회차에 1인당 5,000원(5게임)까지 살 수 있습니다."}
+]) }}
+{% endblock %}

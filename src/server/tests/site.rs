@@ -176,6 +176,10 @@ async fn app() -> Option<axum::Router> {
         let stmt = stmt.replace("current_date", "(now() AT TIME ZONE 'Asia/Seoul')::date");
         sqlx::query(sqlx::AssertSqlSafe(stmt)).execute(&db).await.expect("seed");
     }
+    // Every 로또 round drawn so far, with made-up but valid numbers.
+    let latest = unluckystrike::lotto::latest_drawn(chrono::Utc::now().with_timezone(&*unluckystrike::util::KST).naive_local());
+    let draws: Vec<unluckystrike::lotto::Draw> = (1..=latest).map(test_draw).collect();
+    unluckystrike::jobs::lotto::save(&db, &draws).await.expect("lotto seed");
     // Complex pages come from the seeded trades and rents (no API calls).
     unluckystrike::jobs::apt_complex::build_all(&db, unluckystrike::util::today_kst()).await.expect("complexes");
     // A complex page made before its 시군구 code was retired (ids 3 and 4).
@@ -187,6 +191,29 @@ async fn app() -> Option<axum::Router> {
     .await
     .expect("complex seed");
     Some(router(state(config, db)))
+}
+
+/// A valid draw for `round`: the first seven numbers of a seeded shuffle of 1~45.
+fn test_draw(round: i32) -> unluckystrike::lotto::Draw {
+    let mut pool: Vec<i16> = (1..=45).collect();
+    let mut seed = round as u64 * 2_654_435_761 + 12_345;
+    for i in (1..pool.len()).rev() {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        pool.swap(i, ((seed >> 33) % (i as u64 + 1)) as usize);
+    }
+    let mut numbers: [i16; 6] = pool[..6].try_into().unwrap();
+    numbers.sort_unstable();
+    let winners = [round as i64 % 13, 60 + round as i64 % 40, 2_500, 130_000, 2_200_000];
+    let rank1 = if winners[0] == 0 { 0 } else { 24_000_000_000 / winners[0] };
+    unluckystrike::lotto::Draw {
+        round,
+        date: unluckystrike::lotto::draw_date(round),
+        numbers,
+        bonus: pool[6],
+        winners: Some(winners),
+        prizes: Some([rank1, 55_000_000, 1_450_000, 50_000, 5_000]),
+        total_sales: Some(115_000_000_000),
+    }
 }
 
 async fn get(app: &axum::Router, path: &str) -> (StatusCode, String, Option<String>) {
@@ -759,6 +786,61 @@ async fn site_end_to_end() {
     assert!(!body.contains("noindex"));
     assert_eq!(get(&app, "/projects/birth-economy/1964/").await.0, StatusCode::NOT_FOUND);
 
+    // 로또: generator with the latest draw, results hub, one page per round, statistics.
+    let now = chrono::Utc::now().with_timezone(&*unluckystrike::util::KST).naive_local();
+    let latest = unluckystrike::lotto::latest_drawn(now);
+    let last = test_draw(latest);
+    let last_text = last.numbers.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ");
+    let (status, body, _) = get(&app, "/projects/lotto-number-generator/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(&format!("href=\"/projects/lotto-results/{latest}/\"")) && body.contains("id=\"lotto-gen-data\""));
+    assert!(body.contains("\"recent\":[") && !body.contains("&quot;recent"), "generator JSON is not escaped");
+    assert!(body.contains("value=\"hot\"") && body.contains("id=\"lotto-board\"") && body.contains("FAQPage"));
+    let (status, body, _) = get(&app, "/projects/lotto-results/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(&format!("<title>로또 당첨번호 조회 - {latest}회 당첨번호")), "results title");
+    assert!(body.contains(&format!("당첨번호는 {last_text}, 보너스 {}", last.bonus)), "results description");
+    assert!(!body.contains("noindex") && body.contains("href=\"/projects/lotto-results/?page=2#lr-all\""));
+    assert!(body.contains("동행복권 로또6/45 당첨결과"), "source line");
+    assert_eq!(get(&app, "/projects/lotto-results/?page=2").await.0, StatusCode::OK);
+    assert_eq!(get(&app, "/projects/lotto-results/?page=999").await.0, StatusCode::NOT_FOUND);
+    let (status, _, location) = get(&app, "/projects/lotto-results/?round=5").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some("/projects/lotto-results/5/")));
+    let (status, _, location) = get(&app, "/projects/lotto-results/?round=abc").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some("/projects/lotto-results/#lr-jump")));
+    // Checking a ticket against every draw (the latest numbers win at least once).
+    let my = last.numbers.iter().map(|n| n.to_string()).collect::<Vec<_>>().join("+");
+    let (status, body, _) = get(&app, &format!("/projects/lotto-results/?my={my}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("번 당첨</strong>") && body.contains("noindex"), "history check");
+    let (_, body, _) = get(&app, "/projects/lotto-results/?my=1+2+3").await;
+    assert!(body.contains("번호 6개를 입력하세요."));
+    // One round.
+    let (status, body, _) = get(&app, &format!("/projects/lotto-results/{latest}/")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(&format!("<h1>로또 {latest}회 당첨번호</h1>")) && body.contains("등수별 당첨금과 당첨자 수"));
+    assert!(body.contains(&format!("aria-label=\"당첨번호 {last_text}, 보너스 {}\"", last.bonus)));
+    assert!(body.contains("55,000,000원") && body.contains("비과세") && !body.contains("noindex"));
+    assert!(body.contains(&format!("href=\"/projects/lotto-results/{}/\" rel=\"prev\"", latest - 1)));
+    assert!(body.contains(&format!("{}회(추첨 전)", latest + 1)), "next round link");
+    let (_, body, _) = get(&app, &format!("/projects/lotto-results/{latest}/?my={my}")).await;
+    assert!(body.contains("1등 당첨</strong>"), "ticket check");
+    let (status, body, _) = get(&app, &format!("/projects/lotto-results/{}/", latest + 1)).await;
+    assert_eq!(status, StatusCode::OK, "the coming round");
+    assert!(body.contains("noindex") && body.contains("오후 8시 35분에 추첨"));
+    assert_eq!(get(&app, &format!("/projects/lotto-results/{}/", latest + 2)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/projects/lotto-results/0/").await.0, StatusCode::NOT_FOUND);
+    // A round without a 1등 winner (made-up data: round % 13 == 0).
+    let (_, body, _) = get(&app, "/projects/lotto-results/13/").await;
+    assert!(body.contains("다음 회차로 이월"));
+    let (status, body, _) = get(&app, "/projects/lotto-statistics/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("번호별 출현 횟수") && body.contains(&format!("1회부터 {latest}회까지")) && body.contains("1등 당첨금 기록"));
+    assert_eq!(body.matches("<tr data-n=").count(), 45);
+    let (_, section, _) = get(&app, "/sitemap-lotto-rounds.xml").await;
+    assert!(section.contains("/projects/lotto-results/1/<") && section.contains(&format!("/projects/lotto-results/{latest}/<")));
+    assert!(!section.contains(&format!("/projects/lotto-results/{}/<", latest + 1)), "coming round not in sitemap");
+
     // 음력 양력 변환기 and per-year 음력 달력 pages.
     let (status, body, _) = get(&app, "/projects/lunar-converter/").await;
     assert_eq!(status, StatusCode::OK);
@@ -902,6 +984,8 @@ async fn site_end_to_end() {
         "/projects/loan-calculator/<",
         "/projects/salary-calculator/<",
         "/projects/lotto-number-generator/<",
+        "/projects/lotto-results/<",
+        "/projects/lotto-statistics/<",
         "/projects/webcam-test/<",
         "/projects/vat-calculator/<",
         "/projects/etf/<",

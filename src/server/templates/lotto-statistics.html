@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_lotto.html" import ball, source %}
+
+{% block title %}로또 번호 통계 - 많이 나온 번호, 안 나온 번호, 홀짝·합계 분석{% endblock title %}
+{% block meta %}
+<meta name="description" content="로또 6/45 {% if has_data %}1회부터 {{ s.last_round }}회까지{% else %}전 회차{% endif %} 당첨번호로 번호별 출현 횟수, 최근 {{ s.window or 100 }}회 많이 나온 번호와 오래 안 나온 번호, 홀짝·고저·번호 합계 분포, 1등 당첨금 기록을 정리했습니다.">
+{% if not has_data %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("로또 번호 통계", "로또 6/45 번호별 출현 횟수, 미출현 번호, 홀짝·합계 분포", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/lotto-number-generator.css') }}?v=20261218">
+<link rel="stylesheet" href="{{ static('projects/css/lotto-results.css') }}?v=20261218">
+{% endblock page_head %}
+
+{% block content %}
+<h1>로또 번호 통계</h1>
+{% if has_data %}
+<p>로또 6/45 {{ s.first_round }}회부터 {{ s.last_round }}회까지 {{ s.rounds }}번의 추첨 결과(마지막 추첨 {{ latest.short_date }})를 모아 번호마다 몇 번 나왔는지, 최근 {{ s.window }}회에는 어떤 번호가 자주 나왔는지 정리했습니다. 매주 추첨 뒤 자동으로 다시 계산합니다.</p>
+
+<div class="lotto-quad">
+  <section class="box" aria-labelledby="ls-hot">
+    <h2 id="ls-hot">가장 많이 나온 번호 (전체)</h2>
+    <ul class="lotto-rank-list">{% for b in hot_all %}<li>{{ ball(b) }} <span>{{ b.count }}번</span></li>{% endfor %}</ul>
+  </section>
+  <section class="box" aria-labelledby="ls-cold">
+    <h2 id="ls-cold">가장 적게 나온 번호 (전체)</h2>
+    <ul class="lotto-rank-list">{% for b in cold_all %}<li>{{ ball(b) }} <span>{{ b.count }}번</span></li>{% endfor %}</ul>
+  </section>
+  <section class="box" aria-labelledby="ls-recent">
+    <h2 id="ls-recent">최근 {{ s.window }}회 많이 나온 번호</h2>
+    <ul class="lotto-rank-list">{% for b in hot_recent %}<li>{{ ball(b) }} <span>{{ b.recent }}번</span></li>{% endfor %}</ul>
+  </section>
+  <section class="box" aria-labelledby="ls-gap">
+    <h2 id="ls-gap">오래 안 나온 번호</h2>
+    <ul class="lotto-rank-list">{% for b in long_gap %}<li>{{ ball(b) }} <span>{% if b.gap is not none %}{{ b.gap }}회 연속 안 나옴{% else %}한 번도 안 나옴{% endif %}</span></li>{% endfor %}</ul>
+  </section>
+</div>
+<p class="lotto-note">추첨은 매번 독립이라 많이 나온 번호든 안 나온 번호든 다음 회차에 나올 확률은 모두 같습니다(번호 하나가 뽑힐 확률 6/45, 약 13.3%). 아래 표는 지난 결과를 재미로 보는 자료입니다.</p>
+
+<section class="box" id="ls-table" aria-labelledby="ls-table-title">
+  <h2 id="ls-table-title">번호별 출현 횟수 <span class="more">표 머리를 누르면 정렬</span></h2>
+  <div class="table-scroll">
+  <table class="data-table lotto-stat-table" id="lotto-stat-table">
+    <thead><tr>
+      <th scope="col"><button type="button" data-sort="n" aria-label="번호순 정렬">번호</button></th>
+      <th scope="col" class="num"><button type="button" data-sort="count">전체 {{ s.rounds }}회</button></th>
+      <th scope="col" class="lotto-bar-col">비율</th>
+      <th scope="col" class="num"><button type="button" data-sort="recent">최근 {{ s.window }}회</button></th>
+      <th scope="col" class="num"><button type="button" data-sort="bonus">보너스</button></th>
+      <th scope="col" class="num"><button type="button" data-sort="gap">마지막 출현</button></th>
+    </tr></thead>
+    <tbody>
+      {% for x in numbers %}
+      <tr data-n="{{ x.n }}" data-count="{{ x.count }}" data-recent="{{ x.recent }}" data-bonus="{{ x.bonus }}" data-gap="{{ x.gap if x.gap is not none else 99999 }}">
+        <th scope="row">{{ ball(x, " lotto-ball-sm") }}</th>
+        <td class="num">{{ x.count }}</td>
+        <td class="lotto-bar-col"><span class="lotto-track" aria-hidden="true"><span class="lotto-bar ball-{{ x.band }}" style="width: {{ x.bar }}%"></span></span><small>{{ x.pct }}%</small></td>
+        <td class="num">{{ x.recent }}</td>
+        <td class="num">{{ x.bonus }}</td>
+        <td class="num">{% if x.last_round %}<a href="{{ x.last_url }}">{{ x.last_round }}회</a>{% if x.gap %} <small>({{ x.gap }}회 전)</small>{% endif %}{% else %}-{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">보너스 번호는 전체·최근 횟수에 넣지 않고 따로 셌습니다. 비율은 전체 회차 중 그 번호가 당첨번호에 들어간 회차의 비율입니다(기댓값 13.33%).</p>
+</section>
+
+{% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
+
+<div class="lotto-two">
+  <section class="box" aria-labelledby="ls-odd">
+    <h2 id="ls-odd">홀짝 비율</h2>
+    <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th scope="col">홀:짝</th><th scope="col" class="num">회차 수</th><th scope="col" class="num">비율</th></tr></thead>
+      <tbody>{% for r in odd|reverse %}<tr><td>{{ r.k }}:{{ r.rest }}</td><td class="num">{{ r.count }}</td><td class="num">{{ r.pct }}%</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </section>
+  <section class="box" aria-labelledby="ls-high">
+    <h2 id="ls-high">고저 비율 <span class="more">고 = 23~45</span></h2>
+    <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th scope="col">저:고</th><th scope="col" class="num">회차 수</th><th scope="col" class="num">비율</th></tr></thead>
+      <tbody>{% for r in high %}<tr><td>{{ r.rest }}:{{ r.k }}</td><td class="num">{{ r.count }}</td><td class="num">{{ r.pct }}%</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </section>
+  <section class="box" aria-labelledby="ls-sum">
+    <h2 id="ls-sum">당첨번호 6개의 합 <span class="more">평균 {{ s.average_sum }}</span></h2>
+    <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th scope="col">합계</th><th scope="col" class="num">회차 수</th><th scope="col" class="num">비율</th></tr></thead>
+      <tbody>{% for r in sums %}<tr><td>{{ r.label }}</td><td class="num">{{ r.count }}</td><td class="num">{{ r.pct }}%</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </section>
+  <section class="box" aria-labelledby="ls-band">
+    <h2 id="ls-band">번호대별 평균 개수</h2>
+    <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th scope="col">번호대</th><th scope="col" class="num">회당 평균</th><th scope="col" class="num">기댓값</th></tr></thead>
+      <tbody>{% for b in bands %}<tr><td><span class="lotto-dot ball-{{ b.band }}" aria-hidden="true"></span>{{ b.label }}</td><td class="num">{{ b.avg }}개</td><td class="num">{{ b.expected }}개</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </section>
+  <section class="box" aria-labelledby="ls-rep">
+    <h2 id="ls-rep">직전 회차 번호가 다시 나온 개수</h2>
+    <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th scope="col">겹친 번호</th><th scope="col" class="num">회차 수</th><th scope="col" class="num">비율</th></tr></thead>
+      <tbody>{% for r in repeats %}{% if r.k <= 4 %}<tr><td>{{ r.k }}개</td><td class="num">{{ r.count }}</td><td class="num">{{ r.pct }}%</td></tr>{% endif %}{% endfor %}</tbody>
+    </table>
+    </div>
+    <p class="box-note">연속번호(예: 7, 8)가 한 쌍 이상 들어간 회차는 {{ s.consecutive_pct }}%입니다.</p>
+  </section>
+  {% if records.announced %}
+  <section class="box" aria-labelledby="ls-rec">
+    <h2 id="ls-rec">1등 당첨금 기록</h2>
+    <ul>
+      {% if records.max_prize %}<li>가장 큰 1등 당첨금: <a href="{{ records.max_prize.url }}">{{ records.max_prize.round }}회</a> {{ records.max_prize.prize }} ({{ records.max_prize.winners }}명)</li>{% endif %}
+      {% if records.min_prize %}<li>가장 작은 1등 당첨금: <a href="{{ records.min_prize.url }}">{{ records.min_prize.round }}회</a> {{ records.min_prize.prize }} ({{ records.min_prize.winners }}명)</li>{% endif %}
+      {% if records.most_winners %}<li>1등이 가장 많이 나온 회차: <a href="{{ records.most_winners.url }}">{{ records.most_winners.round }}회</a> {{ records.most_winners.winners }}명 (1인당 {{ records.most_winners.prize }})</li>{% endif %}
+      {% if records.avg_prize %}<li>1등 1게임당 평균 당첨금: {{ records.avg_prize }} (회당 평균 {{ records.avg_winners }}명)</li>{% endif %}
+      <li>1등 당첨자가 없던 회차: {{ records.no_winner }}번</li>
+    </ul>
+    <p class="box-note">당첨금 자료가 있는 {{ records.announced }}개 회차 기준입니다.</p>
+  </section>
+  {% endif %}
+</div>
+{{ source(fetched_at) }}
+{% else %}
+<p class="lotto-empty" role="status">당첨번호 자료를 모으는 중입니다. 첫 수집이 끝나면 번호별 출현 횟수와 분포를 이 페이지에 표시합니다.</p>
+{% endif %}
+
+<section class="tool-guide" aria-labelledby="ls-guide">
+  <h2 id="ls-guide">로또 통계를 읽는 법</h2>
+  <p>로또 6/45는 45개 공에서 6개를 뽑으므로 한 회차에 특정 번호가 나올 확률은 6/45, 약 13.3%입니다. {% if has_data %}{{ s.rounds }}회라면 번호마다 평균 {{ (s.rounds * 6 / 45)|round(1) }}번쯤 나오는 것이 정상이고, 위 표의 차이는 대부분 우연한 오차 범위 안에 있습니다.{% endif %} 많이 나온 번호가 계속 나온다거나, 오래 안 나온 번호가 곧 나온다는 생각은 도박사의 오류로 불리는 착각입니다.</p>
+  <p>그래도 번호를 고를 때 참고하고 싶다면 <a href="{{ generator_url }}">로또 번호 생성기</a>에서 최근 많이 나온 번호 위주, 덜 나온 번호 위주로 뽑는 옵션을 쓸 수 있습니다. 회차별 당첨번호는 <a href="{{ results_url }}">로또 당첨번호</a>에서 확인하세요.</p>
+</section>
+{{ faq([
+  {"q": "로또에서 가장 많이 나온 번호는 무엇인가요?", "a": ("1회부터 " ~ s.last_round ~ "회까지 가장 많이 나온 번호는 " ~ hot_all[0].n ~ "번(" ~ hot_all[0].count ~ "번)이고, 가장 적게 나온 번호는 " ~ cold_all[0].n ~ "번(" ~ cold_all[0].count ~ "번)입니다.") if has_data else "자료 수집이 끝나면 이 페이지에서 번호별 출현 횟수를 볼 수 있습니다."},
+  {"q": "오래 안 나온 번호를 고르면 유리한가요?", "a": "아니요. 추첨은 매번 독립적이어서 지난 회차에 안 나왔다고 다음 회차에 나올 확률이 높아지지 않습니다. 모든 번호의 확률은 매 회차 6/45로 같습니다."},
+  {"q": "로또 번호 합계는 보통 얼마인가요?", "a": ("당첨번호 6개 합의 평균은 " ~ s.average_sum ~ "입니다. 1부터 45까지 6개를 고를 때 이론상 평균은 138이라 실제 결과도 그 근처에 몰려 있습니다.") if has_data else "1부터 45까지 6개를 고를 때 이론상 합계 평균은 138입니다."},
+  {"q": "통계는 언제 바뀌나요?", "a": "매주 토요일 추첨 결과가 들어오면 다시 계산합니다. 보너스 번호는 출현 횟수에 넣지 않고 따로 셉니다."}
+]) }}
+<script src="{{ static('projects/js/lotto-statistics.js') }}?v=20261218" defer></script>
+{% endblock %}

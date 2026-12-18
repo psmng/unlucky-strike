@@ -1,0 +1,302 @@
+/* /projects/lotto-results/ (+ per round) and /projects/lotto-statistics/.
+   Balls come from lotto-number-generator.css. */
+
+.lotto-latest {
+  margin: 0 0 10px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  background: var(--paper);
+}
+
+.lotto-latest h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+
+.lotto-latest h2 a {
+  color: var(--text);
+}
+
+.lotto-latest h2 small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.lotto-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 6px 16px;
+  margin: 12px 0 0;
+}
+
+.lotto-facts div {
+  padding: 4px 0;
+  border-top: 1px dotted var(--dotted);
+}
+
+.lotto-facts dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lotto-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.lotto-facts dd strong {
+  color: var(--accent);
+  font-size: 18px;
+}
+
+.lotto-latest-links {
+  margin: 10px 0 0;
+}
+
+.lotto-traits {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lotto-next,
+.lotto-note {
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  background: var(--soft);
+  font-size: 13px;
+}
+
+.lotto-empty {
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.lotto-check-form,
+.lotto-jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px;
+}
+
+.lotto-check-form label,
+.lotto-jump label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lotto-check-form input {
+  flex: 1 1 200px;
+  max-width: 280px;
+}
+
+.lotto-jump input {
+  width: 110px;
+}
+
+.lotto-check-form + .everyday-error {
+  margin: 0;
+  padding: 0 8px 6px;
+  color: var(--up);
+}
+
+.lotto-history {
+  padding: 0 8px 6px;
+}
+
+.lotto-history p {
+  margin: 4px 0;
+}
+
+.lotto-wins {
+  max-width: 420px;
+}
+
+.lotto-won-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lotto-won-list li {
+  padding: 4px 0;
+  border-bottom: 1px dotted var(--dotted);
+}
+
+.lotto-rank {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lotto-rank.rank-1,
+.lotto-rank.rank-2,
+.lotto-rank.rank-3 {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.lotto-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 10px;
+}
+
+.lotto-quad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 10px;
+}
+
+.box > ul.lotto-recent > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.lotto-rank-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lotto-rank-list .lotto-ball {
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+}
+
+.lotto-table td,
+.lotto-table th {
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.lotto-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+}
+
+.lotto-pager .page-link {
+  font-size: 12px;
+}
+
+.lotto-prevnext {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  font-weight: 700;
+}
+
+.lotto-prize-table td,
+.lotto-prize-table th {
+  white-space: nowrap;
+}
+
+.lotto-source {
+  margin: 0 0 10px;
+}
+
+/* ---------- Statistics table ---------- */
+.lotto-stat-table th button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.lotto-stat-table th[aria-sort] button {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.lotto-stat-table th[aria-sort="ascending"] button::after { content: " ▲"; }
+.lotto-stat-table th[aria-sort="descending"] button::after { content: " ▼"; }
+
+.lotto-bar-col {
+  min-width: 140px;
+}
+
+.lotto-track {
+  display: inline-block;
+  width: 90px;
+  height: 10px;
+  margin-right: 6px;
+  background: var(--soft);
+  vertical-align: middle;
+}
+
+.lotto-bar {
+  display: block;
+  height: 100%;
+}
+
+td.lotto-bar-col {
+  white-space: nowrap;
+}
+
+.lotto-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+@media (max-width: 760px) {
+  .lotto-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lotto-quad {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 8px;
+  }
+
+  .lotto-prize-table .lo-wide {
+    display: none;
+  }
+
+  .lotto-prize-table th,
+  .lotto-prize-table td {
+    padding: 2px 4px;
+  }
+
+  .lotto-quad .box > h2 {
+    font-size: 12px;
+  }
+
+  .lotto-quad .box > ul > li {
+    padding: 2px 0;
+    font-size: 12px;
+  }
+
+  .lotto-quad .lotto-ball {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1000px) {
+  .lotto-quad {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
