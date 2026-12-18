@@ -1,5 +1,6 @@
 {% extends "admin/base.html" %}
 {% block title %}{{ job.label }} - 스케줄 작업{% endblock title %}
+{% block head %}{% if auto_refresh %}<meta http-equiv="refresh" content="15">{% endif %}{% endblock head %}
 {% block crumbs %}<span>현황</span><a href="{{ url('admin:system') }}">서버 상태</a><a href="{{ url('admin:system_jobs') }}">스케줄 작업</a><span aria-current="page">{{ job.label }}</span>{% endblock crumbs %}
 {% block content %}
 <div class="adm-head">
@@ -31,9 +32,20 @@
 </section>
 <section aria-label="수동 실행">
   <h2 class="an-h">수동 실행</h2>
+  {% if request %}<p class="jb-request sm-{{ request.level }}" role="status"><span class="sm-dot sm-{{ request.level }}" aria-hidden="true"></span>{{ request.text }}</p>{% endif %}
+  {% if job.registered %}
+  <form method="post" action="{{ url('admin:system_job_run', job.name) }}" class="jb-run-form">
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+    <button type="submit" class="adm-btn adm-primary"{% if not can_request %} disabled{% endif %}>지금 실행</button>
+    <span class="adm-help">{% if job.level == 'running' %}실행 중에는 요청할 수 없습니다.{% elif request and request.pending %}요청을 처리하는 중입니다.{% else %}scheduler가 10초 안에 시작합니다{% if job.typical %} (보통 {{ job.typical }} 걸림){% endif %}.{% endif %}</span>
+  </form>
+  <p class="adm-help">이 화면에 기록됩니다(방식: 관리 화면). 실패한 정기 실행은 끝난 뒤 {{ retry_minutes }}분마다 자동으로 다시 시도하므로, 원인을 고친 뒤에만 누르면 됩니다. 재시도를 기다리는 중이면 기다리지 않고 바로 실행합니다.</p>
+  {% endif %}
+  <details class="jb-cli"><summary>서버에서 직접 실행</summary>
   <p>서버의 <code>src</code> 폴더에서:</p>
   <pre class="jb-pre"><code>{{ job.command }}</code></pre>
-  <p class="adm-help">정기 실행과 같은 방식으로 이 화면에 기록됩니다(방식: 수동). 실패한 정기 실행은 끝난 뒤 {{ retry_minutes }}분마다 자동으로 다시 시도하므로, 원인을 고친 뒤에만 수동으로 돌리면 됩니다.</p>
+  <p class="adm-help">scheduler가 같은 작업을 돌리는 중이면 시작하지 않습니다(겹쳐 돌리려면 끝에 <code>--force</code>).</p>
+  </details>
   {% if job.runs %}<p>최근 결과 <span class="jb-runs jb-runs-lg" role="img" aria-label="최근 {{ job.runs|length }}회 결과">{% for r in job.runs %}<span class="jb-run jb-{{ r.level }}" title="{{ r.title }}"></span>{% endfor %}</span></p>{% endif %}
 </section>
 </div>

@@ -82,5 +82,5 @@
   </ol>
 </details>
 
-<p class="adm-help">실패한 작업은 끝난 뒤 {{ retry_minutes }}분마다 성공할 때까지 다시 시도합니다. 배포나 재부팅으로 놓친 실행은 scheduler가 다시 켜질 때 보충합니다. 수동 실행은 서버의 <code>src</code>에서 각 작업의 명령(작업 이름을 누르면 보임)을 실행하며, 이 화면에 기록됩니다. 새 작업은 <code>jobs/scheduler.rs</code>의 <code>JOBS</code>에 등록하면 이 목록에 자동으로 나옵니다.</p>
+<p class="adm-help">실패한 작업은 끝난 뒤 {{ retry_minutes }}분마다 성공할 때까지 다시 시도합니다. 배포나 재부팅으로 놓친 실행은 scheduler가 다시 켜질 때 보충합니다. 작업 이름을 누르면 나오는 화면의 <b>지금 실행</b> 버튼으로 바로 돌릴 수 있고, 이 화면에 기록됩니다. 새 작업은 <code>jobs/scheduler.rs</code>의 <code>JOBS</code>에 등록하면 이 목록에 자동으로 나옵니다.</p>
 {% endblock content %}

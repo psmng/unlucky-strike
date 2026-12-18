@@ -226,6 +226,20 @@ async fn record_finish(db: &sqlx::PgPool, job: &str, run: Option<i64>, ok: bool,
     }
 }
 
+/// When `job` started, if the scheduler (or another `sync-*`) is running it
+/// right now. Runs older than 6 hours, or closed as interrupted, don't count.
+pub async fn running_since(db: &sqlx::PgPool, job: &str) -> sqlx::Result<Option<DateTime<Utc>>> {
+    let row: Option<(DateTime<Utc>,)> = sqlx::query_as(
+        "SELECT last_started_at FROM scheduler_job_status
+         WHERE job = $1 AND ok IS NULL AND (last_finished_at IS NULL OR last_finished_at < last_started_at)
+           AND last_started_at > now() - interval '6 hours'",
+    )
+    .bind(job)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|r| r.0))
+}
+
 /// Run a job and keep its outcome in `scheduler_job_status` and
 /// `scheduler_job_run`.
 pub async fn run_recorded(name: &str, trigger: Trigger, db: &sqlx::PgPool, http: &reqwest::Client, config: &Config) -> anyhow::Result<()> {

@@ -388,6 +388,7 @@ pub async fn route(app: &Shared, req: Req, name: &str) -> HandlerResult {
         "system_live" => crate::handlers::system::live(app, req).await,
         "system_jobs" => crate::handlers::jobs::list(app, req).await,
         "system_job" => crate::handlers::jobs::detail(app, req).await,
+        "system_job_run" => crate::handlers::jobs::request_run(app, req, &user).await,
         "list" => list(app, req).await,
         "add" => edit(app, req, user, None).await,
         "change" => {
