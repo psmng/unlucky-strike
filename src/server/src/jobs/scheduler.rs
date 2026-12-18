@@ -11,17 +11,27 @@
 //! changed sitemap URLs go to IndexNow at 19:00 UTC (04:00 KST). A failed job is retried every hour until it succeeds.
 //! Every run is recorded in `scheduler_job_status`, and the host is sampled
 //! every 5 minutes into `server_metric` (see `monitor.rs`, /admin/system/).
+//! "지금 실행" requests from /admin/system/jobs/<job>/ are picked up from
+//! `scheduler_job_request` every 10 seconds.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use chrono::{DateTime, Timelike, Utc};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify, OwnedMutexGuard};
 
 use crate::config::Config;
 
 pub const RETRY_DELAY: Duration = Duration::from_secs(60 * 60);
 const CATCH_UP_DELAY: Duration = Duration::from_secs(2 * 60);
+/// How often the scheduler looks for "지금 실행" requests.
+pub const REQUEST_POLL: Duration = Duration::from_secs(10);
+/// A request still waiting after this long is dropped as stale (the
+/// scheduler was down), so an old tap does not start a job hours later.
+pub const REQUEST_EXPIRE_MINUTES: i64 = 60;
+/// Message on runs and statuses cut off by a scheduler restart.
+pub const INTERRUPTED: &str = "scheduler가 다시 시작되어 중단됨";
 
 /// A job the scheduler (or `unluckystrike sync-*`) can run. Adding a job:
 /// an entry here, a `run_job` arm, and its hours in `SCHEDULE` (a test
@@ -68,7 +78,10 @@ pub enum Trigger {
     Schedule,
     Retry,
     CatchUp,
+    /// `unluckystrike sync-*` on the server.
     Manual,
+    /// "지금 실행" on /admin/system/jobs/<job>/.
+    Admin,
 }
 
 impl Trigger {
@@ -78,6 +91,7 @@ impl Trigger {
             Trigger::Retry => "retry",
             Trigger::CatchUp => "catch_up",
             Trigger::Manual => "manual",
+            Trigger::Admin => "admin",
         }
     }
 
@@ -87,6 +101,7 @@ impl Trigger {
             "retry" => "재시도",
             "catch_up" => "보충",
             "manual" => "수동",
+            "admin" => "관리 화면",
             _ => "기타",
         }
     }
@@ -271,24 +286,73 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
     }
 }
 
-/// Run until success, waiting an hour between attempts. A job that is
-/// still retrying when the next day's run comes around is not started twice.
-async fn run_with_retry(
-    name: &'static str,
-    trigger: Trigger,
+/// What the scheduler shares with every job task.
+#[derive(Clone)]
+struct Ctx {
     db: sqlx::PgPool,
     http: reqwest::Client,
     config: Config,
+}
+
+/// One job's run state: held while the job runs or waits for its hourly
+/// retry, so the same job never runs twice at once.
+#[derive(Default)]
+struct Slot {
     lock: Arc<Mutex<()>>,
-) {
-    let Ok(_guard) = lock.try_lock() else {
-        println!("{name} is already running; skipping.");
-        return;
-    };
+    /// Set while the job sleeps before its hourly retry.
+    waiting: AtomicBool,
+    /// Ends that sleep early ("지금 실행").
+    wake: Notify,
+}
+
+/// What happened to a start request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    Started,
+    /// The job was waiting for its hourly retry and runs now instead.
+    Woke,
+    /// Already running (or waiting, for a non-admin trigger): skipped.
+    Busy,
+}
+
+impl Start {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Start::Started => "started",
+            Start::Woke => "woke",
+            Start::Busy => "busy",
+        }
+    }
+}
+
+/// Start `name` unless it is already running. An admin request also cuts
+/// short a pending hourly retry, so a job can be re-run right after its
+/// cause is fixed.
+fn start(name: &'static str, trigger: Trigger, ctx: &Ctx, slot: &Arc<Slot>) -> Start {
+    match slot.lock.clone().try_lock_owned() {
+        Ok(guard) => {
+            tokio::spawn(run_with_retry(name, trigger, ctx.clone(), slot.clone(), guard));
+            Start::Started
+        }
+        Err(_) if trigger == Trigger::Admin && slot.waiting.load(Ordering::SeqCst) => {
+            slot.wake.notify_one();
+            Start::Woke
+        }
+        Err(_) => {
+            println!("{name} is already running; skipping.");
+            Start::Busy
+        }
+    }
+}
+
+/// Run until success, waiting an hour between attempts. A job that is
+/// still retrying when the next day's run comes around is not started twice.
+async fn run_with_retry(name: &'static str, trigger: Trigger, ctx: Ctx, slot: Arc<Slot>, guard: OwnedMutexGuard<()>) {
+    let _guard = guard;
     let mut trigger = trigger;
     loop {
         println!("Running {name}.");
-        let result = super::monitor::run_recorded(name, trigger, &db, &http, &config).await;
+        let result = super::monitor::run_recorded(name, trigger, &ctx.db, &ctx.http, &ctx.config).await;
         trigger = Trigger::Retry;
         match result {
             Ok(()) => {
@@ -297,28 +361,108 @@ async fn run_with_retry(
             }
             Err(e) => {
                 eprintln!("{name} failed: {e:#}; retrying in {} seconds.", RETRY_DELAY.as_secs());
-                tokio::time::sleep(RETRY_DELAY).await;
+                slot.waiting.store(true, Ordering::SeqCst);
+                let woken = tokio::select! {
+                    _ = tokio::time::sleep(RETRY_DELAY) => false,
+                    _ = slot.wake.notified() => true,
+                };
+                slot.waiting.store(false, Ordering::SeqCst);
+                if woken {
+                    println!("{name}: retrying now on request.");
+                    trigger = Trigger::Admin;
+                }
             }
         }
     }
 }
 
+/// Close the records of runs that a restart cut off (the process was
+/// stopped mid-run, so nothing wrote their end), so the admin shows them as
+/// interrupted at once instead of "running" until the stall timeout. A
+/// manual `sync-*` run is a separate process and is left alone.
+pub async fn close_interrupted(db: &sqlx::PgPool) -> sqlx::Result<u64> {
+    let closed = sqlx::query(
+        "UPDATE scheduler_job_status s SET last_finished_at = now(), message = $1
+         WHERE s.ok IS NULL AND (s.last_finished_at IS NULL OR s.last_finished_at < s.last_started_at)
+           AND NOT EXISTS (SELECT 1 FROM scheduler_job_run r
+                           WHERE r.job = s.job AND r.started_at = s.last_started_at AND r.trigger = 'manual')",
+    )
+    .bind(INTERRUPTED)
+    .execute(db)
+    .await?
+    .rows_affected();
+    sqlx::query("UPDATE scheduler_job_run SET finished_at = now(), message = $1 WHERE finished_at IS NULL AND trigger <> 'manual'")
+        .bind(INTERRUPTED)
+        .execute(db)
+        .await?;
+    Ok(closed)
+}
+
+/// Pending "지금 실행" requests, marked as picked: (id, job, still fresh).
+async fn take_requests(db: &sqlx::PgPool) -> sqlx::Result<Vec<(i64, String, bool)>> {
+    sqlx::query_as(
+        "UPDATE scheduler_job_request
+            SET picked_at = now(), outcome = CASE WHEN requested_at < now() - make_interval(mins => $1) THEN 'expired' END
+          WHERE picked_at IS NULL
+         RETURNING id, job, outcome IS NULL",
+    )
+    .bind(REQUEST_EXPIRE_MINUTES as i32)
+    .fetch_all(db)
+    .await
+}
+
+async fn serve_requests(ctx: Ctx, slots: Arc<Vec<(&'static str, Arc<Slot>)>>) {
+    loop {
+        tokio::time::sleep(REQUEST_POLL).await;
+        let requests = match take_requests(&ctx.db).await {
+            Ok(rows) => rows,
+            Err(e) => {
+                tracing::warn!("could not read job requests: {e}");
+                continue;
+            }
+        };
+        for (id, job, fresh) in requests {
+            if !fresh {
+                println!("Dropped a stale run request for {job}.");
+                continue;
+            }
+            let outcome = match slots.iter().find(|(n, _)| *n == job) {
+                Some((name, slot)) => {
+                    println!("Run of {name} requested from the admin.");
+                    start(name, Trigger::Admin, &ctx, slot).as_str()
+                }
+                None => "unknown",
+            };
+            let _ =
+                sqlx::query("UPDATE scheduler_job_request SET outcome = $2 WHERE id = $1").bind(id).bind(outcome).execute(&ctx.db).await;
+        }
+    }
+}
+
 pub async fn run_forever(db: sqlx::PgPool, config: Config) -> anyhow::Result<()> {
-    let http = super::http_client();
+    let ctx = Ctx { db: db.clone(), http: super::http_client(), config: config.clone() };
+    match close_interrupted(&db).await {
+        Ok(0) => {}
+        Ok(n) => println!("Marked {n} job run(s) cut off by the last restart as interrupted."),
+        Err(e) => tracing::warn!("could not close interrupted runs: {e}"),
+    }
     tokio::spawn(super::monitor::sample_forever(db.clone(), config.clone()));
-    let locks: Vec<(&'static str, Arc<Mutex<()>>)> = all_jobs().into_iter().map(|n| (n, Arc::new(Mutex::new(())))).collect();
+    // Every registered job, scheduled or not, so admin requests reach them all.
+    let slots: Arc<Vec<(&'static str, Arc<Slot>)>> = Arc::new(JOBS.iter().map(|j| (j.name, Arc::new(Slot::default()))).collect());
+    let slot = |name: &str| slots.iter().find(|(n, _)| *n == name).map(|(n, s)| (*n, s.clone()));
+    tokio::spawn(serve_requests(ctx.clone(), slots.clone()));
     // Catch up on runs missed while the scheduler was down, after a short
     // pause so a deploy can finish restarting the other containers.
     {
-        let (db, http, config, locks) = (db.clone(), http.clone(), config.clone(), locks.clone());
+        let (ctx, slots) = (ctx.clone(), slots.clone());
         tokio::spawn(async move {
             tokio::time::sleep(CATCH_UP_DELAY).await;
             let rows: Vec<(String, Option<DateTime<Utc>>)> =
-                sqlx::query_as("SELECT job, last_success_at FROM scheduler_job_status").fetch_all(&db).await.unwrap_or_default();
+                sqlx::query_as("SELECT job, last_success_at FROM scheduler_job_status").fetch_all(&ctx.db).await.unwrap_or_default();
             for name in missed(Utc::now(), &rows) {
                 println!("Catching up on {name} (missed while the scheduler was down).");
-                if let Some((_, lock)) = locks.iter().find(|(n, _)| *n == name) {
-                    tokio::spawn(run_with_retry(name, Trigger::CatchUp, db.clone(), http.clone(), config.clone(), lock.clone()));
+                if let Some((name, slot)) = slots.iter().find(|(n, _)| *n == name) {
+                    start(name, Trigger::CatchUp, &ctx, slot);
                 }
             }
         });
@@ -333,8 +477,8 @@ pub async fn run_forever(db: sqlx::PgPool, config: Config) -> anyhow::Result<()>
             continue;
         }
         for name in jobs_at(next.hour()) {
-            if let Some((_, lock)) = locks.iter().find(|(n, _)| n == name) {
-                tokio::spawn(run_with_retry(name, Trigger::Schedule, db.clone(), http.clone(), config.clone(), lock.clone()));
+            if let Some((name, slot)) = slot(name) {
+                start(name, Trigger::Schedule, &ctx, &slot);
             }
         }
         tokio::time::sleep(Duration::from_secs(61)).await;
@@ -400,6 +544,7 @@ mod tests {
         assert_eq!(next.first().map(|(at, jobs)| (*at, jobs.to_vec())), Some((t("2026-12-07T17:00:00Z"), vec!["sync_apt_trades"])));
         assert_eq!(next.len(), SCHEDULE.len());
         assert_eq!(Trigger::label(Trigger::CatchUp.as_str()), "보충");
+        assert_eq!(Trigger::label(Trigger::Admin.as_str()), "관리 화면");
     }
 
     #[test]
@@ -417,5 +562,30 @@ mod tests {
             ("sync_history_data".to_string(), None),
         ];
         assert_eq!(missed(now, &rows), ["sync_analytics", "sync_history_data"]);
+    }
+
+    #[tokio::test]
+    async fn admin_request_wakes_a_waiting_retry_but_not_a_running_job() {
+        let db = sqlx::postgres::PgPoolOptions::new().connect_lazy("postgres://localhost/unused").unwrap();
+        let ctx = Ctx { db, http: crate::jobs::http_client(), config: Config::from_env() };
+        let slot = Arc::new(Slot::default());
+        let _held = slot.lock.clone().try_lock_owned().unwrap();
+        // Running: every trigger is skipped.
+        assert_eq!(start("sync_lotto", Trigger::Admin, &ctx, &slot), Start::Busy);
+        assert_eq!(start("sync_lotto", Trigger::Schedule, &ctx, &slot), Start::Busy);
+        // Waiting for the hourly retry: only an admin request cuts it short.
+        slot.waiting.store(true, Ordering::SeqCst);
+        assert_eq!(start("sync_lotto", Trigger::Schedule, &ctx, &slot), Start::Busy);
+        let waiter = {
+            let slot = slot.clone();
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_secs(5)) => false,
+                    _ = slot.wake.notified() => true,
+                }
+            })
+        };
+        assert_eq!(start("sync_lotto", Trigger::Admin, &ctx, &slot), Start::Woke);
+        assert!(waiter.await.unwrap(), "the retry wait ends at once");
     }
 }

@@ -1230,6 +1230,105 @@ async fn site_end_to_end() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
+    // "지금 실행": the button queues one request per job for the scheduler.
+    {
+        let csrf = "abcdefghijklmnopqrstuvwxyz0123456789ABCD";
+        let post = |path: &'static str, token: &'static str| {
+            let app = app.clone();
+            let cookies = format!("{cookie}; csrftoken={csrf}");
+            async move {
+                let response = app
+                    .oneshot(
+                        Request::post(path)
+                            .header(header::COOKIE, cookies)
+                            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                            .body(Body::from(format!("csrfmiddlewaretoken={token}")))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                let location = response.headers().get(header::LOCATION).map(|v| v.to_str().unwrap().to_string());
+                (response.status(), location)
+            }
+        };
+        let page = |path: &'static str| {
+            let app = app.clone();
+            let cookie = cookie.clone();
+            async move {
+                let response = app.oneshot(Request::get(path).header(header::COOKIE, cookie).body(Body::empty()).unwrap()).await.unwrap();
+                assert_eq!(response.status(), StatusCode::OK, "{path}");
+                String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
+            }
+        };
+        let body = page("/admin/system/jobs/sync_lotto/").await;
+        assert!(body.contains("지금 실행") && body.contains("/admin/system/jobs/sync_lotto/run/"), "run button");
+        assert!(!body.contains("http-equiv=\"refresh\""), "idle job page does not reload itself");
+        assert!(page("/admin/system/jobs/sync_apt_trades/").await.contains("실행 중에는 요청할 수 없습니다."));
+        assert_eq!(post("/admin/system/jobs/sync_lotto/run/", "wrong").await.0, StatusCode::FORBIDDEN);
+        assert_eq!(post("/admin/system/jobs/no_such_job/run/", csrf).await.0, StatusCode::NOT_FOUND);
+        for _ in 0..2 {
+            let (status, location) = post("/admin/system/jobs/sync_lotto/run/", csrf).await;
+            assert_eq!((status, location.as_deref()), (StatusCode::FOUND, Some("/admin/system/jobs/sync_lotto/?requested=1")));
+        }
+        let pending: (i64, String) =
+            sqlx::query_as("SELECT count(*), max(requested_by) FROM scheduler_job_request WHERE job = 'sync_lotto' AND picked_at IS NULL")
+                .fetch_one(&seed)
+                .await
+                .unwrap();
+        assert_eq!(pending, (1, "jo".to_string()), "a second tap adds nothing");
+        let body = page("/admin/system/jobs/sync_lotto/?requested=1").await;
+        for text in [
+            "실행을 요청했습니다.",
+            "scheduler가 10초 안에 시작합니다.",
+            "요청을 처리하는 중입니다.",
+            " disabled>지금 실행",
+            "http-equiv=\"refresh\"",
+        ] {
+            assert!(body.contains(text), "requested page should contain {text}");
+        }
+        sqlx::query("UPDATE scheduler_job_request SET picked_at = now(), outcome = 'busy' WHERE job = 'sync_lotto'")
+            .execute(&seed)
+            .await
+            .unwrap();
+        let body = page("/admin/system/jobs/sync_lotto/").await;
+        assert!(body.contains("요청은 이미 실행 중이라 건너뛰었습니다.") && !body.contains(" disabled>지금 실행"));
+    }
+
+    // A scheduler restart closes the runs it cut off; a manual sync-* run
+    // (its own process) is left alone and still blocks another sync-*.
+    {
+        use unluckystrike::jobs::{monitor, scheduler};
+        assert!(monitor::running_since(&seed, "sync_apt_trades").await.unwrap().is_some());
+        sqlx::raw_sql(
+            "INSERT INTO scheduler_job_status (job, last_started_at, ok, failures, message) VALUES ('sync_lotto', now() - interval '3 minutes', NULL, 0, '');
+             INSERT INTO scheduler_job_run (job, trigger, started_at) VALUES ('sync_lotto', 'manual', now() - interval '3 minutes')",
+        )
+        .execute(&seed)
+        .await
+        .unwrap();
+        assert_eq!(scheduler::close_interrupted(&seed).await.unwrap(), 1);
+        assert!(monitor::running_since(&seed, "sync_apt_trades").await.unwrap().is_none());
+        assert!(monitor::running_since(&seed, "sync_lotto").await.unwrap().is_some(), "manual run untouched");
+        let response = app
+            .clone()
+            .oneshot(Request::get("/admin/system/jobs/sync_apt_trades/").header(header::COOKIE, &cookie).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        for text in ["scheduler가 다시 시작되어 실행이 끊겼습니다.", scheduler::INTERRUPTED, "\">지금 실행"] {
+            assert!(body.contains(text), "interrupted job page should contain {text}");
+        }
+        let open: (i64,) = sqlx::query_as("SELECT count(*) FROM scheduler_job_run WHERE finished_at IS NULL AND trigger <> 'manual'")
+            .fetch_one(&seed)
+            .await
+            .unwrap();
+        assert_eq!(open.0, 0, "only manual runs stay open");
+        sqlx::raw_sql("DELETE FROM scheduler_job_status WHERE job = 'sync_lotto'; DELETE FROM scheduler_job_run WHERE job = 'sync_lotto'")
+            .execute(&seed)
+            .await
+            .unwrap();
+    }
+
     // Server alerts: state is kept even without a Discord webhook (nothing
     // is sent, so the alert stays "unsent" and is retried), and a resolved
     // alert is removed.

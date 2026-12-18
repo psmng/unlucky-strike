@@ -4,14 +4,16 @@
 //! history. The list comes from `scheduler::JOBS`, so a newly registered
 //! job appears here without template changes; jobs found only in the
 //! database (removed from the schedule, or manual-only) are listed too.
-//! Reads `scheduler_job_status` and `scheduler_job_run` only.
+//! Reads `scheduler_job_status` and `scheduler_job_run`; the "지금 실행"
+//! button writes a row to `scheduler_job_request`, which the scheduler
+//! picks up within 10 seconds (the web process never runs a job itself).
 
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde_json::{Value as Json, json};
 
-use crate::app::{AppError, HandlerResult, Req, Shared, render};
+use crate::app::{AppError, HandlerResult, Req, Shared, redirect, render};
 use crate::jobs::scheduler::{self, Trigger};
 use crate::sysinfo::duration_ko;
 
@@ -23,6 +25,14 @@ const OTHER_GROUP: &str = "기타";
 
 type StatusRow = (String, DateTime<Utc>, Option<DateTime<Utc>>, Option<DateTime<Utc>>, Option<bool>, Option<i64>, i32, String);
 type RunRow = (String, String, DateTime<Utc>, Option<DateTime<Utc>>, Option<bool>, Option<i64>, String);
+/// Latest "지금 실행" request: requested, picked, outcome.
+type RequestRow = (DateTime<Utc>, Option<DateTime<Utc>>, Option<String>);
+
+/// A request the scheduler has not picked up after this long means the
+/// scheduler is not polling (down or stuck).
+const REQUEST_LATE_SECS: i64 = 120;
+/// How long a handled request's outcome stays on the job page.
+const REQUEST_SHOW_MINUTES: i64 = 30;
 
 fn kst(dt: &DateTime<Utc>) -> String {
     dt.with_timezone(&chrono_tz::Asia::Seoul).format("%m-%d %H:%M").to_string()
@@ -87,11 +97,11 @@ pub fn rank(level: &str) -> u8 {
 
 /// `current`: the job's newest run while its status says it is running.
 fn run_json(run: &RunRow, current: bool, now: DateTime<Utc>) -> Json {
-    let (_, trigger, started, _, ok, ms, message) = run;
+    let (_, trigger, started, finished, ok, ms, message) = run;
     let (level, result) = match ok {
         Some(true) => ("ok", "성공"),
         Some(false) => ("error", "실패"),
-        None if current => ("running", "실행 중"),
+        None if current && finished.is_none() => ("running", "실행 중"),
         None => ("stopped", "중단됨"),
     };
     let duration = match ok {
@@ -108,6 +118,7 @@ fn run_json(run: &RunRow, current: bool, now: DateTime<Utc>) -> Json {
         "duration": duration,
         "message": match ok {
             Some(true) => "",
+            None if level == "stopped" && finished.is_some() && !message.is_empty() => message.as_str(),
             None if level == "stopped" => "끝난 기록 없음 (실행 중에 scheduler가 다시 시작된 것으로 보임)",
             _ => message.as_str(),
         },
@@ -150,8 +161,15 @@ fn job_json(name: &str, status: Option<&StatusRow>, runs: &[&RunRow], now: DateT
         return out;
     };
     let elapsed = (now - *started).num_seconds().max(0);
+    // Closed by the scheduler at startup: the run was cut off by a restart.
+    let interrupted = ok.is_none() && finished_at.is_some_and(|f| f >= *started);
     let stale = success.is_none_or(|s| (now - s).num_hours() > scheduler::longest_gap_hours(name) as i64 + 2) && !hours.is_empty();
     let (level, status_text, note) = match ok {
+        None if interrupted => (
+            "warn",
+            "중단됨".to_string(),
+            "scheduler가 다시 시작되어 실행이 끊겼습니다. 놓친 정기 실행은 다시 켜진 뒤 2분 안에 보충합니다.".to_string(),
+        ),
         None if elapsed > stalled_after_secs(typical) => {
             ("warn", "중단됨".to_string(), "끝난 기록이 없습니다. 실행 중에 scheduler가 다시 시작되었을 수 있습니다.".to_string())
         }
@@ -167,7 +185,7 @@ fn job_json(name: &str, status: Option<&StatusRow>, runs: &[&RunRow], now: DateT
     // A failed run is tried again an hour after it ended.
     let retry = (*ok == Some(false)).then(|| finished_at.map(|f| f + scheduler::RETRY_DELAY)).flatten().filter(|t| *t > now);
     let mut strip: Vec<Json> =
-        runs.iter().take(STRIP_RUNS as usize).enumerate().map(|(i, r)| run_json(r, i == 0 && ok.is_none(), now)).collect();
+        runs.iter().take(STRIP_RUNS as usize).enumerate().map(|(i, r)| run_json(r, i == 0 && level == "running", now)).collect();
     strip.reverse();
     let mut out = base;
     out["level"] = json!(level);
@@ -342,7 +360,16 @@ pub async fn detail(app: &Shared, req: Req) -> HandlerResult {
     let now = Utc::now();
     let refs: Vec<&RunRow> = runs.iter().collect();
     let job = job_json(&name, status.as_ref(), &refs[..refs.len().min(20)], now);
-    let running = status.as_ref().is_some_and(|s| s.4.is_none());
+    let running = job["level"] == "running";
+    let request: Option<RequestRow> =
+        sqlx::query_as("SELECT requested_at, picked_at, outcome FROM scheduler_job_request WHERE job = $1 ORDER BY id DESC LIMIT 1")
+            .bind(&name)
+            .fetch_optional(&app.db)
+            .await
+            .ok()
+            .flatten();
+    let request = request_json(request.as_ref(), now);
+    let can_request = job["registered"] == true && !running && request["pending"] != true;
     let month: Vec<&RunRow> = runs.iter().filter(|r| r.4.is_some() && (now - r.2).num_days() < 30).collect();
     let longest = runs.iter().filter(|r| r.4 == Some(true)).filter_map(|r| r.5).max();
     let kst_hours: Vec<String> = {
@@ -363,9 +390,69 @@ pub async fn detail(app: &Shared, req: Req) -> HandlerResult {
             "keep_days": crate::jobs::monitor::RUN_KEEP_DAYS,
             "limit": DETAIL_RUNS,
             "retry_minutes": scheduler::RETRY_DELAY.as_secs() / 60,
+            "request": request,
+            "can_request": can_request,
+            // Reload while something is about to change, so the page can be left open.
+            "auto_refresh": running || request["pending"] == true,
         }),
     )
     .await
+}
+
+/// The latest "지금 실행" request as shown on the job page: waiting, late
+/// (the scheduler is not picking it up), or what happened to it, for
+/// `REQUEST_SHOW_MINUTES` after it was handled. Null when there is nothing
+/// worth showing.
+pub fn request_json(row: Option<&RequestRow>, now: DateTime<Utc>) -> Json {
+    let Some((requested, picked, outcome)) = row else { return Json::Null };
+    let at = kst(requested);
+    let Some(picked) = picked else {
+        let waited = (now - *requested).num_seconds();
+        return if waited > REQUEST_LATE_SECS {
+            json!({"pending": true, "level": "error",
+                   "text": format!("{at}에 요청했지만 {} 동안 시작되지 않았습니다. scheduler가 멈췄을 수 있으니 서버 상태를 확인하세요.", duration_ko(waited as u64))})
+        } else {
+            json!({"pending": true, "level": "running", "text": format!("{at}에 실행을 요청했습니다. scheduler가 10초 안에 시작합니다.")})
+        };
+    };
+    if (now - *picked).num_minutes() >= REQUEST_SHOW_MINUTES {
+        return Json::Null;
+    }
+    let (level, text) = match outcome.as_deref() {
+        Some("started") => ("ok", format!("{at} 요청으로 실행을 시작했습니다.")),
+        Some("woke") => ("ok", format!("{at} 요청으로 재시도 대기 중이던 작업을 바로 실행했습니다.")),
+        Some("busy") => ("warn", format!("{at} 요청은 이미 실행 중이라 건너뛰었습니다.")),
+        Some("expired") => ("warn", format!("{at} 요청은 1시간 넘게 처리되지 않아 취소했습니다.")),
+        Some("unknown") => ("error", format!("{at} 요청: scheduler에 등록되지 않은 작업이라 실행하지 않았습니다.")),
+        _ => ("running", format!("{at} 요청을 scheduler가 받았습니다.")),
+    };
+    json!({"pending": false, "level": level, "text": text})
+}
+
+/// POST /admin/system/jobs/<job>/run/: ask the scheduler to run a
+/// registered job now. One pending request per job; a second tap while one
+/// waits does nothing.
+pub async fn request_run(app: &Shared, mut req: Req, user: &crate::auth::User) -> HandlerResult {
+    let name = req.route.param("job").to_string();
+    let Some(info) = scheduler::info(&name) else { return Err(AppError::NotFound) };
+    let back = format!("/admin/system/jobs/{}/", info.name);
+    if !req.is_post() {
+        return Ok(redirect(&back, false));
+    }
+    req.form().await?;
+    sqlx::query("DELETE FROM scheduler_job_request WHERE requested_at < now() - make_interval(days => $1)")
+        .bind(crate::jobs::monitor::RUN_KEEP_DAYS)
+        .execute(&app.db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO scheduler_job_request (job, requested_by) VALUES ($1, $2)
+         ON CONFLICT (job) WHERE picked_at IS NULL DO NOTHING",
+    )
+    .bind(info.name)
+    .bind(&user.username)
+    .execute(&app.db)
+    .await?;
+    Ok(redirect(&format!("{back}?requested=1"), false))
 }
 
 #[cfg(test)]
@@ -437,5 +524,59 @@ mod tests {
         assert_eq!(job["message"], "OpenDART 500");
         let other = job_json("sync_old_thing", None, &[], t("2026-12-10T05:10:00Z"));
         assert_eq!((other["group"].as_str(), other["schedule"].as_str(), other["next"].is_null()), (Some("기타"), Some("수동 실행"), true));
+    }
+
+    #[test]
+    fn interrupted_run_is_shown_as_stopped_at_once() {
+        let runs = [
+            (
+                "sync_apt_trades".to_string(),
+                "schedule".to_string(),
+                t("2026-12-18T17:00:00Z"),
+                Some(t("2026-12-18T17:20:00Z")),
+                None,
+                None,
+                scheduler::INTERRUPTED.to_string(),
+            ),
+            run("2026-12-17T17:00:00Z", Some(true), Some(900_000)),
+        ];
+        let refs: Vec<&RunRow> = runs.iter().collect();
+        let status: StatusRow = (
+            "sync_apt_trades".into(),
+            t("2026-12-18T17:00:00Z"),
+            Some(t("2026-12-18T17:20:00Z")),
+            Some(t("2026-12-17T17:15:00Z")),
+            None,
+            None,
+            0,
+            scheduler::INTERRUPTED.into(),
+        );
+        // Five minutes after the restart: well within the stall timeout.
+        let job = job_json("sync_apt_trades", Some(&status), &refs, t("2026-12-18T17:25:00Z"));
+        assert_eq!(job["level"], "warn");
+        assert_eq!(job["status"], "중단됨");
+        let newest = job["runs"].as_array().unwrap().last().unwrap().clone();
+        assert_eq!((newest["level"].as_str(), newest["message"].as_str()), (Some("stopped"), Some(scheduler::INTERRUPTED)));
+        // A new run after that counts as running again.
+        let restarted: StatusRow = ("sync_apt_trades".into(), t("2026-12-18T17:22:00Z"), status.2, status.3, None, None, 0, String::new());
+        assert_eq!(job_json("sync_apt_trades", Some(&restarted), &[], t("2026-12-18T17:25:00Z"))["level"], "running");
+    }
+
+    #[test]
+    fn run_request_states() {
+        let now = t("2026-12-18T12:10:00Z");
+        assert!(request_json(None, now).is_null());
+        let pending = request_json(Some(&(t("2026-12-18T12:09:30Z"), None, None)), now);
+        assert_eq!((pending["pending"].as_bool(), pending["level"].as_str()), (Some(true), Some("running")));
+        assert!(pending["text"].as_str().unwrap().contains("12-18 21:09에 실행을 요청했습니다"));
+        let late = request_json(Some(&(t("2026-12-18T12:05:00Z"), None, None)), now);
+        assert_eq!(late["level"], "error");
+        assert!(late["text"].as_str().unwrap().contains("5분 동안 시작되지 않았습니다"), "{late}");
+        let busy = request_json(Some(&(t("2026-12-18T12:00:00Z"), Some(t("2026-12-18T12:00:05Z")), Some("busy".into()))), now);
+        assert_eq!((busy["pending"].as_bool(), busy["level"].as_str()), (Some(false), Some("warn")));
+        let woke = request_json(Some(&(t("2026-12-18T12:00:00Z"), Some(t("2026-12-18T12:00:05Z")), Some("woke".into()))), now);
+        assert!(woke["text"].as_str().unwrap().contains("재시도 대기 중이던"));
+        let old = request_json(Some(&(t("2026-12-18T11:00:00Z"), Some(t("2026-12-18T11:00:05Z")), Some("started".into()))), now);
+        assert!(old.is_null(), "handled requests disappear after a while");
     }
 }

@@ -129,6 +129,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("admin:system_live", "admin/system/live/"),
     ("admin:system_jobs", "admin/system/jobs/"),
     ("admin:system_job", "admin/system/jobs/<slug:job>/"),
+    ("admin:system_job_run", "admin/system/jobs/<slug:job>/run/"),
     ("admin:list", "admin/<slug:resource>/"),
     ("admin:add", "admin/<slug:resource>/add/"),
     ("admin:change", "admin/<slug:resource>/<int:pk>/change/"),

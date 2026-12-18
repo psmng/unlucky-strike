@@ -145,10 +145,12 @@ pub fn scrub(message: &str, secrets: &[&str]) -> String {
     crate::util::truncate_chars(&text, 500)
 }
 
-fn secrets(config: &Config) -> [&str; 9] {
+fn secrets(config: &Config) -> [&str; 11] {
     [
         &config.dart_api_key,
         &config.data_go_kr_api_key,
+        &config.reb_api_key,
+        &config.indexnow_key,
         &config.ecos_api_key,
         &config.fred_api_key,
         &config.finlife_api_key,
@@ -222,6 +224,20 @@ async fn record_finish(db: &sqlx::PgPool, job: &str, run: Option<i64>, ok: bool,
             tracing::warn!("could not record run result of {job}: {e}");
         }
     }
+}
+
+/// When `job` started, if the scheduler (or another `sync-*`) is running it
+/// right now. Runs older than 6 hours, or closed as interrupted, don't count.
+pub async fn running_since(db: &sqlx::PgPool, job: &str) -> sqlx::Result<Option<DateTime<Utc>>> {
+    let row: Option<(DateTime<Utc>,)> = sqlx::query_as(
+        "SELECT last_started_at FROM scheduler_job_status
+         WHERE job = $1 AND ok IS NULL AND (last_finished_at IS NULL OR last_finished_at < last_started_at)
+           AND last_started_at > now() - interval '6 hours'",
+    )
+    .bind(job)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.map(|r| r.0))
 }
 
 /// Run a job and keep its outcome in `scheduler_job_status` and

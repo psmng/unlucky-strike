@@ -293,6 +293,11 @@ a.jb-tile:hover { text-decoration: none; background: #fbfbf9; border-top-color: 
 .jb-cmd code, .jb-pre { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #f4f4f1; border: 1px solid var(--line-soft); padding: 1px 6px; overflow-wrap: anywhere; }
 .jb-pre { display: block; padding: 6px 10px; margin: 0 0 8px; white-space: pre-wrap; }
 .jb-pre code { font: inherit; }
+.jb-run-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; }
+.jb-run-form button[disabled] { opacity: .5; cursor: not-allowed; }
+.jb-request { display: flex; align-items: baseline; gap: 6px; margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--line-soft); background: #fafaf8; }
+.jb-cli { margin-top: 8px; }
+.jb-cli summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .jb-filter { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 16px 0 4px; }
 .jb-filter .an-periods { flex-wrap: wrap; }
 .jb-filter .an-periods a { white-space: nowrap; margin-bottom: 0; }
