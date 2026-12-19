@@ -56,12 +56,12 @@
   </nav>
 </div>
 {% if not history.samples %}
-<p class="adm-empty">아직 기록이 없습니다. scheduler 컨테이너가 5분마다 CPU, 부하, 메모리, 디스크, 온도를 기록합니다.</p>
+<p class="adm-empty">아직 기록이 없습니다. scheduler 컨테이너가 5분마다 CPU, 부하, 메모리, 디스크, 온도를 기록합니다. 웹 서버와 스케줄러는 각자 자기 메모리를 5분마다 기록합니다.</p>
 {% endif %}
 <div class="an-charts">
   {% for c in history.charts %}
   <figure class="an-chart">
-    <figcaption>{{ c.label }} <span class="adm-help">평균 {{ c.avg }} · 최고 {{ c.max }}{% if c.limit %} · 기준선 {{ c.limit }}{% endif %}</span></figcaption>
+    <figcaption>{{ c.label }} <span class="adm-help">{% if c.empty %}아직 기록 없음{% else %}평균 {{ c.avg }} · 최고 {{ c.max }}{% if c.limit %} · 기준선 {{ c.limit }}{% endif %}{% endif %}</span></figcaption>
     <svg viewBox="0 0 720 160" role="img" aria-label="{{ c.label }} 추이 선 그래프, 평균 {{ c.avg }}, 최고 {{ c.max }}">
       <line class="an-grid" x1="0" y1="0" x2="720" y2="0"></line>
       <line class="an-base" x1="0" y1="140" x2="720" y2="140"></line>
@@ -91,7 +91,7 @@
         <td>버전 {{ db.version }}, 크기 {{ db.size }}, 연결 {{ db.connections }}/{{ db.max_connections }}<br><span class="adm-help">가동 {{ db.uptime }} · 캐시 적중 {{ db.hit_rate }}{% if db.migration %} · 마이그레이션 {{ db.migration }}{% endif %}</span></td>
         {% else %}<td><span class="sm-dot sm-error" aria-hidden="true"></span>오류</td><td>{{ db_error }}</td>{% endif %}</tr>
       <tr><td>스케줄러</td>
-        <td><span class="sm-dot sm-{{ scheduler.level }}" aria-hidden="true"></span>{{ scheduler.value }}</td><td class="adm-help">{{ scheduler.note }}</td></tr>
+        <td><span class="sm-dot sm-{{ scheduler.level }}" aria-hidden="true"></span>{{ scheduler.value }}</td><td>{% if scheduler_process %}메모리 {{ scheduler_process.rss }}, 스레드 {{ scheduler_process.threads }} <span class="adm-help">({{ scheduler_process.ago }} 기록)</span><br>{% endif %}<span class="adm-help">{{ scheduler.note }}</span></td></tr>
       <tr><td>Nginx</td>
         {% if nginx %}<td><span class="sm-dot sm-ok" aria-hidden="true"></span>응답 {{ nginx }}ms</td><td class="adm-help">80/443 포트, /static/ /media/ 직접 서빙</td>
         {% else %}<td><span class="sm-dot sm-error" aria-hidden="true"></span>연결 실패</td><td>{{ nginx_error }}</td>{% endif %}</tr>
