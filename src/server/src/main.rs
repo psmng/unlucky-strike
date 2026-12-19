@@ -71,6 +71,7 @@ async fn main() -> anyhow::Result<()> {
             }
             let db = connect(&config).await?;
             tokio::spawn(jobs::alerts::watch_scheduler(db.clone(), config.clone()));
+            tokio::spawn(jobs::monitor::record_web_forever(db.clone()));
             let bind = config.bind.clone();
             let app = router(state(config, db));
             let listener = tokio::net::TcpListener::bind(&bind).await?;

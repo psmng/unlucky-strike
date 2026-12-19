@@ -1,6 +1,8 @@
 //! Server monitoring data for /admin/system/: host samples every 5 minutes
 //! (`server_metric`) and the outcome of every scheduler job run
 //! (`scheduler_job_status` for the latest, `scheduler_job_run` for history). Both are written by the scheduler process.
+//! `process_metric` holds the memory of the web and scheduler processes,
+//! each written by the process itself.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -43,7 +45,50 @@ pub async fn sample(db: &sqlx::PgPool) -> anyhow::Result<()> {
     .execute(db)
     .await?;
     sqlx::query("DELETE FROM server_metric WHERE taken_at < now() - make_interval(days => $1)").bind(KEEP_DAYS).execute(db).await?;
+    // The host sample is what alerts and the "scheduler alive" check use,
+    // so a failure here is only logged.
+    if let Err(e) = record_process(db, SCHEDULER).await {
+        tracing::warn!("scheduler memory sample failed: {e:#}");
+    }
     Ok(())
+}
+
+/// Process names in `process_metric`.
+pub const WEB: &str = "web";
+pub const SCHEDULER: &str = "scheduler";
+
+/// Store this process's resident memory and thread count under `name`.
+pub async fn record_process(db: &sqlx::PgPool, name: &str) -> anyhow::Result<()> {
+    let process = sysinfo::process();
+    sqlx::query("INSERT INTO process_metric (process, taken_at, rss, threads) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING")
+        .bind(name)
+        .bind(Utc::now())
+        .bind(process.rss as i64)
+        .bind(process.threads as i32)
+        .execute(db)
+        .await?;
+    sqlx::query("DELETE FROM process_metric WHERE process = $1 AND taken_at < now() - make_interval(days => $2)")
+        .bind(name)
+        .bind(KEEP_DAYS)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Seconds until the next 5-minute mark.
+fn until_next_sample() -> Duration {
+    let step = SAMPLE_EVERY.as_secs() as i64;
+    Duration::from_secs((step - Utc::now().timestamp().rem_euclid(step)) as u64)
+}
+
+/// Web process: record its own memory at every 5-minute mark.
+pub async fn record_web_forever(db: sqlx::PgPool) {
+    loop {
+        tokio::time::sleep(until_next_sample()).await;
+        if let Err(e) = record_process(&db, WEB).await {
+            tracing::warn!("web memory sample failed: {e:#}");
+        }
+    }
 }
 
 /// Sample at every 5-minute mark until the process ends, then run the
@@ -55,10 +100,7 @@ pub async fn sample_forever(db: sqlx::PgPool, config: Config) {
     let mut db_failures = 0u32;
     let mut db_alerted = false;
     loop {
-        let step = SAMPLE_EVERY.as_secs() as i64;
-        let now = Utc::now().timestamp();
-        let wait = step - now.rem_euclid(step);
-        tokio::time::sleep(Duration::from_secs(wait as u64)).await;
+        tokio::time::sleep(until_next_sample()).await;
         match sample(&db).await {
             Ok(()) => {
                 if db_alerted

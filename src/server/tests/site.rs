@@ -1114,6 +1114,8 @@ async fn site_end_to_end() {
         "INSERT INTO server_metric (taken_at, cpu_percent, load1, load5, load15, mem_used, mem_total, swap_used, swap_total, disk_used, disk_total, temp_c)
          SELECT now() - make_interval(mins => n * 5), 20 + n % 30, 0.5, 0.6, 0.7, 1000000000, 4000000000, 0, 0, 10000000000, 30000000000, 48.5 + n % 10
          FROM generate_series(0, 300) n",
+        "INSERT INTO process_metric (process, taken_at, rss, threads)
+         SELECT 'scheduler', now() - make_interval(mins => n * 5), (90 + n % 5) * 1048576, 5 FROM generate_series(0, 300) n",
         "INSERT INTO scheduler_job_status (job, last_started_at, last_finished_at, last_success_at, ok, duration_ms, failures, message) VALUES
            ('sync_exchange_rates', now() - interval '1 hour', now() - interval '59 minutes', now() - interval '59 minutes', true, 1234, 0, '완료'),
            ('sync_disclosures', now() - interval '30 minutes', now() - interval '29 minutes', now() - interval '3 days', false, 800, 3, 'OpenDART request failed.')",
@@ -1198,6 +1200,9 @@ async fn site_end_to_end() {
                 "SoC 온도 높음",
                 "15분 평균 81.2°C",
                 "80°C 이상 (풀림 75°C 미만)",
+                "웹 서버 메모리",
+                "스케줄러 메모리 <span class=\"adm-help\">평균 92.0 MB",
+                "메모리 90.0 MB, 스레드 5",
             ],
         ),
         ("/admin/system/?hours=168", vec!["aria-current=\"page\">7일", "<polyline class=\"sm-line\" points=\""]),

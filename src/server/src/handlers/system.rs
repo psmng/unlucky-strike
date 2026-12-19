@@ -1,6 +1,7 @@
 //! /admin/system/: the production Raspberry Pi at a glance. Host numbers
 //! come from the kernel (/proc, /sys) at request time, history from the
-//! scheduler's 5-minute samples (`server_metric`), a job summary (the full
+//! scheduler's 5-minute samples (`server_metric`; web and scheduler memory
+//! in `process_metric`), a job summary (the full
 //! list is /admin/system/jobs/, `handlers/jobs.rs`), plus PostgreSQL stats,
 //! reachability of the other
 //! containers, the HTTPS certificate nginx serves and the deploy-time DB
@@ -141,6 +142,30 @@ fn chart(label: &str, unit: &str, points: &[(i64, Option<f64>)], range: (i64, i6
 
 type MetricRow = (DateTime<Utc>, Option<f64>, Option<f64>, Option<f64>, Option<f64>);
 
+const MB: f64 = 1024.0 * 1024.0;
+
+/// Top of a memory chart in MB: room above the highest value, in steps of
+/// 50 MB, at least 100 MB.
+fn memory_hi(points: &[(i64, Option<f64>)]) -> f64 {
+    let max = points.iter().filter_map(|p| p.1).fold(0.0_f64, f64::max);
+    ((max * 1.25 / 50.0).ceil() * 50.0).max(100.0)
+}
+
+/// Average resident memory (MB) per bucket of one process.
+async fn process_series(app: &Shared, process: &str, hours: i32, bucket: i64) -> anyhow::Result<Vec<(i64, Option<f64>)>> {
+    let rows: Vec<(DateTime<Utc>, Option<f64>)> = sqlx::query_as(
+        "SELECT to_timestamp(floor(extract(epoch FROM taken_at) / $3) * $3) AS b, avg(rss)::float8
+         FROM process_metric WHERE process = $1 AND taken_at > now() - make_interval(hours => $2)
+         GROUP BY b ORDER BY b",
+    )
+    .bind(process)
+    .bind(hours)
+    .bind(bucket as f64)
+    .fetch_all(&app.db)
+    .await?;
+    Ok(rows.into_iter().map(|(b, rss)| (b.timestamp(), rss.map(|v| v / MB))).collect())
+}
+
 async fn history(app: &Shared, hours: i32, bucket: i64, cores: usize) -> anyhow::Result<Json> {
     let rows: Vec<MetricRow> = sqlx::query_as(
         "SELECT to_timestamp(floor(extract(epoch FROM taken_at) / $2) * $2) AS b,
@@ -161,6 +186,8 @@ async fn history(app: &Shared, hours: i32, bucket: i64, cores: usize) -> anyhow:
     let temp_hi = temps.iter().filter_map(|p| p.1).fold(85.0_f64, |m, v| m.max(v + 5.0));
     let loads = series(|r| r.4);
     let load_hi = loads.iter().filter_map(|p| p.1).fold(cores as f64 * 1.25, |m, v| m.max(v * 1.1)).ceil();
+    let web = process_series(app, monitor::WEB, hours, bucket).await?;
+    let scheduler = process_series(app, monitor::SCHEDULER, hours, bucket).await?;
     let at = |ts: i64| DateTime::from_timestamp(ts, 0).map(|d| kst(&d)).unwrap_or_default();
     Ok(json!({
         "charts": [
@@ -168,6 +195,8 @@ async fn history(app: &Shared, hours: i32, bucket: i64, cores: usize) -> anyhow:
             chart("SoC 온도", "°C", &temps, range, 30.0, temp_hi, Some(80.0)),
             chart("메모리 사용률", "%", &series(|r| r.3), range, 0.0, 100.0, Some(90.0)),
             chart("부하 (1분 평균)", "", &loads, range, 0.0, load_hi, Some(cores as f64)),
+            chart("웹 서버 메모리", " MB", &web, range, 0.0, memory_hi(&web), None),
+            chart("스케줄러 메모리", " MB", &scheduler, range, 0.0, memory_hi(&scheduler), None),
         ],
         "start": at(start),
         "mid": at((start + end) / 2),
@@ -297,6 +326,11 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
         sysinfo::disks(&[("시스템·도커", Path::new("/")), ("업로드 파일", &app.config.media_dir), ("DB 백업", &app.config.backup_dir)]);
     let last_sample: Option<(DateTime<Utc>,)> =
         sqlx::query_as("SELECT taken_at FROM server_metric ORDER BY taken_at DESC LIMIT 1").fetch_optional(&app.db).await?;
+    let scheduler_process: Option<(i64, i32, DateTime<Utc>)> =
+        sqlx::query_as("SELECT rss, threads, taken_at FROM process_metric WHERE process = $1 ORDER BY taken_at DESC LIMIT 1")
+            .bind(monitor::SCHEDULER)
+            .fetch_optional(&app.db)
+            .await?;
     let backups = backups(&app.config.backup_dir);
     let alerts: Vec<crate::jobs::alerts::AlertRow> =
         sqlx::query_as("SELECT title, detail, started_at, last_sent_at FROM server_alert ORDER BY started_at").fetch_all(&app.db).await?;
@@ -458,6 +492,9 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
                 "commit": commit,
                 "pr": pr,
             },
+            "scheduler_process": scheduler_process.map(|(rss, threads, at)| json!({
+                "rss": bytes(rss.max(0) as u64), "threads": threads, "ago": ago(&at),
+            })),
             "nginx": nginx.as_ref().ok().map(|ms| ms.to_string()),
             "nginx_error": nginx.err(),
             "tls": tls.as_ref().ok().map(|(days, date)| json!({"days": days, "date": date})),
@@ -506,5 +543,13 @@ mod tests {
         let points = [(0, Some(0.0)), (300, Some(50.0)), (600, None), (900, Some(100.0)), (3000, Some(100.0))];
         let lines = line_chart(&points, 0, 3600, 0.0, 100.0, 300);
         assert_eq!(lines, ["0.0,140.0 60.0,70.0", "180.0,0.0 181.5,0.0", "600.0,0.0 601.5,0.0"]);
+    }
+
+    #[test]
+    fn memory_chart_top() {
+        assert_eq!(memory_hi(&[]), 100.0);
+        assert_eq!(memory_hi(&[(0, Some(49.5)), (300, None)]), 100.0);
+        assert_eq!(memory_hi(&[(0, Some(92.0))]), 150.0);
+        assert_eq!(memory_hi(&[(0, Some(144.0))]), 200.0);
     }
 }
