@@ -87,6 +87,9 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
          SELECT '11680', current_date - n * 25, '은마', '대치동', '316', 84.43, n, 260000 + n * 1000, 1979, false, n = 13
          FROM generate_series(1, 13) n",
+        // A bulk day: 12 직거래 filed at once (left out of counts and ranks).
+        "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
+         SELECT '11680', current_date - 10, '일괄단지', '대치동', '9', 59.9, n, 90000, 2024, false, true FROM generate_series(1, 12) n",
         // 2026 행정구역 changes as the 법정동코드 refresh leaves them.
         "INSERT INTO projects_region (code, sido, name) VALUES ('12150', '전남광주통합특별시', '순천시'),
            ('28275', '인천광역시', '서해구'), ('28290', '인천광역시', '검단구')",
@@ -182,7 +185,7 @@ async fn app() -> Option<axum::Router> {
     unluckystrike::jobs::lotto::save(&db, &draws).await.expect("lotto seed");
     // Complex pages come from the seeded trades and rents (no API calls).
     unluckystrike::jobs::apt_complex::build_all(&db, unluckystrike::util::today_kst()).await.expect("complexes");
-    // A complex page made before its 시군구 code was retired (ids 3 and 4).
+    // A complex page made before its 시군구 code was retired (ids 4 and 5).
     sqlx::query(
         "INSERT INTO projects_aptcomplex (region_code, dong, jibun, apt_name, summary)
          VALUES ('46150', '조례동', '1', '순천자이', '{}'), ('12150', '조례동', '1', '순천자이', '{}')",
@@ -549,7 +552,7 @@ async fn site_end_to_end() {
     // Complex pages: names on the district and hub pages link to them.
     let (_, body, _) = get(&app, "/projects/apt-trade/11680/").await;
     assert!(body.contains("<a href=\"/projects/apt-trade/11680/2/\">은마</a>"), "complex link in the district tables");
-    assert!(body.contains("id=\"ar-complexes\"") && body.contains("<summary>대치동 <small class=\"muted\">(2)</small></summary>"));
+    assert!(body.contains("id=\"ar-complexes\"") && body.contains("<summary>대치동 <small class=\"muted\">(3)</small></summary>"));
     let (_, body, _) = get(&app, "/projects/apt-trade/").await;
     assert!(body.contains("id=\"at-busy\"") && body.contains("<a href=\"/projects/apt-trade/11680/2/\">은마</a>"));
     assert!(
@@ -572,14 +575,20 @@ async fn site_end_to_end() {
     assert!(body.contains("id=\"ac-dong\"") && body.contains("<a href=\"/projects/apt-trade/11680/1/\">래미안대치팰리스</a>"));
     assert!(body.contains("› <a href=\"/projects/apt-trade/11680/\">서울 강남구</a> › <span aria-current=\"page\">은마</span>"));
     assert!(body.contains("은마 아파트 전용 84㎡(25.5평)는 최근 1년 동안 14건 거래됐고"), "summary sentence");
+    let (_, body, _) = get(&app, "/projects/apt-trade/").await;
+    assert!(!body[body.find("id=\"at-busy\"").unwrap()..].contains("일괄단지"), "bulk complex in the busy list");
+    let (status, body, _) = get(&app, "/projects/apt-trade/11680/3/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("최근 1년 매매 0건") && body.contains("<small class=\"muted\">일괄</small>") && body.contains("2년간 12건"));
+    assert!(body.contains("noindex") && !body.contains("id=\"ac-areas\""), "bulk-only complex");
     let (_, body, _) = get(&app, "/projects/apt-trade/11680/1/").await;
     assert!(body.contains("<meta name=\"robots\" content=\"noindex\">"), "thin complex is noindex");
     assert!(body.contains("전세가율</dt><dd><strong>50.0%</strong>"), "21억 전세 / 42억 매매");
     let (status, _, location) = get(&app, "/projects/apt-trade/11650/2/").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/apt-trade/11680/2/")));
     assert_eq!(get(&app, "/projects/apt-trade/11680/999/").await.0, StatusCode::NOT_FOUND);
-    let (status, _, location) = get(&app, "/projects/apt-trade/46150/3/").await;
-    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/apt-trade/12150/4/")), "retired district");
+    let (status, _, location) = get(&app, "/projects/apt-trade/46150/4/").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/apt-trade/12150/5/")), "retired district");
     let (_, body, _) = get(&app, "/search/?q=%EC%9D%80%EB%A7%88").await;
     assert!(body.contains("id=\"search-apts\"") && body.contains("<a href=\"/projects/apt-trade/11680/2/\">은마</a>"));
     assert_eq!(get(&app, "/projects/apt-trade/abc/").await.0, StatusCode::NOT_FOUND);
