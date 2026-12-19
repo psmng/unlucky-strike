@@ -76,7 +76,7 @@ fn axis_step(span: f64) -> f64 {
 /// Scatter of the area's 매매 plus monthly median lines of 매매 and 전세.
 pub fn chart(area: &AreaStat, trades: &[TradePt], start: NaiveDate, end: NaiveDate) -> Option<Value> {
     let sales: Vec<(NaiveDate, i32)> =
-        trades.iter().filter(|t| !t.c && area_key(t.a) == area.key && t.d >= start).map(|t| (t.d, t.p)).collect();
+        trades.iter().filter(|t| !t.c && !t.b && area_key(t.a) == area.key && t.d >= start).map(|t| (t.d, t.p)).collect();
     let mid = |m: NaiveDate| (m + Duration::days(14)).min(end);
     let sale_line: Vec<(NaiveDate, i32)> = area.months.iter().filter_map(|m| m.sp.map(|p| (mid(m.m), p))).collect();
     let jeonse_line: Vec<(NaiveDate, i32)> = area.months.iter().filter_map(|m| m.jp.map(|p| (mid(m.m), p))).collect();
@@ -298,9 +298,10 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
             "sentences": sentences(&name, s),
             "trades": s.trades.iter().take(30).map(|t| json!({
                 "date": t.d.to_string(), "area": fmt_num(t.a, 2), "pyeong": pyeong(t.a), "floor": t.f,
-                "price": eok(t.p as i64), "cancelled": t.c, "direct": t.x,
+                "price": eok(t.p as i64), "cancelled": t.c, "direct": t.x, "bulk": t.b,
             })).collect::<Vec<_>>(),
             "trades_total": s.trades.len(),
+            "bulk": s.bulk,
             "rents": s.rents.iter().take(30).map(|r| json!({
                 "date": r.d.to_string(), "area": fmt_num(r.a, 2), "pyeong": pyeong(r.a), "floor": r.f,
                 "kind": if r.m == 0 { "전세" } else { "월세" },
@@ -397,10 +398,11 @@ mod tests {
             ],
         };
         let trades = vec![
-            TradePt { d: d("2026-01-10"), a: 84.43, f: None, p: 200000, c: false, x: false },
-            TradePt { d: d("2026-11-10"), a: 84.97, f: None, p: 240000, c: false, x: false },
-            TradePt { d: d("2026-11-11"), a: 84.97, f: None, p: 990000, c: true, x: false },
-            TradePt { d: d("2026-11-12"), a: 59.9, f: None, p: 150000, c: false, x: false },
+            TradePt { d: d("2026-01-10"), a: 84.43, f: None, p: 200000, c: false, x: false, b: false },
+            TradePt { d: d("2026-11-10"), a: 84.97, f: None, p: 240000, c: false, x: false, b: false },
+            TradePt { d: d("2026-11-11"), a: 84.97, f: None, p: 990000, c: true, x: false, b: false },
+            TradePt { d: d("2026-11-12"), a: 59.9, f: None, p: 150000, c: false, x: false, b: false },
+            TradePt { d: d("2026-11-13"), a: 84.0, f: None, p: 10000, c: false, x: false, b: true },
         ];
         let c = chart(&area, &trades, d("2025-01-01"), d("2026-12-17")).unwrap();
         assert_eq!(c["sales"], 2);

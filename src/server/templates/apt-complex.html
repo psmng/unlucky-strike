@@ -40,6 +40,7 @@
 
 {% if s.sentences %}<div class="ac-summary">{% for t in s.sentences %}<p>{{ t }}</p>{% endfor %}</div>{% endif %}
 
+{% if s.areas %}
 <section class="box" aria-labelledby="ac-areas">
   <h2 id="ac-areas">평형별 시세 <span class="more">매매 1년 · 전월세 6개월</span></h2>
   <div class="table-scroll">
@@ -61,6 +62,7 @@
   </div>
   <p class="box-note">면적은 전용면적을 1㎡ 단위로 묶었습니다(84.93㎡와 84.97㎡는 84㎡). 월세는 "보증금/월세"(만원), 거래는 매매(1년) / 전월세(6개월) 건수입니다. 전세가율은 같은 면적의 최근 6개월 전세 중위 ÷ 매매 중위이며, 6개월 안에 매매가 없으면 1년 매매 중위로 계산합니다.</p>
 </section>
+{% endif %}
 
 {% if s.charts %}
 <section class="box ac-chart" aria-labelledby="ac-chart">
@@ -103,10 +105,10 @@
   <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th scope="col">계약일</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num">층</th><th scope="col" class="num">거래가</th></tr></thead>
-    <tbody>{% for t in s.trades %}<tr{% if t.cancelled %} class="muted"{% endif %}><td class="num">{{ t.date[2:] }}</td><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num">{{ t.floor if t.floor is not none else "-" }}</td><td class="num">{% if t.cancelled %}<s>{{ t.price }}</s> <small>해제</small>{% else %}<strong>{{ t.price }}</strong>{% endif %}{% if t.direct %} <small class="muted">직거래</small>{% endif %}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for t in s.trades %}<tr{% if t.cancelled or t.bulk %} class="muted"{% endif %}><td class="num">{{ t.date[2:] }}</td><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num">{{ t.floor if t.floor is not none else "-" }}</td><td class="num">{% if t.cancelled %}<s>{{ t.price }}</s> <small>해제</small>{% else %}<strong>{{ t.price }}</strong>{% endif %}{% if t.direct %} <small class="muted">직거래</small>{% endif %}{% if t.bulk %} <small class="muted">일괄</small>{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
-  <p class="box-note">출처: 국토교통부 아파트 매매 실거래가(공공데이터포털). 신고 기한이 계약 후 30일이라 최근 거래는 늘어날 수 있고, 해제(취소)된 거래는 줄을 그어 표시하며 중위가 계산에서 뺍니다. 직거래는 시세와 동떨어진 가격일 수 있습니다.</p>
+  <p class="box-note">출처: 국토교통부 아파트 매매 실거래가(공공데이터포털). 신고 기한이 계약 후 30일이라 최근 거래는 늘어날 수 있고, 해제(취소)된 거래는 줄을 그어 표시하며 중위가 계산에서 뺍니다. 직거래는 시세와 동떨어진 가격일 수 있습니다.{% if s.bulk %} <strong>일괄</strong>은 같은 날 한꺼번에 신고된 거래(분양 물량 일괄 매도, 공공 매입, 정비사업 매입 등으로 보이는 거래)로, 2년간 {{ s.bulk }}건이며 거래 건수·중위가·차트·순위에서 뺐습니다.{% endif %}</p>
 </section>
 {% endif %}
 

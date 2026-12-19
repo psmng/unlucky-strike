@@ -14,6 +14,12 @@
 //! and a complex once indexed stays so while it has [`KEEP_MIN_TRADES`], so
 //! pages near the cut do not flip between index and noindex.
 //!
+//! Bulk deals are left out of counts, medians, charts and ranks (listed,
+//! marked 일괄): a developer selling unsold units, a public body buying
+//! rental stock or a 정비사업 buy-out files dozens of deals on one day, which
+//! would otherwise rank a complex nobody searches for above busy ones and
+//! drag its medians. See [`bulk_dates`].
+//!
 //! Windows are whole months (this month included), so a summary changes
 //! only when deals change or a month turns, and unchanged rows are not
 //! rewritten.
@@ -31,8 +37,16 @@ use super::apt_trade::{median, month_start};
 pub const INDEX_LIMIT: i64 = 500;
 /// 12-month trades a complex needs to enter the index.
 pub const INDEX_MIN_TRADES: i32 = 12;
-/// 12-month trades an indexed complex needs to stay indexed.
+/// Months (of the last 12) with a trade a complex needs to enter the index,
+/// so steady demand beats one busy month.
+pub const INDEX_MIN_MONTHS: i16 = 6;
+/// 12-month trades and active months an indexed complex needs to stay.
 pub const KEEP_MIN_TRADES: i32 = 6;
+pub const KEEP_MIN_MONTHS: i16 = 3;
+/// Deals of one complex on one day that make a bulk day, when most are
+/// 직거래 or share a price; any day with [`BULK_ALWAYS`] deals is bulk.
+pub const BULK_MIN: usize = 5;
+pub const BULK_ALWAYS: usize = 10;
 /// Months of 매매 shown (the trade job keeps 24).
 pub const SALE_MONTHS: u32 = 24;
 /// Months of 전월세 shown (the rent job keeps 13).
@@ -67,6 +81,9 @@ pub struct TradePt {
     /// 직거래
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub x: bool,
+    /// 일괄 거래 (see [`bulk_dates`])
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub b: bool,
 }
 
 /// One 전월세 contract.
@@ -141,6 +158,12 @@ pub struct Summary {
     pub n12: u32,
     pub n3: u32,
     pub n_prev: u32,
+    /// Months of the last 12 with a 매매.
+    #[serde(default)]
+    pub months12: u32,
+    /// Bulk deals of the last 24 months (not in the counts above).
+    #[serde(default)]
+    pub bulk: u32,
     /// 전월세 in the last 12 months: all, 전세, 월세.
     pub r12: u32,
     pub j12: u32,
@@ -254,6 +277,37 @@ pub fn group(trades: Vec<TradeRow>, rents: Vec<RentRow>) -> BTreeMap<Key, (Vec<T
     out
 }
 
+/// Days on which a complex filed bulk deals: at least [`BULK_MIN`]
+/// uncancelled 매매 with most of them 직거래 or three at one price, or at
+/// least [`BULK_ALWAYS`]. A busy complex on a good day has a handful of
+/// brokered deals at different prices; a developer, a public buyer or a
+/// 정비사업 buy-out files dozens at once.
+pub fn bulk_dates(trades: &[TradeRow]) -> HashSet<NaiveDate> {
+    let mut by_day: HashMap<NaiveDate, Vec<&TradeRow>> = HashMap::new();
+    for t in trades.iter().filter(|t| !t.cancelled) {
+        by_day.entry(t.deal_date).or_default().push(t);
+    }
+    by_day
+        .into_iter()
+        .filter(|(_, day)| {
+            let n = day.len();
+            if n >= BULK_ALWAYS {
+                return true;
+            }
+            if n < BULK_MIN {
+                return false;
+            }
+            let direct = day.iter().filter(|t| t.direct).count();
+            let mut prices: HashMap<i32, usize> = HashMap::new();
+            for t in day {
+                *prices.entry(t.price).or_default() += 1;
+            }
+            direct * 2 > n || prices.values().any(|c| *c >= 3)
+        })
+        .map(|(d, _)| d)
+        .collect()
+}
+
 fn per_pyeong(price: i32, area: f64) -> Option<f64> {
     (area > 0.0).then(|| price as f64 / (area / 3.3058))
 }
@@ -265,7 +319,8 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
     let m24 = month_start(today, 23);
     let m6 = month_start(today, 5);
     let m3 = month_start(today, 2);
-    let live: Vec<&TradeRow> = trades.iter().filter(|t| !t.cancelled && t.deal_date >= m24).collect();
+    let bulk = bulk_dates(trades);
+    let live: Vec<&TradeRow> = trades.iter().filter(|t| !t.cancelled && t.deal_date >= m24 && !bulk.contains(&t.deal_date)).collect();
     let rents: Vec<&RentRow> = rents.iter().filter(|r| r.deal_date >= month_start(today, RENT_MONTHS - 1)).collect();
 
     let mut keys: Vec<i32> = live.iter().map(|t| area_key(t.area)).chain(rents.iter().map(|r| area_key(r.area))).collect();
@@ -373,6 +428,13 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
         n12: live.iter().filter(|t| t.deal_date >= m12).count() as u32,
         n3: live.iter().filter(|t| t.deal_date >= m3).count() as u32,
         n_prev: live.iter().filter(|t| t.deal_date < m12).count() as u32,
+        months12: {
+            let mut months: Vec<NaiveDate> = live.iter().filter(|t| t.deal_date >= m12).map(|t| month_start(t.deal_date, 0)).collect();
+            months.sort_unstable();
+            months.dedup();
+            months.len() as u32
+        },
+        bulk: trades.iter().filter(|t| !t.cancelled && t.deal_date >= m24 && bulk.contains(&t.deal_date)).count() as u32,
         r12: r12.len() as u32,
         j12: r12.iter().filter(|r| r.monthly_rent == 0).count() as u32,
         w12: r12.iter().filter(|r| r.monthly_rent > 0).count() as u32,
@@ -383,7 +445,15 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
         main,
         trades: sorted_trades
             .iter()
-            .map(|t| TradePt { d: t.deal_date, a: t.area, f: t.floor, p: t.price, c: t.cancelled, x: t.direct })
+            .map(|t| TradePt {
+                d: t.deal_date,
+                a: t.area,
+                f: t.floor,
+                p: t.price,
+                c: t.cancelled,
+                x: t.direct,
+                b: !t.cancelled && bulk.contains(&t.deal_date),
+            })
             .collect(),
         rents: sorted_rents
             .iter()
@@ -497,12 +567,18 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
         })
         .collect();
     let m12 = month_start(today, 11);
-    let region_per_pyeong = med(&mut trades
-        .iter()
-        .filter(|t| !t.cancelled && t.deal_date >= m12)
-        .filter_map(|t| per_pyeong(t.price, t.area))
-        .collect::<Vec<_>>());
     let groups = group(trades, rents);
+    // The district's median over every complex's deals, bulk days left out.
+    let mut district: Vec<f64> = Vec::new();
+    for (t, _) in groups.values() {
+        let bulk = bulk_dates(t);
+        district.extend(
+            t.iter()
+                .filter(|t| !t.cancelled && t.deal_date >= m12 && !bulk.contains(&t.deal_date))
+                .filter_map(|t| per_pyeong(t.price, t.area)),
+        );
+    }
+    let region_per_pyeong = med(&mut district);
     let keys: Vec<Key> = groups.keys().cloned().collect();
     let mut summaries: Vec<Summary> = groups.values().map(|(t, r)| summarize(t, r, today)).collect();
     rank(&mut summaries, region_per_pyeong);
@@ -513,14 +589,14 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
     let mut tx = db.begin().await?;
     sqlx::query(
         "INSERT INTO projects_aptcomplex (region_code, dong, jibun, apt_name, build_year, trades_12m, trades_3m, rents_12m,
-           median_pyeong, jeonse_ratio, last_deal, summary, changed_at)
-         SELECT $1, d, j, n, y, t12, t3, r12, pp, jr, ld, s, now()
+           median_pyeong, jeonse_ratio, last_deal, summary, months_12m, changed_at)
+         SELECT $1, d, j, n, y, t12, t3, r12, pp, jr, ld, s, m12, now()
          FROM UNNEST($2::text[], $3::text[], $4::text[], $5::int2[], $6::int4[], $7::int4[], $8::int4[], $9::int4[], $10::numeric[],
-                     $11::date[], $12::jsonb[]) AS x(d, j, n, y, t12, t3, r12, pp, jr, ld, s)
+                     $11::date[], $12::jsonb[], $13::int2[]) AS x(d, j, n, y, t12, t3, r12, pp, jr, ld, s, m12)
          ON CONFLICT (region_code, dong, jibun, apt_name) DO UPDATE SET build_year = EXCLUDED.build_year,
            trades_12m = EXCLUDED.trades_12m, trades_3m = EXCLUDED.trades_3m, rents_12m = EXCLUDED.rents_12m,
            median_pyeong = EXCLUDED.median_pyeong, jeonse_ratio = EXCLUDED.jeonse_ratio, last_deal = EXCLUDED.last_deal,
-           summary = EXCLUDED.summary, changed_at = now()
+           summary = EXCLUDED.summary, months_12m = EXCLUDED.months_12m, changed_at = now()
          WHERE projects_aptcomplex.summary IS DISTINCT FROM EXCLUDED.summary",
     )
     .bind(code)
@@ -535,11 +611,12 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
     .bind(summaries.iter().map(main_ratio).collect::<Vec<_>>())
     .bind(summaries.iter().map(|s| s.last_trade.max(s.last_rent)).collect::<Vec<_>>())
     .bind(summaries.iter().map(|s| serde_json::to_value(s).unwrap_or_default()).collect::<Vec<_>>())
+    .bind(summaries.iter().map(|s| s.months12 as i16).collect::<Vec<_>>())
     .execute(&mut *tx)
     .await?;
     // Complexes of this district with no deal left in the windows.
     sqlx::query(
-        "UPDATE projects_aptcomplex c SET summary = NULL, trades_12m = 0, trades_3m = 0, rents_12m = 0, median_pyeong = NULL,
+        "UPDATE projects_aptcomplex c SET summary = NULL, trades_12m = 0, trades_3m = 0, rents_12m = 0, months_12m = 0, median_pyeong = NULL,
            jeonse_ratio = NULL, indexed = false, changed_at = now()
          WHERE c.region_code = $1 AND c.summary IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM UNNEST($2::text[], $3::text[], $4::text[]) AS k(d, j, n)
@@ -560,11 +637,11 @@ pub async fn update_index(db: &PgPool) -> anyhow::Result<()> {
     sqlx::query(
         "WITH top AS (
            SELECT c.id FROM projects_aptcomplex c JOIN projects_region r ON r.code = c.region_code AND r.active
-           WHERE c.summary IS NOT NULL AND c.trades_12m >= $1
-           ORDER BY c.trades_12m DESC, c.rents_12m DESC, c.id LIMIT $2),
+           WHERE c.summary IS NOT NULL AND c.trades_12m >= $1 AND c.months_12m >= $4
+           ORDER BY c.trades_12m DESC, c.months_12m DESC, c.rents_12m DESC, c.id LIMIT $2),
          keep AS (
            SELECT c.id FROM projects_aptcomplex c JOIN projects_region r ON r.code = c.region_code AND r.active
-           WHERE c.indexed AND c.summary IS NOT NULL AND c.trades_12m >= $3),
+           WHERE c.indexed AND c.summary IS NOT NULL AND c.trades_12m >= $3 AND c.months_12m >= $5),
          want AS (SELECT id FROM top UNION SELECT id FROM keep)
          UPDATE projects_aptcomplex c SET indexed = (c.id IN (SELECT id FROM want))
          WHERE c.indexed IS DISTINCT FROM (c.id IN (SELECT id FROM want))",
@@ -572,6 +649,8 @@ pub async fn update_index(db: &PgPool) -> anyhow::Result<()> {
     .bind(INDEX_MIN_TRADES)
     .bind(INDEX_LIMIT)
     .bind(KEEP_MIN_TRADES)
+    .bind(INDEX_MIN_MONTHS)
+    .bind(KEEP_MIN_MONTHS)
     .execute(db)
     .await?;
     Ok(())
@@ -698,6 +777,37 @@ mod tests {
         assert_eq!((s.renewals, s.rr_used, s.raise_n, s.raise_pct), (1, 1, 1, Some(5.0)));
         // 270,000 / (84.97 / 3.3058) etc.: median of four prices per 3.3㎡.
         assert!(s.per_pyeong.unwrap() > 9000);
+    }
+
+    #[test]
+    fn finds_bulk_days() {
+        let today = d("2026-12-17");
+        let mut trades: Vec<TradeRow> = Vec::new();
+        // A normal busy day: 6 brokered deals at different prices.
+        for i in 0..6 {
+            trades.push(trade("2026-11-02", "x", "1", 84.0, 200000 + i * 1000));
+        }
+        // 5 deals, mostly 직거래.
+        for i in 0..5 {
+            let mut t = trade("2026-11-03", "x", "1", 84.0, 190000 + i * 1000);
+            t.direct = i < 3;
+            trades.push(t);
+        }
+        // 5 deals, three at one price.
+        for i in 0..5 {
+            trades.push(trade("2026-11-04", "x", "1", 84.0, if i < 3 { 150000 } else { 151000 + i }));
+        }
+        // 12 brokered deals at different prices (a developer's batch).
+        for i in 0..12 {
+            trades.push(trade("2026-10-08", "x", "1", 84.0, 100000 + i * 10));
+        }
+        let bulk = bulk_dates(&trades);
+        assert!(!bulk.contains(&d("2026-11-02")));
+        assert!(bulk.contains(&d("2026-11-03")) && bulk.contains(&d("2026-11-04")) && bulk.contains(&d("2026-10-08")));
+        let s = summarize(&trades, &[], today);
+        assert_eq!((s.n12, s.bulk, s.months12), (6, 22, 1));
+        assert_eq!(s.areas[0].med12, Some(202500));
+        assert_eq!(s.trades.iter().filter(|t| t.b).count(), 22);
     }
 
     #[test]
