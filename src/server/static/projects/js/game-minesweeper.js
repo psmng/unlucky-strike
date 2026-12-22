@@ -12,6 +12,7 @@
     hard: { name: "고급", columns: 30, rows: 16, mines: 99 }
   };
   const LONG_PRESS_MS = 400;
+  const SHAKE = 20; // px a held finger may tremble; a real scroll cancels the pointer anyway
 
   let level = game.read(LEVEL_KEY, "easy");
   if (!LEVELS[level]) level = "easy";
@@ -202,12 +203,14 @@
 
   // A long press flags on touch screens. iOS Safari sends no contextmenu for it,
   // Android sends one as well, and either may or may not send a click afterwards.
-  let pressTimer = null, pressedAt = null, longPressed = false;
+  let pressTimer = null, pressedAt = null, longPressed = false, touchedAt = 0;
   const cancelPress = () => { clearTimeout(pressTimer); pressedAt = null; };
   board.addEventListener("pointerdown", event => {
     cancelPress();
     longPressed = false;
+    touchedAt = 0;
     if (event.pointerType === "mouse" || !event.isPrimary) return;
+    touchedAt = event.timeStamp;
     const index = indexOf(event.target);
     if (index < 0) return;
     pressedAt = { x: event.clientX, y: event.clientY };
@@ -218,7 +221,7 @@
     }, LONG_PRESS_MS);
   });
   board.addEventListener("pointermove", event => {
-    if (pressedAt && Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > 10) cancelPress();
+    if (pressedAt && Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > SHAKE) cancelPress();
   });
   ["pointerup", "pointercancel", "pointerleave"].forEach(type => board.addEventListener(type, cancelPress));
   board.addEventListener("contextmenu", event => {
@@ -231,8 +234,12 @@
   });
   board.addEventListener("click", event => {
     const index = indexOf(event.target);
-    // detail 0 is a keyboard click, which never follows a long press.
-    if (index < 0 || (longPressed && event.detail)) { longPressed = false; return; }
+    // Holding a cell means "flag it". Even when that failed, letting go must not open it.
+    const held = longPressed || (touchedAt && event.timeStamp - touchedAt > LONG_PRESS_MS);
+    longPressed = false;
+    touchedAt = 0;
+    // detail 0 is a keyboard click, which never follows a press.
+    if (index < 0 || (held && event.detail)) return;
     press(index);
   });
   board.addEventListener("keydown", event => {
