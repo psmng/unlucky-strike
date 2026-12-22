@@ -144,6 +144,9 @@ jobs:
           chmod +x server/bin/unluckystrike
           docker compose build web nginx
           docker compose run -T --rm --no-deps web migrate
+          # Photos pasted into post bodies move to media files. Nothing to do
+          # most of the time, and never a reason to stop a deploy.
+          docker compose run -T --rm --no-deps web store-inline-images || echo "warning: store-inline-images failed" >&2
           docker compose up -d
           docker compose ps --format '{{.Name}} {{.Status}}'
           docker image prune -f
