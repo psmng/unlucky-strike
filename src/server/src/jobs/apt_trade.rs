@@ -5,6 +5,8 @@
 //! Every run re-reads the last three months for every district (deals are
 //! reported up to 30 days late and can be cancelled later), then backfills
 //! older months, newest first, within a call budget, keeping two years.
+//! Older months are then re-read in turn, [`RECHECK`] a run, because a deal
+//! can still be cancelled or corrected months after it was signed.
 //! The 시군구 list comes from the 행정안전부 법정동코드 API once a week
 //! (seeded by the migration, so pages work before that).
 //!
@@ -13,7 +15,8 @@
 //! retry after a failed or cut-off run continues where that run stopped.
 //!
 //! Most of what is re-read is already stored, so a month is compared with
-//! the table and only the difference is written ([`diff`]).
+//! the table and only the difference is written ([`diff`]). A month is only
+//! saved when every row the API counted arrived ([`Answer::is_complete`]).
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
@@ -35,6 +38,11 @@ const CALL_BUDGET: usize = 2500;
 pub const MONTHS: u32 = 24;
 /// Months re-read on every run, the current one included.
 const REFRESH_MONTHS: u32 = 3;
+/// Older months re-read per run, longest unread first: about 5,300 of them
+/// for the trades (four weeks for a round), 2,500 for the rents (two weeks).
+pub(crate) const RECHECK: usize = 200;
+/// Pages read per district-month at most.
+const MAX_PAGES: usize = 30;
 /// Stop after this many failed calls in a row (key not approved, outage).
 pub(crate) const MAX_FAILURES_IN_ROW: usize = 5;
 /// Pause after every trade call. The portal answers HTTP 429 when calls
@@ -114,16 +122,64 @@ pub fn parse_trade(item: &str) -> Option<Trade> {
     })
 }
 
-/// Deals and the total count in one answer, or the API's error code.
-pub fn parse_page(xml: &str) -> Result<(Vec<Trade>, usize), String> {
+/// One page of an answer.
+#[derive(Debug)]
+pub struct Page<T> {
+    pub rows: Vec<T>,
+    /// `<item>` blocks, those left out of `rows` as unusable included.
+    pub items: usize,
+    /// Rows of the whole answer, as the API counts them.
+    pub total: Option<usize>,
+}
+
+/// A page read with `parse`, or the API's error code.
+pub(crate) fn parse_page_with<T>(xml: &str, source: &str, parse: fn(&str) -> Option<T>) -> Result<Page<T>, String> {
     let code = tag(xml, "resultCode").or_else(|| tag(xml, "returnReasonCode")).map(|c| c.into_owned()).unwrap_or_default();
     if !matches!(code.as_str(), "00" | "000") {
         let auth = tag(xml, "returnAuthMsg").map(|c| c.into_owned()).unwrap_or_default();
         let safe = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(60).collect::<String>();
-        return Err(format!("실거래가 API returned status {} {}", safe(&code), safe(&auth)).trim().to_string());
+        return Err(format!("{source} returned status {} {}", safe(&code), safe(&auth)).trim().to_string());
     }
-    let total = tag(xml, "totalCount").and_then(|t| t.parse().ok()).unwrap_or(0);
-    Ok((items(xml).into_iter().filter_map(parse_trade).collect(), total))
+    let items = items(xml);
+    let total = tag(xml, "totalCount").and_then(|t| t.parse().ok());
+    Ok(Page { items: items.len(), rows: items.into_iter().filter_map(parse).collect(), total })
+}
+
+pub fn parse_page(xml: &str) -> Result<Page<Trade>, String> {
+    parse_page_with(xml, "실거래가 API", parse_trade)
+}
+
+/// The pages of one district-month put together.
+pub struct Answer<T> {
+    pub rows: Vec<T>,
+    items: usize,
+    total: Option<usize>,
+    /// The count changed between two pages, so rows may have moved from one
+    /// page to another.
+    moved: bool,
+}
+
+impl<T> Default for Answer<T> {
+    fn default() -> Self {
+        Answer { rows: Vec::new(), items: 0, total: None, moved: false }
+    }
+}
+
+impl<T> Answer<T> {
+    /// Add the next page; true when there is nothing more to read.
+    pub fn add(&mut self, page: Page<T>) -> bool {
+        self.moved |= matches!((self.total, page.total), (Some(a), Some(b)) if a != b);
+        self.total = page.total.or(self.total);
+        self.items += page.items;
+        self.rows.extend(page.rows);
+        page.items == 0 || self.total.is_none_or(|t| self.items >= t)
+    }
+
+    /// Whether every row the API counted arrived. Saving less would delete
+    /// the stored rows that are missing from the answer.
+    pub fn is_complete(&self) -> bool {
+        !self.moved && self.total.map_or(self.items == 0, |t| self.items >= t)
+    }
 }
 
 /// First day of the month `back` months before `day`'s month.
@@ -165,27 +221,48 @@ pub(crate) async fn get_text(
     request_text(|| http.get(url).query(params), source, retry).await
 }
 
-async fn fetch_month(http: &reqwest::Client, key: &str, region: &str, month: NaiveDate) -> Result<Vec<Trade>, String> {
-    let mut trades = Vec::new();
-    for page in 1..=20 {
-        let params = [
-            ("serviceKey", key.to_string()),
-            ("LAWD_CD", region.to_string()),
-            ("DEAL_YMD", month.format("%Y%m").to_string()),
-            ("pageNo", page.to_string()),
-            ("numOfRows", ROWS.to_string()),
-        ];
-        let xml = get_text(http, TRADE_URL, &params, "실거래가 API", TRADE_RETRY).await;
-        tokio::time::sleep(CALL_GAP).await;
-        let xml = xml?;
-        let (mut rows, total) = parse_page(&xml)?;
-        let got = rows.len();
-        trades.append(&mut rows);
-        if got == 0 || page * ROWS >= total {
-            break;
+/// Why a district-month could not be read.
+pub(crate) enum FetchError {
+    /// The API did not answer, or answered with an error.
+    Api(String),
+    /// It answered, twice, with fewer rows than it counted.
+    Incomplete(String),
+}
+
+/// Every row of one district-month, page by page. An incomplete answer is
+/// read once more, then refused.
+pub(crate) async fn fetch_month<T>(
+    http: &reqwest::Client,
+    url: &str,
+    source: &str,
+    key: &str,
+    (region, month): (&str, NaiveDate),
+    parse: fn(&str) -> Result<Page<T>, String>,
+) -> Result<Vec<T>, FetchError> {
+    let mut problem = String::new();
+    for _ in 0..2 {
+        let mut answer = Answer::default();
+        for page in 1..=MAX_PAGES {
+            let params = [
+                ("serviceKey", key.to_string()),
+                ("LAWD_CD", region.to_string()),
+                ("DEAL_YMD", month.format("%Y%m").to_string()),
+                ("pageNo", page.to_string()),
+                ("numOfRows", ROWS.to_string()),
+            ];
+            let xml = get_text(http, url, &params, source, TRADE_RETRY).await;
+            tokio::time::sleep(CALL_GAP).await;
+            if answer.add(xml.and_then(|xml| parse(&xml)).map_err(FetchError::Api)?) {
+                break;
+            }
         }
+        if answer.is_complete() {
+            return Ok(answer.rows);
+        }
+        let total = answer.total.map_or("unknown".to_string(), |t| t.to_string());
+        problem = format!("{source} answered {} of {total} rows", answer.items);
     }
-    Ok(trades)
+    Err(FetchError::Incomplete(problem))
 }
 
 /// What to change so that the `stored` rows (with their ids) become `fetched`:
@@ -422,29 +499,38 @@ pub async fn resume(db: &PgPool, job: &str, fetched_at: &[(String, NaiveDate, Da
     Ok(done)
 }
 
-/// What to fetch: the last `refresh` months everywhere except those already
-/// `done` by an unfinished run, then older months (up to `keep`) that were
-/// never fetched, newest first, up to the budget.
+/// What to fetch, up to the budget: the last `refresh` months everywhere,
+/// then older months (up to `keep`) that were never fetched, newest first,
+/// then the `recheck` older months that were read longest ago. Months
+/// already `done` by an unfinished run are left out.
 pub struct Plan<'a> {
     pub regions: &'a [String],
-    pub fetched: &'a Months,
+    pub fetched_at: &'a [(String, NaiveDate, DateTime<Utc>)],
     pub done: &'a Months,
     pub today: NaiveDate,
     pub budget: usize,
     pub refresh: u32,
     pub keep: u32,
+    pub recheck: usize,
 }
 
 impl Plan<'_> {
     pub fn months(&self) -> Vec<(String, NaiveDate)> {
-        (0..self.keep)
-            .flat_map(|back| {
-                let month = month_start(self.today, back);
-                let skip = if back < self.refresh { self.done } else { self.fetched };
-                self.regions.iter().map(move |r| (r.clone(), month)).filter(move |key| !skip.contains(key))
-            })
-            .take(self.budget)
-            .collect()
+        let fetched: Months = self.fetched_at.iter().map(|(r, m, _)| (r.clone(), *m)).collect();
+        let fetched = &fetched;
+        let first = (0..self.keep).flat_map(|back| {
+            let month = month_start(self.today, back);
+            let skip = if back < self.refresh { self.done } else { fetched };
+            self.regions.iter().map(move |r| (r.clone(), month)).filter(move |key| !skip.contains(key))
+        });
+        let recent = month_start(self.today, self.refresh - 1);
+        let oldest = month_start(self.today, self.keep - 1);
+        let active: HashSet<&String> = self.regions.iter().collect();
+        let mut old: Vec<_> = self.fetched_at.iter().filter(|(r, m, _)| *m < recent && *m >= oldest && active.contains(r)).collect();
+        old.sort_by_key(|(r, m, at)| (*at, *m, r));
+        // Those read by the unfinished run count towards this round.
+        let (read, unread): (Vec<_>, Vec<_>) = old.into_iter().map(|(r, m, _)| (r.clone(), *m)).partition(|key| self.done.contains(key));
+        first.chain(unread.into_iter().take(self.recheck.saturating_sub(read.len()))).take(self.budget).collect()
     }
 }
 
@@ -465,24 +551,36 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
             .fetch_all(db)
             .await?;
     let done = resume(db, "sync_apt_trades", &fetched_at).await?;
-    let fetched: Months = fetched_at.into_iter().map(|(r, m, _)| (r, m)).collect();
-    let plan =
-        Plan { regions: &regions, fetched: &fetched, done: &done, today, budget: CALL_BUDGET, refresh: REFRESH_MONTHS, keep: MONTHS };
+    let plan = Plan {
+        regions: &regions,
+        fetched_at: &fetched_at,
+        done: &done,
+        today,
+        budget: CALL_BUDGET,
+        refresh: REFRESH_MONTHS,
+        keep: MONTHS,
+        recheck: RECHECK,
+    };
     let (mut saved_months, mut read, mut written) = (0, 0, 0);
     let mut failures_in_row = 0;
     let mut failures = Vec::new();
     for (region, month) in plan.months() {
-        match fetch_month(http, &key, &region, month).await {
+        match fetch_month(http, TRADE_URL, "실거래가 API", &key, (&region, month), parse_page).await {
             Ok(trades) => {
                 failures_in_row = 0;
                 match save_month(db, &region, month, &trades).await? {
                     Some(rows) => written += rows,
-                    None => tracing::warn!("{region} {}: empty answer for a month with trades; kept them", month.format("%Y-%m")),
+                    None => failures.push(format!("{region} {}: empty answer for a month with trades; kept them", month.format("%Y-%m"))),
                 }
                 saved_months += 1;
                 read += trades.len();
             }
-            Err(e) => {
+            // The API works, so the other months are still worth reading.
+            Err(FetchError::Incomplete(e)) => {
+                failures_in_row = 0;
+                failures.push(format!("{region} {}: {e}; kept the stored rows", month.format("%Y-%m")));
+            }
+            Err(FetchError::Api(e)) => {
                 failures_in_row += 1;
                 let rate_limited = e.contains("HTTP 429");
                 failures.push(format!("{region} {}: {e}", month.format("%Y-%m")));
@@ -517,8 +615,8 @@ mod tests {
 
     #[test]
     fn parses_trades() {
-        let (trades, total) = parse_page(SAMPLE).unwrap();
-        assert_eq!(total, 2);
+        let Page { rows: trades, items, total } = parse_page(SAMPLE).unwrap();
+        assert_eq!((items, total), (3, Some(2)));
         assert_eq!(trades.len(), 2);
         let t = &trades[0];
         assert_eq!(t.apt_name, "래미안 & 퍼스티지");
@@ -536,36 +634,127 @@ mod tests {
         assert_eq!(month_start(d(2026, 12, 10), 0), d(2026, 12, 1));
         assert_eq!(month_start(d(2026, 2, 28), 2), d(2025, 12, 1));
         assert_eq!(month_start(d(2026, 12, 10), 23), d(2025, 1, 1));
-        let (trades, _) = parse_page(SAMPLE).unwrap();
+        let trades = parse_page(SAMPLE).unwrap().rows;
         // The cancelled deal is left out.
         let refs: Vec<&Trade> = trades.iter().collect();
         assert_eq!(month_stats(&refs), (1, Some(425000), Some(16543)));
     }
 
     #[test]
-    fn plans_refresh_then_backfill() {
+    fn plans_refresh_then_backfill_then_recheck() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
         let regions = vec!["11110".to_string(), "11140".to_string()];
-        let fetched = Months::from([("11110".to_string(), month_start(today, 3))]);
+        let at = |hour: i64| DateTime::<Utc>::UNIX_EPOCH + Duration::hours(hour);
+        let key = |r: &str, back| (r.to_string(), month_start(today, back));
+        let fetched_at = vec![("11110".to_string(), month_start(today, 3), at(0))];
         let none = Months::new();
-        let plan = Plan { regions: &regions, fetched: &fetched, done: &none, today, budget: 8, refresh: REFRESH_MONTHS, keep: MONTHS };
+        let plan = Plan {
+            regions: &regions,
+            fetched_at: &fetched_at,
+            done: &none,
+            today,
+            budget: 8,
+            refresh: REFRESH_MONTHS,
+            keep: MONTHS,
+            recheck: 2,
+        };
         let p = plan.months();
         assert_eq!(p.len(), 8);
-        assert_eq!(p[0], ("11110".to_string(), month_start(today, 0)));
-        assert_eq!(p[6], ("11140".to_string(), month_start(today, 3)));
-        assert_eq!(p[7], ("11110".to_string(), month_start(today, 4)));
+        assert_eq!((&p[0], &p[6], &p[7]), (&key("11110", 0), &key("11140", 3), &key("11110", 4)));
         // After a cut-off run, what it read is left out and the rest keeps its order.
-        let done = Months::from([("11110".to_string(), month_start(today, 0)), ("11140".to_string(), month_start(today, 0))]);
+        let done = Months::from([key("11110", 0), key("11140", 0)]);
         let p = Plan { done: &done, ..plan }.months();
-        assert_eq!(p[0], ("11110".to_string(), month_start(today, 1)));
+        assert_eq!(p[0], key("11110", 1));
         assert_eq!(p.len(), 8);
+
+        // Everything stored: the months read longest ago are re-read, but
+        // not those of a retired district or beyond the months kept.
+        let mut fetched_at: Vec<_> =
+            (0..5).flat_map(|back| ["11110", "11140"].map(|r| (r.to_string(), month_start(today, back), at(100 - back as i64)))).collect();
+        fetched_at.push(("46150".to_string(), month_start(today, 4), at(0)));
+        fetched_at.push(("11110".to_string(), month_start(today, 5), at(0)));
+        let plan = Plan { fetched_at: &fetched_at, budget: 100, keep: 5, ..plan };
+        let p = plan.months();
+        assert_eq!(p.len(), 6 + 2);
+        assert_eq!(p[6..], [key("11110", 4), key("11140", 4)]);
+        // A retry does not start another round.
+        let done = Months::from([key("11110", 4)]);
+        let p = Plan { done: &done, ..plan }.months();
+        assert_eq!(p[6..], [key("11140", 4)]);
+    }
+
+    fn page(items: usize, total: Option<usize>) -> Page<usize> {
+        Page { rows: (0..items).collect(), items, total }
+    }
+
+    #[test]
+    fn refuses_incomplete_answers() {
+        let read = |pages: Vec<Page<usize>>| {
+            let mut answer = Answer::default();
+            let more = pages.into_iter().map(|p| !answer.add(p)).collect::<Vec<_>>();
+            (more, answer.is_complete())
+        };
+        assert_eq!(read(vec![page(1000, Some(1300)), page(300, Some(1300))]), (vec![true, false], true));
+        assert_eq!(read(vec![page(0, Some(0))]), (vec![false], true));
+        assert_eq!(read(vec![page(0, None)]), (vec![false], true));
+        // The second page came back empty, short of rows, or without a count.
+        assert_eq!(read(vec![page(1000, Some(2300)), page(0, Some(2300))]), (vec![true, false], false));
+        assert_eq!(read(vec![page(1000, Some(2300)), page(0, None)]), (vec![true, false], false));
+        assert!(!read(vec![page(700, Some(2300))]).1);
+        assert!(!read(vec![page(700, None)]).1);
+        // A deal published between two pages moves rows from page to page.
+        assert!(!read(vec![page(1000, Some(1300)), page(301, Some(1301))]).1);
+    }
+
+    /// Serves `pages` for pageNo 1, 2, … and counts the calls.
+    async fn fake_api(pages: Vec<String>) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = calls.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let n = socket.read(&mut buf).await.unwrap();
+                let request = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let number = request.split("pageNo=").nth(1).unwrap().split('&').next().unwrap().parse::<usize>().unwrap();
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let body = &pages[number - 1];
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                socket.write_all(head.as_bytes()).await.unwrap();
+                socket.write_all(body.as_bytes()).await.unwrap();
+            }
+        });
+        (url, calls)
+    }
+
+    #[tokio::test]
+    async fn reads_every_page_or_nothing() {
+        let item = "<item><aptNm>은마</aptNm><dealAmount>250,000</dealAmount><dealDay>3</dealDay><dealMonth>11</dealMonth><dealYear>2026</dealYear><excluUseAr>84.43</excluUseAr></item>";
+        let answer = |n: usize, total: usize| {
+            format!(
+                "<response><header><resultCode>000</resultCode></header><body><items>{}</items><totalCount>{total}</totalCount></body></response>",
+                item.repeat(n)
+            )
+        };
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let month = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+        let read = async |pages: Vec<String>| {
+            let (url, calls) = fake_api(pages).await;
+            let got = fetch_month(&http, &url, "실거래가 API", "key", ("11680", month), parse_page).await;
+            (got, calls.load(std::sync::atomic::Ordering::SeqCst))
+        };
+        let (whole, cut) = tokio::join!(read(vec![answer(1000, 1300), answer(300, 1300)]), read(vec![answer(1000, 2300), answer(0, 2300)]));
+        assert!(matches!(whole, (Ok(rows), 2) if rows.len() == 1300));
+        assert!(matches!(cut, (Err(FetchError::Incomplete(e)), 4) if e == "실거래가 API answered 1000 of 2300 rows"));
     }
 
     #[test]
     fn writes_only_the_difference() {
-        let (trades, _) = parse_page(SAMPLE).unwrap();
+        let trades = parse_page(SAMPLE).unwrap().rows;
         let (a, b) = (&trades[0], &trades[1]);
-        let copy = || parse_page(SAMPLE).unwrap().0.into_iter();
+        let copy = || parse_page(SAMPLE).unwrap().rows.into_iter();
         let stored = |ids: [i64; 2]| ids.into_iter().zip(copy()).collect::<Vec<_>>();
         assert_eq!(diff(stored([1, 2]), &[b, a]), (vec![], vec![]));
         assert_eq!(diff(stored([1, 2]), &[a]), (vec![2], vec![]));

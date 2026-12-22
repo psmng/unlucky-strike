@@ -8,6 +8,7 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgPool;
+use unluckystrike::jobs::apt_rent::{self, Rent};
 use unluckystrike::jobs::apt_trade::{self, Trade};
 use unluckystrike::jobs::lock::JobLock;
 use unluckystrike::jobs::monitor::{RunError, run_recorded};
@@ -150,6 +151,135 @@ async fn scheduler_against_postgres() {
     assert_eq!(apt_trade::resume(&db, "sync_apt_trades", &fetched).await.unwrap().len(), 1);
     sql(&db, "UPDATE scheduler_job_status SET last_success_at = now()").await;
     assert!(apt_trade::resume(&db, "sync_apt_trades", &fetched).await.unwrap().is_empty(), "a finished run starts over");
+
+    stored_months_equal_the_answers(&db).await;
+}
+
+/// After every save the table holds exactly the rows of the answer, and the
+/// month's statistics match them, however the answer changed: rows changed,
+/// cancelled, added, removed, repeated and reordered at random.
+async fn stored_months_equal_the_answers(db: &PgPool) {
+    sql(db, "TRUNCATE projects_apttrade, projects_apttrade_month, projects_aptrent, projects_aptrent_month").await;
+    let mut seed = 42u64;
+    let mut random = move |below: u64| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) % below
+    };
+    let month = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+    // A neighbouring month and district must never change.
+    for (region, m) in [("11680", month - chrono::Months::new(1)), ("11650", month)] {
+        let t = Trade { deal_date: m, ..trade("이웃", 1, 1) };
+        apt_trade::save_month(db, region, m, &[t]).await.unwrap();
+        apt_rent::save_month(db, region, m, &[Rent { deal_date: m, ..rent("이웃", 1, 1) }]).await.unwrap();
+    }
+    let (mut trades, mut rents): (Vec<Trade>, Vec<Rent>) = (vec![], vec![]);
+    for round in 0..150 {
+        for _ in 0..1 + random(12) {
+            let (at, day, amount) = (random(trades.len() as u64 + 1) as usize, 1 + random(30) as u32, 1 + random(4) as i32);
+            match random(6) {
+                0 if trades.len() > 5 => {
+                    trades.swap_remove(at.min(trades.len() - 1));
+                    rents.swap_remove(at.min(rents.len() - 1));
+                }
+                1 if at < trades.len() => {
+                    trades[at].cancelled = !trades[at].cancelled;
+                    rents[at].renewal = !rents[at].renewal;
+                }
+                2 if at < trades.len() => {
+                    trades[at].price += amount;
+                    rents[at].pre_deposit = (amount > 2).then_some(amount);
+                }
+                3 if at < trades.len() => {
+                    trades[at].floor = None;
+                    rents[at].monthly_rent = amount - 1;
+                }
+                _ => {
+                    // Few names, days and prices, so equal rows are common.
+                    // 84.5 and 84.50 are the same area.
+                    let area = ["84.5", "84.50", "59.9"][random(3) as usize];
+                    trades.insert(at, Trade { area: area.parse().unwrap(), ..trade("은마", 1 + day % 3, amount) });
+                    rents.insert(at, Rent { area: area.parse().unwrap(), ..rent("은마", 1 + day % 3, amount) });
+                }
+            }
+        }
+        apt_trade::save_month(db, "11680", month, &trades).await.unwrap().expect("believed");
+        apt_rent::save_month(db, "11680", month, &rents).await.unwrap().expect("believed");
+
+        let count = |rows: Vec<String>| {
+            let mut rows = rows;
+            rows.sort();
+            rows
+        };
+        let stored: Vec<Trade> = sqlx::query_as("SELECT * FROM projects_apttrade WHERE region_code = '11680' AND deal_date >= $1")
+            .bind(month)
+            .fetch_all(db)
+            .await
+            .unwrap();
+        let text = |t: &Trade| {
+            format!(
+                "{:?}",
+                Trade { area: t.area.normalize(), apt_name: t.apt_name.clone(), dong: t.dong.clone(), jibun: t.jibun.clone(), ..*t }
+            )
+        };
+        assert_eq!(count(stored.iter().map(text).collect()), count(trades.iter().map(text).collect()), "trades, round {round}");
+        let stored: Vec<Rent> = sqlx::query_as("SELECT * FROM projects_aptrent WHERE region_code = '11680' AND deal_date >= $1")
+            .bind(month)
+            .fetch_all(db)
+            .await
+            .unwrap();
+        let text = |r: &Rent| {
+            format!(
+                "{:?}",
+                Rent {
+                    area: r.area.normalize(),
+                    apt_name: r.apt_name.clone(),
+                    dong: r.dong.clone(),
+                    jibun: r.jibun.clone(),
+                    term: r.term.clone(),
+                    ..*r
+                }
+            )
+        };
+        assert_eq!(count(stored.iter().map(text).collect()), count(rents.iter().map(text).collect()), "rents, round {round}");
+
+        let wrong: (i64,) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM projects_apttrade_month m WHERE trades <> (SELECT count(*) FROM projects_apttrade t
+                 WHERE t.region_code = m.region_code AND date_trunc('month', t.deal_date) = m.deal_month AND NOT cancelled))
+               + (SELECT count(*) FROM projects_aptrent_month m WHERE (contracts, jeonse) <>
+                 (SELECT count(*), count(*) FILTER (WHERE monthly_rent = 0) FROM projects_aptrent t
+                  WHERE t.region_code = m.region_code AND date_trunc('month', t.deal_date) = m.deal_month))",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert_eq!(wrong.0, 0, "statistics, round {round}");
+    }
+    let neighbours: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM projects_apttrade WHERE apt_name = '이웃'), (SELECT count(*) FROM projects_aptrent WHERE apt_name = '이웃')",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap();
+    assert_eq!(neighbours, (2, 2));
+}
+
+fn rent(name: &str, day: u32, deposit: i32) -> Rent {
+    Rent {
+        deal_date: NaiveDate::from_ymd_opt(2026, 11, day).unwrap(),
+        apt_name: name.into(),
+        dong: "대치동".into(),
+        jibun: "316".into(),
+        area: "84.43".parse().unwrap(),
+        floor: Some(9),
+        deposit,
+        monthly_rent: 0,
+        build_year: Some(1979),
+        renewal: false,
+        rr_used: false,
+        pre_deposit: None,
+        pre_monthly_rent: None,
+        term: "26.11~28.11".into(),
+    }
 }
 
 fn day(t: &Trade) -> u32 {
