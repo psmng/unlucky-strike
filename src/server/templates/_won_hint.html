@@ -1,0 +1,5 @@
+{#- Reads a 원 amount under its number field ("3억 5,000만 원", static/js/won-hint.js).
+    won_hint(id): inside the field's <label>, right after the <input id=...>.
+    won_hint_js(): once per page, anywhere in the content block. -#}
+{% macro won_hint(id) %}<span class="won-hint" id="{{ id }}-won" data-won-for="{{ id }}" aria-hidden="true"></span>{% endmacro %}
+{% macro won_hint_js() %}<script src="{{ static('js/won-hint.js') }}" defer></script>{% endmacro %}

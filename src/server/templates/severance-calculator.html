@@ -8,6 +8,7 @@
 {% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>퇴직금 계산기</h1>
 <p>입사일, 퇴직일과 최근 3개월 급여로 1일 평균임금과 법정 퇴직금을 계산합니다.</p>
 
@@ -21,12 +22,15 @@
     </label>
     <label class="everyday-field">최근 3개월 월평균 급여 (세전, 원)
       <input id="severance-monthly" type="number" min="1" step="any" value="3000000" inputmode="numeric">
+      {{ won_hint("severance-monthly") }}
     </label>
     <label class="everyday-field">연간 상여금 총액 (원)
       <input id="severance-bonus" type="number" min="0" step="any" value="0" inputmode="numeric">
+      {{ won_hint("severance-bonus") }}
     </label>
     <label class="everyday-field">연차수당 (원)
       <input id="severance-leave" type="number" min="0" step="any" value="0" inputmode="numeric">
+      {{ won_hint("severance-leave") }}
     </label>
   </div>
 
@@ -81,4 +85,5 @@
   {"q": "퇴직금에도 세금이 붙나요?", "a": "퇴직금에는 근로소득세 대신 퇴직소득세가 붙습니다. 근속연수에 따른 공제와 연분연승 방식 덕분에 세율이 낮은 편이며, 이 계산기는 세전 금액만 보여 줍니다. 퇴직금을 IRP 계좌로 받으면 퇴직소득세 납부를 연금 수령 때까지 미룰 수 있습니다."}
 ]) }}
 <script src="{{ static('projects/js/severance-calculator.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock %}

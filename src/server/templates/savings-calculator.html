@@ -8,6 +8,7 @@
 {% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>적금 이자 계산기</h1>
 <p>예금과 적금의 만기 이자와 세금을 뺀 실제 수령액을 계산합니다.</p>
 
@@ -21,6 +22,7 @@
     </label>
     <label class="everyday-field"><span id="savings-amount-label">월 납입액 (원)</span>
       <input id="savings-amount" type="number" min="1" step="any" value="1000000" inputmode="numeric">
+      {{ won_hint("savings-amount") }}
     </label>
     <label class="everyday-field">연 이자율 (%)
       <input id="savings-rate" type="number" min="0" max="100" step="any" value="4" inputmode="decimal">
@@ -94,4 +96,5 @@
   {"q": "중도에 해지하면 이자는 어떻게 되나요?", "a": "만기 전에 해지하면 약정 금리 대신 훨씬 낮은 중도해지 금리가 적용됩니다. 이 계산기는 만기까지 유지한 경우만 계산하므로, 중도해지 이율은 상품 설명서를 확인하세요."}
 ]) }}
 <script src="{{ static('projects/js/savings-calculator.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock %}

@@ -600,6 +600,31 @@ th {
 }
 
 /* ---------- Forms ---------- */
+/* "3억 5,000만 원" under an amount field (_won_hint.html). The line is always
+   there, so typing or a late script never moves the page. */
+.won-hint {
+  min-height: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+/* Rows align at the bottom: fields without a hint keep the same space. */
+@media (min-width: 36.01rem) {
+  .everyday-fields:has(.won-hint) > label:not(:has(.won-hint)) {
+    padding-bottom: 23px;
+  }
+}
+
+.everyday-fields:has(.won-hint) {
+  margin-bottom: 8px;
+}
+
+.pr-form:has(.won-hint) > label:not(:has(.won-hint)) {
+  padding-bottom: 21px;
+}
+
 button,
 input,
 select,

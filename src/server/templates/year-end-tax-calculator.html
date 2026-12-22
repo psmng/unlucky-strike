@@ -8,6 +8,7 @@
 {% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>연말정산 계산기</h1>
 <p>2026년 1~12월 근로소득(2027년 1~2월 정산) 기준으로 결정세액과 환급액을 미리 계산합니다. 급여명세서나 홈택스 연말정산 간소화 자료의 금액을 넣으면 정확도가 올라갑니다. 최근 국회를 통과한 부양가족 소득 기준 300만 원과 월세 한도 1,400만 원은 이번 정산에 적용되지 않습니다. <a href="#yt-changes">달라지는 점 보기</a></p>
 
@@ -16,9 +17,11 @@
   <div class="everyday-fields">
     <label class="everyday-field" for="yt-gross">총급여 (연, 비과세 제외, 원)
       <input id="yt-gross" type="number" min="0" step="1" value="50000000" inputmode="numeric">
+      {{ won_hint("yt-gross") }}
     </label>
     <label class="everyday-field" for="yt-paid">기납부 소득세 (연, 지방소득세 제외, 원)
       <input id="yt-paid" type="number" min="0" step="1" value="2600000" inputmode="numeric">
+      {{ won_hint("yt-paid") }}
     </label>
     <label class="everyday-field" for="yt-people">기본공제 인원 (본인 포함)
       <input id="yt-people" type="number" min="1" max="20" step="1" value="1" inputmode="numeric">
@@ -31,9 +34,11 @@
     </label>
     <label class="everyday-field" for="yt-nps">국민연금 본인 부담 (연, 비우면 자동 추정)
       <input id="yt-nps" type="number" min="0" step="1" inputmode="numeric" placeholder="자동">
+      {{ won_hint("yt-nps") }}
     </label>
     <label class="everyday-field" for="yt-ins">건강·장기요양·고용보험 (연, 비우면 자동 추정)
       <input id="yt-ins" type="number" min="0" step="1" inputmode="numeric" placeholder="자동">
+      {{ won_hint("yt-ins") }}
     </label>
   </div>
 
@@ -41,12 +46,15 @@
   <div class="everyday-fields">
     <label class="everyday-field" for="yt-credit">신용카드 (원)
       <input id="yt-credit" type="number" min="0" step="1" value="15000000" inputmode="numeric">
+      {{ won_hint("yt-credit") }}
     </label>
     <label class="everyday-field" for="yt-debit">체크카드·현금영수증 (원)
       <input id="yt-debit" type="number" min="0" step="1" value="5000000" inputmode="numeric">
+      {{ won_hint("yt-debit") }}
     </label>
     <label class="everyday-field" for="yt-special">전통시장·대중교통 (원)
       <input id="yt-special" type="number" min="0" step="1" value="1000000" inputmode="numeric">
+      {{ won_hint("yt-special") }}
     </label>
   </div>
 
@@ -54,19 +62,24 @@
   <div class="everyday-fields">
     <label class="everyday-field" for="yt-pension-saving">연금저축·IRP 납입액 (원)
       <input id="yt-pension-saving" type="number" min="0" step="1" value="0" inputmode="numeric">
+      {{ won_hint("yt-pension-saving") }}
     </label>
     <label class="everyday-field" for="yt-rent">월세 지급액 (원)
       <input id="yt-rent" type="number" min="0" step="1" value="0" inputmode="numeric">
+      {{ won_hint("yt-rent") }}
     </label>
     <label class="everyday-check"><input id="yt-rent-ok" type="checkbox" checked> 무주택 세대주 등 월세 공제 요건 충족</label>
     <label class="everyday-field" for="yt-medical">의료비 (원)
       <input id="yt-medical" type="number" min="0" step="1" value="0" inputmode="numeric">
+      {{ won_hint("yt-medical") }}
     </label>
     <label class="everyday-field" for="yt-education">교육비 (원)
       <input id="yt-education" type="number" min="0" step="1" value="0" inputmode="numeric">
+      {{ won_hint("yt-education") }}
     </label>
     <label class="everyday-field" for="yt-life">보장성 보험료 (원)
       <input id="yt-life" type="number" min="0" step="1" value="0" inputmode="numeric">
+      {{ won_hint("yt-life") }}
     </label>
   </div>
 
@@ -198,4 +211,5 @@
   {"q": "계산 결과와 실제 환급액이 다른 이유는?", "a": "이 계산기는 대표 공제만 반영한 추정치입니다. 주택자금 공제, 기부금, 부양가족별 의료비·교육비 한도, 중소기업 취업자 소득세 감면 등이 있으면 결과가 달라집니다. 최종 금액은 회사의 연말정산 결과로 확인하세요."}
 ]) }}
 <script src="{{ static('projects/js/year-end-tax-calculator.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock %}
