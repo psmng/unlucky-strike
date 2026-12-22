@@ -8,8 +8,8 @@ use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::PgPool;
 
-use super::get_json;
 use super::macro_data::parse_ecos;
+use super::{Outage, get_json};
 
 const ECOS_API_URL: &str = "https://ecos.bok.or.kr/api/StatisticSearch";
 
@@ -146,13 +146,24 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, ecos_key: &str) -> anyhow
     let today = crate::util::today_kst();
     let mut saved = 0;
     let mut failures = Vec::new();
+    let mut outage = Outage::default();
     for series in RATE_SERIES {
         match sync_series(db, http, ecos_key, series, today).await {
-            Ok(n) => saved += n,
-            Err(e) => failures.push(format!("{}: {e}", series.key)),
+            Ok(n) => {
+                outage.note(None);
+                saved += n;
+            }
+            Err(e) => {
+                outage.note(Some(&e.to_string()));
+                failures.push(format!("{}: {e}", series.key));
+            }
+        }
+        if outage.is_down() {
+            failures.push("ECOS is down; the rest was not tried".into());
+            break;
         }
     }
-    println!("Saved {saved} interest rate observation(s) for {} series.", RATE_SERIES.len() - failures.len());
+    println!("Saved {saved} interest rate observation(s); {} problem(s).", failures.len());
     if !failures.is_empty() {
         anyhow::bail!("Interest rate sync failed for {}", failures.join("; "));
     }

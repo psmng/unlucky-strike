@@ -275,18 +275,20 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyho
         match fetch_metric(http, keys, m, today).await {
             Ok(points) if points.is_empty() => failures.push(format!("{}: No observations were returned.", m.name)),
             Ok(points) => {
-                for p in points {
-                    sqlx::query(
-                        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at) VALUES ($1, $2, $3, now())
-                         ON CONFLICT (metric, observed_on) DO UPDATE SET value = EXCLUDED.value, fetched_at = EXCLUDED.fetched_at",
-                    )
-                    .bind(m.code)
-                    .bind(p.observed_on)
-                    .bind(p.value)
-                    .execute(db)
-                    .await?;
-                    saved += 1;
-                }
+                // One statement, so one commit (an SD card sync) per metric.
+                let dates: Vec<NaiveDate> = points.iter().map(|p| p.observed_on).collect();
+                let values: Vec<Decimal> = points.iter().map(|p| p.value).collect();
+                sqlx::query(
+                    "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+                     SELECT $1, d, v, now() FROM UNNEST($2::date[], $3::numeric[]) AS t(d, v)
+                     ON CONFLICT (metric, observed_on) DO UPDATE SET value = EXCLUDED.value, fetched_at = EXCLUDED.fetched_at",
+                )
+                .bind(m.code)
+                .bind(&dates)
+                .bind(&values)
+                .execute(db)
+                .await?;
+                saved += points.len();
                 ok_metrics.push(m);
             }
             Err(e) => failures.push(format!("{}: {e}", m.name)),
@@ -301,10 +303,7 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyho
     }
     println!("Saved {saved} observations; sent {delivered} Discord alert(s).");
     if !failures.is_empty() {
-        for f in &failures {
-            eprintln!("{f}");
-        }
-        anyhow::bail!("Some macro data or alerts could not be processed.");
+        anyhow::bail!("Macro data sync failed for {}", failures.join("; "));
     }
     Ok(())
 }

@@ -88,23 +88,15 @@ impl ServiceAccount {
     /// Exchange a signed assertion for an access token.
     pub async fn access_token(&self, http: &reqwest::Client, scopes: &[&str]) -> Result<String, String> {
         let assertion = self.assertion(scopes, chrono::Utc::now().timestamp())?;
-        let response = http
-            .post(&self.token_uri)
-            .form(&[("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"), ("assertion", assertion.as_str())])
-            .send()
-            .await
-            .map_err(|e| {
-                tracing::warn!("Google token request failed: {}", super::describe_error(e));
-                "Google 인증 서버에 연결하지 못했습니다.".to_string()
-            })?;
-        let status = response.status();
-        let body: serde_json::Value = response.json().await.unwrap_or_default();
-        if !status.is_success() {
+        let form = [("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"), ("assertion", assertion.as_str())];
+        let reply = super::request(|| http.post(&self.token_uri).form(&form), "Google 인증", super::RETRY).await?;
+        let body: serde_json::Value = serde_json::from_str(&reply.body).unwrap_or_default();
+        if !reply.ok() {
             // error / error_description are short codes like invalid_grant.
             let code = body.get("error").and_then(|v| v.as_str()).unwrap_or("");
             return Err(format!(
                 "Google 인증 실패(HTTP {}{}). 키가 삭제됐거나 시계가 맞지 않을 수 있습니다.",
-                status.as_u16(),
+                reply.status,
                 if code.is_empty() { String::new() } else { format!(", {code}") }
             ));
         }

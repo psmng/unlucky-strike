@@ -18,7 +18,7 @@ use chrono::{NaiveDate, Utc};
 use serde_json::Value;
 use sqlx::PgPool;
 
-use super::{RETRY, send_with_retry};
+use super::{RETRY, request_text};
 use crate::lotto::{self, Draw};
 use crate::util::KST;
 
@@ -119,7 +119,7 @@ pub fn parse(payload: &Value) -> Vec<Draw> {
 }
 
 async fn fetch(http: &reqwest::Client, params: &[(&str, String)]) -> anyhow::Result<Vec<Draw>> {
-    let response = send_with_retry(
+    let text = request_text(
         || {
             http.get(URL)
                 .query(params)
@@ -133,7 +133,6 @@ async fn fetch(http: &reqwest::Client, params: &[(&str, String)]) -> anyhow::Res
     )
     .await
     .map_err(anyhow::Error::msg)?;
-    let text = response.text().await.map_err(|e| anyhow::anyhow!("{SOURCE} answer unreadable: {}", super::describe_error(e)))?;
     // A queue or block page comes back as HTML with status 200.
     let payload: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
         .map_err(|_| anyhow::anyhow!("{SOURCE} returned a non-JSON page (blocked or busy?)"))?;

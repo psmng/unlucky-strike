@@ -24,7 +24,7 @@ use serde_json::Value;
 use sqlx::{FromRow, PgPool, Row};
 
 use super::applyhome::service_key;
-use super::{RETRY, Retry, send_with_retry};
+use super::{RETRY, Retry, request_text};
 
 const TRADE_URL: &str = "https://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev";
 const REGION_URL: &str = "https://apis.data.go.kr/1741000/StanReginCd/getStanReginCdList";
@@ -162,8 +162,7 @@ pub(crate) async fn get_text(
     source: &str,
     retry: Retry,
 ) -> Result<String, String> {
-    let response = send_with_retry(|| http.get(url).query(params), source, retry).await?;
-    response.text().await.map_err(|_| format!("{source} returned an unreadable answer."))
+    request_text(|| http.get(url).query(params), source, retry).await
 }
 
 async fn fetch_month(http: &reqwest::Client, key: &str, region: &str, month: NaiveDate) -> Result<Vec<Trade>, String> {

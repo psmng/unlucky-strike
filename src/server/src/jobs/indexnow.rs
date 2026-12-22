@@ -5,6 +5,8 @@
 //! lastmod changed is sent again at most once a week (exchange rate pages
 //! change daily). Sent URLs are kept in `indexnow_submission`.
 
+use std::collections::HashMap;
+
 use chrono::{Duration, Utc};
 use sqlx::PgPool;
 
@@ -13,7 +15,8 @@ use crate::handlers::sitemap;
 
 /// The shared IndexNow endpoint (forwards to every participating engine) and
 /// Naver's own endpoint. Only the first one decides success.
-const ENDPOINTS: &[&str] = &["https://api.indexnow.org/indexnow", "https://searchadvisor.naver.com/indexnow"];
+const ENDPOINT: &str = "https://api.indexnow.org/indexnow";
+const NAVER_ENDPOINT: &str = "https://searchadvisor.naver.com/indexnow";
 /// Protocol limit per request.
 const BATCH: usize = 10_000;
 const RESEND_AFTER_DAYS: i64 = 7;
@@ -26,13 +29,14 @@ pub fn pending<'a>(
 ) -> Vec<(&'a str, &'a str)> {
     let cutoff = now - Duration::days(RESEND_AFTER_DAYS);
     let mut seen = std::collections::HashSet::new();
+    let sent: HashMap<&str, (&str, chrono::DateTime<Utc>)> = sent.iter().map(|(u, l, at)| (u.as_str(), (l.as_str(), *at))).collect();
     entries
         .iter()
         .map(|e| (e.loc.as_str(), e.lastmod.as_deref().unwrap_or("")))
         .filter(|(loc, _)| seen.insert(*loc))
-        .filter(|(loc, lastmod)| match sent.iter().find(|(u, _, _)| u == loc) {
+        .filter(|(loc, lastmod)| match sent.get(loc) {
             None => true,
-            Some((_, sent_lastmod, at)) => sent_lastmod != lastmod && *at < cutoff,
+            Some((sent_lastmod, at)) => sent_lastmod != lastmod && *at < cutoff,
         })
         .collect()
 }
@@ -66,27 +70,17 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, config: &Config) -> anyho
             "keyLocation": key_location,
             "urlList": batch.iter().map(|(loc, _)| *loc).collect::<Vec<_>>(),
         });
-        for (i, endpoint) in ENDPOINTS.iter().enumerate() {
-            let result = http.post(*endpoint).json(&body).send().await;
-            let status = match result {
-                Ok(response) => response.status(),
-                Err(e) if i == 0 => anyhow::bail!("IndexNow request failed: {}", super::describe_error(e)),
-                Err(e) => {
-                    eprintln!("IndexNow {endpoint} failed: {}", super::describe_error(e));
-                    continue;
-                }
-            };
-            println!("IndexNow {endpoint}: HTTP {} for {} URL(s).", status.as_u16(), batch.len());
-            if i > 0 || status.is_success() {
-                continue;
-            }
-            // 429 and server errors are worth the scheduler's hourly retry;
-            // 400/403/422 (bad key or URLs) would only fail again.
-            if status.as_u16() == 429 || status.is_server_error() {
-                anyhow::bail!("IndexNow returned HTTP {}", status.as_u16());
-            }
-            eprintln!("IndexNow rejected the submission (HTTP {}); check that {key_location} is reachable.", status.as_u16());
+        let reply = super::request(|| http.post(ENDPOINT).json(&body), "IndexNow", super::RETRY).await.map_err(anyhow::Error::msg)?;
+        println!("IndexNow {ENDPOINT}: HTTP {} for {} URL(s).", reply.status, batch.len());
+        if !reply.ok() {
+            // 400/403/422 (bad key or URLs) would only fail again, so this is
+            // not left to the scheduler's retries.
+            eprintln!("IndexNow rejected the submission (HTTP {}); check that {key_location} is reachable.", reply.status);
             return Ok(());
+        }
+        match http.post(NAVER_ENDPOINT).json(&body).send().await {
+            Ok(response) => println!("IndexNow {NAVER_ENDPOINT}: HTTP {} for {} URL(s).", response.status().as_u16(), batch.len()),
+            Err(e) => eprintln!("IndexNow {NAVER_ENDPOINT} failed: {}", super::describe_error(e)),
         }
         let urls: Vec<&str> = batch.iter().map(|(loc, _)| *loc).collect();
         let lastmods: Vec<&str> = batch.iter().map(|(_, lastmod)| *lastmod).collect();

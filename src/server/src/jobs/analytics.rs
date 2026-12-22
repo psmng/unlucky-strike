@@ -130,20 +130,15 @@ impl Ga<'_> {
 }
 
 async fn post_json(http: &reqwest::Client, url: &str, token: &str, body: &Value, source: &str) -> Result<Value, String> {
-    let response = http.post(url).bearer_auth(token).json(body).send().await.map_err(|e| {
-        tracing::warn!("{source} request failed: {}", super::describe_error(e));
-        format!("{source} API에 연결하지 못했습니다.")
-    })?;
-    read_json(response, source).await
+    read_json(super::request(|| http.post(url).bearer_auth(token).json(body), source, super::RETRY).await?, source)
 }
 
-async fn read_json(response: reqwest::Response, source: &str) -> Result<Value, String> {
-    let status = response.status();
-    let value: Value = response.json().await.unwrap_or_default();
-    if !status.is_success() {
-        return Err(format!("{source} API 오류: {}", google::api_error(status.as_u16(), &value)));
+fn read_json(reply: super::Reply, source: &str) -> Result<Value, String> {
+    let value = serde_json::from_str(&reply.body);
+    if !reply.ok() {
+        return Err(format!("{source} API 오류: {}", google::api_error(reply.status, &value.unwrap_or_default())));
     }
-    Ok(value)
+    value.map_err(|_| format!("{source} API가 JSON이 아닌 응답을 보냈습니다."))
 }
 
 #[derive(Default, Debug, PartialEq)]
@@ -465,11 +460,8 @@ pub fn pick_site(configured: &str, site_url: &str, sites: &[String]) -> Option<S
 }
 
 async fn gsc_sites(http: &reqwest::Client, token: &str) -> Result<Vec<String>, String> {
-    let response = http.get(GSC_API).bearer_auth(token).send().await.map_err(|e| {
-        tracing::warn!("Search Console request failed: {}", super::describe_error(e));
-        "Search Console API에 연결하지 못했습니다.".to_string()
-    })?;
-    let value = read_json(response, "Search Console").await?;
+    let value =
+        read_json(super::request(|| http.get(GSC_API).bearer_auth(token), "Search Console", super::RETRY).await?, "Search Console")?;
     Ok(value
         .get("siteEntry")
         .and_then(|s| s.as_array())
