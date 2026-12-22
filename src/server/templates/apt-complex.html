@@ -32,6 +32,7 @@
 <dl class="ar-kv ac-kv">
   {% if m and m.last %}<div><dt>최근 매매 <small>전용 {{ m.label }}</small></dt><dd><strong>{{ m.last.price }}</strong> <small class="muted">{{ m.last.date }}{% if m.last.floor is not none %}, {{ m.last.floor }}층{% endif %}</small></dd></div>{% endif %}
   {% if m and m.med12 %}<div><dt>1년 중위 매매가</dt><dd><strong>{{ m.med12 }}</strong>{% if m.yoy %} <small class="fx-{{ m.yoy.dir }}">전년 대비 {{ m.yoy.pct }}</small>{% endif %}</dd></div>{% endif %}
+  {% if m and m.top and s.from %}<div><dt>최고가 <small>{{ s.from }} 이후</small></dt><dd><strong>{{ m.top.price }}</strong> <small class="muted">{{ m.top.date }}{% if m.top.floor is not none %}, {{ m.top.floor }}층{% endif %}{% if m.top.direct %}, 직거래{% endif %}</small>{% if m.top.change %} <small class="fx-down">최근 매매는 {{ m.top.change.pct }}</small>{% elif m.top.is_last %} <small class="fx-up">최근 매매가 최고가</small>{% endif %}</dd></div>{% endif %}
   {% if m and m.jmed6 %}<div><dt>전세 중위 <small>최근 6개월</small></dt><dd><strong>{{ m.jmed6 }}</strong> <small class="muted">{{ m.jn6 }}건</small></dd></div>{% endif %}
   {% if m and m.ratio %}<div><dt>전세가율</dt><dd><strong{% if m.ratio_high %} class="fx-up"{% endif %}>{{ m.ratio }}%</strong>{% if m.gap %} <small class="muted">갭 {{ m.gap }}</small>{% endif %}</dd></div>{% endif %}
   {% if s.per_pyeong %}<div><dt>평당가 <small>전용 3.3㎡, 1년 중위</small></dt><dd><strong>{{ s.per_pyeong }}만원</strong>{% if s.vs_region %} <small class="fx-{{ s.vs_region.dir }}">{{ region_name }} 대비 {{ s.vs_region.pct }}</small>{% endif %}</dd></div>{% endif %}
@@ -96,6 +97,39 @@
     </div>
     {% endif %}{% endfor %}
   </details>
+</section>
+{% endif %}
+
+{% if s.histories %}
+<section class="box ac-chart" aria-labelledby="ac-history">
+  <h2 id="ac-history">연도별 시세와 최고가 <span class="more">{{ s.from }} 이후 매매</span></h2>
+  {% if s.histories|length > 1 %}<div class="ac-tabs" role="group" aria-label="전용면적">{% for h in s.histories %}<button type="button" data-area="{{ h.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ h.key }}㎡</button>{% endfor %}</div>{% endif %}
+  {% for h in s.histories %}
+  <div data-area-panel="{{ h.key }}"{% if not loop.first %} hidden{% endif %}>
+    <figure class="ac-figure">
+      <div class="ac-plot">
+        <span class="ac-axis" style="top:0">{{ h.hi }}</span><span class="ac-axis" style="top:50%">{{ h.mid }}</span><span class="ac-axis" style="top:100%">{{ h.lo }}</span>
+        <svg viewBox="0 0 600 240" role="img" aria-label="{{ apt_name }} 전용 {{ h.label }} 분기별 중위 매매가와 최고가, {{ h.start }}~{{ h.end }}, {{ h.lo }}~{{ h.hi }}">
+          <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="120" x2="600" y2="120"/><line x1="0" y1="240" x2="600" y2="240"/>
+          {% if h.line %}<polyline class="ac-sale" points="{{ h.line }}"/>{% endif %}
+          {% for d in h.dots %}<circle class="ac-quarter" cx="{{ d.x }}" cy="{{ d.y }}" r="3"/>{% endfor %}
+          <circle class="ac-top" cx="{{ h.top.x }}" cy="{{ h.top.y }}" r="8"/>
+        </svg>
+      </div>
+      <figcaption><span>{{ h.start }}</span><span>{{ h.middle }}</span><span>{{ h.end }}</span></figcaption>
+      <p class="ac-legend"><span class="ac-key-sale"></span> 분기별 매매 중위 <span class="ac-key-top"></span> 최고가 <small class="muted">전용 {{ h.label }}</small></p>
+    </figure>
+    {% if h.text %}<p class="ac-note">전용 {{ h.label }} {{ h.text }}</p>{% endif %}
+    <div class="table-scroll">
+    <table class="data-table ac-years">
+      <caption>전용 {{ h.label }} 연도별 매매</caption>
+      <thead><tr><th scope="col">연도</th><th scope="col" class="num">거래</th><th scope="col" class="num">중위 매매가</th><th scope="col" class="num">전년 대비</th><th scope="col" class="num">최고</th><th scope="col" class="num fx-hide-sm">최저</th></tr></thead>
+      <tbody>{% for y in h.years %}<tr><th scope="row">{{ y.year }}{% if y.partial %} <small class="muted">{{ y.partial }}</small>{% endif %}</th><td class="num">{{ y.n }}</td><td class="num">{{ y.median }}</td><td class="num">{% if y.yoy %}<span class="fx-{{ y.yoy.dir }}">{{ y.yoy.pct }}</span>{% else %}-{% endif %}</td><td class="num">{{ y.high }}</td><td class="num fx-hide-sm">{{ y.low }}</td></tr>{% endfor %}</tbody>
+    </table>
+    </div>
+  </div>
+  {% endfor %}
+  <p class="box-note">{{ s.from_text }} 이후 계약을 국토교통부 자료로 집계했습니다. 해제된 거래와 일괄 거래는 뺐고, 해마다 거래된 층과 동이 달라 중위가가 실제 시세보다 크게 움직일 수 있습니다. 단지 이름이 바뀐 경우 예전 이름으로 신고된 거래는 빠질 수 있습니다.</p>
 </section>
 {% endif %}
 
@@ -164,11 +198,12 @@
 </section>
 
 {{ faq([
-  {"q": name ~ " 실거래가는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 최근 매매가는 " ~ m.last.price ~ "만원(" ~ m.last.date ~ (", " ~ m.last.floor ~ "층" if m.last.floor is not none else "") ~ ")입니다." ~ (" 최근 1년 중위 매매가는 " ~ m.med12 ~ "만원입니다." if m.med12 else "")) if m and m.last else "최근 2년 동안 신고된 매매 거래가 없습니다."},
-  {"q": name ~ " 전세 시세는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 최근 6개월 전세 계약 " ~ m.jn6 ~ "건의 중위 보증금은 " ~ m.jmed6 ~ "만원입니다." ~ (" 월세는 보증금/월세 중위 " ~ m.wolse ~ "만원입니다." if m.wolse else "")) if m and m.jmed6 else "최근 6개월 동안 신고된 전세 계약이 없습니다."},
-  {"q": name ~ " 전세가율은 몇 %인가요?", "a": ("전용 " ~ m.label ~ " 기준 전세가율은 " ~ m.ratio ~ "%입니다" ~ (", 매매가와 전세가 차이(갭)는 " ~ m.gap ~ "만원입니다." if m.gap else ".")) if m and m.ratio else "같은 면적의 매매와 전세 거래가 함께 있어야 계산할 수 있어 아직 계산하지 못했습니다."},
+  {"q": name ~ " 실거래가는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 최근 매매가는 " ~ m.last.won ~ "(" ~ m.last.date ~ (", " ~ m.last.floor ~ "층" if m.last.floor is not none else "") ~ ")입니다." ~ (" 최근 1년 중위 매매가는 " ~ m.med12_won ~ "입니다." if m.med12 else "")) if m and m.last else "최근 2년 동안 신고된 매매 거래가 없습니다."},
+  {"q": name ~ " 최고가는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 " ~ s.from_text ~ " 이후 가장 비싸게 거래된 가격은 " ~ m.top.won ~ "(" ~ m.top.date ~ (", " ~ m.top.floor ~ "층" if m.top.floor is not none else "") ~ ")입니다." ~ (" 최근 매매가 " ~ m.last.won ~ "은 이보다 " ~ m.top.change.pct[1:] ~ " 낮습니다." if m.top.change else "")) if m and m.top and s.from else "아직 집계한 매매 거래가 없습니다."},
+  {"q": name ~ " 전세 시세는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 최근 6개월 전세 계약 " ~ m.jn6 ~ "건의 중위 보증금은 " ~ m.jmed6_won ~ "입니다." ~ (" 월세는 보증금/월세 중위 " ~ m.wolse ~ "만원입니다." if m.wolse else "")) if m and m.jmed6 else "최근 6개월 동안 신고된 전세 계약이 없습니다."},
+  {"q": name ~ " 전세가율은 몇 %인가요?", "a": ("전용 " ~ m.label ~ " 기준 전세가율은 " ~ m.ratio ~ "%" ~ ("이고, 매매가와 전세가 차이(갭)는 " ~ m.gap_won ~ "입니다." if m.gap else "입니다.")) if m and m.ratio else "같은 면적의 매매와 전세 거래가 함께 있어야 계산할 수 있어 아직 계산하지 못했습니다."},
   {"q": name ~ "는 몇 년에 지어졌나요?", "a": (s.build_year ~ "년에 준공된 " ~ sido ~ " " ~ region_name ~ " " ~ dong ~ " 아파트입니다.") if s and s.build_year else "실거래 신고에 준공 연도가 없습니다."},
-  {"q": "실거래가 자료는 어디서 가져오나요?", "a": "국토교통부가 공공데이터포털에 공개하는 아파트 매매·전월세 실거래가를 매일 새벽 수집해 단지별로 정리합니다. 매매는 최근 2년, 전월세는 최근 13개월입니다. 참고용 정보이며 투자 권유가 아닙니다."}
+  {"q": "실거래가 자료는 어디서 가져오나요?", "a": "국토교통부가 공공데이터포털에 공개하는 아파트 매매·전월세 실거래가를 매일 새벽 수집해 단지별로 정리합니다. 매매는 최근 2년, 전월세는 최근 13개월 계약을 보여 주고" ~ (", 연도별 시세와 최고가는 " ~ s.from_text ~ " 이후 매매로 계산합니다" if s and s.from else " 있습니다") ~ ". 참고용 정보이며 투자 권유가 아닙니다."}
 ]) }}
-{% if s and s.charts|length > 1 %}<script src="{{ static('projects/js/apt-complex.js') }}" defer></script>{% endif %}
+{% if s and (s.charts|length > 1 or s.histories|length > 1) %}<script src="{{ static('projects/js/apt-complex.js') }}" defer></script>{% endif %}
 {% endblock content %}

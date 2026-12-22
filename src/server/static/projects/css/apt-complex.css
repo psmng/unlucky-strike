@@ -12,6 +12,8 @@
 .ac-plot svg { display: block; width: 100%; height: auto; overflow: visible; }
 .ac-plot line { stroke: var(--dotted); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ac-plot circle { fill: var(--accent); fill-opacity: 0.45; }
+.ac-plot circle.ac-quarter { fill: var(--accent-dark); fill-opacity: 1; }
+.ac-plot circle.ac-top { fill: var(--paper); fill-opacity: 1; stroke: var(--accent); stroke-width: 2.5; }
 .ac-plot circle.ac-jeonse-dot { fill: var(--down); fill-opacity: 1; }
 .ac-plot polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .ac-plot polyline.ac-sale { stroke: var(--accent-dark); }
@@ -23,6 +25,9 @@
 .ac-key-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); opacity: 0.6; }
 .ac-key-sale { width: 16px; border-top: 2px solid var(--accent-dark); }
 .ac-key-jeonse { width: 16px; border-top: 2px dashed var(--down); }
+.ac-key-top { width: 9px; height: 9px; border: 2px solid var(--accent); border-radius: 50%; }
+.ac-note { margin: 4px 8px 8px; font-size: 13px; }
+.ac-chart [data-area-panel] caption { padding: 2px 8px; text-align: left; font-size: 12px; color: var(--muted); }
 .ac-months { padding: 4px 8px 8px; }
 .ac-months summary { cursor: pointer; font-size: 13px; }
 .ac-months caption { text-align: left; font-weight: 700; padding: 6px 0 2px; }
@@ -35,3 +40,9 @@
   .ac-axis { width: 44px; }
   .ac-figure figcaption { margin-left: 48px; }
 }
+@media (max-width: 480px) {
+  .ac-years { font-size: 12px; }
+  .ac-years th, .ac-years td { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+  .ac-years th small { font-size: 10px; }
+}
+.ac-kv dd .fx-up, .ac-kv dd .fx-down { white-space: nowrap; }

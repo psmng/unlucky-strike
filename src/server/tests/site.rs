@@ -87,6 +87,14 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
          SELECT '11680', current_date - n * 25, '은마', '대치동', '316', 84.43, n, 260000 + n * 1000, 1979, false, n = 13
          FROM generate_series(1, 13) n",
+        // Five years of stored months for 강남구, with old deals of 은마 (the
+        // record in the middle) and of a complex that no longer trades.
+        "INSERT INTO projects_apttrade_month (region_code, deal_month, trades, fetched_at)
+         SELECT '11680', (date_trunc('month', current_date) - make_interval(months => n))::date, 1, now() FROM generate_series(3, 60) n",
+        "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
+         SELECT '11680', (date_trunc('month', current_date) - make_interval(months => n))::date + 5, '은마', '대치동', '316', 84.43, 11,
+                CASE WHEN n = 40 THEN 310000 ELSE 150000 + n * 100 END, 1979, false, false FROM generate_series(26, 60) n
+         UNION ALL SELECT '11680', current_date - 1000, '철거된주공', '대치동', '77', 50, 2, 90000, 1980, false, false",
         // A bulk day: 12 직거래 filed at once (left out of counts and ranks).
         "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
          SELECT '11680', current_date - 10, '일괄단지', '대치동', '9', 59.9, n, 90000, 2024, false, true FROM generate_series(1, 12) n",
@@ -621,6 +629,19 @@ async fn site_end_to_end() {
     assert!(body.contains("id=\"ac-chart\"") && body.contains("<circle") && !body.contains("class=\"ac-tabs\""));
     assert!(body.contains("21억 5,000") && body.contains("6억/180"), "rents of the complex");
     assert!(body.contains("\"@type\": \"ApartmentComplex\"") && body.contains("\"streetAddress\": \"대치동 316\""));
+    // Ten-year prices: the record, the yearly table and the latest deal against it.
+    for part in [
+        "id=\"ac-history\"",
+        "<dt>최고가 <small>",
+        "31억</strong>",
+        "최근 매매는 -8.1%",
+        "이후 최고가는",
+        "은마 아파트 최고가는 얼마인가요?",
+        "class=\"ac-top\"",
+    ] {
+        assert!(body.contains(part), "{part}");
+    }
+    assert!(!body.contains("억만원"), "amounts read naturally");
     assert!(body.contains("id=\"ac-dong\"") && body.contains("<a href=\"/projects/apt-trade/11680/1/\">래미안대치팰리스</a>"));
     assert!(body.contains("› <a href=\"/projects/apt-trade/11680/\">서울 강남구</a> › <span aria-current=\"page\">은마</span>"));
     assert!(body.contains("은마 아파트 전용 84㎡(25.5평)는 최근 1년 동안 14건 거래됐고"), "summary sentence");
@@ -633,6 +654,9 @@ async fn site_end_to_end() {
     let (_, body, _) = get(&app, "/projects/apt-trade/11680/1/").await;
     assert!(body.contains("<meta name=\"robots\" content=\"noindex\">"), "thin complex is noindex");
     assert!(body.contains("전세가율</dt><dd><strong>50.0%</strong>"), "21억 전세 / 42억 매매");
+    assert!(!body.contains("id=\"ac-history\""), "every deal is recent");
+    let (_, body, _) = get(&app, "/projects/apt-trade/11680/").await;
+    assert!(!body.contains("철거된주공"), "old deals alone make no page");
     let (status, _, location) = get(&app, "/projects/apt-trade/11650/2/").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/apt-trade/11680/2/")));
     assert_eq!(get(&app, "/projects/apt-trade/11680/999/").await.0, StatusCode::NOT_FOUND);
