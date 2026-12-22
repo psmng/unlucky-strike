@@ -13,7 +13,7 @@
   <meta name="twitter:description" content="">
 {% endblock og_extra %}
 {% block structured_data %}{{ website_jsonld() }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('css/home.css') }}?v=20261218">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('css/home.css') }}">{% endblock page_head %}
 
 {% macro chg(c) -%}
 {% if c %}<td class="num fx-{{ c.dir }}">{{ c.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}

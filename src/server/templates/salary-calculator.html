@@ -5,9 +5,10 @@
 <meta name="description" content="연봉을 입력하면 국민연금, 건강보험, 고용보험, 소득세를 뺀 월 실수령액을 계산합니다. 2026년과 2027년 4대보험 요율, 국세청 간이세액표 기준입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("연봉 실수령액 계산기", "연봉을 입력하면 국민연금, 건강보험, 고용보험, 소득세를 뺀 월 실수령액을 계산합니다. 2026년과 2027년 4대보험 요율, 국세청 간이세액표 기준입니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>연봉 실수령액 계산기</h1>
 <p>연봉에서 4대보험과 소득세를 뺀 월 실수령액을 계산합니다. 2026년과 2027년 요율을 고를 수 있습니다.</p>
 
@@ -15,9 +16,11 @@
   <div class="everyday-fields">
     <label class="everyday-field">연봉 (원)
       <input id="salary-annual" type="number" min="1" step="any" value="40000000" inputmode="numeric">
+      {{ won_hint("salary-annual") }}
     </label>
     <label class="everyday-field">월 비과세액 (원)
       <input id="salary-nontaxable" type="number" min="0" step="any" value="200000" inputmode="numeric">
+      {{ won_hint("salary-nontaxable") }}
     </label>
     <label class="everyday-field">기준 연도
       <select id="salary-year">
@@ -100,4 +103,5 @@
   {"q": "퇴직금 포함 연봉은 어떻게 계산하나요?", "a": "퇴직금 포함 연봉은 연봉을 13으로 나눈 금액이 매달 받는 월급이고, 나머지 13분의 1은 퇴직금으로 적립됩니다. 퇴직금이 연봉에 포함됨을 체크하면 13으로 나눈 월급 기준으로 실수령액을 계산합니다."}
 ]) }}
 <script src="{{ static('projects/js/salary-calculator.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock %}

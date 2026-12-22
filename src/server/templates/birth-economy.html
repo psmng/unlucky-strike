@@ -12,7 +12,7 @@
   <meta property="og:description" content="그때 1만원은 지금 {{ r.money_now }}. 태어난 날 100만원은 {{ r.winner_subject }} 가장 크게 불렸고, 살면서 경제 위기를 {{ r.crisis_count }}번 겪었습니다. 내 생일로도 발급해 보세요.">
 {% endif %}{% endblock og_extra %}
 {% block structured_data %}{{ webapp_jsonld("경제 출생증명서", "태어난 날의 환율·물가·코스피와 그때 돈의 지금 가치, 살면서 겪은 경제 위기를 보여 주는 무료 도구", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/birth-economy.css') }}?v=20261206">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/birth-economy.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>경제 출생증명서 <small class="muted">내가 태어난 날의 환율·물가·코스피</small></h1>
@@ -150,5 +150,5 @@
   {"q": "입력한 생일이 저장되나요?", "a": "저장하지 않습니다. 생일은 결과 화면을 그리는 데만 쓰이고, 공유 링크에만 날짜가 남습니다."},
   {"q": "통계는 언제 업데이트되나요?", "a": "매일 새벽 한국은행과 FRED에서 새로 발표된 월별 통계를 받아 옵니다. 월평균 환율과 물가지수는 그다음 달 초에 발표되므로, 이번 달 생일은 지난달 통계로 표시됩니다."}
 ]) }}
-<script src="{{ static('projects/js/birth-economy.js') }}?v=20261206"></script>
+<script src="{{ static('projects/js/birth-economy.js') }}"></script>
 {% endblock content %}

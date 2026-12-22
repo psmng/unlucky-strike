@@ -7,7 +7,7 @@
 {% else %}<meta name="description" content="{{ year }}년 빨간날(공휴일)의 날짜와 요일, 설날·추석 연휴, 대체공휴일, 연차 꿀팁과 달력을 정리합니다.">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(year ~ " 공휴일·연휴 달력", year ~ "년 공휴일, 대체공휴일, 연휴와 연차 꿀팁을 정리한 달력", "UtilitiesApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/public-holidays.css') }}?v=20261218">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/public-holidays.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>{{ year }} 공휴일·연휴 달력 <small class="muted">{% if r %}{{ r.ganji }}{% endif %}</small></h1>

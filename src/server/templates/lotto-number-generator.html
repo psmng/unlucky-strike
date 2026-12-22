@@ -8,11 +8,12 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("로또 번호 생성기", "로또 6/45 번호를 최대 10게임까지 무작위로 뽑는 무료 로또 번호 생성기입니다. 고정수와 제외수를 고르고, 당첨금 세금과 실수령액도 계산하세요.", "UtilitiesApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">
-<link rel="stylesheet" href="{{ static('projects/css/lotto-number-generator.css') }}?v=20261218">
+<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/lotto-number-generator.css') }}">
 {% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>로또 번호 생성기</h1>
 <p>1부터 45까지 중복 없는 번호 6개를 무작위로 뽑습니다. 번호판에서 꼭 넣을 번호(고정수)와 뺄 번호(제외수)를 고를 수 있습니다.</p>
 
@@ -66,6 +67,7 @@
   <div class="everyday-fields">
     <label class="everyday-field" for="lotto-prize">당첨금 (원)
       <input id="lotto-prize" type="number" min="0" step="1" value="2000000000" inputmode="numeric">
+      {{ won_hint("lotto-prize") }}
     </label>
   </div>
   <dl class="loan-results" aria-live="polite">
@@ -123,5 +125,6 @@
   {"q": "4등과 5등 당첨금은 얼마인가요?", "a": "4등(4개 일치)은 5만 원, 5등(3개 일치)은 5천 원으로 고정입니다. 둘 다 200만 원 이하라 세금이 없고 복권 판매점에서 바로 받을 수 있습니다."},
   {"q": "뽑은 번호가 저장되나요?", "a": "아니요. 번호는 브라우저 안에서 만들어지며 서버로 보내거나 저장하지 않습니다. 필요하면 결과 복사 버튼으로 따로 보관하세요."}
 ]) }}
-<script src="{{ static('projects/js/lotto-number-generator.js') }}?v=20261218"></script>
+<script src="{{ static('projects/js/lotto-number-generator.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock %}

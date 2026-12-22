@@ -5,9 +5,10 @@
 <meta name="description" content="시급과 주 근무시간으로 주휴수당, 주급, 월급, 연봉을 계산하고, 월급·연봉을 시급으로 바꿔 최저임금 위반인지 확인합니다. 2026년 최저시급 10,320원과 2027년 10,700원을 반영했습니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("시급 계산기", "시급과 주 근무시간으로 주휴수당, 주급, 월급, 연봉을 계산하고 월급·연봉을 시급으로 환산합니다. 2026년 최저시급 10,320원과 2027년 10,700원을 반영했습니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>시급 계산기 (주휴수당 포함)</h1>
 <p>시급과 일주일 근무시간으로 주휴수당, 주급, 월급, 연봉을 계산하고 최저임금 이상인지 확인합니다. 아래에서는 월급이나 연봉을 시급으로 바꿔 볼 수 있습니다.</p>
 
@@ -21,6 +22,7 @@
     </label>
     <label class="everyday-field">시급 (원)
       <input id="hourly-wage" type="number" min="1" step="any" value="10320" inputmode="numeric">
+      {{ won_hint("hourly-wage") }}
     </label>
     <label class="everyday-field">1주 근무시간 (휴게시간 제외)
       <input id="hourly-hours" type="number" min="1" max="52" step="any" value="40" inputmode="decimal">
@@ -50,6 +52,7 @@
     </label>
     <label class="everyday-field">금액 (원)
       <input id="reverse-amount" type="number" min="1" step="any" value="2500000" inputmode="numeric">
+      {{ won_hint("reverse-amount") }}
     </label>
     <label class="everyday-field">1주 근무시간 (휴게시간 제외)
       <input id="reverse-hours" type="number" min="15" max="40" step="any" value="40" inputmode="decimal">
@@ -122,4 +125,5 @@
   {"q": "결근하면 주휴수당은 어떻게 되나요?", "a": "그 주에 정해진 근무일 중 하루라도 결근하면 그 주의 주휴수당은 받지 못할 수 있습니다. 다만 지각이나 조퇴는 결근이 아니어서 주휴수당에 영향을 주지 않습니다. 연차휴가를 쓴 날도 결근으로 보지 않습니다."}
 ]) }}
 <script src="{{ static('projects/js/hourly-wage-calculator.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock %}

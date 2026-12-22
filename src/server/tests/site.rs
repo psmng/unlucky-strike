@@ -318,6 +318,15 @@ async fn site_end_to_end() {
     assert!(body.contains("if (phone && guide) { a.hidden = true; return; }"));
     assert!(body.contains("class=\"masthead-all\""));
 
+    // Our CSS/JS carry a content version so a deploy reaches browsers at once;
+    // the amount field has its 억/만 line, and wide tables get the focus script.
+    assert!(body.contains("href=\"/static/css/style.css?v="));
+    assert!(body.contains("src=\"/static/projects/js/loan-calculator.js?v="));
+    assert!(body.contains("src=\"/static/js/won-hint.js?v="));
+    assert!(body.contains("src=\"/static/js/scroll-focus.js?v="));
+    assert!(body.contains("id=\"loan-principal-won\" data-won-for=\"loan-principal\""));
+    assert!(body.contains("https://unluckystrike.com/static/images/unluckystrike_og.png\""), "image URLs stay plain");
+
     // /projects/ lists every catalog tool plus the 2019 research pages, which keep
     // their addresses (no trailing slash), canonical and 200 with Korean titles.
     let (_, body, _) = get(&app, "/projects/").await;

@@ -6,7 +6,7 @@
 <meta name="description" content="양력을 음력으로, 음력을 양력으로 바로 바꿉니다. 윤달과 띠, 년·월·일 간지(일진)를 함께 보여 주고, 음력 생일이 앞으로 10년 동안 양력 며칠인지도 알려 주는 무료 음력 양력 변환기입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("음력 양력 변환기", "양력↔음력 변환, 윤달, 띠와 간지, 음력 생일의 해마다 양력 날짜를 계산하는 무료 변환기", "UtilitiesApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213"><link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}?v=20261212">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}"><link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>음력 양력 변환기</h1>
@@ -122,6 +122,6 @@
   </ul>
 </section>
 
-<script src="{{ static('js/korean-lunar.js') }}?v=20261212"></script>
-<script src="{{ static('projects/js/lunar-converter.js') }}?v=20261212"></script>
+<script src="{{ static('js/korean-lunar.js') }}"></script>
+<script src="{{ static('projects/js/lunar-converter.js') }}"></script>
 {% endblock content %}

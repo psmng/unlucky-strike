@@ -15,6 +15,10 @@ paths:
   본문 아래 광고를 빼려면 `{% block content_ad %}{% endblock %}`. 홈처럼 레이아웃 전체를 바꿀 때는 `layout` 블록.
 - 템플릿 파일명은 전역에서 유일해야 합니다(앱 하위 폴더 없이 `templates/` 바로 아래에 두기 때문).
 
+- CSS/JS는 `{{ static('...') }}`만 씁니다. `static()`이 파일 내용 해시를 `?v=`로 붙이므로 손으로 `?v=`를 적지 않습니다(테스트가 막음).
+- 큰 금액(원) 입력칸은 `_won_hint.html`의 `won_hint("<input id>")`를 `<input>` 바로 뒤에, `won_hint_js()`를 페이지에 한 번 넣어
+  "3억 5,000만 원"처럼 읽어 줍니다.
+
 ## JavaScript
 - 바닐라 JS만 사용. 파일 하나 = 페이지 하나, `(function () { "use strict"; ... })();` IIFE.
 - 스크립트는 `content` 블록 끝에서 `{{ static('projects/js/<slug>.js') }}`로 로드합니다.
@@ -32,3 +36,5 @@ paths:
 ## 접근성
 - 모든 입력에 `<label for>`. 섹션에는 `aria-label`. 장식용 아이콘은 `aria-hidden="true"`.
 - 키보드만으로 모든 도구를 쓸 수 있어야 합니다.
+- 넓은 표는 `<div class="table-scroll">`로 감쌉니다. 표가 넘칠 때만 `static/js/scroll-focus.js`(모든 페이지)가 키보드 초점과 이름을 붙이므로
+  `tabindex`를 직접 넣지 않습니다.

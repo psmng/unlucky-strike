@@ -10,11 +10,12 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(t ~ " 금리 비교", "은행·저축은행 " ~ t ~ " 금리 순위와 세후 이자 계산", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
 {% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>{{ t }} 금리 비교 <small class="muted">은행·저축은행</small></h1>
 <p>금융감독원 '금융상품 한눈에'에 공시된 {{ t }} 상품 {{ count }}개를 금리 높은 순으로 정리했습니다.{% if month %} <strong>{{ month }} 공시</strong>{% endif %}{% if fetched_at %} · 마지막 수집 {{ fetched_at }}{% endif %}</p>
 
@@ -35,6 +36,7 @@
   <div class="pr-form">
     <label for="pr-amount">{% if page.installment %}월 납입액{% else %}예치 금액{% endif %}(원)
       <input id="pr-amount" type="number" min="0" step="10000" value="{{ amount|int }}" inputmode="numeric">
+      {{ won_hint("pr-amount") }}
     </label>
     <label for="pr-term">기간
       <select id="pr-term">{% for term in terms %}<option value="{{ term }}"{% if term == 12 %} selected{% endif %}>{{ term }}개월</option>{% endfor %}</select>
@@ -99,5 +101,6 @@
   {"q": "이자에 세금이 붙나요?", "a": "일반 과세 기준 이자소득세 14%와 지방소득세 1.4%를 합쳐 15.4%를 떼고 받습니다. 비과세 종합저축 등 세금 혜택 상품은 따로 확인하세요."},
   {"q": "금리 정보는 언제 갱신되나요?", "a": "금융감독원 금융상품 한눈에 공시를 매일 새벽 3시에 가져옵니다. 금융회사가 공시를 고치기 전까지 실제 판매 금리와 차이가 날 수 있습니다."}
 ]) }}
-<script src="{{ static('projects/js/product-rates.js') }}?v=20261210"></script>
+<script src="{{ static('projects/js/product-rates.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock content %}

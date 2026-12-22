@@ -47,3 +47,5 @@ jobs:
         run: node scripts/saju/check_manse.js
       - name: Lunar calendar check
         run: node scripts/lunar/check_lunar.js
+      - name: Won amount text check
+        run: node scripts/won/check_won.js

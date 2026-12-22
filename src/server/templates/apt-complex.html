@@ -13,8 +13,8 @@
               "streetAddress": dong ~ (" " ~ jibun if jibun else "")},
   "url": canonical_url
 }) }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261218">
-<link rel="stylesheet" href="{{ static('projects/css/apt-complex.css') }}?v=20261218">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/apt-complex.css') }}">{% endblock page_head %}
 
 {% block page_class %} ac-page{% endblock page_class %}
 
@@ -170,5 +170,5 @@
   {"q": name ~ "는 몇 년에 지어졌나요?", "a": (s.build_year ~ "년에 준공된 " ~ sido ~ " " ~ region_name ~ " " ~ dong ~ " 아파트입니다.") if s and s.build_year else "실거래 신고에 준공 연도가 없습니다."},
   {"q": "실거래가 자료는 어디서 가져오나요?", "a": "국토교통부가 공공데이터포털에 공개하는 아파트 매매·전월세 실거래가를 매일 새벽 수집해 단지별로 정리합니다. 매매는 최근 2년, 전월세는 최근 13개월입니다. 참고용 정보이며 투자 권유가 아닙니다."}
 ]) }}
-{% if s and s.charts|length > 1 %}<script src="{{ static('projects/js/apt-complex.js') }}?v=20261218" defer></script>{% endif %}
+{% if s and s.charts|length > 1 %}<script src="{{ static('projects/js/apt-complex.js') }}" defer></script>{% endif %}
 {% endblock content %}

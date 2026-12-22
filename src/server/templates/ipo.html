@@ -6,7 +6,7 @@
 <meta name="description" content="이번 주와 다음 달 공모주 청약 일정을 공모가, 주관 증권사, 청약·납입·배정공고일과 함께 표로 정리했습니다. 금융감독원 OpenDART 증권신고서를 매일 수집합니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("공모주 청약 일정", "공모주 청약 일정과 공모가, 주관사, 납입일을 정리한 표", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261208">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>공모주 청약 일정</h1>

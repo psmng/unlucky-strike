@@ -5,9 +5,10 @@
 <meta name="description" content="공급가액에 10%를 더한 합계와, 부가세 포함 금액을 1.1로 나눈 공급가액·부가세를 바로 계산합니다. 금액별 부가세 표, 일반과세자·간이과세자 납부세액, 2027년 1월 25일 부가세 확정신고 일정까지 정리한 무료 부가세 계산기입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("부가세 계산기", "공급가액에서 부가세 10%와 합계를, 부가세 포함 금액에서 공급가액을 바로 계산합니다. 일반과세자와 간이과세자(업종별 부가가치율) 부가세 납부세액도 계산하는 무료 부가세 계산기입니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261218">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>부가세 계산기</h1>
 <p>부가세 별도 금액(공급가액)과 부가세 포함 금액(합계) 사이를 바로 변환하고, 사업자 유형별 부가세 납부세액을 추정합니다.</p>
 
@@ -18,6 +19,7 @@
     <div class="everyday-fields">
       <label class="everyday-field" for="vat-supply">공급가액 (원)
         <input id="vat-supply" type="number" min="0" step="1" value="100000" inputmode="numeric">
+        {{ won_hint("vat-supply") }}
       </label>
     </div>
     <output id="vat-supply-result" class="everyday-result" aria-live="polite"></output>
@@ -28,6 +30,7 @@
     <div class="everyday-fields">
       <label class="everyday-field" for="vat-total">합계 금액 (원)
         <input id="vat-total" type="number" min="0" step="1" value="110000" inputmode="numeric">
+        {{ won_hint("vat-total") }}
       </label>
     </div>
     <output id="vat-total-result" class="everyday-result" aria-live="polite"></output>
@@ -38,9 +41,11 @@
     <div class="everyday-fields">
       <label class="everyday-field" for="vat-sales">매출 공급가액
         <input id="vat-sales" type="number" min="0" step="1" value="30000000" inputmode="numeric">
+        {{ won_hint("vat-sales") }}
       </label>
       <label class="everyday-field" for="vat-purchase">매입 공급가액
         <input id="vat-purchase" type="number" min="0" step="1" value="12000000" inputmode="numeric">
+        {{ won_hint("vat-purchase") }}
       </label>
     </div>
     <output id="vat-general-result" class="everyday-result" aria-live="polite"></output>
@@ -61,9 +66,11 @@
     </label>
     <label class="everyday-field" for="simple-sales">1년 매출 (부가세 포함, 원)
       <input id="simple-sales" type="number" min="0" step="1" value="60000000" inputmode="numeric">
+      {{ won_hint("simple-sales") }}
     </label>
     <label class="everyday-field" for="simple-purchase">1년 세금계산서·카드 매입 (부가세 포함, 원)
       <input id="simple-purchase" type="number" min="0" step="1" value="20000000" inputmode="numeric">
+      {{ won_hint("simple-purchase") }}
     </label>
   </div>
   <dl class="loan-results" aria-live="polite">
@@ -167,4 +174,5 @@
   {"q": "프리랜서 3.3%도 부가세인가요?", "a": "아닙니다. 사업소득을 줄 때 미리 떼는 소득세 3%와 지방소득세 0.3%이고, 부가세와는 다른 세금입니다. 2027년 1월 1일 이후 지급분부터는 대부분 2.2%(소득세 2%, 지방소득세 0.2%)로 내려갑니다. 일한 날이 아니라 돈을 받은 날이 기준이라, 2026년 12월에 한 일도 1월에 받으면 2.2%입니다. 인적용역을 제공하는 프리랜서는 대부분 부가세 면세라서 부가세 신고 대상이 아니고, 다음 해 5월 종합소득세 신고로 정산합니다."}
 ]) }}
 <script src="{{ static('projects/js/vat-calculator.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock %}

@@ -10,8 +10,8 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("국제유가", "WTI·브렌트유 국제유가와 원화 환산 가격, 1년 차트", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
 {% endblock page_head %}
 
 {% block content %}
@@ -72,5 +72,5 @@
   {"q": "배럴은 몇 리터인가요?", "a": "원유 1배럴은 42미국갤런, 약 158.987리터입니다. 배럴당 가격을 158.987로 나누면 리터당 원유 가격이 됩니다."},
   {"q": "국제유가가 내리면 주유소 가격은 언제 내리나요?", "a": "국내 휘발유·경유 가격은 싱가포르 국제 제품 가격과 환율을 따라가며, 보통 2~3주 뒤에 주유소 판매 가격에 반영됩니다. 유류세 인하 여부에 따라서도 달라집니다."}
 ]) }}
-<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261210"></script>
+<script src="{{ static('projects/js/exchange-rate.js') }}"></script>
 {% endblock content %}

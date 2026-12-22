@@ -30,5 +30,5 @@
 {% endif %}
 
 <h2 class="an-h">이 버전의 본문</h2>
-<iframe class="pv-frame" sandbox title="{{ at|date('Y-m-d H:i') }} 버전 본문" srcdoc="{{ ('<!DOCTYPE html><meta charset=utf-8><link rel=stylesheet href=' ~ static('css/style.css') ~ '><div class=post-body style=padding:12px>' ~ body ~ '</div>')|e }}"></iframe>
+<iframe class="pv-frame" sandbox title="{{ at|date('Y-m-d H:i') }} 버전 본문" srcdoc="{{ ('<!DOCTYPE html><meta charset=utf-8><link rel=stylesheet href="' ~ static('css/style.css') ~ '"><div class=post-body style=padding:12px>' ~ body ~ '</div>')|e }}"></iframe>
 {% endblock content %}

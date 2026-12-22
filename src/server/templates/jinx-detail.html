@@ -7,7 +7,7 @@
 {% if not has_data %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(r.title ~ " 검증", r.claim ~ " - 코스피 데이터 판정", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/jinx-lab.css') }}?v=20261206">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/jinx-lab.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">
@@ -77,5 +77,5 @@
   {"q": r.title_topic ~ " 사실인가요?", "a": (r.summary ~ " 그래서 판정은 '" ~ r.verdict.label ~ "'입니다. " ~ r.verdict.text) if has_data else "데이터가 쌓이면 판정이 표시됩니다."},
   {"q": "판정 기준은 무엇인가요?", "a": "징크스에 해당하는 기간과 나머지의 평균 등락률 차이를 웰치 t 검정으로 비교합니다. 징크스 방향으로 t 값이 2 이상이면 근거 있음, 1~2면 약한 경향, 반대 방향으로 2 이상이면 정반대, 그 밖에는 미신으로 판정합니다."}
 ]) }}
-<script src="{{ static('projects/js/jinx-lab.js') }}?v=20261206"></script>
+<script src="{{ static('projects/js/jinx-lab.js') }}"></script>
 {% endblock content %}

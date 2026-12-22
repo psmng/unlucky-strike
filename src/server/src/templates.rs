@@ -3,7 +3,9 @@
 //! replaced main/templatetags/seo_tags.py, and Django-compatible filters
 //! (`date`, `default`, `floatformat`, `truncatewords`, `post_description`).
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime, Timelike};
 use minijinja::value::{Rest, Serde, Value, ValueKind};
@@ -28,7 +30,8 @@ pub fn build_env(config: &Config) -> Environment<'static> {
     env.set_undefined_behavior(minijinja::UndefinedBehavior::Chainable);
 
     env.add_function("url", url_fn);
-    env.add_function("static", |path: String| format!("/static/{path}"));
+    let versions = StaticVersions::new(config);
+    env.add_function("static", move |path: String| versions.url(&path));
     env.add_function("csrf_input", |state: &State| -> Value {
         let token = state.lookup("csrf_token").map(|v| v.to_string()).unwrap_or_default();
         Value::from_safe_string(format!("<input type=\"hidden\" name=\"csrfmiddlewaretoken\" value=\"{}\">", util::escape_html(&token)))
@@ -52,6 +55,66 @@ pub fn build_env(config: &Config) -> Environment<'static> {
     env.add_filter("truncatewords", truncatewords_filter);
     env.add_filter("post_description", |post: Value| -> String { post_description(&attr_str(&post, "body"), &attr_str(&post, "title")) });
     env
+}
+
+/// `/static/` URLs. Our own CSS and JS get `?v=<content hash>`, so a deploy that
+/// changes a file changes its URL and browsers fetch it at once; an unchanged
+/// file keeps its URL and stays cached (Nginx: 30 days with `v`, 1 day without).
+/// Other files keep their plain URL: search engines index the images and PDFs,
+/// and TinyMCE (`vendor/`) loads its own parts by relative path.
+struct StaticVersions {
+    dir: PathBuf,
+    /// Hashes read once at startup; `None` in DEBUG, where files are edited live.
+    hashes: Option<HashMap<String, String>>,
+}
+
+impl StaticVersions {
+    fn new(config: &Config) -> Self {
+        let dir = config.static_dir.clone();
+        let hashes = (!config.debug).then(|| {
+            let mut hashes = HashMap::new();
+            collect_hashes(&dir, "", &mut hashes);
+            if hashes.is_empty() {
+                tracing::warn!("no CSS/JS under {}: static URLs have no version", dir.display());
+            }
+            hashes
+        });
+        Self { dir, hashes }
+    }
+
+    fn url(&self, path: &str) -> String {
+        let hash = match &self.hashes {
+            Some(hashes) => hashes.get(path).cloned(),
+            None => versioned(path).then(|| file_hash(&self.dir.join(path))).flatten(),
+        };
+        match hash {
+            Some(hash) => format!("/static/{path}?v={hash}"),
+            None => format!("/static/{path}"),
+        }
+    }
+}
+
+fn versioned(path: &str) -> bool {
+    (path.ends_with(".css") || path.ends_with(".js")) && !path.starts_with("vendor/")
+}
+
+fn file_hash(file: &Path) -> Option<String> {
+    std::fs::read(file).ok().map(|bytes| format!("{:08x}", crc32fast::hash(&bytes)))
+}
+
+fn collect_hashes(dir: &Path, prefix: &str, out: &mut HashMap<String, String>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        if entry.path().is_dir() {
+            if path != "vendor" {
+                collect_hashes(&entry.path(), &format!("{path}/"), out);
+            }
+        } else if versioned(&path)
+            && let Some(hash) = file_hash(&entry.path())
+        {
+            out.insert(path, hash);
+        }
+    }
 }
 
 /// Escape like Django (`& < > " '`), print none/undefined as an empty string.
@@ -310,6 +373,50 @@ mod tests {
         assert_eq!(format_date(&dt, "Y.m.d H:i"), "2026.12.06 09:05");
         assert_eq!(format_date(&dt, "Y년 n월 j일"), "2026년 12월 6일");
         assert_eq!(date_filter(Value::from("2026-01-02"), Some("m.d".into())), "01.02");
+    }
+
+    #[test]
+    fn static_urls_follow_file_content() {
+        let dir = std::env::temp_dir().join(format!("us-static-{}", uuid::Uuid::new_v4()));
+        for sub in ["css", "projects/js", "images", "vendor/tinymce"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        for file in ["css/a.css", "projects/js/b.js", "images/logo.svg", "vendor/tinymce/tinymce.min.js"] {
+            std::fs::write(dir.join(file), "one").unwrap();
+        }
+        for debug in [false, true] {
+            std::fs::write(dir.join("css/a.css"), "one").unwrap();
+            let config = Config { static_dir: dir.clone(), debug, ..Config::from_env() };
+            let before = StaticVersions::new(&config);
+            let css = before.url("css/a.css");
+            assert!(css.starts_with("/static/css/a.css?v=") && css.len() == "/static/css/a.css?v=".len() + 8, "{css}");
+            assert!(before.url("projects/js/b.js").starts_with("/static/projects/js/b.js?v="));
+            // Indexed images, TinyMCE and missing files keep the plain URL.
+            for path in ["images/logo.svg", "vendor/tinymce/tinymce.min.js", "css/missing.css"] {
+                assert_eq!(before.url(path), format!("/static/{path}"));
+            }
+            assert_eq!(StaticVersions::new(&config).url("css/a.css"), css, "same content, same URL");
+            std::fs::write(dir.join("css/a.css"), "two").unwrap();
+            assert_ne!(StaticVersions::new(&config).url("css/a.css"), css, "new content, new URL");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// `static()` adds the version itself; a hand-written one would only go stale.
+    #[test]
+    fn templates_have_no_manual_versions() {
+        fn walk(dir: &Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                if entry.path().is_dir() {
+                    walk(&entry.path(), found);
+                } else if std::fs::read_to_string(entry.path()).unwrap().contains("}}?v=") {
+                    found.push(entry.path().display().to_string());
+                }
+            }
+        }
+        let mut found = Vec::new();
+        walk(Path::new("templates"), &mut found);
+        assert!(found.is_empty(), "remove ?v= after static() in {found:?}");
     }
 
     #[test]

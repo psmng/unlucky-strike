@@ -10,7 +10,7 @@
 {# Only amounts people search for are indexed (fx::INDEXED_AMOUNTS); the rest stay reachable from the currency page. #}
 {% if not v %}<meta name="robots" content="noindex">{% elif not indexed %}<meta name="robots" content="noindex, follow">{% endif %}
 {% endblock meta %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">
@@ -96,5 +96,5 @@
   {"q": "1년 사이 " ~ v.name ~ "의 원화 값은 얼마나 달라졌나요?", "a": "최근 1년 최고는 " ~ v.year_high.date ~ "의 " ~ v.year_high.won ~ "원, 최저는 " ~ v.year_low.date ~ "의 " ~ v.year_low.won ~ "원입니다. 환율은 앞으로도 계속 움직이므로 이 정보는 참고용이며 투자 권유가 아닙니다."}
 ]) }}
 {% endif %}
-<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261207"></script>
+<script src="{{ static('projects/js/exchange-rate.js') }}"></script>
 {% endblock content %}

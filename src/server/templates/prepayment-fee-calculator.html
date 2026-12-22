@@ -5,9 +5,10 @@
 <meta name="description" content="대출 실행일, 만기일, 상환일과 수수료율을 넣으면 은행 공식(상환금액 × 수수료율 × 잔존일수 ÷ 대출기간, 최대 3년)으로 중도상환수수료와 면제되는 날짜를 계산합니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("중도상환수수료 계산기", "대출 실행일, 만기일, 상환일과 수수료율을 넣으면 은행 공식(상환금액 × 수수료율 × 잔존일수 ÷ 대출기간, 최대 3년)으로 중도상환수수료와 면제되는 날짜를 계산합니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>중도상환수수료 계산기</h1>
 <p>대출을 만기 전에 갚을 때 내는 중도상환수수료를 은행 계산식으로 계산하고, 수수료가 사라지는 날짜를 알려 줍니다.</p>
 
@@ -24,12 +25,14 @@
     </label>
     <label class="everyday-field" for="pf-amount">중도상환 금액 (원)
       <input id="pf-amount" type="number" min="0" step="1" value="100000000" inputmode="numeric">
+      {{ won_hint("pf-amount") }}
     </label>
     <label class="everyday-field" for="pf-rate">수수료율 (%)
       <input id="pf-rate" type="number" min="0" max="5" step="0.01" value="0.75" inputmode="decimal">
     </label>
     <label class="everyday-field" for="pf-original">최초 대출금 (원, 담보대출 10% 면제용)
       <input id="pf-original" type="number" min="0" step="1" value="0" inputmode="numeric">
+      {{ won_hint("pf-original") }}
     </label>
   </div>
   <p id="pf-error" class="everyday-error" role="status" aria-live="polite"></p>
@@ -82,4 +85,5 @@
   {"q": "일부만 갚아도 수수료가 붙나요?", "a": "네. 일부 상환도 갚는 금액만큼 수수료가 붙습니다. 담보대출의 연 10% 면제 한도 안이라면 수수료가 없으므로, 최초 대출금을 입력하면 면제 금액을 뺀 수수료를 계산합니다."}
 ]) }}
 <script src="{{ static('projects/js/prepayment-fee-calculator.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock %}

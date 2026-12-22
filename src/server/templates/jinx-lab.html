@@ -7,7 +7,7 @@
 {% if not has_data %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("징크스 연구소", "증시 징크스를 코스피 데이터로 검증하는 무료 도구", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/jinx-lab.css') }}?v=20261206">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/jinx-lab.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>징크스 연구소 <small class="muted">증시 미신, 데이터로 판정합니다</small></h1>

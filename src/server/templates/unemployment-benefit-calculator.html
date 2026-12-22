@@ -5,9 +5,10 @@
 <meta name="description" content="퇴직 전 월급, 나이, 고용보험 가입기간을 넣으면 실업급여(구직급여) 1일 금액, 받는 일수, 총액을 계산합니다. 2026년 상한 68,100원, 2027년 하한 68,480원 기준입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("실업급여 계산기", "퇴직 전 월급, 나이, 고용보험 가입기간으로 실업급여(구직급여) 1일 금액, 받는 일수, 총액을 계산합니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
+{% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>실업급여 계산기</h1>
 <p>퇴직 전 3개월 월평균 급여와 고용보험 가입기간으로 실업급여(구직급여) 하루 금액과 총액을 계산합니다.</p>
 
@@ -15,6 +16,7 @@
   <div class="everyday-fields">
     <label class="everyday-field">퇴직 전 3개월 월평균 급여 (세전, 원)
       <input id="ub-monthly" type="number" min="1" step="any" value="3000000" inputmode="numeric">
+      {{ won_hint("ub-monthly") }}
     </label>
     <label class="everyday-field">퇴직(이직) 연도
       <select id="ub-year">
@@ -100,4 +102,5 @@
   {"q": "실업급여는 언제, 어떻게 신청하나요?", "a": "퇴직 후 회사가 이직확인서를 내면 고용24에서 구직 등록을 하고 수급자격 인정 교육을 들은 뒤 거주지 고용센터에 신청합니다. 7일의 대기기간이 지나면 1~4주마다 실업인정을 받아 그 기간의 급여가 들어옵니다."}
 ]) }}
 <script src="{{ static('projects/js/unemployment-benefit-calculator.js') }}"></script>
+{{ won_hint_js() }}
 {% endblock %}
