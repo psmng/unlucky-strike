@@ -84,8 +84,8 @@
   </section>
 
   <section class="mm-panel mm-w6" aria-labelledby="mm-eq">
-    <h2 id="mm-eq">증시 · 원자재 <span class="mm-src">ECOS · FRED(EIA)</span> <a class="more" href="{{ url('stock_index') }}">지수 ›</a></h2>
-    <div class="table-scroll">{{ quote_table(equity_rows + oil_rows, "증시와 유가", "지수") }}</div>
+    <h2 id="mm-eq">증시 · 원자재 <span class="mm-src">ECOS · FRED(EIA){% if gold_rows %} · KRX 금시장{% endif %}</span> <a class="more" href="{{ url('stock_index') }}">지수 ›</a></h2>
+    <div class="table-scroll">{{ quote_table(equity_rows + oil_rows + gold_rows, "증시와 유가, 금", "지수") }}</div>
     <div class="table-scroll">
     <table class="mm-table mm-sub">
       <caption class="sr-only">외국인 순매수와 거래대금</caption>
@@ -326,6 +326,7 @@
       <li><a href="{{ url('us_economy') }}">미국 경제지표(CPI·고용)</a></li>
       <li><a href="{{ url('stock_index') }}">코스피·코스닥 지수</a></li>
       <li><a href="{{ url('oil_price') }}">국제유가</a></li>
+      <li><a href="{{ url('gold_price') }}">금 시세·금값 계산기</a></li>
       <li><a href="{{ url('ipo') }}">공모주 청약 일정</a></li>
       <li><a href="{{ url('etf') }}">배당 ETF 분배금</a></li>
       <li><a href="{{ url('deposit_rates') }}">예금 금리 비교</a></li>
@@ -361,6 +362,7 @@
   <ul>
     <li><strong>환율·코스피·코스닥·한국 금리</strong>: 한국은행 ECOS, 매일 10시·16시·03시 수집(환율은 매매기준율).</li>
     <li><strong>증시 자금 동향</strong>: 금융위원회·금융투자협회 통계(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
+    <li><strong>금 시세</strong>: 금융위원회·한국거래소 KRX 금시장 종가(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
     <li><strong>미국 금리·국제유가</strong>: 미국 FRED(연준, EIA) 일별 관측값, 한국 시간으로 하루 늦게 반영됩니다.</li>
     <li><strong>예금·적금·대출 금리</strong>: 평균 금리는 한국은행 ECOS 월별 신규취급액 기준, 상품 금리는 금융감독원 금융상품 한눈에(매일 03시).</li>
     <li><strong>미국 경제지표</strong>: 미국 노동통계국(CPI·고용), 경제분석국(PCE), 연준(달러지수) 자료를 FRED로 매일 수집합니다.</li>

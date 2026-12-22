@@ -1,6 +1,7 @@
 //! Market pages from series stored by `jobs::markets`:
 //! /projects/stock-index/ (KOSPI and KOSDAQ), /projects/stock-index/<index>/
-//! and /projects/oil-price/ (WTI and Brent, also in won per liter).
+//! /projects/oil-price/ (WTI and Brent, also in won per liter) and
+//! /projects/gold-price/ (KRX gold market, won per gram and per 돈).
 
 use std::collections::HashMap;
 
@@ -313,9 +314,93 @@ pub async fn oil_price(app: &Shared, req: Req) -> HandlerResult {
     .await
 }
 
+/// Grams in one 돈.
+pub const GRAMS_PER_DON: f64 = 3.75;
+
+/// Weights of the 금값 table: (label, weight shown beside it, grams).
+const GOLD_WEIGHTS: &[(&str, &str, f64)] = &[
+    ("1g", "", 1.0),
+    ("반 돈", "1.875g", 1.875),
+    ("한 돈", "3.75g", GRAMS_PER_DON),
+    ("두 돈", "7.5g", 7.5),
+    ("세 돈", "11.25g", 11.25),
+    ("다섯 돈", "18.75g", 18.75),
+    ("한 냥", "열 돈, 37.5g", 37.5),
+    ("100g", "", 100.0),
+    ("1kg", "", 1000.0),
+];
+
+/// Share of gold: (key, label, factor). 18K is 750, 14K is 585 per mille.
+const GOLD_PURITIES: &[(&str, &str, f64)] = &[("24k", "순금 24K", 1.0), ("18k", "18K", 0.75), ("14k", "14K", 0.585)];
+
+/// Won for `grams` of gold at `price` won per gram.
+fn gold_won(price: f64, grams: f64, purity: f64) -> String {
+    fmt_num(price * grams * purity, 0)
+}
+
+pub async fn gold_price(app: &Shared, req: Req) -> HandlerResult {
+    let metrics = ["gk_close", "gk_high", "gk_low", "gk_volume"];
+    let data = load_series(&app.db, &metrics, today_kst() - Duration::days(400)).await?;
+    let on = |m: &str| -> HashMap<NaiveDate, f64> { data.get(m).map(|s| s.iter().copied().collect()).unwrap_or_default() };
+    let (high, low, volume) = (on("gk_high"), on("gk_low"), on("gk_volume"));
+    let close = data.get("gk_close").cloned().unwrap_or_default();
+    let summary = fx::summarize_with(&close, 0);
+    let gold = summary.as_ref().map(|s| {
+        let weights: Vec<Value> = GOLD_WEIGHTS
+            .iter()
+            .map(|(label, sub, grams)| {
+                let won: Vec<String> = GOLD_PURITIES.iter().map(|p| gold_won(s.value, *grams, p.2)).collect();
+                json!({"label": label, "sub": sub, "won": won})
+            })
+            .collect();
+        let don = fx::summarize_with(&close.iter().map(|(d, v)| (*d, v * GRAMS_PER_DON)).collect::<Series>(), 0);
+        json!({"don": don.map(|d| json!({"rate": d.rate, "change": d.change, "high": d.high, "low": d.low})), "weights": weights})
+    });
+    let days: Vec<Value> = close
+        .iter()
+        .enumerate()
+        .rev()
+        .take(20)
+        .map(|(i, (d, v))| {
+            json!({
+                "date": d.to_string(),
+                "close": fmt_num(*v, 0),
+                "change": (i > 0).then(|| fx::change_of(close[i - 1].1, *v)),
+                "don": gold_won(*v, GRAMS_PER_DON, 1.0),
+                "high": high.get(d).map(|v| fmt_num(*v, 0)),
+                "low": low.get(d).map(|v| fmt_num(*v, 0)),
+                "volume": volume.get(d).map(|v| fmt_num(v / 1000.0, 1)),
+            })
+        })
+        .collect();
+    render(
+        app,
+        &req,
+        "gold-price.html",
+        json!({
+            "summary": summary,
+            "gold": gold,
+            "days": days,
+            "purities": GOLD_PURITIES.iter().map(|(key, label, factor)| json!({"key": key, "label": label, "factor": factor})).collect::<Vec<_>>(),
+            "fetched_at": fetched_at(&app.db, &["gk_close"]).await?,
+            "has_key": !app.config.data_go_kr_api_key.is_empty(),
+        }),
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn values_gold_by_weight_and_purity() {
+        // 195,540원/g on 2026-08-07 (the sample of the official guide).
+        assert_eq!(gold_won(195_540.0, GRAMS_PER_DON, 1.0), "733,275");
+        assert_eq!(gold_won(195_540.0, GRAMS_PER_DON, 0.75), "549,956");
+        assert_eq!(gold_won(195_540.0, 1.0, 0.585), "114,391");
+        assert!(GOLD_WEIGHTS.iter().any(|w| w.2 == GRAMS_PER_DON * 10.0));
+    }
 
     #[test]
     fn formats_eok_amounts() {

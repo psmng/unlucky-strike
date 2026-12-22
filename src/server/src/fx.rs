@@ -230,7 +230,7 @@ pub fn polyline(values: &[f64], width: f64, height: f64) -> String {
         .join(" ")
 }
 
-fn chart(key: &'static str, label: &'static str, series: &[(NaiveDate, f64)]) -> Option<Chart> {
+fn chart(key: &'static str, label: &'static str, series: &[(NaiveDate, f64)], decimals: usize) -> Option<Chart> {
     if series.len() < 2 {
         return None;
     }
@@ -240,11 +240,11 @@ fn chart(key: &'static str, label: &'static str, series: &[(NaiveDate, f64)]) ->
         key,
         label,
         points: polyline(&values, CHART_W, CHART_H),
-        high: fmt_num(hi, 2),
-        low: fmt_num(lo, 2),
+        high: fmt_num(hi, decimals),
+        low: fmt_num(lo, decimals),
         start: series[0].0.to_string(),
         end: series[series.len() - 1].0.to_string(),
-        change: change(values[0], values[values.len() - 1]),
+        change: change_with(values[0], values[values.len() - 1], decimals),
     })
 }
 
@@ -291,6 +291,12 @@ fn value_on_or_before(series: &[(NaiveDate, f64)], date: NaiveDate) -> Option<(N
 
 /// Figures for one currency from its observations sorted by date (oldest first).
 pub fn summarize(series: &[(NaiveDate, f64)]) -> Option<Summary> {
+    summarize_with(series, 2)
+}
+
+/// [`summarize`] with `decimals` places for prices and differences.
+pub fn summarize_with(series: &[(NaiveDate, f64)], decimals: usize) -> Option<Summary> {
+    let change = |from: f64, to: f64| change_with(from, to, decimals);
     let (last_date, last) = *series.last()?;
     let previous = series.len().checked_sub(2).map(|i| series[i].1);
     let mut periods = Vec::new();
@@ -311,7 +317,7 @@ pub fn summarize(series: &[(NaiveDate, f64)]) -> Option<Summary> {
         |days: i64| -> Vec<(NaiveDate, f64)> { series.iter().filter(|p| p.0 > last_date - Duration::days(days)).copied().collect() };
     let charts: Vec<Chart> = [("1m", "1개월", 31), ("3m", "3개월", 92), ("1y", "1년", 366)]
         .into_iter()
-        .filter_map(|(k, l, d)| chart(k, l, &window(d)))
+        .filter_map(|(k, l, d)| chart(k, l, &window(d), decimals))
         .collect();
     let month: Vec<f64> = window(31).iter().map(|p| p.1).collect();
     let recent: Vec<Row> = series
@@ -321,19 +327,19 @@ pub fn summarize(series: &[(NaiveDate, f64)]) -> Option<Summary> {
         .take(20)
         .map(|(i, (d, v))| Row {
             date: d.to_string(),
-            rate: fmt_num(*v, 2),
+            rate: fmt_num(*v, decimals),
             change: if i > 0 { Some(change(series[i - 1].1, *v)) } else { None },
         })
         .collect();
     Some(Summary {
         value: last,
-        rate: fmt_num(last, 2),
+        rate: fmt_num(last, decimals),
         date: last_date.to_string(),
         change: previous.map(|p| change(p, last)),
         periods,
-        high: Extreme { rate: fmt_num(high.1, 2), date: high.0.to_string() },
-        low: Extreme { rate: fmt_num(low.1, 2), date: low.0.to_string() },
-        average: fmt_num(average, 2),
+        high: Extreme { rate: fmt_num(high.1, decimals), date: high.0.to_string() },
+        low: Extreme { rate: fmt_num(low.1, decimals), date: low.0.to_string() },
+        average: fmt_num(average, decimals),
         charts,
         recent,
         sparkline: polyline(&month, 100.0, 24.0),
@@ -523,6 +529,10 @@ mod tests {
         assert_eq!(s.charts.len(), 3);
         assert_eq!(s.recent.len(), 20);
         assert_eq!(s.recent[0].date, series[399].0.to_string());
+
+        let whole = summarize_with(&series, 0).unwrap();
+        assert_eq!((whole.rate.as_str(), whole.change.unwrap().diff.as_str()), ("1,699", "+1"));
+        assert_eq!((whole.charts[0].high.as_str(), whole.average.contains('.')), ("1,699", false));
 
         let short = summarize(&series[..1]).unwrap();
         assert!(short.change.is_none() && short.periods.is_empty() && short.charts.is_empty());

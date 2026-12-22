@@ -27,7 +27,7 @@ pub struct Config {
     pub finlife_api_key: String,
     /// 공공데이터포털(data.go.kr) 일반 인증키: 청약홈 분양정보·경쟁률,
     /// 국토교통부 아파트 매매 실거래가, 행정안전부 법정동코드,
-    /// 금융위원회 금융투자협회종합통계정보.
+    /// 금융위원회 금융투자협회종합통계정보·일반상품시세정보(금).
     pub data_go_kr_api_key: String,
     /// 한국부동산원 R-ONE Open API key (reb.or.kr, not the data.go.kr one).
     pub reb_api_key: String,

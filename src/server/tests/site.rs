@@ -130,7 +130,8 @@ async fn app() -> Option<axum::Router> {
          FROM (VALUES ('mk_kospi', 2500.0, 1.0), ('mk_kosdaq', 800.0, -0.5), ('mk_kospi_value', 123456.0, 0.0),
                       ('mk_kospi_foreign', 1234.0, 0.0), ('mk_kosdaq_foreign', -567.0, 0.0),
                       ('mf_deposit', 850000.0, 100.0), ('mf_margin_loan', 272000.0, 50.0), ('mf_stock_loan', 50.0, 0.0),
-                      ('wti_oil', 70.0, 0.01), ('brent_oil', 74.0, 0.01)) AS t(m, v, s),
+                      ('wti_oil', 70.0, 0.01), ('brent_oil', 74.0, 0.01),
+                      ('gk_close', 195540.0, 100.0), ('gk_high', 195800.0, 100.0), ('gk_low', 193200.0, 100.0), ('gk_volume', 103290.0, 0.0)) AS t(m, v, s),
               generate_series(current_date - 399, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, d::date, v + (extract(epoch FROM d) / 2629800.0) * s, now()
@@ -399,6 +400,7 @@ async fn site_end_to_end() {
         "/projects/stock-index/",
         "/projects/stock-index/kospi/",
         "/projects/oil-price/",
+        "/projects/gold-price/",
         "/projects/deposit-rates/",
         "/projects/savings-rates/",
         "/projects/mortgage-rates/",
@@ -642,6 +644,17 @@ async fn site_end_to_end() {
     assert!(body.contains("<title>국제유가 오늘 WTI 70.00달러"));
     assert!(body.contains("98,000원") && body.contains("616.4원") && body.contains("id=\"oil-chart-brent\""));
     assert!(body.contains("<td class=\"num\">4.00</td>"));
+
+    // Gold: won per gram and per 돈, by weight and purity, and the hub row.
+    let (status, body, _) = get(&app, "/projects/gold-price/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>금 시세 오늘 한 돈 733,275원, 1g 195,540원"));
+    assert!(body.contains("data-price=\"195540.0\"") && body.contains("id=\"gold-chart\"") && body.contains("projects/js/gold-price.js"));
+    assert!(body.contains("<td class=\"num\">549,956</td>") && body.contains("<td class=\"num\">195,540,000</td>"), "18K 한 돈, 1kg");
+    assert!(body.contains("103.3") && body.contains("금융위원회·한국거래소") && body.contains("투자 권유가 아닙니다"));
+    assert!(!body.contains("name=\"robots\" content=\"noindex\""));
+    let (_, body, _) = get(&app, "/projects/finance/").await;
+    assert!(body.contains("href=\"/projects/gold-price/\">금 1g</a>") && body.contains(">195,540</td>"));
 
     // Deposit and loan comparisons.
     let (status, body, _) = get(&app, "/projects/deposit-rates/").await;
@@ -1052,6 +1065,7 @@ async fn site_end_to_end() {
         "/projects/stock-index/kospi/<",
         "/projects/stock-index/kosdaq/<",
         "/projects/oil-price/<",
+        "/projects/gold-price/<",
         "/projects/deposit-rates/<",
         "/projects/credit-loan-rates/<",
         "/projects/salary-calculator/table/<",
