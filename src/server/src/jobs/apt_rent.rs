@@ -6,10 +6,11 @@
 //!
 //! Works like `apt_trade`: the last three months are re-read on every run
 //! (contracts are reported up to 30 days late), older months are backfilled
-//! newest first within a call budget, calls are spaced out, a run stops at
-//! the first call still rate limited, a retry continues where the failed run
-//! stopped, and only rows that changed are written. Rent contracts outnumber sales about three to one, so
-//! only 13 months are kept to spare the Pi's disk.
+//! newest first within a call budget and then re-read in turn, calls are
+//! spaced out, a run stops at the first call still rate limited, a retry
+//! continues where the failed run stopped, incomplete answers are refused,
+//! and only rows that changed are written. Rent contracts outnumber sales
+//! about three to one, so only 13 months are kept to spare the Pi's disk.
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use rust_decimal::Decimal;
@@ -17,11 +18,11 @@ use sqlx::{FromRow, PgPool, Row};
 
 use super::applyhome::service_key;
 use super::apt_trade::{
-    CALL_GAP, MAX_FAILURES_IN_ROW, Months, Plan, TRADE_RETRY, diff, get_text, int, items, median, month_start, plausible, resume, tag,
+    FetchError, MAX_FAILURES_IN_ROW, Page, Plan, RECHECK, diff, fetch_month, int, median, month_start, parse_page_with, plausible, resume,
+    tag,
 };
 
 const RENT_URL: &str = "https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent";
-const ROWS: usize = 1000;
 /// API calls per run (10,000 a day per API by default; the trade job has its own quota).
 const CALL_BUDGET: usize = 2500;
 /// Months kept, the current one included.
@@ -93,16 +94,8 @@ pub fn parse_rent(item: &str) -> Option<Rent> {
     })
 }
 
-/// Contracts and the total count in one answer, or the API's error code.
-pub fn parse_page(xml: &str) -> Result<(Vec<Rent>, usize), String> {
-    let code = tag(xml, "resultCode").or_else(|| tag(xml, "returnReasonCode")).map(|c| c.into_owned()).unwrap_or_default();
-    if !matches!(code.as_str(), "00" | "000") {
-        let auth = tag(xml, "returnAuthMsg").map(|c| c.into_owned()).unwrap_or_default();
-        let safe = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(60).collect::<String>();
-        return Err(format!("전월세 API returned status {} {}", safe(&code), safe(&auth)).trim().to_string());
-    }
-    let total = tag(xml, "totalCount").and_then(|t| t.parse().ok()).unwrap_or(0);
-    Ok((items(xml).into_iter().filter_map(parse_rent).collect(), total))
+pub fn parse_page(xml: &str) -> Result<Page<Rent>, String> {
+    parse_page_with(xml, "전월세 API", parse_rent)
 }
 
 fn round(v: Option<f64>) -> Option<i32> {
@@ -147,28 +140,6 @@ pub fn month_stats(rents: &[&Rent]) -> MonthStats {
         renewals: rents.iter().filter(|r| r.renewal).count() as i32,
         rr_used: rents.iter().filter(|r| r.rr_used).count() as i32,
     }
-}
-
-async fn fetch_month(http: &reqwest::Client, key: &str, region: &str, month: NaiveDate) -> Result<Vec<Rent>, String> {
-    let mut rents = Vec::new();
-    for page in 1..=30 {
-        let params = [
-            ("serviceKey", key.to_string()),
-            ("LAWD_CD", region.to_string()),
-            ("DEAL_YMD", month.format("%Y%m").to_string()),
-            ("pageNo", page.to_string()),
-            ("numOfRows", ROWS.to_string()),
-        ];
-        let xml = get_text(http, RENT_URL, &params, "전월세 API", TRADE_RETRY).await;
-        tokio::time::sleep(CALL_GAP).await;
-        let (mut rows, total) = parse_page(&xml?)?;
-        let got = rows.len();
-        rents.append(&mut rows);
-        if got == 0 || page * ROWS >= total {
-            break;
-        }
-    }
-    Ok(rents)
 }
 
 /// Bring one district-month in line with what the API returned now; see
@@ -300,23 +271,37 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
             .fetch_all(db)
             .await?;
     let done = resume(db, "sync_apt_rents", &fetched_at).await?;
-    let fetched: Months = fetched_at.into_iter().map(|(r, m, _)| (r, m)).collect();
-    let plan =
-        Plan { regions: &regions, fetched: &fetched, done: &done, today, budget: CALL_BUDGET, refresh: REFRESH_MONTHS, keep: MONTHS };
+    let plan = Plan {
+        regions: &regions,
+        fetched_at: &fetched_at,
+        done: &done,
+        today,
+        budget: CALL_BUDGET,
+        refresh: REFRESH_MONTHS,
+        keep: MONTHS,
+        recheck: RECHECK,
+    };
     let (mut saved_months, mut read, mut written, mut failures_in_row) = (0, 0, 0, 0);
     let mut failures = Vec::new();
     for (region, month) in plan.months() {
-        match fetch_month(http, &key, &region, month).await {
+        match fetch_month(http, RENT_URL, "전월세 API", &key, (&region, month), parse_page).await {
             Ok(rents) => {
                 failures_in_row = 0;
                 match save_month(db, &region, month, &rents).await? {
                     Some(rows) => written += rows,
-                    None => tracing::warn!("{region} {}: empty answer for a month with contracts; kept them", month.format("%Y-%m")),
+                    None => {
+                        failures.push(format!("{region} {}: empty answer for a month with contracts; kept them", month.format("%Y-%m")))
+                    }
                 }
                 saved_months += 1;
                 read += rents.len();
             }
-            Err(e) => {
+            // The API works, so the other months are still worth reading.
+            Err(FetchError::Incomplete(e)) => {
+                failures_in_row = 0;
+                failures.push(format!("{region} {}: {e}; kept the stored rows", month.format("%Y-%m")));
+            }
+            Err(FetchError::Api(e)) => {
                 failures_in_row += 1;
                 let rate_limited = e.contains("HTTP 429");
                 failures.push(format!("{region} {}: {e}", month.format("%Y-%m")));
@@ -355,8 +340,8 @@ mod tests {
 
     #[test]
     fn parses_rents() {
-        let (rents, total) = parse_page(SAMPLE).unwrap();
-        assert_eq!((rents.len(), total), (2, 3));
+        let Page { rows: rents, items, total } = parse_page(SAMPLE).unwrap();
+        assert_eq!((rents.len(), items, total), (2, 3, Some(3)));
         let a = &rents[0];
         assert_eq!((a.deposit, a.monthly_rent, a.renewal, a.rr_used, a.pre_deposit), (33000, 0, false, false, None));
         assert!(a.is_jeonse() && a.term.is_empty());
@@ -371,7 +356,7 @@ mod tests {
 
     #[test]
     fn month_statistics() {
-        let (rents, _) = parse_page(SAMPLE).unwrap();
+        let rents = parse_page(SAMPLE).unwrap().rows;
         let refs: Vec<&Rent> = rents.iter().collect();
         let s = month_stats(&refs);
         assert_eq!((s.contracts, s.jeonse, s.wolse, s.renewals, s.rr_used), (2, 1, 1, 1, 1));
