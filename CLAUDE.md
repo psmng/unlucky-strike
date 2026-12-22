@@ -19,7 +19,7 @@ Unlucky Strike(https://unluckystrike.com)는 블로그, 갤러리, 그리고 무
   작업마다 `scheduler_job_status`(최신)와 `scheduler_job_run`(60일 이력)에 결과를 기록(`jobs/monitor.rs`).
   스케줄 작업 화면 `/admin/system/jobs/`(`handlers/jobs.rs`)는 `jobs/scheduler.rs`의 `JOBS` 등록부를 따라 자동으로 늘어남. 작업별 화면의 "지금 실행"은 `scheduler_job_request`에 요청만 남기고 스케줄러가 10초마다 가져가 실행(웹은 작업을 직접 돌리지 않음). 공개 서버 상태 페이지는 없음(호스트 정보 비공개)
   서버 문제 Discord 알림은 `jobs/alerts.rs`(스케줄러가 5분마다 점검, 열린 알림은 `server_alert`, 웹훅 `DISCORD_SERVER_WEBHOOK_URL` 또는 `DISCORD_WEBHOOK_URL`)
-- 외부 연동: OpenDART, 한국은행 ECOS, FRED, 금융감독원 금융상품 한눈에(finlife), 공공데이터포털(청약홈·국토부 실거래가·법정동코드, `DATA_GO_KR_API_KEY`), 동행복권(로또 당첨번호, 공개 API가 없어 결과 페이지가 쓰는 JSON을 `jobs/lotto.rs`가 주 3회 조회), Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM,
+- 외부 연동: OpenDART, 한국은행 ECOS, FRED, 금융감독원 금융상품 한눈에(finlife), 공공데이터포털(청약홈·국토부 실거래가·법정동코드·금융투자협회 예탁금/신용잔고, `DATA_GO_KR_API_KEY`), 동행복권(로또 당첨번호, 공개 API가 없어 결과 페이지가 쓰는 JSON을 `jobs/lotto.rs`가 주 3회 조회), Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM,
   GA4 Data API·Search Console API(서비스 계정, 관리자 `/admin/analytics/` 대시보드용, 설정은 `docs/analytics-setup.md`)
 
 ## 구조

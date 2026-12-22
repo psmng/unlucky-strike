@@ -101,6 +101,51 @@ fn quote_row(name: &str, sub: &str, url: &str, series: &Series, decimals: usize)
     })
 }
 
+/// Large balances (억원) in 조 with two decimals, small ones in 억.
+fn jo(value: f64) -> String {
+    if value.abs() >= 10000.0 { format!("{}조", fmt_num(value / 10000.0, 2)) } else { markets::eok(value) }
+}
+
+/// [`range_52w`] in the unit [`jo`] shows, so the bar's ends read "78.20 / 91.05".
+fn fund_range(series: &Series, end: NaiveDate) -> Value {
+    let unit = if series.last().is_some_and(|p| p.1 >= 10000.0) { 10000.0 } else { 1.0 };
+    range_52w(&series.iter().map(|(d, v)| (*d, v / unit)).collect(), end, 2)
+}
+
+/// A 증시 자금 row: balance in 억원 with percent changes.
+fn fund_row(name: &str, series: &Series) -> Value {
+    let Some(&(date, last)) = series.last() else { return json!({"name": name, "value": null}) };
+    json!({
+        "name": name,
+        "value": jo(last),
+        "date": date.format("%m-%d").to_string(),
+        "d1": pct_change(previous(series), last),
+        "m1": pct_change(on_or_before(series, date - Duration::days(30)), last),
+        "y1": pct_change(on_or_before(series, date - Duration::days(365)), last),
+        "range": fund_range(series, date),
+        "spark": spark(series, date, SPARK_DAYS),
+        "dir": dir(last - previous(series).unwrap_or(last), 0.0),
+    })
+}
+
+/// 신용거래융자 as a share of 투자자예탁금 on the last day both have, and on
+/// the closest day a year before.
+fn margin_ratio(deposits: &Series, loans: &Series) -> Option<Value> {
+    let both: Series = loans
+        .iter()
+        .filter_map(|(d, loan)| {
+            let i = deposits.binary_search_by_key(d, |p| p.0).ok()?;
+            (deposits[i].1 > 0.0).then(|| (*d, loan / deposits[i].1 * 100.0))
+        })
+        .collect();
+    let &(date, last) = both.last()?;
+    Some(json!({
+        "value": fmt_num(last, 1),
+        "date": date.format("%m-%d").to_string(),
+        "year_ago": on_or_before(&both, date - Duration::days(365)).map(|v| fmt_num(v, 1)),
+    }))
+}
+
 /// A rate row: level in % with changes in basis points.
 fn rate_row(name: &str, url: &str, series: &Series) -> Value {
     let Some(&(date, last)) = series.last() else {
@@ -192,6 +237,13 @@ const US_RATES: &[(&str, &str)] = &[
 ];
 const BANK_RATES: &[(&str, &str)] =
     &[("ir_deposit", "정기예금"), ("ir_mortgage", "주택담보대출"), ("ir_credit", "일반신용대출"), ("ir_household", "가계대출")];
+/// 증시 자금 balances (jobs/market_funds.rs, 억원).
+const FUNDS: &[(&str, &str)] = &[
+    ("mf_deposit", "투자자예탁금"),
+    ("mf_margin_loan", "신용거래융자"),
+    ("mf_securities_loan", "예탁증권담보융자"),
+    ("mf_stock_loan", "신용거래대주"),
+];
 const FX_CODES: &[&str] = &["usd", "jpy", "eur", "cny", "gbp", "aud", "hkd"];
 const KR_CURVE: &[(&str, f64)] =
     &[("ir_ktb1", 1.0), ("ir_ktb2", 2.0), ("ir_ktb3", 3.0), ("ir_ktb5", 5.0), ("ir_ktb10", 10.0), ("ir_ktb20", 20.0), ("ir_ktb30", 30.0)];
@@ -365,6 +417,7 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             metrics.push(m.to_string());
         }
     }
+    metrics.extend(FUNDS.iter().map(|(m, _)| m.to_string()));
     let refs: Vec<&str> = metrics.iter().map(String::as_str).collect();
     let data: HashMap<String, Series> = markets::load_series(db, &refs, today - Duration::days(HISTORY_DAYS)).await?;
     let get = |m: &str| -> &Series { &data[m] };
@@ -437,6 +490,9 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
         ("미국 1년 전", curve_then(US_CURVE)),
     ]);
 
+    let fund_rows: Vec<Value> = FUNDS.iter().map(|(m, name)| fund_row(name, get(m))).collect();
+    let fund_ratio = margin_ratio(get("mf_deposit"), get("mf_margin_loan"));
+
     let headline = headline_rows(&data);
 
     let fetched: Option<(DateTime<Utc>,)> =
@@ -456,6 +512,8 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             "fx_rows": fx_rows,
             "equity_rows": equity_rows,
             "flows": flows,
+            "fund_rows": fund_rows,
+            "fund_ratio": fund_ratio,
             "oil_rows": oil_rows,
             "kr_rows": kr_rows,
             "us_rows": us_rows,
@@ -519,6 +577,20 @@ mod tests {
         assert_eq!(row["range"]["pos"], "50", "1,380 ~ 1,400 within the year");
         let empty = rate_row("x", "/x/", &Vec::new());
         assert!(empty["value"].is_null());
+    }
+
+    #[test]
+    fn market_funds() {
+        let deposits: Series = vec![(d("2025-12-17"), 500000.0), (d("2026-12-17"), 800000.0), (d("2026-12-18"), 850000.0)];
+        let loans: Series = vec![(d("2025-12-17"), 200000.0), (d("2026-12-17"), 240000.0)];
+        let row = fund_row("투자자예탁금", &deposits);
+        assert_eq!((row["value"].as_str(), row["d1"]["text"].as_str()), (Some("85.00조"), Some("+6.25%")));
+        assert_eq!((row["range"]["low"].as_str(), row["range"]["high"].as_str()), (Some("80.00"), Some("85.00")), "in 조, within a year");
+        assert_eq!(fund_row("신용거래대주", &vec![(d("2026-12-18"), 50.12)])["value"], "50억");
+        assert!(fund_row("x", &Vec::new())["value"].is_null());
+        let ratio = margin_ratio(&deposits, &loans).unwrap();
+        assert_eq!(ratio, json!({"value": "30.0", "date": "12-17", "year_ago": "40.0"}), "the last day both have");
+        assert!(margin_ratio(&deposits, &Vec::new()).is_none());
     }
 
     #[test]

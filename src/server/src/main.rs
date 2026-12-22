@@ -20,6 +20,7 @@ commands:
   sync-exchange-rates       fetch ECOS daily exchange rates now (backfills 2 years)
   sync-interest-rates       fetch ECOS interest rates now (backfills 2y daily, 10y monthly)
   sync-market-data          fetch KOSPI/KOSDAQ (ECOS), oil, US rates and US indicators (FRED) now (backfills 2-10 years)
+  sync-market-funds         fetch investor deposits and credit balances (금융투자협회, data.go.kr) now (backfills 2 years)
   sync-financial-products   fetch deposit/savings/loan products (FSS finlife) now
   sync-disclosures          fetch the latest OpenDART disclosures now
   sync-history-data         fetch long-run FX/CPI/KOSPI/rate history (ECOS, FRED) now (backfills from 1964)

@@ -129,6 +129,7 @@ async fn app() -> Option<axum::Router> {
          SELECT m, d::date, v + (d::date - current_date) * s, now()
          FROM (VALUES ('mk_kospi', 2500.0, 1.0), ('mk_kosdaq', 800.0, -0.5), ('mk_kospi_value', 123456.0, 0.0),
                       ('mk_kospi_foreign', 1234.0, 0.0), ('mk_kosdaq_foreign', -567.0, 0.0),
+                      ('mf_deposit', 850000.0, 100.0), ('mf_margin_loan', 272000.0, 50.0), ('mf_stock_loan', 50.0, 0.0),
                       ('wti_oil', 70.0, 0.01), ('brent_oil', 74.0, 0.01)) AS t(m, v, s),
               generate_series(current_date - 399, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
@@ -436,6 +437,14 @@ async fn site_end_to_end() {
     let (_, body, _) = get(&app, "/projects/finance/").await;
     assert!(body.contains("id=\"mm-fx\"") && body.contains("href=\"/projects/exchange-rate/usd/\">USD/KRW</a>"));
     assert!(body.contains("한국 기준금리") && body.contains("id=\"fh-dart\""));
+    // 증시 자금: balances, the loan/deposit ratio, and a series never collected.
+    assert!(
+        body.contains("id=\"market-funds\"")
+            && body.contains(">85.00조</td>")
+            && body.contains(">27.20조</td>")
+            && body.contains(">50억</td>")
+    );
+    assert!(body.contains("예탁금 대비 신용융자 <strong>32.0%</strong>") && body.contains("예탁증권담보융자</th>"));
     assert!(!body.contains("EARLY ACCESS") && !body.contains("sync_finance_calendar") && !body.contains("AI BRIEF"));
     assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
 
