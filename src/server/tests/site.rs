@@ -171,6 +171,11 @@ async fn app() -> Option<axum::Router> {
            generate_series(current_date - 60, current_date - 3, interval '1 day') d",
         "INSERT INTO analytics_gsc_page (date, page, clicks, impressions, position)
          SELECT d::date, 'https://unluckystrike.com/projects/loan-calculator/', 31, 700, 6.0 FROM generate_series(current_date - 60, current_date - 3, interval '1 day') d",
+        "INSERT INTO analytics_gsc_page (date, page, clicks, impressions, position)
+         SELECT d::date, p, c, 50, 7.0 FROM (VALUES ('https://unluckystrike.com/projects/up/', 1), ('https://www.unluckystrike.com/projects/up/#faq', 0)) AS t(p, c),
+           generate_series(current_date - 9, current_date - 3, interval '1 day') d
+         UNION ALL SELECT d::date, 'https://unluckystrike.com/projects/down/', 0, 50, 12.0
+           FROM generate_series(current_date - 16, current_date - 10, interval '1 day') d",
         "INSERT INTO analytics_sync_status (source, last_run_at, last_success_at, ok, message)
          VALUES ('ga4', now(), now(), true, '수집 완료.'), ('search_console', now(), NULL, false, 'Search Console API 오류: HTTP 403 PERMISSION_DENIED')",
     ] {
@@ -1166,6 +1171,20 @@ async fn site_end_to_end() {
             vec!["방문·검색·광고 분석", "8,400", "대출 이자 계산기", "google / organic", "₩42,014", "PERMISSION_DENIED", "원리금균등 계산"],
         ),
         ("/admin/analytics/?days=7", vec!["2,100", "일별 페이지뷰"]),
+        // Rising and falling pages: www and #section addresses count as one page.
+        (
+            "/admin/analytics/?days=7",
+            vec![
+                "오르고 내린 페이지",
+                "aria-current=\"page\">노출",
+                "/projects/up/</a> <span class=\"adm-badge b-ok\">새로 노출",
+                "<td>700<small class=\"an-delta an-up\">+700</small></td>",
+                "/projects/down/</a> <span class=\"adm-badge b-warn\">노출 끊김",
+                "<td>0<small class=\"an-delta an-down\">-350</small></td>",
+            ],
+        ),
+        ("/admin/analytics/?days=7&by=clicks", vec!["aria-current=\"page\">클릭", "<small class=\"an-delta an-up\">+7</small>"]),
+        ("/admin/analytics/?days=90", vec!["비교 주의:"]),
         (
             "/admin/",
             vec![
