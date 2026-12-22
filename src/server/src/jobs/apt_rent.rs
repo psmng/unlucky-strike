@@ -7,16 +7,18 @@
 //! Works like `apt_trade`: the last three months are re-read on every run
 //! (contracts are reported up to 30 days late), older months are backfilled
 //! newest first within a call budget, calls are spaced out, a run stops at
-//! the first call still rate limited, and an advisory lock prevents
-//! overlapping runs. Rent contracts outnumber sales about three to one, so
+//! the first call still rate limited, a retry continues where the failed run
+//! stopped, and only rows that changed are written. Rent contracts outnumber sales about three to one, so
 //! only 13 months are kept to spare the Pi's disk.
 
-use chrono::{Duration, NaiveDate};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use rust_decimal::Decimal;
-use sqlx::PgPool;
+use sqlx::{FromRow, PgPool, Row};
 
 use super::applyhome::service_key;
-use super::apt_trade::{CALL_GAP, MAX_FAILURES_IN_ROW, TRADE_RETRY, get_text, int, items, median, month_start, plan_months, tag};
+use super::apt_trade::{
+    CALL_GAP, MAX_FAILURES_IN_ROW, Months, Plan, TRADE_RETRY, diff, get_text, int, items, median, month_start, plausible, resume, tag,
+};
 
 const RENT_URL: &str = "https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent";
 const ROWS: usize = 1000;
@@ -27,10 +29,9 @@ pub const MONTHS: u32 = 13;
 const REFRESH_MONTHS: u32 = 3;
 /// Months of contracts compared for the 전세가율.
 pub const RATIO_MONTHS: u32 = 6;
-const LOCK_ID: i64 = 0x4150_5452_4e54; // "APTRNT"
 
 /// One rent contract as stored. Money in 만원.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq, Hash, sqlx::FromRow)]
 pub struct Rent {
     pub deal_date: NaiveDate,
     pub apt_name: String,
@@ -170,18 +171,31 @@ async fn fetch_month(http: &reqwest::Client, key: &str, region: &str, month: Nai
     Ok(rents)
 }
 
-/// Replace one district-month with what the API returned now.
-async fn save_month(db: &PgPool, region: &str, month: NaiveDate, rents: &[Rent]) -> anyhow::Result<()> {
+/// Bring one district-month in line with what the API returned now; see
+/// `apt_trade::save_month`.
+pub async fn save_month(db: &PgPool, region: &str, month: NaiveDate, rents: &[Rent]) -> anyhow::Result<Option<usize>> {
     let next = month_start(month + Duration::days(40), 0);
     let rents: Vec<&Rent> = rents.iter().filter(|r| r.deal_date >= month && r.deal_date < next).collect();
     let mut tx = db.begin().await?;
-    sqlx::query("DELETE FROM projects_aptrent WHERE region_code = $1 AND deal_date >= $2 AND deal_date < $3")
-        .bind(region)
-        .bind(month)
-        .bind(next)
-        .execute(&mut *tx)
-        .await?;
-    if !rents.is_empty() {
+    let stored = sqlx::query(
+        "SELECT id, deal_date, apt_name, dong, jibun, area, floor, deposit, monthly_rent, build_year, renewal, rr_used, pre_deposit,
+                pre_monthly_rent, term
+         FROM projects_aptrent WHERE region_code = $1 AND deal_date >= $2 AND deal_date < $3",
+    )
+    .bind(region)
+    .bind(month)
+    .bind(next)
+    .fetch_all(&mut *tx)
+    .await?;
+    if !plausible(stored.len(), rents.len()) {
+        return Ok(None);
+    }
+    let stored = stored.iter().map(|r| Ok((r.try_get("id")?, Rent::from_row(r)?))).collect::<sqlx::Result<Vec<_>>>()?;
+    let (gone, new) = diff(stored, &rents);
+    if !gone.is_empty() {
+        sqlx::query("DELETE FROM projects_aptrent WHERE id = ANY($1)").bind(&gone).execute(&mut *tx).await?;
+    }
+    if !new.is_empty() {
         sqlx::query(
             "INSERT INTO projects_aptrent (region_code, deal_date, apt_name, dong, jibun, area, floor, deposit, monthly_rent, build_year,
                renewal, rr_used, pre_deposit, pre_monthly_rent, term)
@@ -191,20 +205,20 @@ async fn save_month(db: &PgPool, region: &str, month: NaiveDate, rents: &[Rent])
                AS x(d, n, g, j, a, f, p, m, y, rn, ru, pd, pm, t)",
         )
         .bind(region)
-        .bind(rents.iter().map(|r| r.deal_date).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.apt_name.clone()).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.dong.clone()).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.jibun.clone()).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.area).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.floor).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.deposit).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.monthly_rent).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.build_year).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.renewal).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.rr_used).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.pre_deposit).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.pre_monthly_rent).collect::<Vec<_>>())
-        .bind(rents.iter().map(|r| r.term.clone()).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.deal_date).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.apt_name.as_str()).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.dong.as_str()).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.jibun.as_str()).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.area).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.floor).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.deposit).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.monthly_rent).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.build_year).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.renewal).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.rr_used).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.pre_deposit).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.pre_monthly_rent).collect::<Vec<_>>())
+        .bind(new.iter().map(|r| r.term.as_str()).collect::<Vec<_>>())
         .execute(&mut *tx)
         .await?;
     }
@@ -232,7 +246,7 @@ async fn save_month(db: &PgPool, region: &str, month: NaiveDate, rents: &[Rent])
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(())
+    Ok(Some(gone.len() + new.len()))
 }
 
 /// Per-complex 전세가율 rows: complexes with both sales and 전세 contracts
@@ -272,18 +286,6 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
     if api_key.is_empty() {
         anyhow::bail!("Missing required environment variable: DATA_GO_KR_API_KEY");
     }
-    let mut lock = db.acquire().await?;
-    let (locked,): (bool,) = sqlx::query_as("SELECT pg_try_advisory_lock($1)").bind(LOCK_ID).fetch_one(&mut *lock).await?;
-    if !locked {
-        println!("Another sync_apt_rents run is in progress; skipping.");
-        return Ok(());
-    }
-    let result = sync_locked(db, http, api_key).await;
-    sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_ID).execute(&mut *lock).await?;
-    result
-}
-
-async fn sync_locked(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
     let key = service_key(api_key);
     // Both jobs refresh the 시군구 list (at most weekly), so whichever runs
     // first after a 행정구역 change switches both to the new codes.
@@ -292,20 +294,27 @@ async fn sync_locked(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyh
     let oldest = month_start(today, MONTHS - 1);
     let regions: Vec<(String,)> = sqlx::query_as("SELECT code FROM projects_region WHERE active ORDER BY code").fetch_all(db).await?;
     let regions: Vec<String> = regions.into_iter().map(|r| r.0).collect();
-    let fetched: Vec<(String, NaiveDate)> =
-        sqlx::query_as("SELECT region_code, deal_month FROM projects_aptrent_month WHERE deal_month >= $1")
+    let fetched_at: Vec<(String, NaiveDate, DateTime<Utc>)> =
+        sqlx::query_as("SELECT region_code, deal_month, fetched_at FROM projects_aptrent_month WHERE deal_month >= $1")
             .bind(oldest)
             .fetch_all(db)
             .await?;
-    let (mut saved_months, mut saved_rents, mut failures_in_row) = (0, 0, 0);
+    let done = resume(db, "sync_apt_rents", &fetched_at).await?;
+    let fetched: Months = fetched_at.into_iter().map(|(r, m, _)| (r, m)).collect();
+    let plan =
+        Plan { regions: &regions, fetched: &fetched, done: &done, today, budget: CALL_BUDGET, refresh: REFRESH_MONTHS, keep: MONTHS };
+    let (mut saved_months, mut read, mut written, mut failures_in_row) = (0, 0, 0, 0);
     let mut failures = Vec::new();
-    for (region, month) in plan_months(&regions, &fetched, today, CALL_BUDGET, REFRESH_MONTHS, MONTHS) {
+    for (region, month) in plan.months() {
         match fetch_month(http, &key, &region, month).await {
             Ok(rents) => {
                 failures_in_row = 0;
-                save_month(db, &region, month, &rents).await?;
+                match save_month(db, &region, month, &rents).await? {
+                    Some(rows) => written += rows,
+                    None => tracing::warn!("{region} {}: empty answer for a month with contracts; kept them", month.format("%Y-%m")),
+                }
                 saved_months += 1;
-                saved_rents += rents.len();
+                read += rents.len();
             }
             Err(e) => {
                 failures_in_row += 1;
@@ -319,10 +328,12 @@ async fn sync_locked(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyh
     }
     sqlx::query("DELETE FROM projects_aptrent WHERE deal_date < $1").bind(oldest).execute(db).await?;
     sqlx::query("DELETE FROM projects_aptrent_month WHERE deal_month < $1").bind(oldest).execute(db).await?;
-    if saved_months > 0 {
+    // Also when nothing was left to fetch: the unfinished run may have
+    // stopped just before this.
+    if saved_months > 0 || failures.is_empty() {
         update_jeonse_ratios(db, today).await?;
     }
-    println!("Saved {saved_rents} apartment rent contract(s) in {saved_months} district-month(s).");
+    println!("Read {read} apartment rent contract(s) in {saved_months} district-month(s); {written} row(s) changed.");
     if !failures.is_empty() {
         let shown: Vec<&String> = failures.iter().take(5).collect();
         anyhow::bail!("Apartment rent sync failed for {} district-month(s): {:?}", failures.len(), shown);

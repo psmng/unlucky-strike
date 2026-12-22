@@ -11,6 +11,7 @@ pub mod fx;
 pub mod google;
 pub mod history;
 pub mod indexnow;
+pub mod lock;
 pub mod lotto;
 pub mod macro_data;
 pub mod markets;
@@ -48,7 +49,7 @@ pub fn describe_error(error: reqwest::Error) -> String {
 /// Retries for scheduled API calls. Transient failures (connection errors,
 /// timeouts, HTTP 408/429/5xx) are tried again after 2 s, 4 s, 8 s plus up to
 /// 25% jitter, or after Retry-After when the server asks for longer. Other
-/// 4xx answers fail at once. A job that still fails is retried hourly by the
+/// 4xx answers fail at once. A job that still fails is retried later by the
 /// scheduler, so this only rides out short upstream blips.
 #[derive(Clone, Copy, Debug)]
 pub struct Retry {
@@ -88,27 +89,66 @@ fn retry_after(response: &reqwest::Response) -> Option<Duration> {
     value.trim().parse::<u64>().ok().map(Duration::from_secs)
 }
 
-/// Send the request `build` makes, retrying transient failures per `policy`.
-/// Returns the successful response, or a short error message for job
-/// status and alerts.
-pub async fn send_with_retry(
-    build: impl Fn() -> reqwest::RequestBuilder,
-    source: &str,
-    policy: Retry,
-) -> Result<reqwest::Response, String> {
+/// Status and body of an answer that is not worth retrying.
+pub struct Reply {
+    pub status: u16,
+    pub body: String,
+}
+
+impl Reply {
+    pub fn ok(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+}
+
+const EXHAUSTED: &str = " attempts.";
+
+/// Whether an error from [`request`] means the server kept failing through
+/// every retry, i.e. it is most likely down.
+pub fn is_outage(error: &str) -> bool {
+    error.ends_with(EXHAUSTED)
+}
+
+/// Stops a job that makes one call per series from working through its whole
+/// list while the source is down: every call would use up its retries, and
+/// 40 currencies took over half an hour to fail.
+#[derive(Default)]
+pub struct Outage(u32);
+
+impl Outage {
+    const LIMIT: u32 = 3;
+
+    /// Note the outcome of one call. Only outages in a row count: a series
+    /// with a problem of its own does not stop the others.
+    pub fn note(&mut self, error: Option<&str>) {
+        self.0 = if error.is_some_and(is_outage) { self.0 + 1 } else { 0 };
+    }
+
+    pub fn is_down(&self) -> bool {
+        self.0 >= Self::LIMIT
+    }
+}
+
+/// Send the request `build` makes and read the whole answer, retrying
+/// transient failures per `policy`, a connection lost halfway through the
+/// body included. Any other status is returned as it is. The error is a
+/// short message for job status and alerts.
+pub async fn request(build: impl Fn() -> reqwest::RequestBuilder, source: &str, policy: Retry) -> Result<Reply, String> {
     let mut attempt = 1;
     loop {
-        let (message, wait_hint) = match build().send().await {
-            Ok(response) if response.status().is_success() => return Ok(response),
-            Ok(response) => {
-                let status = response.status().as_u16();
-                let message = format!("{source} returned HTTP {status}");
-                if !transient_status(status) {
-                    return Err(format!("{message}."));
-                }
-                (message, retry_after(&response))
+        let answer = async {
+            let response = build().send().await?;
+            let (status, wait_hint) = (response.status().as_u16(), retry_after(&response));
+            if transient_status(status) {
+                return Ok((status, wait_hint, String::new()));
             }
+            Ok((status, wait_hint, response.text().await?))
+        };
+        let (message, wait_hint) = match answer.await {
+            Ok((status, _, body)) if !transient_status(status) => return Ok(Reply { status, body }),
+            Ok((status, wait_hint, _)) => (format!("{source} returned HTTP {status}"), wait_hint),
             Err(e) => {
+                let e: reqwest::Error = e;
                 let permanent = e.is_builder() || e.is_redirect();
                 tracing::warn!("{source} request failed: {}", describe_error(e));
                 if permanent {
@@ -118,12 +158,18 @@ pub async fn send_with_retry(
             }
         };
         let Some(delay) = policy.delay(attempt, wait_hint, rand::random::<f64>()) else {
-            return Err(if attempt > 1 { format!("{message} after {attempt} attempts.") } else { format!("{message}.") });
+            return Err(if attempt > 1 { format!("{message} after {attempt}{EXHAUSTED}") } else { format!("{message}.") });
         };
         tracing::warn!("{message}; retrying in {:.1} s (attempt {}/{}).", delay.as_secs_f64(), attempt + 1, policy.attempts);
         tokio::time::sleep(delay).await;
         attempt += 1;
     }
+}
+
+/// [`request`] returning the body, with any status but success an error.
+pub async fn request_text(build: impl Fn() -> reqwest::RequestBuilder, source: &str, policy: Retry) -> Result<String, String> {
+    let reply = request(build, source, policy).await?;
+    if reply.ok() { Ok(reply.body) } else { Err(format!("{source} returned HTTP {}.", reply.status)) }
 }
 
 /// GET returning the JSON object body, or a short error message. Transient
@@ -144,8 +190,8 @@ pub async fn get_json_with(
     source: &str,
     policy: Retry,
 ) -> Result<serde_json::Map<String, serde_json::Value>, String> {
-    let response = send_with_retry(|| http.get(url).query(params), source, policy).await?;
-    let value: serde_json::Value = response.json().await.map_err(|_| format!("{source} returned invalid JSON."))?;
+    let body = request_text(|| http.get(url).query(params), source, policy).await?;
+    let value: serde_json::Value = serde_json::from_str(&body).map_err(|_| format!("{source} returned invalid JSON."))?;
     match value {
         serde_json::Value::Object(map) => Ok(map),
         _ => Err(format!("{source} returned an invalid response.")),
@@ -217,10 +263,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_answer_cut_off_halfway_is_retried() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            for reply in ["content-length: 500\r\n\r\n{\"rows\":", "content-length: 11\r\n\r\n{\"rows\":[]}"] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let _ = socket.read(&mut [0u8; 4096]).await;
+                let _ = socket.write_all(format!("HTTP/1.1 200 OK\r\nconnection: close\r\n{reply}").as_bytes()).await;
+            }
+        });
+        let map = get_json_with(&http_client(), &url, &[], "R-ONE", FAST).await.unwrap();
+        assert!(map.contains_key("rows"));
+    }
+
+    #[tokio::test]
+    async fn error_answers_keep_their_body() {
+        let (url, hits) = serve(vec!["503 Service Unavailable|", r#"403 Forbidden|{"error":{"status":"PERMISSION_DENIED"}}"#]).await;
+        let http = http_client();
+        let reply = request(|| http.post(&url), "GA4", FAST).await.unwrap();
+        assert_eq!((reply.status, reply.ok()), (403, false));
+        assert!(reply.body.contains("PERMISSION_DENIED"));
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn only_a_run_of_outages_stops_a_job() {
+        let mut outage = Outage::default();
+        for error in ["ECOS returned HTTP 502 after 4 attempts.", "ECOS request failed after 4 attempts."] {
+            outage.note(Some(error));
+        }
+        assert!(!outage.is_down());
+        outage.note(Some("ECOS returned status ERROR-100."));
+        for _ in 0..2 {
+            outage.note(Some("ECOS returned HTTP 502 after 4 attempts."));
+        }
+        assert!(!outage.is_down(), "a refused series in between means the server answers");
+        outage.note(Some("ECOS returned HTTP 502 after 4 attempts."));
+        assert!(outage.is_down());
+        outage.note(None);
+        assert!(!outage.is_down());
+    }
+
+    #[tokio::test]
     async fn gives_up_after_the_last_attempt() {
         let (url, hits) = serve(vec!["502 Bad Gateway|"]).await;
         let err = get_json_with(&http_client(), &url, &[], "FRED", FAST).await.unwrap_err();
         assert_eq!(err, "FRED returned HTTP 502 after 4 attempts.");
+        assert!(is_outage(&err));
         assert_eq!(hits.load(Ordering::SeqCst), 4);
     }
 

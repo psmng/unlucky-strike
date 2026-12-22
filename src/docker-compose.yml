@@ -65,6 +65,8 @@ services:
     image: unlucky-strike-web
     command: ["scheduler"]
     restart: always
+    # Running jobs get 20 s to finish (DRAIN in jobs/scheduler.rs).
+    stop_grace_period: 30s
     env_file:
       - ./unluckystrike/.env.prod
     depends_on:

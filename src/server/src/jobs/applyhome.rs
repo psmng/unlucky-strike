@@ -8,7 +8,7 @@
 
 use chrono::{Duration, NaiveDate};
 use serde_json::{Map, Value, json};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 
 use super::get_json;
 
@@ -256,7 +256,7 @@ async fn call(http: &reqwest::Client, key: &str, path: &str, params: &[(&str, St
     get_json(http, &format!("{BASE}/{path}"), &query, "청약홈").await.map_err(anyhow::Error::msg)
 }
 
-async fn upsert(db: &PgPool, n: &Notice) -> anyhow::Result<()> {
+async fn upsert(db: &mut PgConnection, n: &Notice) -> anyhow::Result<()> {
     sqlx::query(
         "INSERT INTO projects_aptsubscription (pblanc_no, house_manage_no, category, house_name, area_name, address, house_kind,
            supply_kind, total_supply, notice_date, special_start, special_end, receipt_start, receipt_end, rank1_local, rank1_other,
@@ -316,13 +316,16 @@ async fn sync_list(db: &PgPool, http: &reqwest::Client, key: &str, kind: &Kind, 
         )
         .await?;
         let rows = data(&payload);
+        // One commit (an SD card sync) per page, not per notice.
+        let mut tx = db.begin().await?;
         for row in rows {
             // The filter is applied by the API; check again in case it is not.
             if let Some(n) = parse_notice(row, kind.category).filter(|n| n.notice_date.is_none_or(|d| d >= since)) {
-                upsert(db, &n).await?;
+                upsert(&mut tx, &n).await?;
                 saved += 1;
             }
         }
+        tx.commit().await?;
         let total = payload.get("matchCount").or_else(|| payload.get("totalCount")).and_then(Value::as_u64).unwrap_or(0) as usize;
         if rows.len() < PER_PAGE || page * PER_PAGE >= total {
             break;

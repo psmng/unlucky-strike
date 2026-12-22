@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 
-use super::monitor;
+use super::{monitor, scheduler};
 use crate::config::Config;
 use crate::sysinfo::{self, duration_ko};
 
@@ -28,8 +28,9 @@ pub const DISK: (f64, f64) = (90.0, 88.0);
 pub const LOAD: (f64, f64) = (2.0, 1.5);
 /// Days left on the HTTPS certificate (certbot renews at 30).
 pub const TLS_DAYS: (i64, i64) = (14, 20);
-/// Failed runs in a row (jobs retry hourly) before a job alerts.
-pub const JOB_FAILURES: i32 = 2;
+/// Failed runs in a row before a job alerts: the first try and the retries
+/// after 10 and 30 minutes, so an outage under about 40 minutes stays quiet.
+pub const JOB_FAILURES: i32 = 3;
 /// Failed checks in a row before web / nginx alert (a deploy restarts them).
 pub const DOWN_CHECKS: u32 = 2;
 /// Minutes without a scheduler sample before the web process alerts.
@@ -184,6 +185,40 @@ pub async fn apply(db: &sqlx::PgPool, http: &reqwest::Client, config: &Config, o
 pub struct Checker {
     failures: HashMap<&'static str, u32>,
     tls_checked: Option<Instant>,
+    /// First round: a job is only called late once the scheduler has been
+    /// up long enough to catch up on it.
+    started: Option<Instant>,
+}
+
+/// Alert outcome of one job. Failing and late are one alert: a job that
+/// fails is not reported a second time for being late.
+pub fn job_outcome(
+    job: &str,
+    ok: Option<bool>,
+    failures: i32,
+    message: &str,
+    last_success: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+    uptime: Duration,
+) -> Option<Outcome> {
+    let key = format!("job:{job}");
+    let Some(info) = scheduler::info(job) else {
+        // No longer a job: nothing will ever clear its last failure.
+        return Some((key, None));
+    };
+    if ok == Some(false) {
+        return (failures >= JOB_FAILURES).then(|| {
+            let detail = format!("{failures}회 연속 실패: {}", crate::util::truncate_chars(message, 200));
+            (key, finding(&format!("수집 작업 실패 {job}"), detail))
+        });
+    }
+    if let Some(due) = last_success.and_then(|at| scheduler::overdue(job, at, now)) {
+        return (uptime >= scheduler::overdue_grace(job)).then(|| {
+            let due = due.with_timezone(&chrono_tz::Asia::Seoul).format("%m-%d %H:%M");
+            (key, finding(&format!("수집 작업 지연 {job}"), format!("{} {due} 실행이 아직 끝나지 않음", info.label)))
+        });
+    }
+    (ok == Some(true)).then_some((key, None))
 }
 
 impl Checker {
@@ -242,22 +277,13 @@ pub async fn scheduler_outcomes(
     }
     // Under-voltage is shown on /admin/system/ only, not alerted (Jo's choice).
 
-    let jobs: Vec<(String, Option<bool>, i32, String)> =
-        sqlx::query_as("SELECT job, ok, failures, message FROM scheduler_job_status").fetch_all(db).await?;
-    for (job, ok, failures, message) in jobs {
-        let key = format!("job:{job}");
-        match ok {
-            Some(false) if failures >= JOB_FAILURES => out.push((
-                key,
-                finding(
-                    &format!("수집 작업 실패 {job}"),
-                    format!("{failures}회 연속 실패: {}", crate::util::truncate_chars(&message, 200)),
-                ),
-            )),
-            Some(true) => out.push((key, None)),
-            _ => {}
-        }
-    }
+    let uptime = checker.started.get_or_insert_with(Instant::now).elapsed();
+    let now = Utc::now();
+    let jobs: Vec<(String, Option<bool>, i32, String, Option<DateTime<Utc>>)> =
+        sqlx::query_as("SELECT job, ok, failures, message, last_success_at FROM scheduler_job_status").fetch_all(db).await?;
+    out.extend(
+        jobs.iter().filter_map(|(job, ok, failures, message, success)| job_outcome(job, *ok, *failures, message, *success, now, uptime)),
+    );
 
     let web = match http.get(WEB).timeout(Duration::from_secs(10)).send().await {
         Ok(r) if r.status().is_success() => Ok(()),
@@ -325,6 +351,29 @@ mod tests {
         assert!(over(80.0, TEMP, false));
         assert!(over(77.0, TEMP, true));
         assert!(!over(74.0, TEMP, true));
+    }
+
+    #[test]
+    fn job_alerts() {
+        let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
+        let day = Duration::from_secs(86400);
+        let check = |job: &str, ok, failures, success: &str, now: &str, uptime| {
+            job_outcome(job, ok, failures, "ECOS 500", Some(t(success)), t(now), uptime).map(|(_, f)| f.map(|f| f.title))
+        };
+        let (due, later) = ("2026-12-07T18:00:00Z", "2026-12-07T20:30:00Z");
+        let yesterday = "2026-12-06T18:00:08Z";
+        assert_eq!(check("sync_analytics", Some(false), 2, yesterday, later, day), None, "undecided until the third failure");
+        assert_eq!(check("sync_analytics", Some(false), 3, yesterday, later, day), Some(Some("수집 작업 실패 sync_analytics".into())));
+        assert_eq!(check("sync_analytics", Some(true), 0, "2026-12-07T18:00:08Z", later, day), Some(None));
+        // Still running, or never started, long after it was due.
+        assert_eq!(check("sync_analytics", None, 0, yesterday, due, day), None);
+        assert_eq!(check("sync_analytics", None, 0, yesterday, later, day), Some(Some("수집 작업 지연 sync_analytics".into())));
+        assert_eq!(check("sync_analytics", Some(true), 0, yesterday, later, day), Some(Some("수집 작업 지연 sync_analytics".into())));
+        // The scheduler came back a minute ago and is about to catch up.
+        assert_eq!(check("sync_analytics", Some(true), 0, yesterday, later, Duration::from_secs(60)), None);
+        // An hour-long job gets its whole time limit first.
+        assert_eq!(check("sync_apt_trades", None, 0, "2026-12-06T18:00:00Z", later, day), None);
+        assert_eq!(check("sync_removed", Some(false), 9, yesterday, later, day), Some(None), "a removed job clears its alert");
     }
 
     #[test]

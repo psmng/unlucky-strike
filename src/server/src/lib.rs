@@ -50,9 +50,9 @@ pub enum DbRole {
     /// running after 15 s is a bug or a lock; it is cancelled instead of
     /// holding a connection and a CPU core while visitors wait.
     Web,
-    /// The scheduler and `sync-*` commands: several jobs run at once at
-    /// 03:00 KST and two of them hold a lock connection for the whole run,
-    /// so more connections, a longer wait for one, and 10 minutes per statement.
+    /// The scheduler and `sync-*` commands: a few jobs at once (their lock
+    /// connections are taken out of the pool), a longer wait for a
+    /// connection, and 10 minutes per statement.
     /// Sorts get 32 MB: the nationwide 전세가율 query sorted ~30 MB on disk
     /// (the SD card) with the 8 MB server default.
     Jobs,
@@ -71,10 +71,18 @@ pub async fn connect_as(config: &config::Config, role: DbRole) -> anyhow::Result
     use std::time::Duration;
     let (max, acquire, statement_timeout) = match role {
         DbRole::Web => (8, 10, "15s"),
-        DbRole::Jobs => (16, 60, "10min"),
+        DbRole::Jobs => (8, 60, "10min"),
         DbRole::Admin => (4, 30, "0"),
     };
-    let mut options = config.database_url.parse::<PgConnectOptions>()?.options([("statement_timeout", statement_timeout)]);
+    let mut options = config
+        .database_url
+        .parse::<PgConnectOptions>()?
+        .application_name(match role {
+            DbRole::Web => "web",
+            DbRole::Jobs => "scheduler",
+            DbRole::Admin => "admin",
+        })
+        .options([("statement_timeout", statement_timeout)]);
     if role == DbRole::Jobs {
         options = options.options([("work_mem", "32MB")]);
     }

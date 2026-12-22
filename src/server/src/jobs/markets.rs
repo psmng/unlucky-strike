@@ -11,9 +11,9 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use sqlx::PgPool;
 
-use super::get_json;
 use super::macro_data::{parse_ecos, parse_fred};
 use super::rates::{Cycle, fetch_start};
+use super::{Outage, get_json};
 
 const ECOS_API_URL: &str = "https://ecos.bok.or.kr/api/StatisticSearch";
 const FRED_API_URL: &str = "https://api.stlouisfed.org/fred/series/observations";
@@ -219,14 +219,32 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyho
     let today = crate::util::today_kst();
     let mut saved = 0;
     let mut failures = Vec::new();
+    // One per source, so FRED series still run while ECOS is down.
+    let (mut ecos, mut fred) = (Outage::default(), Outage::default());
     for series in MARKET_SERIES {
+        let (outage, source) = match series.source {
+            Source::Ecos(..) => (&mut ecos, "ECOS"),
+            Source::Fred(_) => (&mut fred, "FRED"),
+        };
+        if outage.is_down() {
+            continue;
+        }
         match sync_series(db, http, keys, series, today).await {
-            Ok(n) => saved += n,
-            Err(e) => failures.push(format!("{}: {e}", series.metric)),
+            Ok(n) => {
+                outage.note(None);
+                saved += n;
+            }
+            Err(e) => {
+                outage.note(Some(&e.to_string()));
+                failures.push(format!("{}: {e}", series.metric));
+            }
+        }
+        if outage.is_down() {
+            failures.push(format!("{source} is down; its other series were not tried"));
         }
     }
-    println!("Saved {saved} market observation(s) for {} series.", MARKET_SERIES.len() - failures.len());
-    if !keys.fred.is_empty() {
+    println!("Saved {saved} market observation(s); {} problem(s).", failures.len());
+    if !keys.fred.is_empty() && !fred.is_down() {
         match sync_release_dates(db, http, keys.fred, today).await {
             Ok(n) => println!("Saved {n} US release date(s)."),
             Err(e) => failures.push(format!("release dates: {e}")),

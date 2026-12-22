@@ -87,11 +87,11 @@ pub async fn fetch(http: &reqwest::Client, api_key: &str, today: NaiveDate) -> R
         ("page_no", "1".to_string()),
         ("page_count", "100".to_string()),
     ];
-    let response = super::send_with_retry(|| http.get(DART_API_URL).query(&params), "OpenDART", super::RETRY).await.map_err(|e| {
+    let body = super::request_text(|| http.get(DART_API_URL).query(&params), "OpenDART", super::RETRY).await.map_err(|e| {
         tracing::warn!("{e}");
         DartError::new("OpenDART could not be reached.")
     })?;
-    let payload: serde_json::Value = response.json().await.map_err(|_| DartError::new("OpenDART returned invalid JSON."))?;
+    let payload: serde_json::Value = serde_json::from_str(&body).map_err(|_| DartError::new("OpenDART returned invalid JSON."))?;
     parse_disclosures(&payload)
 }
 

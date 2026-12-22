@@ -1368,7 +1368,7 @@ async fn site_end_to_end() {
         .execute(&seed)
         .await
         .unwrap();
-        assert_eq!(scheduler::close_interrupted(&seed).await.unwrap(), 1);
+        assert_eq!(scheduler::close_interrupted(&seed, scheduler::INTERRUPTED).await.unwrap(), 1);
         assert!(monitor::running_since(&seed, "sync_apt_trades").await.unwrap().is_none());
         assert!(monitor::running_since(&seed, "sync_lotto").await.unwrap().is_some(), "manual run untouched");
         let response = app
