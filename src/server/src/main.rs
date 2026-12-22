@@ -31,8 +31,8 @@ commands:
   sync-apt-complexes        rebuild the per-complex apartment pages from the stored trades and rents now (no API calls)
   sync-lotto                fetch 로또 6/45 winning numbers and prizes (동행복권) now (backfills every round)
   sync-price-index          fetch the weekly apartment price index from 한국부동산원 R-ONE now (backfills 2 years)
-                            (sync-* refuses to start while the scheduler runs the same job; add --force to run
-                            anyway. The run-now button on /admin/system/jobs/<job>/ asks the scheduler instead)
+                            (sync-* refuses to start while the scheduler runs the same job. The run-now
+                            button on /admin/system/jobs/<job>/ asks the scheduler instead)
   send-test-alert           post a test message to the server alert Discord webhook
   backfill-analytics [days] fetch GA4 and Search Console data for the last N days (default 90, max 480)
   create-user <username>    create an admin user (password from stdin)
@@ -84,26 +84,26 @@ async fn main() -> anyhow::Result<()> {
             println!("Migrations applied.");
         }
         "scheduler" => {
-            let db = connect_as(&config, DbRole::Jobs).await?;
-            // Stop at once on SIGTERM; a job cut off here is picked up again
-            // by the catch-up run after the restart.
-            tokio::select! {
-                result = jobs::scheduler::run_forever(db, config) => result?,
-                _ = shutdown() => {}
-            }
+            let mut stop = std::pin::pin!(shutdown());
+            let db = tokio::select! {
+                db = connect_as(&config, DbRole::Jobs) => db?,
+                _ = &mut stop => return Ok(()),
+            };
+            jobs::scheduler::run(db, config, stop).await?;
         }
         cmd if cmd.starts_with("sync-") && jobs::scheduler::info(&cmd.replace('-', "_")).is_some() => {
             let db = connect_as(&config, DbRole::Jobs).await?;
             let job = command.replace('-', "_");
-            if !args.iter().any(|a| a == "--force")
-                && let Some(since) = jobs::monitor::running_since(&db, &job).await?
-            {
-                anyhow::bail!(
-                    "{job} is already running (started {}); wait for it to finish or pass --force",
-                    since.with_timezone(&chrono_tz::Asia::Seoul).format("%Y-%m-%d %H:%M KST")
-                );
+            let trigger = jobs::scheduler::Trigger::Manual;
+            match jobs::monitor::run_recorded(&job, trigger, &db, &jobs::http_client(), &config).await {
+                Err(jobs::monitor::RunError::Busy) => {
+                    let since = jobs::monitor::running_since(&db, &job)
+                        .await?
+                        .map(|since| since.with_timezone(&chrono_tz::Asia::Seoul).format(" (started %Y-%m-%d %H:%M KST)").to_string());
+                    anyhow::bail!("{job} is already running{}; wait for it to finish", since.unwrap_or_default());
+                }
+                result => result?,
             }
-            jobs::monitor::run_recorded(&job, jobs::scheduler::Trigger::Manual, &db, &jobs::http_client(), &config).await?;
         }
         "send-test-alert" => {
             let lines = ["🧪 테스트 알림입니다. 서버에 문제가 생기면 이 채널로 알려 드립니다.".to_string()];

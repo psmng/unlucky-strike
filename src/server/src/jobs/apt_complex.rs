@@ -55,7 +55,6 @@ pub const RENT_MONTHS: u32 = 13;
 const RECENT_RENTS: usize = 40;
 /// 12-month trades a complex needs to be ranked by price in its district.
 const RANK_MIN_TRADES: u32 = 3;
-const LOCK_ID: i64 = 0x4150_5443_4d50; // "APTCMP"
 const SUMMARY_VERSION: u8 = 1;
 
 /// One deal of a summary: date, price or 보증금 (만원), floor.
@@ -669,15 +668,7 @@ pub async fn build_all(db: &PgPool, today: NaiveDate) -> anyhow::Result<(usize, 
 
 /// sync_apt_complexes.
 pub async fn sync(db: &PgPool) -> anyhow::Result<()> {
-    let mut lock = db.acquire().await?;
-    let (locked,): (bool,) = sqlx::query_as("SELECT pg_try_advisory_lock($1)").bind(LOCK_ID).fetch_one(&mut *lock).await?;
-    if !locked {
-        println!("Another sync_apt_complexes run is in progress; skipping.");
-        return Ok(());
-    }
-    let result = build_all(db, crate::util::today_kst()).await;
-    sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_ID).execute(&mut *lock).await?;
-    let (regions, complexes) = result?;
+    let (regions, complexes) = build_all(db, crate::util::today_kst()).await?;
     let (indexed,): (i64,) = sqlx::query_as("SELECT count(*) FROM projects_aptcomplex WHERE indexed").fetch_one(db).await?;
     println!("Summarized {complexes} apartment complex(es) in {regions} district(s); {indexed} indexed.");
     Ok(())

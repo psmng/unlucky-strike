@@ -9,7 +9,7 @@ use fancy_regex::Regex;
 use serde_json::{Map, Value};
 use sqlx::PgPool;
 
-use super::get_json;
+use super::{Outage, get_json};
 
 const DART_LIST_API_URL: &str = "https://opendart.fss.or.kr/api/list.json";
 const DART_EQUITY_REPORT_API_URL: &str = "https://opendart.fss.or.kr/api/estkRs.json";
@@ -53,7 +53,9 @@ fn check_status(payload: &Map<String, Value>) -> R<()> {
     }
 }
 
-pub async fn fetch_ipo_schedules(http: &reqwest::Client, api_key: &str, end_date: NaiveDate) -> R<Vec<IpoSchedule>> {
+/// Upcoming offerings, and what went wrong for single companies: one odd
+/// filing must not hold back everyone else's schedule until it ages out.
+async fn fetch_ipo_schedules(http: &reqwest::Client, api_key: &str, end_date: NaiveDate) -> R<(Vec<IpoSchedule>, Vec<String>)> {
     if api_key.is_empty() {
         return Err("DART_API_KEY is not configured.".into());
     }
@@ -64,29 +66,57 @@ pub async fn fetch_ipo_schedules(http: &reqwest::Client, api_key: &str, end_date
 
     let mut schedules: BTreeMap<String, IpoSchedule> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
+    let mut problems = Vec::new();
+    let mut outage = Outage::default();
     for corp_code in corp_codes {
-        let params = [
-            ("crtfc_key", api_key.to_string()),
-            ("corp_code", corp_code.clone()),
-            ("bgn_de", start_date.format("%Y%m%d").to_string()),
-            ("end_de", end_date.format("%Y%m%d").to_string()),
-        ];
-        let payload = get_json(http, DART_EQUITY_REPORT_API_URL, &params, "OpenDART").await?;
-        if payload.get("status").and_then(|s| s.as_str()) == Some("013") {
-            continue;
-        }
-        check_status(&payload)?;
-        for record in general_records(&payload)? {
-            if let Some(mut schedule) = parse_schedule(record, end_date)? {
-                schedule.details = parse_details(&payload, &schedule.receipt_no);
-                if !schedules.contains_key(&schedule.receipt_no) {
-                    order.push(schedule.receipt_no.clone());
+        let found = company_schedules(http, api_key, &corp_code, start_date, end_date).await;
+        outage.note(found.as_ref().err().map(String::as_str));
+        match found {
+            Ok(found) => {
+                for schedule in found {
+                    if !schedules.contains_key(&schedule.receipt_no) {
+                        order.push(schedule.receipt_no.clone());
+                    }
+                    schedules.insert(schedule.receipt_no.clone(), schedule);
                 }
-                schedules.insert(schedule.receipt_no.clone(), schedule);
             }
+            Err(e) => problems.push(format!("{corp_code}: {e}")),
+        }
+        if outage.is_down() {
+            problems.push("OpenDART is down; the rest was not tried".into());
+            break;
         }
     }
-    Ok(order.into_iter().filter_map(|k| schedules.remove(&k)).collect())
+    Ok((order.into_iter().filter_map(|k| schedules.remove(&k)).collect(), problems))
+}
+
+/// Offerings of one company still open or ahead on `end_date`.
+async fn company_schedules(
+    http: &reqwest::Client,
+    api_key: &str,
+    corp_code: &str,
+    start_date: NaiveDate,
+    end_date: NaiveDate,
+) -> R<Vec<IpoSchedule>> {
+    let params = [
+        ("crtfc_key", api_key.to_string()),
+        ("corp_code", corp_code.to_string()),
+        ("bgn_de", start_date.format("%Y%m%d").to_string()),
+        ("end_de", end_date.format("%Y%m%d").to_string()),
+    ];
+    let payload = get_json(http, DART_EQUITY_REPORT_API_URL, &params, "OpenDART").await?;
+    if payload.get("status").and_then(|s| s.as_str()) == Some("013") {
+        return Ok(Vec::new());
+    }
+    check_status(&payload)?;
+    let mut out = Vec::new();
+    for record in general_records(&payload)? {
+        if let Some(mut schedule) = parse_schedule(record, end_date)? {
+            schedule.details = parse_details(&payload, &schedule.receipt_no);
+            out.push(schedule);
+        }
+    }
+    Ok(out)
 }
 
 async fn fetch_equity_filings(http: &reqwest::Client, api_key: &str, start: NaiveDate, end: NaiveDate) -> R<Vec<String>> {
@@ -266,8 +296,8 @@ pub fn parse_date_range(value: Option<&Value>, field: &str) -> R<Option<(NaiveDa
 /// sync_finance_calendar: upsert the offerings found in the last 90 days of
 /// filings. Offerings whose subscription has ended stay stored (each has its
 /// own page); an amended filing replaces the company's earlier one.
-pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<usize> {
-    let schedules = fetch_ipo_schedules(http, api_key, crate::util::today_kst()).await.map_err(anyhow::Error::msg)?;
+pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
+    let (schedules, problems) = fetch_ipo_schedules(http, api_key, crate::util::today_kst()).await.map_err(anyhow::Error::msg)?;
     let mut tx = db.begin().await?;
     for s in &schedules {
         // Amendments (정정) get a newer receipt number for the same offering.
@@ -307,7 +337,11 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(schedules.len())
+    println!("Saved {} upcoming IPO schedule(s).", schedules.len());
+    if !problems.is_empty() {
+        anyhow::bail!("IPO schedule sync failed for {}", problems.join("; "));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -182,8 +182,7 @@ fn job_json(name: &str, status: Option<&StatusRow>, runs: &[&RunRow], now: DateT
         Some(true) if stale => ("warn", "성공 기록이 오래됨".to_string(), "정기 실행을 놓쳤을 수 있습니다.".to_string()),
         Some(true) => ("ok", "정상".to_string(), String::new()),
     };
-    // A failed run is tried again an hour after it ended.
-    let retry = (*ok == Some(false)).then(|| finished_at.map(|f| f + scheduler::RETRY_DELAY)).flatten().filter(|t| *t > now);
+    let retry = (*ok == Some(false)).then(|| finished_at.map(|f| f + scheduler::retry_delay(*failures))).flatten().filter(|t| *t > now);
     let mut strip: Vec<Json> =
         runs.iter().take(STRIP_RUNS as usize).enumerate().map(|(i, r)| run_json(r, i == 0 && level == "running", now)).collect();
     strip.reverse();
@@ -330,7 +329,8 @@ pub async fn list(app: &Shared, req: Req) -> HandlerResult {
             "next_round": next_round(now),
             "upcoming": upcoming,
             "now": now.with_timezone(&chrono_tz::Asia::Seoul).format("%m-%d %H:%M").to_string(),
-            "retry_minutes": scheduler::RETRY_DELAY.as_secs() / 60,
+            "retry_text": scheduler::RETRY_TEXT,
+            "max_concurrent": scheduler::MAX_CONCURRENT,
         }),
     )
     .await
@@ -389,7 +389,7 @@ pub async fn detail(app: &Shared, req: Req) -> HandlerResult {
             "month_rate": (!month.is_empty()).then(|| format!("{}/{}", month.iter().filter(|r| r.4 == Some(true)).count(), month.len())),
             "keep_days": crate::jobs::monitor::RUN_KEEP_DAYS,
             "limit": DETAIL_RUNS,
-            "retry_minutes": scheduler::RETRY_DELAY.as_secs() / 60,
+            "retry_text": scheduler::RETRY_TEXT,
             "request": request,
             "can_request": can_request,
             // Reload while something is about to change, so the page can be left open.
@@ -519,7 +519,7 @@ mod tests {
         );
         let job = job_json("sync_disclosures", Some(&status), &[], t("2026-12-10T05:10:00Z"));
         assert_eq!(job["level"], "error");
-        assert_eq!(job["retry"]["at"], "12-10 15:00");
+        assert_eq!(job["retry"]["at"], "12-10 14:10");
         assert_eq!(job["next"]["at"], "12-10 15:00");
         assert_eq!(job["message"], "OpenDART 500");
         let other = job_json("sync_old_thing", None, &[], t("2026-12-10T05:10:00Z"));

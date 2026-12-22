@@ -40,6 +40,7 @@ src/
     templates/                 # 모든 템플릿 (한 폴더, admin/ 하위만 예외)
     static/                    # css, images, projects/{css,js}/<slug>.*, vendor/tinymce
     tests/site.rs              # Postgres로 전체 사이트를 도는 통합 테스트
+    tests/scheduler.rs         # 스케줄러 통합 테스트 (잠금, 실행 기록, 보충, 실거래가 저장)
 ```
 
 - 도구 페이지 정적 파일은 `static/projects/{css,js}/<slug>.{css,js}` 규칙을 따릅니다.
