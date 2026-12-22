@@ -96,6 +96,9 @@ struct Resource {
     /// Statements run before DELETE (Django did these cascades in Python).
     before_delete: Vec<&'static str>,
     read_only: bool,
+    /// Checkboxes on the list to delete several rows at once. Only for
+    /// tables whose rows nothing else refers to.
+    bulk: bool,
     photos: bool,
     public_url: Option<&'static str>,
 }
@@ -115,6 +118,7 @@ fn resource(slug: &'static str, title: &'static str, group: &'static str, table:
         on_update: Vec::new(),
         before_delete: Vec::new(),
         read_only: false,
+        bulk: false,
         photos: false,
         public_url: None,
     }
@@ -189,6 +193,7 @@ fn resources() -> Vec<Resource> {
         field("post_id", "글", Kind::Select(Options::Sql("SELECT id::int8::text, title FROM blog_post ORDER BY created_on DESC"))),
     ];
     r.on_insert = vec![("created_on", "now()")];
+    r.bulk = true;
     v.push(r);
 
     let mut r = resource("galleries", "앨범", "갤러리", "gallery_gallery");
@@ -256,8 +261,9 @@ fn resources() -> Vec<Resource> {
 
     let mut r = resource("gallery-comments", "갤러리 댓글", "갤러리", "gallery_comment");
     r.columns = vec![
-        ("게시물", "t.post_id::text"),
+        ("작성자", "coalesce((SELECT username FROM auth_user u WHERE u.id = t.user_id), '(탈퇴)')"),
         ("내용", "left(t.text, 60)"),
+        ("게시물", "t.post_id::text"),
         ("숨김", "CASE WHEN t.is_removed THEN '숨김' ELSE '' END"),
         ("작성", "to_char(t.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')"),
     ];
@@ -273,6 +279,7 @@ fn resources() -> Vec<Resource> {
         optional(field("is_removed", "숨김", Kind::Bool)),
     ];
     r.on_insert = vec![("created_at", "now()"), ("user_id", "$USER")];
+    r.bulk = true;
     v.push(r);
 
     let mut r = resource("etfs", "ETF", "금융", "projects_etf");
@@ -407,6 +414,7 @@ pub async fn route(app: &Shared, req: Req, name: &str) -> HandlerResult {
             edit(app, req, user, Some(pk)).await
         }
         "delete" => delete(app, req).await,
+        "bulk_delete" => bulk_delete(app, req).await,
         _ => Err(AppError::NotFound),
     };
     result.map(no_store)
@@ -683,10 +691,15 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
         "저장했습니다."
     } else if req.get("deleted").is_some() && r.slug == "posts" {
         "휴지통으로 옮겼습니다. 휴지통에서 복구할 수 있습니다."
-    } else if req.get("deleted").is_some() {
-        "삭제했습니다."
+    } else if let Some(n) = req.get("deleted") {
+        &match n.parse::<u32>() {
+            Ok(n) if n > 1 => format!("{n}개를 삭제했습니다."),
+            _ => "삭제했습니다.".to_string(),
+        }
     } else if req.get("restored").is_some() {
         "복구했습니다."
+    } else if req.get("unselected").is_some() {
+        "선택한 항목이 없습니다. 삭제할 항목을 먼저 선택하세요."
     } else {
         ""
     };
@@ -695,7 +708,7 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
         &req,
         "admin/list.html",
         json!({
-            "resource": {"slug": r.slug, "title": r.title, "group": r.group, "read_only": r.read_only, "searchable": !r.search.is_empty()},
+            "resource": {"slug": r.slug, "title": r.title, "group": r.group, "read_only": r.read_only, "searchable": !r.search.is_empty(), "bulk": r.bulk},
             "headers": r.columns.iter().map(|c| json!({"label": c.0, "class": column_class(c.0, c.1)})).collect::<Vec<_>>(),
             "rows": rows,
             "page": page,
@@ -1217,9 +1230,70 @@ async fn delete(app: &Shared, mut req: Req) -> HandlerResult {
     .await
 }
 
+/// Delete the rows ticked on a list: first a page naming them, then, with
+/// `confirm` set, the deletion. The search stays on the way back.
+async fn bulk_delete(app: &Shared, mut req: Req) -> HandlerResult {
+    let r = find_resource(req.route.param("resource"))?;
+    if !r.bulk {
+        return Err(AppError::NotFound);
+    }
+    if !req.is_post() {
+        return Ok(redirect(&format!("/admin/{}/", r.slug), false));
+    }
+    let form = req.form().await?;
+    let get = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
+    let ids: Vec<i64> = form.iter().filter(|(k, _)| k == "id").filter_map(|(_, v)| v.parse().ok()).collect();
+    let q = get("q");
+    let back = |result: &str| {
+        let query = if q.is_empty() { String::new() } else { format!("&{}", serde_urlencoded::to_string([("q", q)]).unwrap_or_default()) };
+        redirect(&format!("/admin/{}/?{result}{query}", r.slug), false)
+    };
+    if ids.is_empty() {
+        return Ok(back("unselected=1"));
+    }
+    if !get("confirm").is_empty() {
+        let deleted = sqlx::query(AssertSqlSafe(format!("DELETE FROM {} t WHERE t.id = ANY($1) AND {}", r.table, r.scope)))
+            .bind(&ids)
+            .execute(&app.db)
+            .await?
+            .rows_affected();
+        return Ok(back(&format!("deleted={deleted}")));
+    }
+    let cols = r.columns.iter().map(|(_, e)| format!("coalesce(({e})::text, '')")).collect::<Vec<_>>().join(", ");
+    let rows: Vec<(i64, Vec<String>)> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT t.id::int8, ARRAY[{cols}] FROM {} t WHERE t.id = ANY($1) AND {} ORDER BY {}",
+        r.table, r.scope, r.order
+    )))
+    .bind(&ids)
+    .fetch_all(&app.db)
+    .await?;
+    if rows.is_empty() {
+        return Ok(back("unselected=1"));
+    }
+    render(
+        app,
+        &req,
+        "admin/bulk_delete.html",
+        json!({
+            "resource": {"slug": r.slug, "title": r.title, "group": r.group},
+            "headers": r.columns.iter().map(|c| json!({"label": c.0, "class": column_class(c.0, c.1)})).collect::<Vec<_>>(),
+            "rows": rows.into_iter().map(|(id, cells)| json!({"id": id, "cells": cells})).collect::<Vec<_>>(),
+            "q": q,
+        }),
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bulk_deletion_only_where_rows_stand_alone() {
+        for r in resources().iter().filter(|r| r.bulk) {
+            assert!(r.before_delete.is_empty() && !r.photos && !r.read_only, "{}", r.slug);
+        }
+    }
 
     #[test]
     fn slugs() {

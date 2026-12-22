@@ -29,6 +29,15 @@
   {% endif %}
 </div>
 {% else %}
+{% if resource.bulk %}
+<form method="post" action="{{ url('admin:bulk_delete', resource.slug) }}" class="adm-bulk" data-bulk>
+{{ csrf_input() }}
+<input type="hidden" name="q" value="{{ q }}">
+<div class="adm-bulk-bar">
+  <label data-bulk-all hidden><input type="checkbox"> 이 페이지 모두 선택</label>
+  <button type="submit" class="adm-btn">선택 삭제<span data-bulk-count></span></button>
+</div>
+{% endif %}
 <div class="table-scroll adm-table-wrap">
 <table class="adm-table adm-list">
   <thead><tr>{% for h in headers %}<th scope="col"{% if h.class %} class="{{ h.class }}"{% endif %}>{{ h.label }}</th>{% endfor %}</tr></thead>
@@ -38,6 +47,9 @@
       {% for cell in row.cells %}
       {% set cls = headers[loop.index0].class %}
       <td{% if cls %} class="{{ cls }}"{% endif %} data-label="{{ headers[loop.index0].label }}">
+        {%- if loop.first and resource.bulk -%}
+        <input type="checkbox" name="id" value="{{ row.id }}" aria-label="#{{ row.id }} {{ cell }} 선택">
+        {% endif -%}
         {%- if loop.first and not resource.read_only -%}
         <a href="{{ url('admin:change', resource.slug, row.id) }}">{{ cell|default('(비어 있음)') }}</a>
         {%- elif cls == 'c-tag' and cell -%}
@@ -52,6 +64,7 @@
   </tbody>
 </table>
 </div>
+{% if resource.bulk %}</form>{% endif %}
 <nav class="adm-pager" aria-label="페이지">
   <span class="adm-help">{{ first }}–{{ last }} / {{ page.count }}</span>
   {% if page.has_other_pages %}

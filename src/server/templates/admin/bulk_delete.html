@@ -1,0 +1,30 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ resource.title }} {{ rows|length }}개 삭제{% endblock title %}
+{% block crumbs %}<span>{{ resource.group }}</span><a href="{{ url('admin:list', resource.slug) }}">{{ resource.title }}</a><span aria-current="page">선택 삭제</span>{% endblock crumbs %}
+{% block content %}
+<div class="adm-head"><h1>{{ resource.title }} 선택 삭제</h1></div>
+<section class="adm-confirm adm-confirm-wide" aria-labelledby="confirm-title">
+  <h2 id="confirm-title">선택한 {{ rows|length }}개를 삭제할까요?</h2>
+  <ul><li><strong>삭제하면 되돌릴 수 없습니다.</strong></li></ul>
+  <form method="post" action="{{ url('admin:bulk_delete', resource.slug) }}">
+    {{ csrf_input() }}
+    <input type="hidden" name="confirm" value="1">
+    <input type="hidden" name="q" value="{{ q }}">
+    {% for row in rows %}<input type="hidden" name="id" value="{{ row.id }}">{% endfor %}
+    <div class="adm-actions">
+      <button type="submit" class="adm-btn adm-danger">{{ rows|length }}개 삭제</button>
+      <a class="adm-btn" href="{{ url('admin:list', resource.slug) }}{% if q %}?q={{ q|urlencode }}{% endif %}">취소</a>
+    </div>
+  </form>
+</section>
+<div class="table-scroll adm-table-wrap">
+<table class="adm-table adm-list">
+  <thead><tr>{% for h in headers %}<th scope="col"{% if h.class %} class="{{ h.class }}"{% endif %}>{{ h.label }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>{% for cell in row.cells %}{% set h = headers[loop.index0] %}<td{% if h.class %} class="{{ h.class }}"{% endif %} data-label="{{ h.label }}">{{ cell }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock content %}

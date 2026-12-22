@@ -122,6 +122,13 @@ button:hover, .adm-btn:hover { border-color: #7d7d78; text-decoration: none; }
 .adm-table .c-num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; width: 1%; }
 .adm-table .c-code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #4a4f54; overflow-wrap: anywhere; }
 .adm-table .c-who { white-space: nowrap; color: #4a4f54; width: 1%; }
+.adm-bulk { margin: 0; }
+.adm-bulk-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
+.adm-bulk-bar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.adm-bulk-bar label[hidden] { display: none; }
+.adm-bulk input[type="checkbox"] { width: 16px; height: 16px; margin: 0; vertical-align: -3px; }
+.adm-bulk td input[type="checkbox"] { margin-right: 6px; }
+.adm-bulk-bar button:disabled { color: #9a9ea3; cursor: default; border-color: #cfcfca; }
 .adm-badge { display: inline-block; padding: 0 6px; border: 1px solid #c9c9c4; border-radius: 2px; font-size: 11px; line-height: 18px; background: #f4f4f1; color: #4a4f54; }
 .adm-badge.b-ok { background: #eaf5ec; border-color: #b9dcc2; color: #19612d; }
 .adm-badge.b-off { background: #f2f2f0; border-color: #cfcfca; color: #6b6f73; }
@@ -191,6 +198,7 @@ input[type=file] { font-size: 13px; max-width: 100%; }
 
 /* Delete confirm */
 .adm-confirm { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--error); padding: 14px 18px; max-width: 640px; }
+.adm-confirm-wide { max-width: none; margin-bottom: 16px; }
 .adm-confirm h2 { font-size: 16px; margin: 0 0 8px; }
 .adm-confirm-target { font-size: 15px; font-weight: 600; margin: 0 0 8px; word-break: break-word; }
 .adm-confirm ul { margin: 0 0 14px; padding-left: 18px; color: #3d4247; }

@@ -138,6 +138,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("admin:post_version", "admin/posts/<int:pk>/history/<int:rev>/"),
     ("admin:post_revert", "admin/posts/<int:pk>/history/<int:rev>/revert/"),
     ("admin:list", "admin/<slug:resource>/"),
+    ("admin:bulk_delete", "admin/<slug:resource>/delete/"),
     ("admin:add", "admin/<slug:resource>/add/"),
     ("admin:change", "admin/<slug:resource>/<int:pk>/change/"),
     ("admin:delete", "admin/<slug:resource>/<int:pk>/delete/"),
