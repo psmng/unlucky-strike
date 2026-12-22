@@ -11,6 +11,7 @@ use axum::response::IntoResponse;
 
 use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, redirect, render};
 use crate::handlers::{PageInfo, lenient_page};
+use crate::jobs::notices;
 use crate::util::kst;
 
 const PER_PAGE: i64 = 18;
@@ -246,6 +247,10 @@ pub async fn post_detail(app: &Shared, mut req: Req) -> HandlerResult {
                 .bind(&text)
                 .execute(&app.db)
                 .await?;
+            if !user.is_staff {
+                let post = format!("사진 {pk}");
+                notices::queue(&app.db, notices::GALLERY, &notices::comment_line(&user.username, &text, &post)).await;
+            }
         }
         return Ok(redirect(&format!("/gallery/post/{pk}/"), false));
     }

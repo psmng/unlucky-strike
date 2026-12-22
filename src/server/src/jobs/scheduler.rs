@@ -694,6 +694,7 @@ pub async fn run(db: sqlx::PgPool, config: Config, shutdown: impl Future<Output 
     loops.spawn(super::monitor::sample_forever(db.clone(), config));
     loops.spawn(serve_requests(ctx.clone(), slots.clone()));
     loops.spawn(run_schedule(ctx.clone(), slots.clone()));
+    loops.spawn(super::notices::send_forever(db.clone(), ctx.http.clone(), ctx.config.clone()));
     // Pauses first, so a deploy can finish restarting the other containers.
     let catching_up = tokio::spawn(catch_up(ctx.clone(), slots));
     let died = tokio::select! {

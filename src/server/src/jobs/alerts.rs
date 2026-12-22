@@ -112,13 +112,19 @@ pub struct Plan {
 }
 
 pub async fn post(http: &reqwest::Client, webhook: &str, site_url: &str, lines: &[String]) -> Result<(), String> {
-    if webhook.is_empty() {
-        return Err("Discord 웹훅이 설정되지 않았습니다.".into());
-    }
     let host = monitor::site_host(site_url);
     let mut content = format!("**[{host} 서버]**\n{}\n상세: {site_url}/admin/system/", lines.join("\n"));
     if content.chars().count() > 1900 {
         content = crate::util::truncate_chars(&content, 1900);
+    }
+    send(http, webhook, &content).await
+}
+
+/// Post `content` (at most 2000 characters) to a Discord webhook, without
+/// notifying anyone named in it.
+pub async fn send(http: &reqwest::Client, webhook: &str, content: &str) -> Result<(), String> {
+    if webhook.is_empty() {
+        return Err("Discord 웹훅이 설정되지 않았습니다.".into());
     }
     let response = http
         .post(webhook)

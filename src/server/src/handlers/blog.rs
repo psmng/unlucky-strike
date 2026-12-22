@@ -8,6 +8,7 @@ use sqlx::PgPool;
 
 use crate::app::{AppError, HandlerResult, Req, Shared, redirect, render};
 use crate::handlers::{posts, strict_page};
+use crate::jobs::notices;
 use crate::util::{kst, like_contains, py_isoformat_utc};
 
 const PER_PAGE: i64 = 15;
@@ -180,6 +181,10 @@ pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
                 .bind(pk)
                 .execute(&app.db)
                 .await?;
+            // Not for the admin's own replies.
+            if !req.user.as_ref().is_some_and(|u| u.can_admin()) {
+                notices::queue(&app.db, notices::COMMENT, &notices::comment_line(&author, &body, &post.title)).await;
+            }
             return Ok(redirect(&format!("/blog/{pk}#comments-title"), false));
         }
         form_values = json!({"author": author, "body": body});
