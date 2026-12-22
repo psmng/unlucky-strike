@@ -1,21 +1,32 @@
 //! Discord alerts for server problems. The scheduler checks the host every
 //! 5 minutes after its sample (temperature, memory, swap, disk, load,
-//! failing jobs, web and nginx reachability, HTTPS certificate); the web
+//! failing jobs, data that stopped updating, web and nginx reachability,
+//! HTTPS certificate); the web
 //! process watches the scheduler's samples so a stopped scheduler is also
 //! reported. Each problem is posted once when it starts, again every
-//! `REMIND_HOURS` while it lasts, and once when it is resolved. Open problems
+//! `REMIND_HOURS` while it lasts (late data once a day), and once when it is
+//! resolved. Open problems
 //! live in `server_alert`, so restarts and deploys do not repeat messages.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 
 use super::{monitor, scheduler};
 use crate::config::Config;
+use crate::freshness;
 use crate::sysinfo::{self, duration_ko};
 
 pub const REMIND_HOURS: i64 = 6;
+/// Late data waits on its source for days, so it is repeated once a day.
+pub const DATA_REMIND_HOURS: i64 = 24;
+/// Alert keys of late data: "data:<freshness group>".
+const DATA_KEY: &str = "data:";
+
+fn remind_hours(key: &str) -> i64 {
+    if key.starts_with(DATA_KEY) { DATA_REMIND_HOURS } else { REMIND_HOURS }
+}
 
 /// (what, raise at, clear below, unit). Averages over the last 15 minutes
 /// so one busy moment does not alert; a raised alert clears only below
@@ -80,7 +91,7 @@ pub fn plan(outcomes: &[Outcome], open: &HashMap<String, Open>, now: DateTime<Ut
                 plan.send.push(key.clone());
             }
             (Some(f), Some(Open { started, sent: Some(sent), .. })) => {
-                if (now - *sent).num_minutes() >= REMIND_HOURS * 60 {
+                if (now - *sent).num_minutes() >= remind_hours(key) * 60 {
                     let long = duration_ko((now - *started).num_seconds().max(0) as u64);
                     plan.lines.push(format!("🟠 계속 {}: {} ({long}째)", f.title, f.detail));
                     plan.send.push(key.clone());
@@ -227,6 +238,35 @@ pub fn job_outcome(
     (ok == Some(true)).then_some((key, None))
 }
 
+/// Alerts for data that stopped updating although its job succeeds: one per
+/// group of [`freshness::GROUPS`]. `latest` is the date of each metric's
+/// newest value; `job_ok` says whether a job's last run succeeded. A group is
+/// left undecided while its job is failing or running (the job's own alert
+/// speaks) or before its first value.
+pub fn data_outcomes(latest: &[(String, NaiveDate)], job_ok: impl Fn(&str) -> bool, today: NaiveDate) -> Vec<Outcome> {
+    let mut out = Vec::new();
+    for group in freshness::GROUPS {
+        let values: Vec<&(String, NaiveDate)> = latest.iter().filter(|(m, _)| group.metrics.contains(&m.as_str())).collect();
+        if values.is_empty() || !job_ok(group.job) {
+            continue;
+        }
+        let late: Vec<&&(String, NaiveDate)> = values.iter().filter(|(_, last)| group.is_late(*last, today)).collect();
+        let found = late.iter().min_by_key(|(_, last)| *last).and_then(|(metric, last)| {
+            let others = if late.len() > 1 { format!(" 외 {}개", late.len() - 1) } else { String::new() };
+            finding(
+                &format!("데이터 갱신 지연 {}", group.name),
+                format!(
+                    "{metric}{others}, {}. {} 작업은 성공했지만 새 값이 없으니 원본 기관의 발표를 확인하세요",
+                    group.describe(*last, today),
+                    group.job
+                ),
+            )
+        });
+        out.push((format!("{DATA_KEY}{}", group.key), found));
+    }
+    out
+}
+
 impl Checker {
     /// Count a failed probe; the outcome is only decided after
     /// `DOWN_CHECKS` failures in a row, or on success.
@@ -290,6 +330,9 @@ pub async fn scheduler_outcomes(
     out.extend(
         jobs.iter().filter_map(|(job, ok, failures, message, success)| job_outcome(job, *ok, *failures, message, *success, now, uptime)),
     );
+
+    let job_ok = |job: &str| jobs.iter().any(|(name, ok, ..)| name == job && *ok == Some(true));
+    out.extend(data_outcomes(&freshness::latest(db).await?, job_ok, crate::util::today_kst()));
 
     let web = match http.get(WEB).timeout(Duration::from_secs(10)).send().await {
         Ok(r) if r.status().is_success() => Ok(()),
@@ -380,6 +423,35 @@ mod tests {
         // An hour-long job gets its whole time limit first.
         assert_eq!(check("sync_apt_trades", None, 0, "2026-12-06T18:00:00Z", later, day), None);
         assert_eq!(check("sync_removed", Some(false), 9, yesterday, later, day), Some(None), "a removed job clears its alert");
+    }
+
+    #[test]
+    fn data_alerts() {
+        let d = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        let today = d("2027-03-09");
+        let latest = [
+            ("fx_usd".to_string(), today),
+            ("mk_kospi".to_string(), d("2027-02-22")),
+            ("mk_kosdaq".to_string(), d("2027-02-23")),
+            ("mk_kospi_value".to_string(), d("2027-03-08")),
+            ("gk_close".to_string(), d("2027-02-22")),
+        ];
+        let out: HashMap<String, Option<Finding>> = data_outcomes(&latest, |job| job != "sync_gold_price", today).into_iter().collect();
+        assert_eq!(out.len(), 2, "no outcome for a failing job or a group without values");
+        assert_eq!(out["data:fx"], None);
+        let stocks = out["data:stocks"].as_ref().unwrap();
+        assert_eq!(stocks.title, "데이터 갱신 지연 코스피·코스닥");
+        assert!(stocks.detail.starts_with("mk_kospi 외 1개, 마지막 값 2027-02-22, 영업일 기준 10일 지남 (허용 4일)"), "{}", stocks.detail);
+
+        // Repeated once a day, not every six hours.
+        let now = Utc::now();
+        let open = |hours| -> HashMap<String, Open> {
+            let at = now - chrono::Duration::hours(hours);
+            [("data:stocks".to_string(), Open { title: "t".into(), started: at, sent: Some(at) })].into()
+        };
+        let late = vec![("data:stocks".to_string(), out["data:stocks"].clone())];
+        assert_eq!(plan(&late, &open(7), now).keep, ["data:stocks"]);
+        assert_eq!(plan(&late, &open(24), now).send, ["data:stocks"]);
     }
 
     #[test]

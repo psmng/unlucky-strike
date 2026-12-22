@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::app::{HandlerResult, Req, Shared, render};
+use crate::freshness;
 use crate::fx::fmt_num;
 use crate::handlers::markets::{self, Series};
 use crate::handlers::monitor::{on_or_before, pct_change};
@@ -18,6 +19,8 @@ use crate::util::today_kst;
 
 const MONTHLY: &[&str] = &["us_cpi", "us_cpi_nsa", "us_core_cpi", "us_core_cpi_nsa", "us_pce", "us_core_pce", "us_unrate", "us_payrolls"];
 const DAILY: &[&str] = &["us_dollar_broad", "us_dollar_afe"];
+/// Metric whose date tells how current each row of [`key_figures`] is, in its order.
+const FIGURE_METRICS: &[&str] = &["us_cpi", "us_core_cpi", "us_pce", "us_core_pce", "us_unrate", "us_payrolls"];
 
 /// (release key, Korean name, metric that the release updates).
 pub const RELEASES: &[(&str, &str)] =
@@ -227,13 +230,21 @@ pub async fn upcoming_releases(db: &PgPool, today: NaiveDate) -> anyhow::Result<
 /// Compact rows for the finance hub and the US rates page.
 pub async fn compact(db: &PgPool, today: NaiveDate) -> anyhow::Result<Value> {
     let data = load(db, today).await?;
-    let figures = key_figures(&data);
+    let mut figures = key_figures(&data);
+    let late = |m: &str| data[m].last().is_some_and(|p| freshness::is_late(m, p.0, today));
+    for (figure, metric) in figures.iter_mut().zip(FIGURE_METRICS) {
+        figure["late"] = json!(late(metric));
+    }
+    let mut dollar = dollar_rows(&data);
+    for (row, metric) in dollar.iter_mut().zip(DAILY) {
+        row["late"] = json!(late(metric));
+    }
     if figures.iter().all(|f| f["value"].is_null()) && data["us_dollar_broad"].is_empty() {
         return Ok(Value::Null);
     }
     let rel = releases(db, today).await?;
     let next = schedule(&rel, today).into_iter().filter(|r| !r["next"].is_null()).min_by_key(|r| r["next_date"].as_str().map(String::from));
-    Ok(json!({"figures": figures, "dollar": dollar_rows(&data), "next": next}))
+    Ok(json!({"figures": figures, "dollar": dollar, "next": next}))
 }
 
 pub async fn page(app: &Shared, req: Req) -> HandlerResult {
