@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_series_chart.html" import series_chart, period_table %}
+{% set s = summary %}
+
+{% block title %}금 시세 오늘{% if s %} 한 돈 {{ gold.don.rate }}원, 1g {{ s.rate }}원{% endif %} - 18K·14K 금값 계산기{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if s %}{{ s.date }} KRX 금시장 종가 기준 금 시세는 1g {{ s.rate }}원, 한 돈(3.75g) {{ gold.don.rate }}원입니다. {% endif %}순금·18K·14K 무게별 금값과 금값 계산기, 기간별 차트, 52주 최고·최저를 매일 정리합니다.">
+{% if not s %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("금 시세", "KRX 금시장 종가로 보는 1g·한 돈 금 시세와 순금·18K·14K 금값 계산기, 1년 차트", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+<link rel="stylesheet" href="{{ static('projects/css/gold-price.css') }}?v=20261222">
+{% endblock page_head %}
+
+{% macro move(c, unit="") %}{% if c %}<span class="fx-{{ c.dir }}">{% if c.dir == "up" %}▲{% elif c.dir == "down" %}▼{% endif %} {{ c.diff }}{{ unit }} ({{ c.pct }})</span>{% endif %}{% endmacro %}
+
+{% block content %}
+<h1>금 시세 <small class="muted">1g · 한 돈 가격</small></h1>
+<p>한국거래소 KRX 금시장에서 거래된 순도 99.99% 금(1kg 종목)의 종가입니다. 하루치 시세가 다음 영업일 오후에 공개되므로 실시간 가격이 아니라 가장 최근에 공개된 영업일의 가격입니다.</p>
+
+{% if s %}
+<div class="mk-cards">
+  <section class="box mk-card" aria-labelledby="gold-don">
+    <h2 id="gold-don">금 한 돈 <small class="muted">3.75g</small></h2>
+    <p class="fx-now"><strong>{{ gold.don.rate }}</strong> 원 {{ move(gold.don.change) }}</p>
+    <div class="table-scroll">
+    <table class="data-table">
+      <tbody>
+        <tr><th scope="row">기준일</th><td class="num">{{ s.date }} 종가</td></tr>
+        <tr><th scope="row">52주 최고 <small class="muted">{{ gold.don.high.date }}</small></th><td class="num">{{ gold.don.high.rate }}</td></tr>
+        <tr><th scope="row">52주 최저 <small class="muted">{{ gold.don.low.date }}</small></th><td class="num">{{ gold.don.low.rate }}</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+  <section class="box mk-card" aria-labelledby="gold-gram">
+    <h2 id="gold-gram">금 1g</h2>
+    <p class="fx-now"><strong>{{ s.rate }}</strong> 원 {{ move(s.change) }}</p>
+    <div class="table-scroll">
+    <table class="data-table">
+      <tbody>
+        <tr><th scope="row">기준일</th><td class="num">{{ s.date }} 종가</td></tr>
+        <tr><th scope="row">52주 최고 <small class="muted">{{ s.high.date }}</small></th><td class="num">{{ s.high.rate }}</td></tr>
+        <tr><th scope="row">52주 최저 <small class="muted">{{ s.low.date }}</small></th><td class="num">{{ s.low.rate }}</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+</div>
+<p class="gold-note"><strong>금은방 가격과 다릅니다.</strong> 부가가치세 10%, 세공비, 매장 마진이 들어 있지 않은 금 자체의 값입니다. 살 때는 이보다 비싸고 팔 때는 보통 이보다 쌉니다.</p>
+
+<section class="box" aria-labelledby="gold-calc-title">
+  <h2 id="gold-calc-title">금값 계산기</h2>
+  <form class="fx-calc" id="gold-calc" data-price="{{ s.value }}">
+    <label for="gold-weight">무게 <input id="gold-weight" type="number" min="0" step="any" value="1" inputmode="decimal"></label>
+    <label for="gold-unit">단위
+      <select id="gold-unit"><option value="3.75">돈</option><option value="1">g</option><option value="37.5">냥</option></select></label>
+    <label for="gold-purity">순도
+      <select id="gold-purity">{% for p in purities %}<option value="{{ p.factor }}">{{ p.label }}</option>{% endfor %}</select></label>
+    <span class="gold-check"><input id="gold-vat" type="checkbox"> <label for="gold-vat">부가세 10% 더하기</label></span>
+    <output class="fx-result" id="gold-result" for="gold-weight gold-unit gold-purity gold-vat" aria-live="polite">{{ gold.don.rate }}원</output>
+  </form>
+  <p class="box-note">{{ s.date }} 종가 1g {{ s.rate }}원으로 계산한 금값입니다. 세공비와 매장 마진, 보석 값은 빠져 있습니다. 입력값은 저장되지 않습니다.</p>
+</section>
+
+<section class="box" aria-labelledby="gold-weights">
+  <h2 id="gold-weights">무게별 금값 <span class="more">원, {{ s.date }} 종가 기준</span></h2>
+  <div class="table-scroll">
+  <table class="data-table gold-weights">
+    <thead><tr><th scope="col">무게</th>{% for p in purities %}<th scope="col" class="num">{{ p.label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {% for w in gold.weights %}<tr><th scope="row">{{ w.label }}{% if w.sub %} <small class="muted">{{ w.sub }}</small>{% endif %}</th>{% for won in w.won %}<td class="num">{{ won }}</td>{% endfor %}</tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">18K는 금 75%, 14K는 금 58.5%를 곱해 금 함량만 계산한 값입니다. 매장의 18K·14K 매입가와 판매가는 매장마다 다릅니다.</p>
+</section>
+
+{{ series_chart(s, "금 시세 차트 (원/g)", "원", "gold-chart") }}
+{{ period_table(s, "gold-periods") }}
+
+<section class="box" aria-labelledby="gold-days">
+  <h2 id="gold-days">최근 {{ days|length }}영업일 금 시세 <span class="more">원</span></h2>
+  <div class="table-scroll">
+  <table class="data-table fx-recent">
+    <thead><tr><th scope="col">날짜</th><th scope="col" class="num">1g 종가</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num">한 돈</th><th scope="col" class="num fx-hide-sm">고가</th><th scope="col" class="num fx-hide-sm">저가</th><th scope="col" class="num fx-hide-sm">거래량(kg)</th></tr></thead>
+    <tbody>
+      {% for d in days %}<tr><td>{{ d.date }}</td><td class="num">{{ d.close }}</td>{% if d.change %}<td class="num fx-{{ d.change.dir }}">{{ d.change.pct }}</td>{% else %}<td class="num">-</td>{% endif %}<td class="num">{{ d.don }}</td><td class="num fx-hide-sm">{{ d.high or "-" }}</td><td class="num fx-hide-sm">{{ d.low or "-" }}</td><td class="num fx-hide-sm">{{ d.volume or "-" }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">출처: 금융위원회·한국거래소, <a href="https://www.data.go.kr/data/15094805/openapi.do" target="_blank" rel="noopener noreferrer">일반상품시세정보</a>(공공데이터포털). 한 돈 가격과 18K·14K 금값은 종가로 환산한 값입니다.{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 실시간 시세가 아니며 투자 권유가 아닙니다.</p>
+</section>
+{% else %}
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 금 시세가 없습니다. 다음 수집(매일 14시·03시) 뒤에 표시됩니다.{% else %}금 시세를 가져오려면 공공데이터포털 인증키(<code>DATA_GO_KR_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>금 한 돈은 몇 그램인가</h2>
+  <p>금 <strong>한 돈은 3.75g</strong>, 열 돈이 <strong>한 냥(37.5g)</strong>입니다. 한 돈 가격은 1g 시세에 3.75를 곱하면 됩니다. 돌 반지는 보통 한 돈이나 반 돈(1.875g), 요즘은 1g짜리도 많이 씁니다.</p>
+  <h2>18K와 14K 금값</h2>
+  <p>24K는 순금이고, <strong>18K는 금이 75%, 14K는 58.5%</strong> 들어 있습니다. 같은 무게라도 금 함량만큼만 금값이 됩니다. 팔 때 매장은 여기에서 정련 비용과 마진을 뺀 값을 부르므로 두세 곳의 매입가를 비교하는 편이 좋습니다.</p>
+  <h2>금은방 시세와 다른 이유</h2>
+  <ul>
+    <li><strong>부가가치세</strong>: 실물 금을 살 때는 10%가 붙습니다. KRX 금시장 안에서 사고팔 때는 붙지 않고, 금을 실물로 찾을 때 붙습니다.</li>
+    <li><strong>세공비와 마진</strong>: 반지·목걸이는 세공비가 더해지고, 매장마다 살 때와 팔 때 가격 차이를 둡니다.</li>
+    <li><strong>기준 시각</strong>: 매장은 그날의 국제 금값과 환율로 가격을 바꾸지만, 이 페이지는 이미 지난 영업일의 종가입니다.</li>
+  </ul>
+  <p>국내 금값은 국제 금값(달러)과 원/달러 환율을 함께 따라갑니다. 관련 정보: <a href="{{ url('exchange_rate_currency', 'usd') }}">달러 환율</a>, <a href="{{ url('us_interest_rates') }}">미국 금리</a>, <a href="{{ url('oil_price') }}">국제유가</a>, <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "오늘 금 한 돈 가격은 얼마인가요?", "a": (s.date ~ " KRX 금시장 종가로 계산하면 순금 한 돈(3.75g)은 " ~ gold.don.rate ~ "원, 1g은 " ~ s.rate ~ "원입니다. 부가가치세와 세공비, 매장 마진은 들어 있지 않습니다.") if s else "아직 수집된 데이터가 없습니다."},
+  {"q": "금은방에서 살 때는 얼마나 더 비싼가요?", "a": "금값에 부가가치세 10%가 붙고 세공비와 매장 마진이 더해집니다. 계산기에서 부가세 10% 더하기를 켜면 세금까지 넣은 금값을 볼 수 있습니다. 세공비와 마진은 제품과 매장마다 다릅니다."},
+  {"q": "KRX 금시장은 무엇인가요?", "a": "한국거래소가 운영하는 금 현물 시장입니다. 증권사에서 금 거래 계좌를 만들면 1g 단위로 사고팔 수 있습니다. 개인의 매매 차익에는 세금이 없고, 금을 실물로 찾을 때 부가가치세 10%와 인출 수수료를 냅니다."},
+  {"q": "왜 오늘 가격이 아니라 지난 영업일 가격인가요?", "a": "공공데이터포털이 하루치 시세를 다음 영업일 오후 1시 이후에 공개하기 때문입니다. 금요일 종가는 보통 월요일 오후에 반영됩니다."}
+]) }}
+<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261210"></script>
+<script src="{{ static('projects/js/gold-price.js') }}?v=20261222"></script>
+{% endblock content %}

@@ -1,0 +1,14 @@
+/* Gold price page: on top of the shared exchange-rate and market styles. */
+.gold-note { margin: 0 0 10px; padding: 6px 10px; border: 1px solid var(--line); background: var(--soft); }
+.gold-check { display: flex; align-items: center; gap: 5px; min-height: 32px; }
+.gold-check input { width: auto; min-height: 0; margin: 0; }
+.fx-calc .gold-check label { display: inline; }
+.fx-result small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.gold-weights th[scope="row"] { font-weight: 400; white-space: nowrap; }
+.gold-weights td { white-space: nowrap; }
+
+@media (max-width: 720px) {
+  .gold-weights th, .gold-weights td { padding: 2px 3px; }
+  .gold-weights th small { display: block; }
+  .fx-calc .gold-check input { width: auto; }
+}

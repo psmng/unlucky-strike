@@ -405,8 +405,17 @@ pub fn headline_rows(data: &HashMap<String, Series>) -> Vec<Value> {
 /// Template values for the market screen on the hub.
 pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serde_json::Map<String, Value>> {
     let mut metrics: Vec<String> = FX_CODES.iter().map(|c| format!("fx_{c}")).collect();
-    for m in ["mk_kospi", "mk_kosdaq", "mk_kospi_foreign", "mk_kosdaq_foreign", "mk_kospi_value", "mk_kosdaq_value", "wti_oil", "brent_oil"]
-    {
+    for m in [
+        "mk_kospi",
+        "mk_kosdaq",
+        "mk_kospi_foreign",
+        "mk_kosdaq_foreign",
+        "mk_kospi_value",
+        "mk_kosdaq_value",
+        "wti_oil",
+        "brent_oil",
+        "gk_close",
+    ] {
         metrics.push(m.into());
     }
     for (m, _) in KR_RATES.iter().chain(US_RATES).chain(BANK_RATES) {
@@ -459,6 +468,11 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             row
         })
         .collect();
+
+    // Hidden until prices are collected (the API needs its own application).
+    let gold = get("gk_close");
+    let gold_rows: Vec<Value> =
+        if gold.is_empty() { Vec::new() } else { vec![quote_row("금 1g", "원", &url("gold_price", &[]), gold, 0)] };
 
     // Rates
     let kr_rows: Vec<Value> = KR_RATES.iter().map(|(m, name)| rate_row(name, &url("interest_rates", &[]), get(m))).collect();
@@ -515,6 +529,7 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             "fund_rows": fund_rows,
             "fund_ratio": fund_ratio,
             "oil_rows": oil_rows,
+        "gold_rows": gold_rows,
             "kr_rows": kr_rows,
             "us_rows": us_rows,
             "spread_rows": spread_rows,

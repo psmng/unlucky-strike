@@ -208,6 +208,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "오늘 종가, 외국인 순매수",
                 "코스피 코스닥 지수 종가 주가지수 외국인 순매수 거래대금 증시",
             )),
+            new(tool(
+                "gold_price",
+                "금 시세",
+                "1g·한 돈 가격, 18K·14K, 금값 계산기",
+                "금 시세 오늘 금시세 금값 금값시세 금 한 돈 가격 금 한돈 순금 24k 18k 14k 금값 계산기 krx 금시장 금 1g gold price",
+            )),
             new(tool("oil_price", "국제유가", "WTI·브렌트유, 리터당 원화", "국제유가 유가 wti 브렌트유 원유 가격 배럴")),
             new(tool(
                 "interest_rates",
@@ -458,7 +464,8 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("ipo", &["stock_index", "jinx_lab", "finance_dashboard"]),
     ("apt_subscription", &["apt_trade", "mortgage_rates", "acquisition_tax_calculator", "loan_calculator"]),
     ("apt_trade", &["apt_subscription", "jeonse_loan_rates", "acquisition_tax_calculator", "mortgage_rates"]),
-    ("oil_price", &["exchange_rate", "birth_economy", "stock_index"]),
+    ("gold_price", &["exchange_rate", "us_interest_rates", "stock_index", "oil_price"]),
+    ("oil_price", &["gold_price", "exchange_rate", "birth_economy", "stock_index"]),
     ("birth_economy", &["jinx_lab", "saju_test", "exchange_rate", "stock_index", "age_calculator"]),
     ("jinx_lab", &["birth_economy", "saju_test", "stock_index", "lotto_number_generator"]),
     ("cd_pressing_decoder", &["birth_economy", "jinx_lab", "lunar_converter"]),

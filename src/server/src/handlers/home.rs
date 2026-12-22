@@ -40,6 +40,7 @@ const HOME_TOOLS: &[&str] = &[
 /// "새로 생긴 서비스", newest first. Names missing from the catalog (a tool
 /// still on its way, like the lunar converter) are skipped.
 const RECENT_TOOLS: &[&str] = &[
+    "gold_price",
     "lunar_converter",
     "us_economy",
     "apt_trade",
@@ -47,7 +48,6 @@ const RECENT_TOOLS: &[&str] = &[
     "us_interest_rates",
     "public_holidays",
     "year_end_tax_calculator",
-    "birth_economy",
 ];
 
 /// Lunar/solar converter (takes ?d=YYYY-MM-DD); linked from the 오늘 box and

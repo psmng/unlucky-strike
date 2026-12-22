@@ -108,6 +108,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "stock_index" => markets::stock_index(app, req).await,
         "stock_index_detail" => markets::stock_index_detail(app, req).await,
         "oil_price" => markets::oil_price(app, req).await,
+        "gold_price" => markets::gold_price(app, req).await,
         "deposit_rates" => products::savings(app, req, &products::DEPOSIT).await,
         "savings_rates" => products::savings(app, req, &products::SAVING).await,
         "mortgage_rates" => products::loans(app, req, &products::MORTGAGE).await,

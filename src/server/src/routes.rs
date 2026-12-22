@@ -85,6 +85,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("stock_index", "projects/stock-index/"),
     ("stock_index_detail", "projects/stock-index/<slug:index>/"),
     ("oil_price", "projects/oil-price/"),
+    ("gold_price", "projects/gold-price/"),
     ("deposit_rates", "projects/deposit-rates/"),
     ("savings_rates", "projects/savings-rates/"),
     ("mortgage_rates", "projects/mortgage-rates/"),
