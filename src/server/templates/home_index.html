@@ -30,7 +30,7 @@
       <div class="hm-strip">
         {% for h in headline %}
         <a class="hm-tile" href="{{ h.url }}">
-          <span class="hm-label">{{ h.label }}</span>
+          <span class="hm-label">{{ h.label }}{% if h.late %} <small class="hm-late">갱신 지연 <span>{{ h.date }}</span></small>{% endif %}</span>
           {% if h.value %}
           <strong class="hm-value">{{ h.value }}</strong>
           <span class="hm-chg fx-{{ h.change.dir if h.change else 'flat' }}">{% if h.change %}{{ "▲" if h.change.dir == "up" else ("▼" if h.change.dir == "down" else "-") }} {{ h.change.text }}{% if h.kind == "rate" %}bp{% endif %}{% else %}&nbsp;{% endif %}</span>

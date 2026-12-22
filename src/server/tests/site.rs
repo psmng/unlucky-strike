@@ -124,15 +124,19 @@ async fn app() -> Option<axum::Router> {
          UNION ALL SELECT 0.4512, current_date + 10, current_date + 6, 1, 1
          UNION ALL SELECT 0.1, current_date - n * 7, NULL, 2, 1 FROM generate_series(1, 3) n",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
-         SELECT 'fx_jpy', d::date, 900.5, now() FROM generate_series(current_date - 2, current_date, interval '1 day') d",
+         SELECT m, d::date, v, now() FROM (VALUES ('fx_jpy', 900.5), ('fx_cny', 205.5), ('fx_thb', 43.2)) AS t(m, v),
+              generate_series(current_date - 2, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, d::date, v + (d::date - current_date) * s, now()
          FROM (VALUES ('mk_kospi', 2500.0, 1.0), ('mk_kosdaq', 800.0, -0.5), ('mk_kospi_value', 123456.0, 0.0),
                       ('mk_kospi_foreign', 1234.0, 0.0), ('mk_kosdaq_foreign', -567.0, 0.0),
-                      ('mf_deposit', 850000.0, 100.0), ('mf_margin_loan', 272000.0, 50.0), ('mf_stock_loan', 50.0, 0.0),
+                      ('mf_deposit', 850000.0, 100.0), ('mf_margin_loan', 272000.0, 50.0),
                       ('wti_oil', 70.0, 0.01), ('brent_oil', 74.0, 0.01),
                       ('gk_close', 195540.0, 100.0), ('gk_high', 195800.0, 100.0), ('gk_low', 193200.0, 100.0), ('gk_volume', 103290.0, 0.0)) AS t(m, v, s),
               generate_series(current_date - 399, current_date, interval '1 day') d",
+        // 신용거래대주 stopped updating 20 days ago: the hub marks it as late.
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT 'mf_stock_loan', d::date, 50.0, now() FROM generate_series(current_date - 399, current_date - 20, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, d::date, v + (extract(epoch FROM d) / 2629800.0) * s, now()
          FROM (VALUES ('lh_usd', '1964-05-01'::date, 700.0, 1.0), ('lh_cpi', '1965-01-01', 60.0, 0.1),
@@ -515,6 +519,11 @@ async fn site_end_to_end() {
     assert!(body.contains("id=\"mm-usmacro\"") && body.contains("다음 발표: <strong>고용보고서"), "US indicators on the hub");
     assert!(body.contains("전세 중위가") && body.contains("21억 5,000"), "Seoul 전세 on the hub");
     assert!(body.contains("주간 2026년 49주") && body.contains("+0.10%"), "weekly index on the hub");
+    // Only the series that stopped updating is marked, and its last value stays.
+    assert_eq!(body.matches("class=\"mm-late\"").count(), 1, "one late row");
+    let row = &body[body.find(">신용거래대주 ").unwrap()..];
+    let row = &row[..row.find("</tr>").unwrap()];
+    assert!(row.contains("class=\"mm-late\">갱신 지연 ") && row.contains(">50억</td>"), "late row: {row}");
     assert!(body.contains("not endorsed or certified"));
     let (status, _, location) = get(&app, "/projects/finance/monitor/").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/finance/")));
@@ -1041,6 +1050,11 @@ async fn site_end_to_end() {
         section.contains("/projects/exchange-rate/usd/500/<") && !section.contains("/projects/exchange-rate/usd/1/<"),
         "noindex amounts out"
     );
+    for (path, indexed) in [("cny/10", true), ("thb/500", true), ("thb/5000", false)] {
+        assert_eq!(section.contains(&format!("/projects/exchange-rate/{path}/<")), indexed, "{path} in the sitemap");
+        let (status, body, _) = get(&app, &format!("/projects/exchange-rate/{path}/")).await;
+        assert_eq!((status, body.contains("noindex")), (StatusCode::OK, !indexed), "{path}");
+    }
     let (status, _, _) = get(&app, "/sitemap-nope.xml").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let key = Config::from_env().indexnow_key;
@@ -1439,6 +1453,16 @@ async fn site_end_to_end() {
         apply(&seed, &http, &config, &[("disk".into(), None)]).await.unwrap();
         let left: (i64,) = sqlx::query_as("SELECT count(*) FROM server_alert").fetch_one(&seed).await.unwrap();
         assert_eq!(left.0, 0);
+    }
+
+    // Late data: the scheduler's check finds the series that stopped.
+    {
+        use unluckystrike::{freshness, jobs::alerts};
+        let latest = freshness::latest(&seed).await.unwrap();
+        let outcomes = alerts::data_outcomes(&latest, |_| true, unluckystrike::util::today_kst());
+        let late: Vec<&str> = outcomes.iter().filter(|(_, f)| f.is_some()).map(|(k, _)| k.as_str()).collect();
+        assert_eq!(late, ["data:funds"]);
+        assert!(outcomes.iter().any(|(k, f)| k == "data:fx" && f.is_none()));
     }
 
     // The analytics job's storage, with parsed API responses (no network).

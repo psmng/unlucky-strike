@@ -6,6 +6,7 @@ pub mod birth;
 pub mod catalog;
 pub mod cdcode;
 pub mod config;
+pub mod freshness;
 pub mod fx;
 pub mod handlers;
 pub mod holidays;

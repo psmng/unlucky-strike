@@ -11,6 +11,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde_json::{Value, json};
 
 use crate::app::{HandlerResult, redirect};
+use crate::freshness;
 use crate::fx::{self, fmt_num};
 use crate::handlers::markets::{self, LITERS_PER_BARREL, Series};
 use crate::handlers::realestate::{eok, open_in_area};
@@ -214,6 +215,15 @@ pub fn curves(sets: &[(&str, Vec<(f64, f64)>)]) -> Option<Value> {
     Some(json!({"lines": lines, "ticks": ticks, "high": fmt_num(hi, 2), "low": fmt_num(lo, 2)}))
 }
 
+/// Mark a row whose source has published nothing new for longer than it
+/// normally takes, so the page can say so next to the old value.
+fn mark_late(mut row: Value, late: bool) -> Value {
+    if late {
+        row["late"] = json!(true);
+    }
+    row
+}
+
 const KR_RATES: &[(&str, &str)] = &[
     ("ir_base", "기준금리"),
     ("ir_call", "콜금리 1일"),
@@ -378,7 +388,7 @@ pub fn headline_metrics() -> Vec<&'static str> {
 /// The headline strip (hub and home): latest value, change from the
 /// previous observation and a sparkline of the last [`SPARK_DAYS`] days.
 /// `data` must hold every metric of [`headline_metrics`].
-pub fn headline_rows(data: &HashMap<String, Series>) -> Vec<Value> {
+pub fn headline_rows(data: &HashMap<String, Series>, today: NaiveDate) -> Vec<Value> {
     let empty = Series::new();
     HEADLINE
         .iter()
@@ -393,9 +403,10 @@ pub fn headline_rows(data: &HashMap<String, Series>) -> Vec<Value> {
                     } else {
                         (fmt_num(last, 2), pct_change(previous(s), last))
                     };
-                    json!({"label": label, "url": link, "value": value, "change": change, "kind": kind,
+                    let row = json!({"label": label, "url": link, "value": value, "change": change, "kind": kind,
                            "date": date.format("%m-%d").to_string(), "spark": spark(s, date, SPARK_DAYS),
-                           "dir": dir(last - previous(s).unwrap_or(last), 0.0)})
+                           "dir": dir(last - previous(s).unwrap_or(last), 0.0)});
+                    mark_late(row, freshness::is_late(m, date, today))
                 }
             }
         })
@@ -430,18 +441,24 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
     let refs: Vec<&str> = metrics.iter().map(String::as_str).collect();
     let data: HashMap<String, Series> = markets::load_series(db, &refs, today - Duration::days(HISTORY_DAYS)).await?;
     let get = |m: &str| -> &Series { &data[m] };
+    let late = |m: &str| get(m).last().is_some_and(|p| freshness::is_late(m, p.0, today));
 
     // FX
     let fx_rows: Vec<Value> = FX_CODES
         .iter()
         .filter_map(|code| fx::currency(code))
-        .map(|c| quote_row(&format!("{}/KRW", c.code), &c.unit_label(), &url("exchange_rate_currency", &[c.slug]), get(&c.metric()), 2))
+        .map(|c| {
+            let metric = c.metric();
+            let link = url("exchange_rate_currency", &[c.slug]);
+            mark_late(quote_row(&format!("{}/KRW", c.code), &c.unit_label(), &link, get(&metric), 2), late(&metric))
+        })
         .collect();
 
     // Stocks and oil
     let mut equity_rows = Vec::new();
     for ix in markets::INDICES {
-        equity_rows.push(quote_row(ix.name, ix.code, &url("stock_index_detail", &[ix.slug]), get(ix.metric), 2));
+        let row = quote_row(ix.name, ix.code, &url("stock_index_detail", &[ix.slug]), get(ix.metric), 2);
+        equity_rows.push(mark_late(row, late(ix.metric)));
     }
     let flows: Vec<Value> = markets::INDICES
         .iter()
@@ -449,12 +466,14 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             let foreign = get(ix.foreign_metric);
             let value = get(ix.value_metric);
             let five: f64 = foreign.iter().rev().take(5).map(|p| p.1).sum();
-            json!({
+            let row = json!({
                 "name": ix.name,
                 "foreign": foreign.last().map(|p| json!({"text": signed_eok(p.1), "dir": dir(p.1, 0.5)})),
                 "foreign5": (!foreign.is_empty()).then(|| json!({"text": signed_eok(five), "dir": dir(five, 0.5)})),
                 "value": value.last().map(|p| markets::eok(p.1)),
-            })
+                "date": foreign.last().map(|p| p.0).min(value.last().map(|p| p.0)).map(|d| d.format("%m-%d").to_string()),
+            });
+            mark_late(row, late(ix.foreign_metric) || late(ix.value_metric))
         })
         .collect();
     let usd = get("fx_usd").last().map(|p| p.1);
@@ -465,28 +484,43 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             if let (Some(p), Some(u)) = (get(m).last(), usd) {
                 row["won_per_liter"] = json!(fmt_num(p.1 * u / LITERS_PER_BARREL, 0));
             }
-            row
+            mark_late(row, late(m))
         })
         .collect();
 
     // Hidden until prices are collected (the API needs its own application).
     let gold = get("gk_close");
-    let gold_rows: Vec<Value> =
-        if gold.is_empty() { Vec::new() } else { vec![quote_row("금 1g", "원", &url("gold_price", &[]), gold, 0)] };
+    let gold_rows: Vec<Value> = if gold.is_empty() {
+        Vec::new()
+    } else {
+        vec![mark_late(quote_row("금 1g", "원", &url("gold_price", &[]), gold, 0), late("gk_close"))]
+    };
 
     // Rates
-    let kr_rows: Vec<Value> = KR_RATES.iter().map(|(m, name)| rate_row(name, &url("interest_rates", &[]), get(m))).collect();
-    let us_rows: Vec<Value> = US_RATES.iter().map(|(m, name)| rate_row(name, &url("us_interest_rates", &[]), get(m))).collect();
-    let bank_rows: Vec<Value> = BANK_RATES.iter().map(|(m, name)| monthly_row(name, &url("interest_rates", &[]), get(m))).collect();
-    let spreads: Vec<(&str, Series)> = vec![
-        ("한미 기준금리 차", spread_carried(get("ir_base"), get("us_fed_upper"))),
-        ("한미 10년물 차", spread_carried(get("ir_ktb10"), get("us_t10y"))),
-        ("한국 10년-3년", spread_carried(get("ir_ktb10"), get("ir_ktb3"))),
-        ("미국 10년-2년", spread_carried(get("us_t10y"), get("us_t2y"))),
-        ("미국 10년-3개월", spread_carried(get("us_t10y"), get("us_t3m"))),
-        ("신용 스프레드 AA-", spread_carried(get("ir_corp_aa"), get("ir_ktb3"))),
-    ];
-    let spread_rows: Vec<Value> = spreads.iter().map(|(name, s)| rate_row(name, &url("interest_rates", &[]), s)).collect();
+    let rates = |set: &[(&str, &str)], link: &str, row: fn(&str, &str, &Series) -> Value| -> Vec<Value> {
+        set.iter().map(|(m, name)| mark_late(row(name, link, get(m)), late(m))).collect()
+    };
+    let kr_rows = rates(KR_RATES, &url("interest_rates", &[]), rate_row);
+    let us_rows = rates(US_RATES, &url("us_interest_rates", &[]), rate_row);
+    let bank_rows = rates(BANK_RATES, &url("interest_rates", &[]), monthly_row);
+    let spread_rows: Vec<Value> = [
+        ("한미 기준금리 차", "ir_base", "us_fed_upper"),
+        ("한미 10년물 차", "ir_ktb10", "us_t10y"),
+        ("한국 10년-3년", "ir_ktb10", "ir_ktb3"),
+        ("미국 10년-2년", "us_t10y", "us_t2y"),
+        ("미국 10년-3개월", "us_t10y", "us_t3m"),
+        ("신용 스프레드 AA-", "ir_corp_aa", "ir_ktb3"),
+    ]
+    .iter()
+    .map(|(name, a, b)| {
+        let mut row = rate_row(name, &url("interest_rates", &[]), &spread_carried(get(a), get(b)));
+        // The date to show is the older side's: that is the one that is late.
+        if let (Some(x), Some(y), true) = (get(a).last(), get(b).last(), row["date"].is_string()) {
+            row["date"] = json!(x.0.min(y.0).format("%m-%d").to_string());
+        }
+        mark_late(row, late(a) || late(b))
+    })
+    .collect();
     let curve_now = |set: &[(&str, f64)]| -> Vec<(f64, f64)> { set.iter().filter_map(|(m, y)| get(m).last().map(|p| (*y, p.1))).collect() };
     let curve_then = |set: &[(&str, f64)]| -> Vec<(f64, f64)> {
         set.iter()
@@ -504,10 +538,10 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
         ("미국 1년 전", curve_then(US_CURVE)),
     ]);
 
-    let fund_rows: Vec<Value> = FUNDS.iter().map(|(m, name)| fund_row(name, get(m))).collect();
+    let fund_rows: Vec<Value> = FUNDS.iter().map(|(m, name)| mark_late(fund_row(name, get(m)), late(m))).collect();
     let fund_ratio = margin_ratio(get("mf_deposit"), get("mf_margin_loan"));
 
-    let headline = headline_rows(&data);
+    let headline = headline_rows(&data, today);
 
     let fetched: Option<(DateTime<Utc>,)> =
         sqlx::query_as("SELECT max(fetched_at) FROM projects_macroobservation WHERE metric = ANY($1) HAVING max(fetched_at) IS NOT NULL")
@@ -592,6 +626,21 @@ mod tests {
         assert_eq!(row["range"]["pos"], "50", "1,380 ~ 1,400 within the year");
         let empty = rate_row("x", "/x/", &Vec::new());
         assert!(empty["value"].is_null());
+    }
+
+    #[test]
+    fn headline_marks_late_values() {
+        let data: HashMap<String, Series> =
+            [("fx_usd".to_string(), vec![(d("2027-03-08"), 1400.0)]), ("mk_kospi".to_string(), vec![(d("2027-02-22"), 2500.0)])].into();
+        let rows = headline_rows(&data, d("2027-03-09"));
+        let row = |label: &str| rows.iter().find(|r| r["label"] == label).unwrap();
+        assert!(row("원/달러")["late"].is_null());
+        assert_eq!(
+            (row("코스피")["late"].as_bool(), row("코스피")["value"].as_str()),
+            (Some(true), Some("2,500.00")),
+            "the old value stays"
+        );
+        assert!(row("WTI")["value"].is_null() && row("WTI")["late"].is_null(), "never collected is not late");
     }
 
     #[test]

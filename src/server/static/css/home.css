@@ -57,6 +57,18 @@
   text-overflow: ellipsis;
 }
 
+.hm-late {
+  display: block;
+  white-space: normal;
+  color: #8a5a00;
+  font-size: 11px;
+}
+
+/* The date moves to the next line whole in a narrow tile. */
+.hm-late span {
+  display: inline-block;
+}
+
 .hm-value {
   grid-area: value;
   font-family: var(--mono);

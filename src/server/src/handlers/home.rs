@@ -210,7 +210,7 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
     let mut metrics = monitor::headline_metrics();
     metrics.push("us_fed_upper");
     let data = markets::load_series(db, &metrics, today - Duration::days(100)).await?;
-    let headline = monitor::headline_rows(&data);
+    let headline = monitor::headline_rows(&data, today);
     let market_date = metrics.iter().filter_map(|m| data[*m].last().map(|p| p.0)).max();
 
     let year_end = NaiveDate::from_ymd_opt(today.year(), 12, 31).unwrap_or(today);

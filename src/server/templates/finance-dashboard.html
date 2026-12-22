@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 
+{% macro late(r) %}{% if r.late %} <small class="mm-late">갱신 지연{% if r.date %} {{ r.date }}{% endif %}</small>{% endif %}{% endmacro %}
 {% macro chg(c) %}{% if c %}<td class="num fx-{{ c.dir }}">{{ c.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}{% endmacro %}
 {% macro sparkcell(points, d, cls="") %}<td class="mm-sparkcell{{ cls }}">{% if points %}<svg class="mm-spark mm-{{ d }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ points }}"/></svg>{% endif %}</td>{% endmacro %}
 {% macro rangecell(range) %}<td class="mm-hide-sm">{% if range %}<span class="mm-range" title="52주 {{ range.low }} ~ {{ range.high }}"><span class="mm-range-lo">{{ range.low }}</span><span class="mm-bar"><i style="left: {{ range.pos }}%"></i></span><span class="mm-range-hi">{{ range.high }}</span></span>{% endif %}</td>{% endmacro %}
@@ -11,7 +12,7 @@
   <tbody>
     {% for r in rows %}
     <tr>
-      <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a>{% if r.sub %} <small class="muted">{{ r.sub }}</small>{% endif %}</th>
+      <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a>{% if r.sub %} <small class="muted">{{ r.sub }}</small>{% endif %}{{ late(r) }}</th>
       {% if r.value %}
       <td class="num mm-val" title="기준일 {{ r.date }}">{{ r.value }}</td>
       {{ chg(r.d1) }}{{ chg(r.m1) }}
@@ -33,7 +34,7 @@
   <tbody>
     {% for r in rows %}
     <tr>
-      <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a></th>
+      <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a>{{ late(r) }}</th>
       {% if r.value %}
       <td class="num mm-val{% if r.negative %} fx-down{% endif %}" title="기준일 {{ r.date }}">{{ r.value }}</td>
       {{ chg(r.d1) }}{{ chg(r.m1) }}{{ chg(r.y1) }}
@@ -68,7 +69,7 @@
     <span class="mm-tile-label">{{ h.label }}{% if h.date %} <small>{{ h.date }}</small>{% endif %}</span>
     {% if h.value %}
     <strong class="mm-tile-value">{{ h.value }}</strong>
-    <span class="mm-tile-chg fx-{{ h.change.dir if h.change else 'flat' }}">{% if h.change %}{{ "▲" if h.change.dir == "up" else ("▼" if h.change.dir == "down" else "■") }} {{ h.change.text }}{% if h.kind == "rate" %}bp{% endif %}{% else %}-{% endif %}</span>
+    <span class="mm-tile-chg fx-{{ h.change.dir if h.change else 'flat' }}">{% if h.change %}{{ "▲" if h.change.dir == "up" else ("▼" if h.change.dir == "down" else "■") }} {{ h.change.text }}{% if h.kind == "rate" %}bp{% endif %}{% else %}-{% endif %}{% if h.late %} <small class="mm-late">갱신 지연</small>{% endif %}</span>
     {% if h.spark %}<svg class="mm-spark mm-{{ h.dir }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ h.spark }}"/></svg>{% endif %}
     {% else %}
     <span class="mm-tile-value muted">-</span>
@@ -93,7 +94,7 @@
       <tbody>
         {% for f in flows %}
         <tr>
-          <th scope="row">{{ f.name }}</th>
+          <th scope="row">{{ f.name }}{{ late(f) }}</th>
           {% if f.foreign %}<td class="num fx-{{ f.foreign.dir }}">{{ f.foreign.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}
           {% if f.foreign5 %}<td class="num fx-{{ f.foreign5.dir }}">{{ f.foreign5.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}
           <td class="num">{{ f.value or "-" }}</td>
@@ -114,7 +115,7 @@
       <tbody>
         {% for r in fund_rows %}
         <tr>
-          <th scope="row">{{ r.name }}</th>
+          <th scope="row">{{ r.name }}{{ late(r) }}</th>
           {% if r.value %}
           <td class="num mm-val" title="기준일 {{ r.date }}">{{ r.value }}</td>
           {{ chg(r.d1) }}{{ chg(r.m1) }}{{ chg(r.y1) }}
@@ -169,7 +170,7 @@
       <tbody>
         {% for r in bank_rows %}
         <tr>
-          <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a></th>
+          <th scope="row"><a href="{{ r.url }}">{{ r.name }}</a>{% if r.late %} <small class="mm-late">갱신 지연</small>{% endif %}</th>
           {% if r.value %}<td class="num mm-val">{{ r.value }}</td>{{ chg(r.d1) }}{{ chg(r.y1) }}<td class="num muted">{{ r.date }}</td>{% else %}<td class="num muted" colspan="4">수집된 데이터 없음</td>{% endif %}
         </tr>
         {% endfor %}
@@ -265,8 +266,8 @@
       <caption class="sr-only">미국 물가·고용 지표</caption>
       <thead><tr><th scope="col">지표</th><th scope="col" class="num">최근</th><th scope="col" class="num">기준월</th></tr></thead>
       <tbody>
-        {% for f in us_macro.figures %}<tr><th scope="row"><a href="{{ url('us_economy') }}">{{ f.name }}</a></th>{% if f.value %}<td class="num mm-val fx-{{ f.dir }}">{{ f.value }}</td><td class="num muted">{{ f.month[2:] }}</td>{% else %}<td class="num muted" colspan="2">수집된 데이터 없음</td>{% endif %}</tr>{% endfor %}
-        {% for d in us_macro.dollar %}{% if d.value %}<tr><th scope="row"><a href="{{ url('us_economy') }}">{{ d.name }}</a></th><td class="num mm-val">{{ d.value }}</td>{% if d.d1 %}<td class="num fx-{{ d.d1.dir }}">{{ d.d1.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}</tr>{% endif %}{% endfor %}
+        {% for f in us_macro.figures %}<tr><th scope="row"><a href="{{ url('us_economy') }}">{{ f.name }}</a>{% if f.late %} <small class="mm-late">갱신 지연</small>{% endif %}</th>{% if f.value %}<td class="num mm-val fx-{{ f.dir }}">{{ f.value }}</td><td class="num muted">{{ f.month[2:] }}</td>{% else %}<td class="num muted" colspan="2">수집된 데이터 없음</td>{% endif %}</tr>{% endfor %}
+        {% for d in us_macro.dollar %}{% if d.value %}<tr><th scope="row"><a href="{{ url('us_economy') }}">{{ d.name }}</a>{% if d.late %} <small class="mm-late">갱신 지연 {{ d.date[5:] }}</small>{% endif %}</th><td class="num mm-val">{{ d.value }}</td>{% if d.d1 %}<td class="num fx-{{ d.d1.dir }}">{{ d.d1.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}</tr>{% endif %}{% endfor %}
       </tbody>
     </table>
     {% if us_macro.next %}<p class="mm-note">다음 발표: <strong>{{ us_macro.next.name }}</strong> {{ us_macro.next.next }} (한국 시간)</p>{% endif %}
@@ -356,6 +357,7 @@
     <li><strong>52주 범위</strong>: 최근 1년 최저·최고 사이에서 현재 값의 위치입니다. 막대 표시가 오른쪽일수록 1년 고점에 가깝습니다.</li>
     <li><strong>증시 자금 동향</strong>: 투자자예탁금은 주식을 사려고 증권사에 맡겨 둔 돈, 신용거래융자는 증권사에서 빌려 주식을 산 금액의 잔고입니다. 예탁증권담보융자는 가진 증권을 담보로 빌린 돈, 신용거래대주는 주식을 빌려서 판 금액입니다.</li>
     <li><strong>금리차</strong>: 한미 기준금리 차는 한국은행 기준금리에서 미국 기준금리 상단을 뺀 값, 장단기 금리차는 장기물에서 단기물을 뺀 값입니다. 음수는 역전을 뜻합니다. 신용 스프레드는 회사채 AA- 3년과 국고채 3년의 차이입니다.</li>
+    <li><strong>갱신 지연</strong>: 원본 기관의 평소 발표 주기가 지났는데 새 값이 없을 때 붙는 표시입니다. 값은 마지막으로 발표된 것이고, 옆의 날짜가 그 기준일입니다.</li>
     <li><strong>수익률 곡선</strong>: 만기별 국채 금리를 이은 선입니다. 점선은 1년 전 곡선입니다.</li>
   </ul>
   <h2>데이터 출처와 갱신 시각</h2>
@@ -363,7 +365,8 @@
     <li><strong>환율·코스피·코스닥·한국 금리</strong>: 한국은행 ECOS, 매일 10시·16시·03시 수집(환율은 매매기준율).</li>
     <li><strong>증시 자금 동향</strong>: 금융위원회·금융투자협회 통계(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
     <li><strong>금 시세</strong>: 금융위원회·한국거래소 KRX 금시장 종가(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
-    <li><strong>미국 금리·국제유가</strong>: 미국 FRED(연준, EIA) 일별 관측값, 한국 시간으로 하루 늦게 반영됩니다.</li>
+    <li><strong>미국 금리</strong>: 미국 FRED(연준) 일별 관측값, 다음 미국 영업일에 공개됩니다.</li>
+    <li><strong>국제유가</strong>: 미국 에너지정보청(EIA) 일별 현물 가격(FRED 경유). EIA가 보통 주 1회(수요일) 모아서 공개하므로 최대 1주일 정도 늦습니다.</li>
     <li><strong>예금·적금·대출 금리</strong>: 평균 금리는 한국은행 ECOS 월별 신규취급액 기준, 상품 금리는 금융감독원 금융상품 한눈에(매일 03시).</li>
     <li><strong>미국 경제지표</strong>: 미국 노동통계국(CPI·고용), 경제분석국(PCE), 연준(달러지수) 자료를 FRED로 매일 수집합니다.</li>
     <li><strong>서울 아파트</strong>: 국토교통부 아파트 매매·전월세 실거래가(매일 00시·02시), 한국부동산원 주간 아파트 가격지수(목요일 발표, 매일 15시 수집)와 청약홈 분양정보.</li>
