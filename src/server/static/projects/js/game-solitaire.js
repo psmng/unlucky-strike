@@ -13,6 +13,8 @@
   // The board column each pile of the top row stands in.
   const TOP_COLUMNS = { stock: 0, waste: 1, f0: 3, f1: 4, f2: 5, f3: 6 };
   const HISTORY_SAVED = 60, AUTO_MS = 90, MOVE_MS = 160;
+  // Fingers slip while tapping: a short drag that ends nowhere still counts as a tap.
+  const DRAG_START = { mouse: 6, touch: 10 }, TAP_SLIP = 24;
 
   // A card is a number 0-51: suit * 13 + rank (0 = ace).
   const suitOf = card => Math.floor(card / 13);
@@ -405,10 +407,12 @@
     const element = event.target.closest(".is-movable");
     if (!element || !event.isPrimary || event.button !== 0 || finished) return;
     const [pile, position] = element.dataset.key.split(":");
-    drag = { from: { pile: pile, index: Number(position) }, x: event.clientX, y: event.clientY, id: event.pointerId, ghost: null };
+    drag = { from: { pile: pile, index: Number(position) }, x: event.clientX, y: event.clientY, id: event.pointerId, ghost: null,
+      key: element.dataset.key, slack: DRAG_START[event.pointerType] || DRAG_START.touch };
   });
   function startDrag() {
     stopAuto();
+    drag.selected = selected;
     selected = null;
     hinted = null;
     // Only classes change here: redrawing would remove the card under the finger
@@ -449,7 +453,7 @@
     if (!drag || event.pointerId !== drag.id) return;
     const x = event.clientX - drag.x, y = event.clientY - drag.y;
     if (!drag.ghost) {
-      if (Math.hypot(x, y) < 6) return;
+      if (Math.hypot(x, y) < drag.slack) return;
       dragged = true;
       startDrag();
     }
@@ -461,10 +465,14 @@
       const rects = new Map();
       drag.ghost.querySelectorAll("[data-card]").forEach(card => rects.set(card.dataset.card, card.getBoundingClientRect()));
       const to = dropped && dropTarget();
-      const from = drag.from;
+      const { from, key, selected: before } = drag;
+      const slipped = dropped && !to && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < TAP_SLIP;
       drag.ghost.remove();
-      if (to) move(from, to);
-      render(rects);
+      if (slipped) { selected = before; press(key); }
+      else {
+        if (to) move(from, to);
+        render(rects);
+      }
     }
     drag = null;
   }

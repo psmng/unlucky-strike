@@ -8,6 +8,12 @@
   background: var(--soft);
 }
 
+/* Quick taps on the deck or a cell must not zoom the page on iPhones. */
+.arcade-panel,
+.arcade-panel button {
+  touch-action: manipulation;
+}
+
 .game-stats {
   display: flex;
   border: 1px solid var(--line);
