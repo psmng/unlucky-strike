@@ -80,14 +80,15 @@ pub static CURRENCIES: &[Currency] = &[
 /// Only these amount pages are indexed and listed in the sitemap; the other amount
 /// pages stay live (linked from the currency pages) but are `noindex, follow`, so the
 /// site does not show search engines ~150 near-identical template pages.
-/// usd/500 is the one amount page with Search Console impressions so far (2026-12).
+/// cny/10 and thb/500 were added after they drew 911 and 401 Search Console
+/// impressions in 28 days while noindex (2026-12).
 const INDEXED_AMOUNTS: &[(&str, &[u64])] = &[
     ("usd", &[100, 500, 1000, 10000]),
     ("jpy", &[1000, 5000, 10000, 50000, 100000]),
     ("eur", &[100, 1000]),
-    ("cny", &[100, 1000]),
+    ("cny", &[10, 100, 1000]),
     ("vnd", &[100000, 500000, 1000000]),
-    ("thb", &[100, 1000]),
+    ("thb", &[100, 500, 1000]),
     ("twd", &[1000]),
     ("php", &[1000]),
 ];
@@ -574,7 +575,7 @@ mod tests {
         assert!(!currency("usd").unwrap().indexes_amount(1));
         assert!(!currency("sek").unwrap().indexes_amount(100));
         let indexed: usize = CURRENCIES.iter().map(|c| c.amounts.iter().filter(|a| c.indexes_amount(**a)).count()).sum();
-        assert_eq!(indexed, 20);
+        assert_eq!(indexed, 22);
     }
 
     #[test]

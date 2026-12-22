@@ -124,7 +124,8 @@ async fn app() -> Option<axum::Router> {
          UNION ALL SELECT 0.4512, current_date + 10, current_date + 6, 1, 1
          UNION ALL SELECT 0.1, current_date - n * 7, NULL, 2, 1 FROM generate_series(1, 3) n",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
-         SELECT 'fx_jpy', d::date, 900.5, now() FROM generate_series(current_date - 2, current_date, interval '1 day') d",
+         SELECT m, d::date, v, now() FROM (VALUES ('fx_jpy', 900.5), ('fx_cny', 205.5), ('fx_thb', 43.2)) AS t(m, v),
+              generate_series(current_date - 2, current_date, interval '1 day') d",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, d::date, v + (d::date - current_date) * s, now()
          FROM (VALUES ('mk_kospi', 2500.0, 1.0), ('mk_kosdaq', 800.0, -0.5), ('mk_kospi_value', 123456.0, 0.0),
@@ -1041,6 +1042,11 @@ async fn site_end_to_end() {
         section.contains("/projects/exchange-rate/usd/500/<") && !section.contains("/projects/exchange-rate/usd/1/<"),
         "noindex amounts out"
     );
+    for (path, indexed) in [("cny/10", true), ("thb/500", true), ("thb/5000", false)] {
+        assert_eq!(section.contains(&format!("/projects/exchange-rate/{path}/<")), indexed, "{path} in the sitemap");
+        let (status, body, _) = get(&app, &format!("/projects/exchange-rate/{path}/")).await;
+        assert_eq!((status, body.contains("noindex")), (StatusCode::OK, !indexed), "{path}");
+    }
     let (status, _, _) = get(&app, "/sitemap-nope.xml").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let key = Config::from_env().indexnow_key;
