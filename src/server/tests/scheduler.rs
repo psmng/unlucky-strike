@@ -10,6 +10,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::PgPool;
 use unluckystrike::jobs::apt_rent::{self, Rent};
 use unluckystrike::jobs::apt_trade::{self, Trade};
+use unluckystrike::jobs::gold;
 use unluckystrike::jobs::lock::JobLock;
 use unluckystrike::jobs::market_funds;
 use unluckystrike::jobs::monitor::{RunError, run_recorded};
@@ -66,6 +67,40 @@ async fn market_funds_are_saved(db: &PgPool, http: &reqwest::Client) {
     assert!(market_funds::sync_from(&base, db, http, "").await.is_err(), "no key");
 }
 
+/// KRX gold answers from a local server: the 1kg bar is asked for and saved,
+/// and an answer without the 활용신청 fails.
+async fn gold_prices_are_saved(db: &PgPool, http: &reqwest::Client) {
+    use axum::{extract::Query, http::StatusCode, routing::get};
+    let day = unluckystrike::util::today_kst().pred_opt().unwrap().format("%Y%m%d");
+    let answer = format!(
+        r#"{{"response":{{"header":{{"resultCode":"00"}},"body":{{"totalCount":1,"items":{{"item":[{{"basDt":"{day}","srtnCd":"04020000","clpr":"195540","hipr":"195800","lopr":"193200","trqu":"103290"}}]}}}}}}}}"#
+    );
+    let app = axum::Router::new().route(
+        "/gold",
+        get(move |Query(q): Query<std::collections::HashMap<String, String>>| async move {
+            match (q["serviceKey"].as_str(), q["srtnCd"].as_str(), q["beginBasDt"].len()) {
+                ("key", "04020000", 8) => (StatusCode::OK, answer),
+                _ => (StatusCode::FORBIDDEN, "Forbidden".into()),
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/gold", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    assert!(gold::sync_from(&url, db, http, "other").await.unwrap_err().to_string().contains("HTTP 403"));
+    assert!(gold::sync_from(&url, db, http, "").await.is_err(), "no key");
+    for _ in 0..2 {
+        gold::sync_from(&url, db, http, "key").await.unwrap();
+        let rows: Vec<(String, f64)> =
+            sqlx::query_as("SELECT metric::text, value::float8 FROM projects_macroobservation WHERE metric LIKE 'gk%' ORDER BY metric")
+                .fetch_all(db)
+                .await
+                .unwrap();
+        let want = [("gk_close", 195_540.0), ("gk_high", 195_800.0), ("gk_low", 193_200.0), ("gk_volume", 103_290.0)];
+        assert_eq!(rows, want.map(|(m, v)| (m.to_string(), v)));
+    }
+}
+
 /// (ok, failures, message) of a job's status.
 async fn status(db: &PgPool, job: &str) -> (Option<bool>, i32, String) {
     sqlx::query_as("SELECT ok, failures, message FROM scheduler_job_status WHERE job = $1").bind(job).fetch_one(db).await.unwrap()
@@ -99,6 +134,7 @@ async fn scheduler_against_postgres() {
     let run = |job: &'static str| run_recorded(job, Trigger::Schedule, &db, &http, &config);
 
     market_funds_are_saved(&db, &http).await;
+    gold_prices_are_saved(&db, &http).await;
 
     // A lock is exclusive per job, and ends with its connection even when
     // nobody releases it (a cancelled or panicking run).

@@ -39,23 +39,24 @@ const OPERATIONS: &[(&str, &[Field])] = &[
 pub struct Point {
     pub metric: &'static str,
     pub observed_on: NaiveDate,
-    /// 억원.
+    /// 억원 here; other jobs store their own unit.
     pub value: Decimal,
 }
 
-/// Rows of an answer. The portal sends `items: ""` when there are none, one
-/// object instead of a list for a single row, and XML for key errors.
-fn rows(body: &str) -> Result<Vec<Value>, String> {
+/// Rows of an answer of a 금융위원회 API (`source` names it in errors). The
+/// portal sends `items: ""` when there are none, one object instead of a list
+/// for a single row, and XML for key errors.
+pub(super) fn rows(body: &str, source: &str) -> Result<Vec<Value>, String> {
     let Ok(payload) = serde_json::from_str::<Value>(body) else {
         let reason = ["returnAuthMsg", "resultMsg", "errMsg"].iter().find_map(|t| super::apt_trade::tag(body, t)).unwrap_or_default();
         let safe: String = reason.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ')).take(60).collect();
-        return Err(format!("{SOURCE} returned no JSON ({}).", if safe.is_empty() { "unknown error" } else { &safe }));
+        return Err(format!("{source} returned no JSON ({}).", if safe.is_empty() { "unknown error" } else { &safe }));
     };
     let response = &payload["response"];
     let code = text(&response["header"], "resultCode");
     if code != "00" {
         let safe: String = code.chars().filter(char::is_ascii_alphanumeric).take(10).collect();
-        return Err(format!("{SOURCE} returned status {}.", if safe.is_empty() { "unknown" } else { &safe }));
+        return Err(format!("{source} returned status {}.", if safe.is_empty() { "unknown" } else { &safe }));
     }
     let body = &response["body"];
     let list = match &body["items"]["item"] {
@@ -63,9 +64,9 @@ fn rows(body: &str) -> Result<Vec<Value>, String> {
         row @ Value::Object(_) => vec![row.clone()],
         _ => Vec::new(),
     };
-    let total: usize = text(body, "totalCount").parse().map_err(|_| format!("{SOURCE} returned no totalCount."))?;
+    let total: usize = text(body, "totalCount").parse().map_err(|_| format!("{source} returned no totalCount."))?;
     if list.len() < total {
-        return Err(format!("{SOURCE} answered {} of {total} rows.", list.len()));
+        return Err(format!("{source} answered {} of {total} rows.", list.len()));
     }
     Ok(list)
 }
@@ -73,7 +74,7 @@ fn rows(body: &str) -> Result<Vec<Value>, String> {
 /// Observations in an answer. A blank or zero amount is "not published", not
 /// a balance of zero.
 pub fn parse(body: &str, fields: &[Field]) -> Result<Vec<Point>, String> {
-    let rows = rows(body)?;
+    let rows = rows(body, SOURCE)?;
     let mut points = Vec::new();
     for row in &rows {
         let Some(observed_on) = parse_day(&text(row, "basDt")) else { continue };
@@ -90,7 +91,8 @@ pub fn parse(body: &str, fields: &[Field]) -> Result<Vec<Point>, String> {
     Ok(points)
 }
 
-async fn save(db: &PgPool, points: &[Point]) -> anyhow::Result<()> {
+/// Inserts or updates observations.
+pub(super) async fn save(db: &PgPool, points: &[Point]) -> anyhow::Result<()> {
     let metrics: Vec<&str> = points.iter().map(|p| p.metric).collect();
     let dates: Vec<NaiveDate> = points.iter().map(|p| p.observed_on).collect();
     let values: Vec<Decimal> = points.iter().map(|p| p.value).collect();

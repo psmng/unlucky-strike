@@ -8,6 +8,7 @@ pub mod dart;
 pub mod dart_calendar;
 pub mod finlife;
 pub mod fx;
+pub mod gold;
 pub mod google;
 pub mod history;
 pub mod indexnow;
