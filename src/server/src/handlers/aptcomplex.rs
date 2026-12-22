@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::app::{AppError, HandlerResult, Req, Shared, render};
 use crate::fx::fmt_num;
 use crate::handlers::realestate::{eok, short_sido, successors, won_text};
-use crate::jobs::apt_complex::{AreaStat, SALE_MONTHS, Summary, TradePt};
+use crate::jobs::apt_complex::{AreaStat, SALE_MONTHS, Summary, TradePt, YearPt};
 use crate::jobs::apt_trade::month_start;
 use crate::util::{KST, today_kst};
 
@@ -59,7 +59,7 @@ pub fn change(old: i32, new: i32) -> Option<Value> {
 }
 
 fn deal(d: &crate::jobs::apt_complex::Deal) -> Value {
-    json!({"date": d.d.to_string(), "price": eok(d.p as i64), "floor": d.f})
+    json!({"date": d.d.to_string(), "price": eok(d.p as i64), "won": won_text(d.p as i64), "floor": d.f})
 }
 
 /// Chart box: 600 x 240 user units, scaled as a whole (circles stay round).
@@ -73,6 +73,60 @@ fn axis_step(span: f64) -> f64 {
     [1.0, 2.0, 2.5, 5.0, 10.0].iter().map(|m| m * mag).find(|s| *s >= raw).unwrap_or(10.0 * mag)
 }
 
+/// Dates and prices to chart units, the price axis on readable bounds.
+struct Axes {
+    start: NaiveDate,
+    end: NaiveDate,
+    lo: f64,
+    hi: f64,
+}
+
+impl Axes {
+    fn new(start: NaiveDate, end: NaiveDate, values: impl Iterator<Item = i32>) -> Axes {
+        let (lo, hi) = values.map(f64::from).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        let step = axis_step((hi - lo).max(hi * 0.1));
+        let (lo, hi) = (((lo / step).floor() * step).max(0.0), (hi / step).ceil() * step);
+        Axes { start, end, lo, hi: if hi <= lo { lo + step } else { hi } }
+    }
+
+    fn days(&self) -> f64 {
+        (self.end - self.start).num_days().max(1) as f64
+    }
+
+    fn x(&self, d: NaiveDate) -> String {
+        format!("{:.1}", (d - self.start).num_days() as f64 / self.days() * W)
+    }
+
+    fn y(&self, v: i32) -> String {
+        format!("{:.1}", H - (v as f64 - self.lo) / (self.hi - self.lo) * H)
+    }
+
+    fn point(&self, (d, v): (NaiveDate, i32)) -> Value {
+        json!({"x": self.x(d), "y": self.y(v)})
+    }
+
+    /// Polyline points, or nothing for fewer than two.
+    fn line(&self, points: &[(NaiveDate, i32)]) -> String {
+        if points.len() < 2 {
+            return String::new();
+        }
+        points.iter().map(|(d, v)| format!("{},{}", self.x(*d), self.y(*v))).collect::<Vec<_>>().join(" ")
+    }
+
+    /// The axis labels, to which a chart adds its own fields.
+    fn labels(&self) -> Value {
+        let middle = self.start + Duration::days((self.days() / 2.0) as i64);
+        json!({
+            "hi": eok(self.hi as i64),
+            "mid": eok(((self.hi + self.lo) / 2.0) as i64),
+            "lo": eok(self.lo as i64),
+            "start": self.start.format("%Y.%m").to_string(),
+            "middle": middle.format("%Y.%m").to_string(),
+            "end": self.end.format("%Y.%m").to_string(),
+        })
+    }
+}
+
 /// Scatter of the area's 매매 plus monthly median lines of 매매 and 전세.
 pub fn chart(area: &AreaStat, trades: &[TradePt], start: NaiveDate, end: NaiveDate) -> Option<Value> {
     let sales: Vec<(NaiveDate, i32)> =
@@ -83,40 +137,78 @@ pub fn chart(area: &AreaStat, trades: &[TradePt], start: NaiveDate, end: NaiveDa
     if sales.len() + jeonse_line.len() < 2 {
         return None;
     }
-    let values = sales.iter().chain(jeonse_line.iter()).map(|p| p.1 as f64);
-    let (lo, hi) = values.fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
-    let step = axis_step((hi - lo).max(hi * 0.1));
-    let (lo, hi) = (((lo / step).floor() * step).max(0.0), (hi / step).ceil() * step);
-    let hi = if hi <= lo { lo + step } else { hi };
-    let days = (end - start).num_days().max(1) as f64;
-    let x = |d: NaiveDate| (d - start).num_days() as f64 / days * W;
-    let y = |v: i32| H - (v as f64 - lo) / (hi - lo) * H;
-    let line = |pts: &[(NaiveDate, i32)]| -> String {
-        if pts.len() < 2 {
-            return String::new();
-        }
-        pts.iter().map(|(d, v)| format!("{:.1},{:.1}", x(*d), y(*v))).collect::<Vec<_>>().join(" ")
-    };
-    let mid_label = start + Duration::days((days / 2.0) as i64);
-    Some(json!({
-        "key": area.key,
-        "dots": sales.iter().map(|(d, v)| json!({"x": format!("{:.1}", x(*d)), "y": format!("{:.1}", y(*v))})).collect::<Vec<_>>(),
-        "single_jeonse": (jeonse_line.len() == 1).then(|| json!({"x": format!("{:.1}", x(jeonse_line[0].0)), "y": format!("{:.1}", y(jeonse_line[0].1))})),
-        "sale_line": line(&sale_line),
-        "jeonse_line": line(&jeonse_line),
-        "hi": eok(hi as i64),
-        "mid": eok(((hi + lo) / 2.0) as i64),
-        "lo": eok(lo as i64),
-        "start": start.format("%Y.%m").to_string(),
-        "middle": mid_label.format("%Y.%m").to_string(),
-        "end": end.format("%Y.%m").to_string(),
-        "sales": sales.len(),
-        "has_jeonse": !jeonse_line.is_empty(),
-    }))
+    let axes = Axes::new(start, end, sales.iter().chain(&jeonse_line).map(|p| p.1));
+    let mut chart = axes.labels();
+    chart["key"] = json!(area.key);
+    chart["dots"] = sales.iter().map(|p| axes.point(*p)).collect();
+    chart["single_jeonse"] = json!((jeonse_line.len() == 1).then(|| axes.point(jeonse_line[0])));
+    chart["sale_line"] = json!(axes.line(&sale_line));
+    chart["jeonse_line"] = json!(axes.line(&jeonse_line));
+    chart["sales"] = json!(sales.len());
+    chart["has_jeonse"] = json!(!jeonse_line.is_empty());
+    Some(chart)
+}
+
+/// The long-term prices of an area since `from`: quarterly median line with
+/// the highest deal marked, and a table by year, newest first. None when the
+/// area has no deal older than the last two years.
+pub fn history(area: &AreaStat, from: NaiveDate, end: NaiveDate) -> Option<Value> {
+    let top = area.top.as_ref()?;
+    if area.years.is_empty() {
+        return None;
+    }
+    // A quarter's median sits in its middle, within the chart.
+    let middle = |q: i32| NaiveDate::from_ymd_opt(q.div_euclid(4), q.rem_euclid(4) as u32 * 3 + 2, 15).unwrap_or(from).clamp(from, end);
+    let line: Vec<(NaiveDate, i32)> = area.quarters.iter().map(|(q, p)| (middle(*q), *p)).collect();
+    let axes = Axes::new(from, end, line.iter().map(|p| p.1).chain([top.p]));
+    let mut view = axes.labels();
+    view["key"] = json!(area.key);
+    view["line"] = json!(axes.line(&line));
+    view["dots"] = line.iter().map(|p| axes.point(*p)).collect();
+    view["top"] = axes.point((top.d, top.p));
+    // A year the stored months cover only in part is not compared with.
+    let whole = |y: &YearPt| y.y > from.year() || from.month() == 1;
+    let years: Vec<Value> = area
+        .years
+        .iter()
+        .enumerate()
+        .map(|(i, y)| {
+            let before = i.checked_sub(1).map(|i| &area.years[i]).filter(|b| b.y == y.y - 1 && whole(b));
+            json!({
+                "year": y.y, "n": y.n, "median": eok(y.p as i64), "high": eok(y.h as i64), "low": eok(y.l as i64),
+                "yoy": before.and_then(|b| change(b.p, y.p)),
+                "partial": if !whole(y) { Some(format!("{}월부터", from.month())) } else if y.y == end.year() { Some("올해".to_string()) } else { None },
+            })
+        })
+        .rev()
+        .collect();
+    view["years"] = json!(years);
+    if let (Some(first), Some(last)) = (area.years.iter().find(|y| whole(y)), area.years.last())
+        && last.y - first.y >= 3
+        && let Some(c) = change(first.p, last.p)
+    {
+        let pct = c["pct"].as_str().unwrap_or("").trim_start_matches(['+', '-']).to_string();
+        view["text"] = json!(format!(
+            "연간 중위 매매가는 {}년 {}에서 {}년 {}{}",
+            first.y,
+            won_text(first.p as i64),
+            last.y,
+            won_text(last.p as i64),
+            match c["dir"].as_str() {
+                Some("up") => format!("으로 {pct} 올랐습니다."),
+                Some("down") => format!("으로 {pct} 내렸습니다."),
+                _ => "으로 비슷합니다.".to_string(),
+            }
+        ));
+    }
+    Some(view)
 }
 
 fn area_view(a: &AreaStat, main: Option<i32>) -> Value {
-    let gap_base = a.sale6.or(a.med12);
+    let gap = match (a.sale6.or(a.med12), a.jmed6) {
+        (Some(s), Some(j)) if s > j => Some(s - j),
+        _ => None,
+    };
     json!({
         "key": a.key,
         "main": main == Some(a.key),
@@ -127,19 +219,28 @@ fn area_view(a: &AreaStat, main: Option<i32>) -> Value {
         "n_prev": a.n_prev,
         "last": a.last.as_ref().map(deal),
         "med12": a.med12.map(|v| eok(v as i64)),
+        "med12_won": a.med12.map(|v| won_text(v as i64)),
         "med3": a.med3.map(|v| eok(v as i64)),
         "yoy": match (a.med_prev, a.med12) { (Some(o), Some(n)) => change(o, n), _ => None },
         "high": a.high.as_ref().map(deal),
         "low": a.low.as_ref().map(deal),
         "jn6": a.jn6,
         "jmed6": a.jmed6.map(|v| eok(v as i64)),
+        "jmed6_won": a.jmed6.map(|v| won_text(v as i64)),
         "jlast": a.jlast.as_ref().map(deal),
         "wn6": a.wn6,
         "wolse": match (a.wdep6, a.wrent6) { (Some(d), Some(r)) => Some(format!("{}/{}", eok(d as i64), fmt_num(r as f64, 0))), _ => None },
         "ratio": a.ratio.map(|r| fmt_num(r, 1)),
         "ratio_high": a.ratio.is_some_and(|r| r >= 80.0),
         "ratio_12m": a.ratio_12m,
-        "gap": match (gap_base, a.jmed6) { (Some(s), Some(j)) if s > j => Some(eok((s - j) as i64)), _ => None },
+        "gap": gap.map(|g| eok(g as i64)),
+        "gap_won": gap.map(|g| won_text(g as i64)),
+        "top": a.top.as_ref().map(|t| json!({
+            "date": t.d.to_string(), "price": eok(t.p as i64), "won": won_text(t.p as i64), "floor": t.f, "direct": t.x,
+            // The latest deal against it; none when that deal is the record.
+            "change": a.last.as_ref().filter(|l| l.p < t.p).and_then(|l| change(t.p, l.p)),
+            "is_last": a.last.as_ref().is_some_and(|l| l.p == t.p),
+        })),
         "months": a.months.iter().rev().map(|m| json!({
             "month": m.m.format("%Y.%m").to_string(), "sn": m.sn, "sp": m.sp.map(|v| eok(v as i64)),
             "jn": m.jn, "jp": m.jp.map(|v| eok(v as i64)),
@@ -176,6 +277,20 @@ pub fn sentences(name: &str, s: &Summary) -> Vec<String> {
                 ));
             }
         }
+    }
+    if let (Some(from), Some(top), Some(last)) = (s.from, &a.top, &a.last) {
+        let since = from.format("%Y년 %-m월");
+        let drop = change(top.p, last.p).map(|c| c["pct"].as_str().unwrap_or("").trim_start_matches('-').to_string());
+        out.push(match drop {
+            Some(pct) if last.p < top.p => format!(
+                "{since} 이후 최고가는 {} {}{}이고, 최근 거래({})는 그보다 {pct} 낮습니다.",
+                top.d.format("%Y년 %-m월"),
+                won_text(top.p as i64),
+                top.f.map(|f| format!("({f}층)")).unwrap_or_default(),
+                won_text(last.p as i64),
+            ),
+            _ => format!("최근 거래 {}은 {since} 이후 최고가입니다.", won_text(last.p as i64)),
+        });
     }
     if let Some(j) = a.jmed6 {
         let mut text = format!("최근 6개월 전세 중위 보증금은 {}", won_text(j as i64));
@@ -283,7 +398,18 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
                 c
             })
             .collect();
+        let mut histories: Vec<Value> = match s.from {
+            Some(from) => s.areas.iter().filter_map(|a| history(a, from, today)).collect(),
+            None => Vec::new(),
+        };
+        histories.sort_by_key(|h| h["key"].as_i64() != s.main.map(i64::from));
+        for h in &mut histories {
+            h["label"] = json!(area_label(h["key"].as_i64().unwrap_or(0)));
+        }
         json!({
+            "from": s.from.map(|d| d.format("%Y.%m").to_string()),
+            "from_text": s.from.map(|d| d.format("%Y년 %-m월").to_string()),
+            "histories": histories,
             "build_year": s.build_year,
             "age": s.build_year.map(|y| today.year() - i32::from(y)),
             "n12": s.n12, "n3": s.n3, "r12": s.r12, "j12": s.j12, "w12": s.w12,
@@ -354,7 +480,7 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jobs::apt_complex::MonthPt;
+    use crate::jobs::apt_complex::{MonthPt, TopDeal};
 
     #[test]
     fn names_and_changes() {
@@ -396,6 +522,9 @@ mod tests {
                 MonthPt { m: d("2026-01-01"), sn: 1, sp: Some(200000), jn: 1, jp: Some(80000) },
                 MonthPt { m: d("2026-11-01"), sn: 1, sp: Some(240000), jn: 0, jp: None },
             ],
+            top: None,
+            years: vec![],
+            quarters: vec![],
         };
         let trades = vec![
             TradePt { d: d("2026-01-10"), a: 84.43, f: None, p: 200000, c: false, x: false, b: false },
@@ -412,5 +541,27 @@ mod tests {
         assert!(c["jeonse_line"].as_str().unwrap().is_empty());
         assert!(c["single_jeonse"].is_object());
         assert_eq!(c["start"], "2025.01");
+
+        // Long-term prices: nothing before the job has them.
+        let (from, today) = (d("2016-12-01"), d("2026-12-17"));
+        assert!(history(&area, from, today).is_none());
+        let year = |y, n, p| YearPt { y, n, p, h: p + 10000, l: p - 10000 };
+        let area = AreaStat {
+            top: Some(TopDeal { d: d("2021-10-02"), p: 290000, f: Some(5), x: false }),
+            years: vec![year(2016, 1, 110000), year(2017, 9, 120000), year(2018, 8, 150000), year(2021, 4, 280000), year(2026, 2, 240000)],
+            quarters: vec![(2016 * 4 + 3, 110000), (2017 * 4, 120000), (2021 * 4 + 3, 280000), (2026 * 4 + 3, 240000)],
+            ..area
+        };
+        let h = history(&area, from, today).unwrap();
+        assert_eq!((&h["lo"], &h["hi"], &h["start"], &h["end"]), (&json!("10억"), &json!("30억"), &json!("2016.12"), &json!("2026.12")));
+        assert_eq!(h["line"].as_str().unwrap().split(' ').count(), 4);
+        assert_eq!(h["top"]["y"], "12.0");
+        assert_eq!(h["text"], "연간 중위 매매가는 2017년 12억원에서 2026년 24억원으로 100.0% 올랐습니다.");
+        let years = h["years"].as_array().unwrap();
+        assert_eq!(years.iter().map(|y| y["year"].as_i64().unwrap()).collect::<Vec<_>>(), [2026, 2021, 2018, 2017, 2016]);
+        assert_eq!((&years[0]["partial"], &years[4]["partial"], &years[1]["partial"]), (&json!("올해"), &json!("12월부터"), &Value::Null));
+        // Compared with the year before only: not across a gap, and not with
+        // a year that is stored in part.
+        assert_eq!(years.iter().map(|y| y["yoy"]["pct"].as_str()).collect::<Vec<_>>(), [None, None, Some("+25.0%"), None, None]);
     }
 }

@@ -238,6 +238,30 @@ async fn scheduler_against_postgres() {
     assert!(apt_trade::resume(&db, "sync_apt_trades", &fetched).await.unwrap().is_empty(), "a finished run starts over");
 
     stored_months_equal_the_answers(&db).await;
+    old_months_are_pruned(&db).await;
+}
+
+/// Ten years are kept for the current districts, two for retired codes.
+async fn old_months_are_pruned(db: &PgPool) {
+    sql(db, "TRUNCATE projects_apttrade, projects_apttrade_month").await;
+    sql(db, "UPDATE projects_region SET active = false WHERE code = '46150'").await;
+    let today = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+    for region in ["11680", "46150"] {
+        for back in [0, 23, 24, 120, 121] {
+            let month = apt_trade::month_start(today, back);
+            apt_trade::save_month(db, region, month, &[Trade { deal_date: month, ..trade("은마", 1, 1) }]).await.unwrap();
+        }
+    }
+    apt_trade::prune(db, today).await.unwrap();
+    for (table, column) in [("projects_apttrade", "deal_date"), ("projects_apttrade_month", "deal_month")] {
+        let left: Vec<(String, i64, NaiveDate)> =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT region_code, count(*), min({column}) FROM {table} GROUP BY 1 ORDER BY 1")))
+                .fetch_all(db)
+                .await
+                .unwrap();
+        let kept = |region: &str, n, back| (region.to_string(), n, apt_trade::month_start(today, back));
+        assert_eq!(left, [kept("11680", 4, 120), kept("46150", 2, 23)], "{table}");
+    }
 }
 
 /// After every save the table holds exactly the rows of the answer, and the
