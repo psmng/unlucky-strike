@@ -928,10 +928,20 @@ async fn site_end_to_end() {
             && body.contains("<li><a href=\"/projects/year-end-tax-calculator/\">연말정산 계산기</a></li>")
     );
     let (_, body, _) = get(&app, "/projects/year-end-tax-calculator/").await;
+    assert!(body.contains("href=\"/tools/calculators/\"") && body.contains("id=\"year-end-checklist\""), "year-end tax in catalog");
+    // Law changes that start with 2027 income must not read as part of this settlement.
     assert!(
-        body.contains("href=\"/tools/calculators/\"") && body.contains("12월 31일 전에 해 둘 절세 체크리스트"),
-        "year-end tax in catalog"
+        body.contains("id=\"yt-changes\"")
+            && body.contains("연 1,400만 원")
+            && body.contains("9세 이상, 2017년생 제외")
+            && body.contains("1월 15일(금)"),
+        "year-end tax law changes"
     );
+    // The FRED API terms ask for this notice wherever FRED data is shown.
+    for path in ["/", "/projects/oil-price/", "/projects/birth-economy/", "/projects/birth-economy/1997/"] {
+        let (_, body, _) = get(&app, path).await;
+        assert!(body.contains("not endorsed or certified by the Federal Reserve Bank of St. Louis"), "FRED notice on {path}");
+    }
     let (_, body, _) = get(&app, "/projects/car-tax-calculator/").await;
     assert!(
         body.contains("<h1>자동차세 계산기 (연납 할인)</h1>")
@@ -958,6 +968,7 @@ async fn site_end_to_end() {
         "holiday season sections"
     );
     let (_, body, _) = get(&app, "/projects/vat-calculator/").await;
+    assert!(body.contains("2027년 지급분부터 2.2%"), "freelancer withholding rate from 2027");
     assert!(
         body.contains("금액별 부가세 표")
             && body.contains("909,091원")
