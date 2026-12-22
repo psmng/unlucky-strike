@@ -107,7 +107,7 @@ gcloud ml-engine jobs submit training `whoami`_object_detection_eval_validation_
 -- \
 --model_dir=gs://${YOUR_GCS_BUCKET}/train \
 --pipeline_config_path=gs://${YOUR_GCS_BUCKET}/data/pipeline.config \
---checkpoint_dir=ggs://${YOUR_GCS_BUCKET}/train
+--checkpoint_dir=gs://${YOUR_GCS_BUCKET}/train
 
 ```
 

@@ -27,13 +27,11 @@
 
 <section class="component">
   <h2>Deep Learning for Advanced Driver Assistance System Applications - README</h2>
-  <zero-md src="{{ static('projects/project/jadas/markdown/2019-12-11-Deep-Learning-for-Advanced-Driver-Assistance-System-Applications.md') }}"></zero-md>
+  <p class="muted">2019년 당시의 TensorFlow 1.x와 Google Cloud ML Engine 기준입니다. ML Engine은 이후 서비스 이름과 명령어가 바뀌었으므로 전체 흐름을 보는 용도로 참고하세요.</p>
+  <div class="rs-notes">
+{% include "_jadas-notes.html" %}
+  </div>
 </section>
 
 {{ more("deep-learning-for-advanced-driver-assistance-system-applications") }}
-{% endblock %}
-
-{% block page_head %}
-  <script defer src="https://cdn.jsdelivr.net/npm/@webcomponents/webcomponentsjs@2/webcomponents-loader.min.js"></script>
-  <script type="module" src="https://cdn.jsdelivr.net/gh/zerodevx/zero-md@1/src/zero-md.min.js"></script>
 {% endblock %}

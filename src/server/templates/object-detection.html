@@ -19,13 +19,11 @@
 <section class="component">
   <h2>Object Detection Using Custom Model</h2>
   <p>사진 촬영, 라벨링, TFRecord 생성, 학습, tflite 변환, 안드로이드 탑재까지의 작업 기록(2019-07-31).</p>
-  <zero-md src="{{ static('projects/project/objectdetection/markdown/2019-07-31-Object-Detection-Using-Custom-Model.md') }}"></zero-md>
+  <p class="muted">2019년 당시의 TensorFlow 1.x와 Object Detection API 기준입니다. 지금은 명령어와 패키지 이름이 달라졌으므로 전체 흐름을 보는 용도로 참고하세요.</p>
+  <div class="rs-notes">
+{% include "_object-detection-notes.html" %}
+  </div>
 </section>
 
 {{ more("object-detection") }}
-{% endblock %}
-
-{% block page_head %}
-  <script defer src="https://cdn.jsdelivr.net/npm/@webcomponents/webcomponentsjs@2/webcomponents-loader.min.js"></script>
-  <script type="module" src="https://cdn.jsdelivr.net/gh/zerodevx/zero-md@1/src/zero-md.min.js"></script>
 {% endblock %}

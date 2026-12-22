@@ -7,10 +7,6 @@ published: true
 # Team sonjo
 > 손장민 + 조혁준
 
-# To Do
-[ ]
-[ ]
-[ ] 
 
 
 # Work Flow
@@ -40,7 +36,7 @@ published: true
 
 # Configuration
 
-> 환경 설정 단계입니다. 해당 프로젝트는 GPU 서버에서 처리하였습니다. 존나 쎈 컴퓨터에서 수행하였으므로 참조하시기 바랍니다.
+> 환경 설정 단계입니다. 해당 프로젝트는 GPU 서버에서 처리하였습니다. 일반 PC에서는 학습 시간이 훨씬 길어질 수 있으니 참조하시기 바랍니다.
 
 ## - Server
 
@@ -76,7 +72,7 @@ $ watch -d -n .5 nvidia-smi
 
 ## - Docker
 
-> 일일이 cuda, cudnn 과 같은 것들을 세팅하는데에는 너무 힘듭니다. docker를 이용하여 퀘적하게 설정합니다.
+> cuda, cudnn 과 같은 것들을 하나씩 설치하고 버전을 맞추는 일은 번거롭습니다. docker를 이용하면 간단하게 설정할 수 있습니다.
 
 ### Check container.
 
@@ -135,7 +131,7 @@ $ git clone https://github.com/tensorflow/models.git
 > 어느정도 환경설정이 마무리되었으면 이제 dataset을 수집하기 위해 사진을 찍었습니다. 해당 프로젝트에서는 하나의 오브젝트마다 400 장의 사진을 촬영하였습니다. 명도와 같은 빛의 차이와 각도와 같이 여러 방향에서 다양하게 촬영하였습니다. 어느정도의 사진의 개수를 사용해야하는지에 대해서는 실험을 통해 성능의 차이를 확인할 수 있어야하겠습니다.
 
 ## - Preprocessor
-> 보통 모바일 디바이스와 같은 촬용 기기로 촬영 하였습니다. 다양한 이미지들을 원하는 크기에 맞게 전처리과정을 거쳤습니다. 크기가 성능에 영향을 미치는지는 것에 대한 의문도 듭니다. 하지만 처리 속도가 개빨라집니다.
+> 보통 모바일 디바이스와 같은 촬영 기기로 촬영 하였습니다. 다양한 이미지들을 원하는 크기에 맞게 전처리과정을 거쳤습니다. 크기가 정확도에 얼마나 영향을 미치는지는 확인하지 못했지만, 처리 속도는 크게 빨라집니다.
 
 ### Resize.
 
@@ -156,7 +152,7 @@ for imgName in imgList:
 > 600 x 600 사이즈로 변환합니다.
 
 # Labeling
-> 물체의 위치정보를 파악하기 위해서는 사용자가 촬영한 사진을 일일이 labeling 하는 과정을 거쳤습니다. 완전 씹극혐 과정입니다. 이래서 머신러닝이 노가다라고 하나 봅니다.
+> 물체의 위치정보를 파악하기 위해서는 사용자가 촬영한 사진을 일일이 labeling 하는 과정을 거쳤습니다. 전체 과정에서 사람 손이 가장 많이 가는 단계입니다.
 
 ## - Settings
 > 디렉토리와 labeling 툴 설정입니다.
@@ -180,7 +176,7 @@ for imgName in imgList:
 
 
 # XML to CSV
-> 처리된 모든 파일을 작업할 디렉토리에 이동켰습니다. Tfrecord 포맷의 파일을 만들기 위해서는 이전 labeling 과정에서 발생한 xml 파일을 csv로 변화하여야 합니다.
+> 처리된 모든 파일을 작업할 디렉토리에 이동시켰습니다. Tfrecord 포맷의 파일을 만들기 위해서는 이전 labeling 과정에서 발생한 xml 파일을 csv로 변환하여야 합니다.
 
 
 ## - Settings
@@ -255,9 +251,9 @@ $ python xml_to_csv.py
 Usage:  
 # From tensorflow/models/  
 # Create train data:  
-python [generate_tfrecord.py](http://generate_tfrecord.py/) --csv_input=data/train_labels.csv --output_path=train.record  
+python generate_tfrecord.py --csv_input=data/train_labels.csv --output_path=train.record  
 # Create test data:  
-python [generate_tfrecord.py](http://generate_tfrecord.py/) --csv_input=data/test_labels.csv --output_path=test.record  
+python generate_tfrecord.py --csv_input=data/test_labels.csv --output_path=test.record  
 """  
 from __future__ import division  
 from __future__ import print_function  
@@ -312,7 +308,7 @@ def split(df, group):
   
 def create_tf_example(group, path):  
 	with tf.gfile.GFile(os.path.join(path, '{}'.format(group.filename)), 'rb') as fid:  
-	encoded_jpg = fid.read()  
+		encoded_jpg = fid.read()  
 	encoded_jpg_io = io.BytesIO(encoded_jpg)  
 	image = Image.open(encoded_jpg_io)  
 	width, height = image.size  
@@ -357,8 +353,8 @@ def main(_):
 	examples = pd.read_csv(FLAGS.csv_input)  
 	grouped = split(examples, 'filename')  
 	for group in grouped:  
-	tf_example = create_tf_example(group, path)  
-	writer.write(tf_example.SerializeToString())  
+		tf_example = create_tf_example(group, path)  
+		writer.write(tf_example.SerializeToString())  
 	  
 	writer.close()  
 	output_path = os.path.join(os.getcwd(), FLAGS.output_path)  
@@ -436,7 +432,7 @@ item {
 
 
 # Modify Config File
-> /models/research/object_detection/samples/configs 경로에서 학습에 필요한 config 파일을 /object_detection/ 으로 이동시킨 후 수정합니다. 본 프로젝트는 ssd_mobilenet_v1.config 파일을 수정하였습니다. finetuing 과정을 거치기 위함입니다.
+> /models/research/object_detection/samples/configs 경로에서 학습에 필요한 config 파일을 /object_detection/ 으로 이동시킨 후 수정합니다. 본 프로젝트는 ssd_mobilenet_v1.config 파일을 수정하였습니다. fine-tuning 과정을 거치기 위함입니다.
 
 
 ## - Settings
@@ -678,7 +674,7 @@ $ vim model_main.py
 # you may not use this file except in compliance with the License.  
 # You may obtain a copy of the License at  
 #  
-# [http://www.apache.org/licenses/LICENSE-2.0](http://www.apache.org/licenses/LICENSE-2.0)  
+# http://www.apache.org/licenses/LICENSE-2.0  
 #  
 # Unless required by applicable law or agreed to in writing, software  
 # distributed under the License is distributed on an "AS IS" BASIS,  
@@ -707,7 +703,7 @@ from object_detection import model_lib
 flags.DEFINE_string(  
 	'model_dir', '/data/dataset/trained_model/', 'Path to output model directory '  
 	'where event and checkpoint files will be written.')  
-flags.DEFINE_string('pipeline_config_path', '/[data/models/research/object_detection/ssd_mobilenet_v1.config'](http://data/models/research/object_detection/ssd_mobilenet_v1.config'), 'Path to pipeline config '  
+flags.DEFINE_string('pipeline_config_path', '/data/models/research/object_detection/ssd_mobilenet_v1.config', 'Path to pipeline config '  
 					'file.')  
 flags.DEFINE_integer('num_train_steps', 200000, 'Number of train steps.')  
 flags.DEFINE_boolean('eval_training_data', False,  
@@ -767,7 +763,7 @@ def main(unused_argv):
 								checkpoint_path=tf.train.latest_checkpoint(  
 								FLAGS.checkpoint_dir))  
 		else:  
-		model_lib.continuous_eval(estimator, FLAGS.checkpoint_dir, input_fn,  
+			model_lib.continuous_eval(estimator, FLAGS.checkpoint_dir, input_fn,  
 								train_steps, name)  
 	else:  
 		train_spec, eval_specs = model_lib.create_train_and_eval_specs(  
@@ -828,7 +824,7 @@ $ vim export_tflite_ssd_graph.py
 # you may not use this file except in compliance with the License.  
 # You may obtain a copy of the License at  
 #  
-# [http://www.apache.org/licenses/LICENSE-2.0](http://www.apache.org/licenses/LICENSE-2.0)  
+# http://www.apache.org/licenses/LICENSE-2.0  
 #  
 # Unless required by applicable law or agreed to in writing, software  
 # distributed under the License is distributed on an "AS IS" BASIS,  
@@ -925,10 +921,10 @@ os.environ["CUDA_VISIBLE_DEVICES"]="1"
 flags = tf.app.flags  
 flags.DEFINE_string('output_directory', '/data/dataset/tflite_ssd_graph', 'Path to write outputs.')  
 flags.DEFINE_string(  
-		'pipeline_config_path', '/[data/models/research/object_detection/ssd_mobilenet_v1.config'](http://data/models/research/object_detection/ssd_mobilenet_v1.config'),  
+		'pipeline_config_path', '/data/models/research/object_detection/ssd_mobilenet_v1.config',  
 		'Path to a pipeline_pb2.TrainEvalPipelineConfig config '  
 		'file.')  
-flags.DEFINE_string('trained_checkpoint_prefix', '/[data/dataset/testing_model/model.ckpt-200000'](http://data/dataset/testing_model/model.ckpt-200000'), 'Checkpoint prefix.')  
+flags.DEFINE_string('trained_checkpoint_prefix', '/data/dataset/testing_model/model.ckpt-200000', 'Checkpoint prefix.')  
 flags.DEFINE_integer('max_detections', 10,  
 					'Maximum number of detections (boxes) to show.')  
 flags.DEFINE_integer('max_classes_per_detection', 1,  
