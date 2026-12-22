@@ -10,7 +10,7 @@
 {% if not s %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(c.label ~ " 환율 계산기", c.name ~ "(" ~ c.code ~ ") 원화 환율과 환율 계산기, 1년 차트", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261207">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">
@@ -139,5 +139,5 @@
   {"q": "은행에서 " ~ c.label ~ " 환전을 하면 이 환율로 바꿀 수 있나요?", "a": "아닙니다. 매매기준율은 기준값이고, 현찰을 살 때는 은행 환전 수수료(스프레드)가 더해져 더 비싸고 팔 때는 더 싸게 쳐줍니다. 환율 우대를 받으면 차이가 줄어듭니다."},
   {"q": c.label ~ " 환율은 언제 갱신되나요?", "a": "한국은행 ECOS의 일별 환율을 매일 10시, 16시, 새벽 3시에 가져옵니다. 주말과 공휴일에는 새 값이 없어 직전 영업일 값이 표시됩니다."}
 ]) }}
-<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261207"></script>
+<script src="{{ static('projects/js/exchange-rate.js') }}"></script>
 {% endblock content %}

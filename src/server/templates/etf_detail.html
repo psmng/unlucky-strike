@@ -10,8 +10,8 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(t ~ " 배당금", etf.name ~ " 분배금 지급 이력과 세후 원화 배당금 계산기", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
-<link rel="stylesheet" href="{{ static('projects/css/etf.css') }}?v=20261213">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/etf.css') }}">
 {% endblock page_head %}
 
 {% block breadcrumb %}
@@ -155,5 +155,5 @@
   <h2>투자 유의사항</h2>
   <p class="box-note">이 정보는 일반적인 정보 제공 목적이며 투자 권유나 매매 추천이 아닙니다. 과거 분배금이 미래 분배금을 보장하지 않으며, 등록된 데이터는 지연·오류·누락될 수 있습니다. <strong>투자 판단과 그에 따른 책임은 본인에게 있습니다.</strong></p>
 </aside>
-<script src="{{ static('projects/js/etf.js') }}?v=20261213"></script>
+<script src="{{ static('projects/js/etf.js') }}"></script>
 {% endblock content %}

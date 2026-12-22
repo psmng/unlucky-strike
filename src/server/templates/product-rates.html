@@ -10,8 +10,8 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(t ~ " 금리 비교", "은행·저축은행 " ~ t ~ " 금리 순위와 세후 이자 계산", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
 {% endblock page_head %}
 
 {% block content %}
@@ -99,5 +99,5 @@
   {"q": "이자에 세금이 붙나요?", "a": "일반 과세 기준 이자소득세 14%와 지방소득세 1.4%를 합쳐 15.4%를 떼고 받습니다. 비과세 종합저축 등 세금 혜택 상품은 따로 확인하세요."},
   {"q": "금리 정보는 언제 갱신되나요?", "a": "금융감독원 금융상품 한눈에 공시를 매일 새벽 3시에 가져옵니다. 금융회사가 공시를 고치기 전까지 실제 판매 금리와 차이가 날 수 있습니다."}
 ]) }}
-<script src="{{ static('projects/js/product-rates.js') }}?v=20261210"></script>
+<script src="{{ static('projects/js/product-rates.js') }}"></script>
 {% endblock content %}

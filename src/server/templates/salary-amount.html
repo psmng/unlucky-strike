@@ -7,7 +7,7 @@
 <meta name="description" content="{{ year }}년 연봉 {{ label }}원의 월 실수령액은 {{ p.net }}원({{ net_approx }})입니다. 국민연금 {{ p.pension }}원, 건강보험 {{ p.health }}원, 소득세 {{ p.income_tax }}원 등 공제 내역과 부양가족별 금액을 표로 정리했습니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("연봉 " ~ label ~ "원 실수령액", "연봉 " ~ label ~ "원의 월 실수령액과 4대보험·소득세 공제 내역", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">

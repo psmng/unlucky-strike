@@ -11,8 +11,8 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(ix.name ~ " 지수", ix.name ~ " 지수 종가, 차트, 외국인 순매수", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
 {% endblock page_head %}
 
 {% block breadcrumb %}
@@ -87,5 +87,5 @@
   {"q": ix.name ~ " 52주 최고치는 언제였나요?", "a": ("최근 1년 종가 기준 최고는 " ~ s.high.date ~ "의 " ~ s.high.rate ~ ", 최저는 " ~ s.low.date ~ "의 " ~ s.low.rate ~ "입니다.") if s else "아직 수집된 데이터가 없습니다."},
   {"q": "지수는 언제 갱신되나요?", "a": "한국은행 ECOS의 일별 주식시장 통계를 매일 10시, 16시, 새벽 3시에 가져옵니다. 장 마감 뒤 확정된 종가라 장중 실시간 시세와 다를 수 있습니다."}
 ]) }}
-<script src="{{ static('projects/js/exchange-rate.js') }}?v=20261210"></script>
+<script src="{{ static('projects/js/exchange-rate.js') }}"></script>
 {% endblock content %}

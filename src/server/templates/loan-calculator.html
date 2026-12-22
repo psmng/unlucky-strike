@@ -5,7 +5,7 @@
 <meta name="description" content="대출 금액, 연 이자율, 기간을 넣어 원리금균등·원금균등·만기일시 상환 방식별 월 상환금과 총 이자를 비교하는 무료 대출 이자 계산기입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("대출 이자 계산기", "대출 금액, 연 이자율, 기간을 넣어 원리금균등·원금균등·만기일시 상환 방식별 월 상환금과 총 이자를 비교하는 무료 대출 이자 계산기입니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>대출 이자 계산기</h1>
@@ -41,7 +41,7 @@
 </section>
 
 <p class="everyday-note">매달 연 이자율의 1/12을 적용한 단순 추정치입니다. 실제 상환액은 금융기관의 계산 방식, 수수료, 금리 변동 등에 따라 달라질 수 있습니다.</p>
-<script src="{{ static('projects/js/loan-calculator.js') }}?v=20261208"></script>
+<script src="{{ static('projects/js/loan-calculator.js') }}"></script>
 {% from "_tool_guide.html" import faq %}
 <section class="tool-guide" aria-labelledby="guide-title">
   <h2 id="guide-title">대출 이자 계산기 사용법</h2>

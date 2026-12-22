@@ -11,8 +11,8 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(t ~ " 금리 비교", "은행별 " ~ t ~ " 금리 비교", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261210">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
 {% endblock page_head %}
 
 {% block content %}

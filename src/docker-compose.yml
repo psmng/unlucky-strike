@@ -42,6 +42,8 @@ services:
     command: ["serve"]
     volumes:
       - media_volume:/srv/media
+      # Read once at startup for the ?v=<hash> on CSS/JS URLs; nginx serves them.
+      - ./server/static:/app/static:ro
       # DB dumps from backup.sh, listed on /admin/system/.
       - ./backups:/srv/backups:ro
     expose:

@@ -5,7 +5,7 @@
 {% block meta %}
 <meta name="description" content="{{ s.name }}({{ s.area }}) {{ s.kind_label }} 청약{% if s.first %} 접수 {{ s.first }}{% if s.last and s.last != s.first %}~{{ s.last }}{% endif %}{% endif %}{% if s.winner %}, 당첨자 발표 {{ s.winner }}{% endif %}.{% if s.total_supply %} 공급 {{ s.total_supply }}세대,{% endif %} 주택형별 분양가{% if s.competition %}, 청약 경쟁률{% endif %}{% if s.scores %}, 당첨 가점{% endif %}을 청약홈 자료로 정리했습니다.">
 {% endblock meta %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">

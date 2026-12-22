@@ -7,7 +7,7 @@
 {% if not y.has_data %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(y.year ~ "년 경제 출생증명서", y.year ~ "년 환율, 물가, 코스피, 금리와 그해 1만원의 지금 가치", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/birth-economy.css') }}?v=20261206">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/birth-economy.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">

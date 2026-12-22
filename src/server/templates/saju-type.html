@@ -13,7 +13,7 @@
   <meta property="og:description" content="{{ name }} 일간 × {{ shown.element.name }} 기운, {{ shown.relation.name }}. {{ dm.tagline }}. 나는 어떤 유형인지 테스트해 보세요.">
 {% endif %}{% endblock og_extra %}
 {% block structured_data %}{{ webapp_jsonld(name ~ " 일간 성격", dm.tagline, "EntertainmentApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/saju-personality-test.css') }}?v=20261207">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/saju-personality-test.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">

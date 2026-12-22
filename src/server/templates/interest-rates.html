@@ -27,8 +27,8 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("오늘 금리", "기준금리, 국고채·CD·회사채 금리, 은행 예금·대출 금리 추이", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}?v=20261208">
-<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
 {% endblock page_head %}
 
 {% block content %}

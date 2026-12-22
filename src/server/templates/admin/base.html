@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}관리{% endblock title %} - Unlucky Strike 관리</title>
   <link rel="icon" type="image/svg+xml" href="{{ static('images/logo.svg') }}">
-  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261222c">
+  <link rel="stylesheet" href="{{ static('css/admin.css') }}">
   {% block head %}{% endblock head %}
 </head>
 {% set signed_in = user.is_authenticated %}
@@ -53,7 +53,7 @@
       {% block content %}{% endblock content %}
     </main>
   </div>
-  {% if signed_in %}<script src="{{ static('js/admin.js') }}?v=20261222c" defer></script>{% endif %}
+  {% if signed_in %}<script src="{{ static('js/admin.js') }}" defer></script>{% endif %}
   {% block scripts %}{% endblock scripts %}
 </body>
 </html>

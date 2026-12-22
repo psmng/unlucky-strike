@@ -7,7 +7,7 @@
 {% if not has_data %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("아파트 실거래가 조회", "시군구별 아파트 매매·전월세 실거래가, 전세가율, 주간 가격 동향", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261211">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>아파트 실거래가</h1>

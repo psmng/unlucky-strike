@@ -6,7 +6,7 @@
 <meta name="description" content="{{ year }}년 양력 날짜마다 음력 날짜를 적은 음력 달력입니다. {{ year }}년 설날은 {{ new_year }}{% if chuseok %}, 추석은 {{ chuseok }}{% endif %}이며 {% if leap %}윤{{ leap.month }}월이 있는 해{% else %}윤달이 없는 해{% endif %}입니다. 정월대보름, 단오, 칠석 날짜와 음력 달별 큰달·작은달도 정리했습니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(year ~ "년 음력 달력", year ~ "년 양력·음력 대조 달력, 설날·추석·윤달 날짜", "UtilitiesApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}?v=20261212">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">

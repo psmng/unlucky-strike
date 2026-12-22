@@ -10,8 +10,8 @@
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("로또 당첨번호 조회", "로또 6/45 회차별 당첨번호, 1등 당첨금, 내 번호 역대 당첨 조회, 번호 통계", "UtilitiesApplication") }}{% endblock structured_data %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/lotto-number-generator.css') }}?v=20261218b">
-<link rel="stylesheet" href="{{ static('projects/css/lotto-results.css') }}?v=20261218b">
+<link rel="stylesheet" href="{{ static('projects/css/lotto-number-generator.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/lotto-results.css') }}">
 {% endblock page_head %}
 
 {% block content %}
@@ -280,5 +280,5 @@
   {"q": "로또에서 가장 많이 나온 번호는 무엇인가요?", "a": ("1회부터 " ~ stats.last_round ~ "회까지 가장 많이 나온 번호는 " ~ stats.hot_all[0].n ~ "번(" ~ stats.hot_all[0].count ~ "번)이고, 가장 적게 나온 번호는 " ~ stats.cold_all[0].n ~ "번(" ~ stats.cold_all[0].count ~ "번)입니다. 하지만 매 회차 추첨은 이전 결과와 상관없어 어떤 조합이든 1등 확률은 8,145,060분의 1로 같습니다.") if stats else "매 회차 추첨은 이전 결과와 상관없어 어떤 조합이든 1등 확률은 8,145,060분의 1로 같습니다. 번호별 출현 횟수는 재미로 참고하세요."},
   {"q": "로또는 몇 살부터 살 수 있나요?", "a": "만 19세 이상만 살 수 있습니다. 동행복권 인터넷·모바일에서는 한 회차에 1인당 5,000원(5게임)까지 살 수 있습니다."}
 ]) }}
-{% if stats %}<script src="{{ static('projects/js/lotto-results.js') }}?v=20261218b" defer></script>{% endif %}
+{% if stats %}<script src="{{ static('projects/js/lotto-results.js') }}" defer></script>{% endif %}
 {% endblock %}

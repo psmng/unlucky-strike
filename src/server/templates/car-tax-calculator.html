@@ -5,7 +5,7 @@
 <meta name="description" content="배기량과 최초 등록 연도를 넣으면 자동차세와 지방교육세, 차령 경감, 1월·3월·6월·9월 연납 할인 금액을 계산합니다. 2027년 1월 연납은 1월 16일부터 2월 1일까지입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("자동차세 계산기", "배기량과 최초 등록 연도로 자동차세, 지방교육세, 차령 경감과 연납 할인 금액을 계산합니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>자동차세 계산기 (연납 할인)</h1>

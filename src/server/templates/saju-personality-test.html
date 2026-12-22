@@ -8,7 +8,7 @@
 {% block og_image %}{{ site_url }}{{ static('images/saju/og.png') }}{% endblock og_image %}
 {% block twitter_card %}summary_large_image{% endblock twitter_card %}
 {% block structured_data %}{{ webapp_jsonld("사주 성격 테스트", "생년월일시로 뽑은 사주 일간과 10문항 성향 테스트를 합쳐 나의 성격 유형, 궁합, 부족한 오행을 알려 주는 무료 테스트", "EntertainmentApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/saju-personality-test.css') }}?v=20261212">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/saju-personality-test.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>사주 성격 테스트</h1>
@@ -155,6 +155,6 @@
   </ul>
 </section>
 
-<script src="{{ static('js/korean-lunar.js') }}?v=20261212"></script>
-<script src="{{ static('projects/js/saju-personality-test.js') }}?v=20261212"></script>
+<script src="{{ static('js/korean-lunar.js') }}"></script>
+<script src="{{ static('projects/js/saju-personality-test.js') }}"></script>
 {% endblock content %}

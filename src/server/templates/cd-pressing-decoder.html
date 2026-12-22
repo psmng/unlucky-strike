@@ -6,7 +6,7 @@
 <meta name="description" content="CD 안쪽 링에 새겨진 IFPI 코드(L코드, 몰드 코드)와 매트릭스 글자를 넣으면 만든 공장, 생산 시기, 초판·재판 단서를 알려 주는 무료 CD 판본 해독기입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("CD 판본 해독기", "CD 안쪽 링의 IFPI SID 코드와 매트릭스 글자로 제조 공장, 생산 시기, 초판·재판 단서를 알려 주는 무료 도구", "UtilitiesApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261213"><link rel="stylesheet" href="{{ static('projects/css/cd-pressing-decoder.css') }}?v=20261212">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}"><link rel="stylesheet" href="{{ static('projects/css/cd-pressing-decoder.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>CD 판본 해독기</h1>
@@ -134,5 +134,5 @@
 </section>
 
 <script type="application/json" id="cdp-data">{{ data|tojson }}</script>
-<script src="{{ static('projects/js/cd-pressing-decoder.js') }}?v=20261212"></script>
+<script src="{{ static('projects/js/cd-pressing-decoder.js') }}"></script>
 {% endblock content %}

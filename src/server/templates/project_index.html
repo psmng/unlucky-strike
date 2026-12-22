@@ -8,7 +8,7 @@
 {% endblock meta %}
 
 {% block page_head %}
-<link rel="stylesheet" href="{{ static('projects/css/project-index.css') }}?v=20261218">
+<link rel="stylesheet" href="{{ static('projects/css/project-index.css') }}">
 {% endblock page_head %}
 
 {% block content %}
@@ -45,5 +45,5 @@
 
 <p id="project-empty" class="pj-empty" hidden>찾는 도구가 없습니다. <a href="{{ url('home_contact') }}">새 도구를 제안</a>해 주세요.</p>
 
-<script src="{{ static('projects/js/project-index.js') }}?v=20261218"></script>
+<script src="{{ static('projects/js/project-index.js') }}"></script>
 {% endblock %}

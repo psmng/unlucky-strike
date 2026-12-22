@@ -23,7 +23,7 @@
 {% if not open and not recent and not remndr %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(prefix ~ "아파트 청약 일정", prefix ~ "아파트 청약 일정과 분양가, 경쟁률, 당첨 가점을 정리한 표", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}?v=20261209">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 {% if area %}

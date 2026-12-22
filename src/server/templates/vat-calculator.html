@@ -5,7 +5,7 @@
 <meta name="description" content="공급가액에 10%를 더한 합계와, 부가세 포함 금액을 1.1로 나눈 공급가액·부가세를 바로 계산합니다. 금액별 부가세 표, 일반과세자·간이과세자 납부세액, 2027년 1월 25일 부가세 확정신고 일정까지 정리한 무료 부가세 계산기입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("부가세 계산기", "공급가액에서 부가세 10%와 합계를, 부가세 포함 금액에서 공급가액을 바로 계산합니다. 일반과세자와 간이과세자(업종별 부가가치율) 부가세 납부세액도 계산하는 무료 부가세 계산기입니다.", "FinanceApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}?v=20261218">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}">{% endblock page_head %}
 
 {% block content %}
 <h1>부가세 계산기</h1>

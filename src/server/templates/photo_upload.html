@@ -2,7 +2,7 @@
 
 {% block title %}사진 올리기 - Unlucky Strike 갤러리{% endblock %}
 {% block meta %}<meta name="robots" content="noindex">{% endblock meta %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('css/photo-upload.css') }}?v=20261210">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('css/photo-upload.css') }}">{% endblock page_head %}
 
 {% block content %}
 <section class="photo-upload" aria-label="사진 올리기">
@@ -68,8 +68,8 @@
     </div>
   </form>
 </section>
-<script src="{{ static('js/photo-prep.js') }}?v=20261210b" defer></script>
-<script src="{{ static('js/photo-upload.js') }}?v=20261210b" defer></script>
+<script src="{{ static('js/photo-prep.js') }}" defer></script>
+<script src="{{ static('js/photo-upload.js') }}" defer></script>
 {% endblock %}
 
 {# An upload form for the owner: no ads (own impressions) and no sidebar. #}
