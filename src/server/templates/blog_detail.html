@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 
-{% block title%}{{ post.title }}{% for category in post.categories %} | {{ category.name }}{% endfor %} - Unlucky Strike{% endblock title %}
-{% block meta %}{% if preview %}<meta name="robots" content="noindex, nofollow">{% endif %}<meta name="description" content="{{ post|post_description }}">{% endblock meta %}
+{% block title%}{{ post.title }}{% for category in post.categories %} | {{ category.label }}{% endfor %} - Unlucky Strike{% endblock title %}
+{% block meta %}{% if preview %}<meta name="robots" content="noindex, nofollow">{% endif %}<meta name="description" content="{{ post.description }}">{% endblock meta %}
 {% block og_type %}article{% endblock og_type %}
+{% block og_image %}{% if post.image %}{{ site_url }}{{ post.image }}{% else %}{{ super() }}{% endif %}{% endblock og_image %}
 {% block structured_data %}{% if not preview %}{{ blogposting_jsonld(post) }}{% endif %}{% endblock structured_data %}
 {# A preview (draft or trash, admins only) sends no analytics and shows no ads. #}
 {% block canonical %}{% if not preview %}{{ super() }}{% endif %}{% endblock canonical %}
@@ -16,7 +17,7 @@
 
 {% block content %}
 
-<nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('blog_index') }}">블로그</a>{% with category=post.categories|first %}{% if category %} › <a href="{{ url('blog_category', category.name) }}">{{ category.name }}</a>{% endif %}{% endwith %}</nav>
+<nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('blog_index') }}">블로그</a>{% with category=post.categories|first %}{% if category %} › <a href="{{ url('blog_category', category.name) }}">{{ category.label }}</a>{% endif %}{% endwith %}</nav>
 {% if preview %}
 <p class="post-preview" role="status"><strong>미리보기</strong> 이 글은 {{ preview }} 상태라 관리자에게만 보입니다. <a href="{% if trashed %}{{ url('admin:post_trash') }}{% else %}{{ url('admin:change', 'posts', post.pk) }}{% endif %}">{% if trashed %}휴지통{% else %}글 수정{% endif %}</a></p>
 {% endif %}
@@ -25,7 +26,7 @@
   <p class="post-meta">
     <time datetime="{{ post.created_on|date('Y-m-d') }}">{{ post.created_on|date("Y.m.d") }}</time>
     · {{ post.author }}
-    {% for category in post.categories %} · <a href="{{ url('blog_category', category.name) }}">{{ category.name }}</a>{% endfor %}
+    {% for category in post.categories %} · <a href="{{ url('blog_category', category.name) }}">{{ category.label }}</a>{% endfor %}
   </p>
   <div class="post-body">
     {{ post.body | safe }}
@@ -33,6 +34,22 @@
 </article>
 
 {% if not preview %}{% with ad_class="ad-content", ad_place="blog" %}{% include "ad_unit.html" %}{% endwith %}{% endif %}
+
+{% if previous or next or more_posts %}
+<nav class="box post-more" aria-labelledby="post-more-title">
+  <h2 id="post-more-title">이어서 볼 글</h2>
+  <ul>
+    {% if previous %}<li><span class="tag">이전 글</span> <a href="{{ url('blog_detail', previous.pk) }}" rel="prev">{{ previous.title }}</a></li>{% endif %}
+    {% if next %}<li><span class="tag">다음 글</span> <a href="{{ url('blog_detail', next.pk) }}" rel="next">{{ next.title }}</a></li>{% endif %}
+    {% for item in more_posts %}
+    <li><a href="{{ url('blog_detail', item.pk) }}">{{ item.title }}</a></li>
+    {% endfor %}
+  </ul>
+  {% if post_tools %}
+  <p class="post-tools"><b>함께 쓰는 도구</b> {% for tool in post_tools %}<a href="{{ tool.url }}">{{ tool.title }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+</nav>
+{% endif %}
 
 {% if comments or not preview %}
 <section class="box comments" aria-labelledby="comments-title">
@@ -63,16 +80,6 @@
   </div>
 </section>
 {% endif %}
-
-<script>
-  document.addEventListener("DOMContentLoaded", function() {
-    document.querySelectorAll(".post-body img").forEach(function(img) {
-      img.removeAttribute("style");
-      img.removeAttribute("width");
-      img.removeAttribute("height");
-    });
-  });
-</script>
 
 {% endblock content %}
 {% block content_ad %}{% endblock content_ad %}

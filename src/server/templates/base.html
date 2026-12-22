@@ -161,7 +161,7 @@
       <section class="box">
         <h2>블로그 분류</h2>
         <ul>
-          {% for category in blog_categories %}<li><a href="{{ url('blog_category', category.name) }}">{{ category.name }}</a></li>{% endfor %}
+          {% for category in blog_categories %}<li><a href="{{ url('blog_category', category.name) }}">{{ category.label }}</a></li>{% endfor %}
         </ul>
       </section>
       {% endif %}
