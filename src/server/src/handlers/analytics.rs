@@ -80,6 +80,74 @@ pub fn bars(points: &[(NaiveDate, f64)], label: &str, unit: &str) -> Json {
     })
 }
 
+/// Change of a count for a table cell: "+1,234" / "-5", "" without one.
+fn count_delta(now: i64, before: i64) -> Json {
+    match now - before {
+        0 => json!({"text": "", "dir": ""}),
+        d if d > 0 => json!({"text": format!("+{}", group(d)), "dir": "up"}),
+        d => json!({"text": group(d), "dir": "down"}),
+    }
+}
+
+/// Change of the average position; a smaller position is better ("up").
+fn position_delta(now: Option<f64>, before: Option<f64>) -> Json {
+    let (Some(now), Some(before)) = (now, before) else { return json!({"text": "", "dir": ""}) };
+    let d = ((before - now) * 10.0).round() / 10.0;
+    if d == 0.0 {
+        return json!({"text": "", "dir": ""});
+    }
+    json!({"text": format!("{}{:.1}", if d > 0.0 { "▲" } else { "▼" }, d.abs()), "dir": if d > 0.0 { "up" } else { "down" }})
+}
+
+/// Search Console numbers of a page or query in the period and in the one
+/// before it (same length): clicks, impressions, average position.
+#[derive(Clone, Debug, PartialEq, sqlx::FromRow)]
+struct SearchRow {
+    key: String,
+    clicks: i64,
+    impressions: i64,
+    position: Option<f64>,
+    prev_clicks: i64,
+    prev_impressions: i64,
+    prev_position: Option<f64>,
+}
+
+impl SearchRow {
+    fn json(&self) -> Json {
+        let position = |p: Option<f64>| p.map(|p| format!("{p:.1}")).unwrap_or_else(|| "-".into());
+        json!({
+            "key": self.key, "clicks": group(self.clicks), "impressions": group(self.impressions),
+            "ctr": format!("{:.1}%", pct(self.clicks as f64, self.impressions as f64).unwrap_or(0.0)),
+            "position": position(self.position),
+            "clicks_delta": count_delta(self.clicks, self.prev_clicks),
+            "impressions_delta": count_delta(self.impressions, self.prev_impressions),
+            "position_delta": position_delta(self.position, self.prev_position),
+            "state": if self.prev_impressions == 0 { "new" } else if self.impressions == 0 { "gone" } else { "" },
+        })
+    }
+}
+
+/// What the rising and falling pages are ranked by.
+const MOVES: &[(&str, &str)] = &[("impressions", "노출"), ("clicks", "클릭")];
+/// Smaller impression changes are noise.
+const MIN_IMPRESSION_MOVE: i64 = 10;
+const MOVERS: usize = 15;
+
+/// The pages that gained and lost the most, largest change first.
+fn movers(rows: &[SearchRow], by_clicks: bool) -> (Vec<SearchRow>, Vec<SearchRow>) {
+    let clicks = |r: &SearchRow| r.clicks - r.prev_clicks;
+    let impressions = |r: &SearchRow| r.impressions - r.prev_impressions;
+    let key = |r: &SearchRow| if by_clicks { (clicks(r), impressions(r)) } else { (impressions(r), clicks(r)) };
+    let least = if by_clicks { 1 } else { MIN_IMPRESSION_MOVE };
+    let mut up: Vec<SearchRow> = rows.iter().filter(|r| key(r).0 >= least).cloned().collect();
+    let mut down: Vec<SearchRow> = rows.iter().filter(|r| key(r).0 <= -least).cloned().collect();
+    up.sort_by_key(|r| std::cmp::Reverse(key(r)));
+    down.sort_by_key(key);
+    up.truncate(MOVERS);
+    down.truncate(MOVERS);
+    (up, down)
+}
+
 type GaTotals = (i64, i64, i64, i64, f64, Option<f64>, Option<i64>, Option<i64>, String);
 
 async fn ga_totals(app: &Shared, start: NaiveDate, end: NaiveDate) -> anyhow::Result<GaTotals> {
@@ -124,15 +192,22 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     )
     .fetch_one(&app.db)
     .await?;
+    // First stored days: a comparison reaching further back is not complete.
+    let first: (Option<NaiveDate>, Option<NaiveDate>) =
+        sqlx::query_as("SELECT (SELECT min(date) FROM analytics_ga_daily), (SELECT min(date) FROM analytics_gsc_daily)")
+            .fetch_one(&app.db)
+            .await?;
     // Search Console data arrives 2-3 days late: its period ends at its last
     // day with data, so the comparison is not skewed by the empty days.
     let gsc_end = latest.1.map(|d| d.min(end)).unwrap_or(end);
     let gsc_start = gsc_end - Duration::days(days - 1);
+    let (gsc_prev_start, gsc_prev_end) = (gsc_start - Duration::days(days), gsc_start - Duration::days(1));
+    let by_clicks = req.get("by") == Some("clicks");
 
     let ga = ga_totals(app, start, end).await?;
     let ga_prev = ga_totals(app, prev_start, prev_end).await?;
     let gsc = gsc_totals(app, gsc_start, gsc_end).await?;
-    let gsc_prev = gsc_totals(app, gsc_start - Duration::days(days), gsc_start - Duration::days(1)).await?;
+    let gsc_prev = gsc_totals(app, gsc_prev_start, gsc_prev_end).await?;
     let currency = if ga.8.is_empty() { ga_prev.8.clone() } else { ga.8.clone() };
 
     let avg_engagement = |t: &GaTotals| if t.0 > 0 { t.4 / t.0 as f64 } else { 0.0 };
@@ -203,28 +278,33 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
         .collect();
 
     // Pages, with Search Console clicks matched by path.
-    let pages: Vec<(String, String, i64, i64, f64, Option<f64>, i64, i64)> = sqlx::query_as(
+    let pages: Vec<(String, String, i64, i64, f64, Option<f64>, i64, i64, i64)> = sqlx::query_as(
         "WITH ga AS (
            SELECT page_path, (array_agg(title ORDER BY views DESC))[1] AS title, sum(views)::int8 AS views,
                   sum(users)::int8 AS users, sum(engagement_seconds)::float8 AS secs, sum(ad_revenue)::float8 AS revenue
            FROM analytics_ga_page WHERE date BETWEEN $1 AND $2 GROUP BY page_path ORDER BY views DESC LIMIT 40),
          sc AS (
            SELECT regexp_replace(page, '^https?://[^/]+', '') AS path, sum(clicks)::int8 AS clicks, sum(impressions)::int8 AS impressions
-           FROM analytics_gsc_page WHERE date BETWEEN $3 AND $4 GROUP BY 1)
-         SELECT ga.page_path, ga.title, ga.views, ga.users, ga.secs, ga.revenue, coalesce(sc.clicks, 0)::int8, coalesce(sc.impressions, 0)::int8
-         FROM ga LEFT JOIN sc ON sc.path = ga.page_path ORDER BY ga.views DESC",
+           FROM analytics_gsc_page WHERE date BETWEEN $3 AND $4 GROUP BY 1),
+         prev AS (
+           SELECT page_path, sum(views)::int8 AS views FROM analytics_ga_page WHERE date BETWEEN $5 AND $6 GROUP BY 1)
+         SELECT ga.page_path, ga.title, ga.views, ga.users, ga.secs, ga.revenue, coalesce(sc.clicks, 0)::int8, coalesce(sc.impressions, 0)::int8,
+                coalesce(prev.views, 0)::int8
+         FROM ga LEFT JOIN sc ON sc.path = ga.page_path LEFT JOIN prev ON prev.page_path = ga.page_path ORDER BY ga.views DESC",
     )
     .bind(start)
     .bind(end)
     .bind(gsc_start)
     .bind(gsc_end)
+    .bind(prev_start)
+    .bind(prev_end)
     .fetch_all(&app.db)
     .await?;
     let pages: Vec<Json> = pages
         .into_iter()
-        .map(|(path, title, views, users, secs, revenue, clicks, impressions)| {
+        .map(|(path, title, views, users, secs, revenue, clicks, impressions, prev_views)| {
             json!({
-                "path": path, "title": title, "views": group(views), "users": group(users),
+                "path": path, "title": title, "views": group(views), "views_delta": count_delta(views, prev_views), "users": group(users),
                 "engagement": duration(if users > 0 { secs / users as f64 } else { 0.0 }),
                 "revenue": revenue.map(|r| money(r, &currency)),
                 "rpm": revenue.filter(|_| views > 0).map(|r| money(r / views as f64 * 1000.0, &currency)),
@@ -255,42 +335,85 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
         })
         .collect();
 
-    let query_rows = |rows: Vec<(String, i64, i64, f64)>| -> Vec<Json> {
-        rows.into_iter()
-            .map(|(key, clicks, impressions, position)| {
-                json!({
-                    "key": key, "clicks": group(clicks), "impressions": group(impressions),
-                    "ctr": format!("{:.1}%", pct(clicks as f64, impressions as f64).unwrap_or(0.0)),
-                    "position": format!("{position:.1}"),
-                })
-            })
-            .collect()
-    };
+    // Current and previous period side by side; only keys seen now.
     let grouped = |table: &str, column: &str, filter: &str, order: &str, limit: i64| {
         format!(
-            "SELECT {column}, sum(clicks)::int8, sum(impressions)::int8,
-                    (sum(position * impressions) / nullif(sum(impressions), 0))::float8 AS pos
-             FROM {table} WHERE date BETWEEN $1 AND $2 GROUP BY {column} HAVING sum(impressions) > 0 {filter}
-             ORDER BY {order} LIMIT {limit}"
+            "WITH t AS (
+               SELECT {column} AS key,
+                      coalesce(sum(clicks) FILTER (WHERE date >= $2), 0)::int8 AS clicks,
+                      coalesce(sum(impressions) FILTER (WHERE date >= $2), 0)::int8 AS impressions,
+                      (sum(position * impressions) FILTER (WHERE date >= $2)
+                         / nullif(sum(impressions) FILTER (WHERE date >= $2), 0))::float8 AS position,
+                      coalesce(sum(clicks) FILTER (WHERE date < $2), 0)::int8 AS prev_clicks,
+                      coalesce(sum(impressions) FILTER (WHERE date < $2), 0)::int8 AS prev_impressions,
+                      (sum(position * impressions) FILTER (WHERE date < $2)
+                         / nullif(sum(impressions) FILTER (WHERE date < $2), 0))::float8 AS prev_position
+               FROM {table} WHERE date BETWEEN $1 AND $3 GROUP BY {column})
+             SELECT * FROM t WHERE impressions > 0 {filter} ORDER BY {order} LIMIT {limit}"
         )
     };
     let fetch = |sql: String| async move {
-        sqlx::query_as::<_, (String, i64, i64, f64)>(sqlx::AssertSqlSafe(sql)).bind(gsc_start).bind(gsc_end).fetch_all(&app.db).await
+        sqlx::query_as::<_, SearchRow>(sqlx::AssertSqlSafe(sql))
+            .bind(gsc_prev_start)
+            .bind(gsc_start)
+            .bind(gsc_end)
+            .fetch_all(&app.db)
+            .await
+            .map(|rows| rows.iter().map(SearchRow::json).collect::<Vec<Json>>())
     };
-    let queries = query_rows(fetch(grouped("analytics_gsc_query", "query", "", "2 DESC, 3 DESC", 50)).await?);
+    let queries = fetch(grouped("analytics_gsc_query", "query", "", "clicks DESC, impressions DESC", 50)).await?;
     // Queries already shown on page 1-2 with few clicks: better titles and
     // descriptions (or a dedicated page) can lift them.
-    let chances = query_rows(
-        fetch(grouped(
-            "analytics_gsc_query",
-            "query",
-            "AND sum(impressions) >= 20 AND (sum(position * impressions) / sum(impressions)) BETWEEN 3.5 AND 20 AND sum(clicks)::float8 / sum(impressions) < 0.05",
-            "3 DESC",
-            25,
-        ))
-        .await?,
-    );
-    let gsc_pages = query_rows(fetch(grouped("analytics_gsc_page", "page", "", "2 DESC, 3 DESC", 30)).await?);
+    let chances = fetch(grouped(
+        "analytics_gsc_query",
+        "query",
+        "AND impressions >= 20 AND position BETWEEN 3.5 AND 20 AND clicks::float8 / impressions < 0.05",
+        "impressions DESC",
+        25,
+    ))
+    .await?;
+    let gsc_pages = fetch(grouped("analytics_gsc_page", "page", "", "clicks DESC, impressions DESC", 30)).await?;
+
+    // Rising and falling pages, by path: Search Console lists http, www and
+    // "#section" addresses of a page separately.
+    let changes: Vec<SearchRow> = sqlx::query_as(
+        "WITH raw AS (
+           SELECT page, date >= $2 AS now, sum(clicks) AS clicks, sum(impressions) AS impressions, sum(position * impressions) AS weighted
+           FROM analytics_gsc_page WHERE date BETWEEN $1 AND $3 GROUP BY 1, 2)
+         SELECT regexp_replace(page, '^https?://[^/]+|#.*$', '', 'g') AS key,
+                coalesce(sum(clicks) FILTER (WHERE now), 0)::int8 AS clicks,
+                coalesce(sum(impressions) FILTER (WHERE now), 0)::int8 AS impressions,
+                (sum(weighted) FILTER (WHERE now) / nullif(sum(impressions) FILTER (WHERE now), 0))::float8 AS position,
+                coalesce(sum(clicks) FILTER (WHERE NOT now), 0)::int8 AS prev_clicks,
+                coalesce(sum(impressions) FILTER (WHERE NOT now), 0)::int8 AS prev_impressions,
+                (sum(weighted) FILTER (WHERE NOT now) / nullif(sum(impressions) FILTER (WHERE NOT now), 0))::float8 AS prev_position
+         FROM raw GROUP BY 1",
+    )
+    .bind(gsc_prev_start)
+    .bind(gsc_start)
+    .bind(gsc_end)
+    .fetch_all(&app.db)
+    .await?;
+    let (up, down) = movers(&changes, by_clicks);
+    let paths: Vec<&str> = up.iter().chain(&down).map(|r| r.key.as_str()).collect();
+    let titles: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT ON (page_path) page_path, title FROM analytics_ga_page
+         WHERE page_path = ANY($1) AND title <> '' AND date BETWEEN $2 AND $3 ORDER BY page_path, date DESC",
+    )
+    .bind(&paths)
+    .bind(gsc_prev_start)
+    .bind(end)
+    .fetch_all(&app.db)
+    .await?;
+    let mover_rows = |rows: &[SearchRow]| -> Vec<Json> {
+        rows.iter()
+            .map(|r| {
+                let mut row = r.json();
+                row["title"] = json!(titles.iter().find(|(p, _)| *p == r.key).map(|(_, t)| t.trim_end_matches(" - Unlucky Strike")));
+                row
+            })
+            .collect()
+    };
 
     let status: Vec<(String, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>, bool, String)> =
         sqlx::query_as("SELECT source, last_run_at, last_success_at, ok, message FROM analytics_sync_status").fetch_all(&app.db).await?;
@@ -322,6 +445,16 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
             "has_ads": has_ads,
             "currency": currency,
             "charts": charts,
+            "movers": [
+                {"title": "오른 페이지", "rows": mover_rows(&up)},
+                {"title": "내린 페이지", "rows": mover_rows(&down)},
+            ],
+            "moves": MOVES.iter().map(|(key, label)| json!({"key": key, "label": label})).collect::<Vec<_>>(),
+            "by": if by_clicks { "clicks" } else { "impressions" },
+            "gsc_prev_start": gsc_prev_start.to_string(),
+            "gsc_prev_end": gsc_prev_end.to_string(),
+            "ga_first": first.0.filter(|d| *d > prev_start).map(|d| d.to_string()),
+            "gsc_first": first.1.filter(|d| *d > gsc_prev_start).map(|d| d.to_string()),
             "daily": daily_rows,
             "pages": pages,
             "sources": sources,
@@ -353,6 +486,46 @@ mod tests {
         assert_eq!(money(1234.5, "USD"), "$1,234.50");
         assert_eq!(change(120.0, 100.0), Some(20));
         assert_eq!(change(5.0, 0.0), None);
+    }
+
+    fn search_row(key: &str, now: (i64, i64), before: (i64, i64)) -> SearchRow {
+        SearchRow {
+            key: key.into(),
+            clicks: now.0,
+            impressions: now.1,
+            position: (now.1 > 0).then_some(8.0),
+            prev_clicks: before.0,
+            prev_impressions: before.1,
+            prev_position: (before.1 > 0).then_some(9.5),
+        }
+    }
+
+    #[test]
+    fn ranks_rising_and_falling_pages() {
+        let rows = [
+            search_row("/a/", (5, 100), (1, 300)),
+            search_row("/new/", (0, 500), (0, 0)),
+            search_row("/gone/", (0, 0), (3, 40)),
+            search_row("/noise/", (2, 105), (2, 100)),
+        ];
+        let keys = |rows: &[SearchRow]| rows.iter().map(|r| r.key.clone()).collect::<Vec<_>>();
+        let (up, down) = movers(&rows, false);
+        assert_eq!((keys(&up), keys(&down)), (vec!["/new/".to_string()], vec!["/a/".to_string(), "/gone/".to_string()]));
+        let (up, down) = movers(&rows, true);
+        assert_eq!((keys(&up), keys(&down)), (vec!["/a/".to_string()], vec!["/gone/".to_string()]));
+        assert_eq!((rows[1].json()["state"].as_str(), rows[2].json()["state"].as_str()), (Some("new"), Some("gone")));
+        assert_eq!(rows[2].json()["position"], "-");
+    }
+
+    #[test]
+    fn describes_changes() {
+        assert_eq!(count_delta(1500, 200), json!({"text": "+1,300", "dir": "up"}));
+        assert_eq!(count_delta(2, 7), json!({"text": "-5", "dir": "down"}));
+        assert_eq!(count_delta(7, 7)["text"], "");
+        assert_eq!(position_delta(Some(8.0), Some(9.5)), json!({"text": "▲1.5", "dir": "up"}), "a smaller position is better");
+        assert_eq!(position_delta(Some(9.5), Some(8.0)), json!({"text": "▼1.5", "dir": "down"}));
+        assert_eq!(position_delta(Some(8.01), Some(8.0))["text"], "");
+        assert_eq!(position_delta(None, Some(8.0))["text"], "");
     }
 
     #[test]
