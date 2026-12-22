@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}관리{% endblock title %} - Unlucky Strike 관리</title>
   <link rel="icon" type="image/svg+xml" href="{{ static('images/logo.svg') }}">
-  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261222b">
+  <link rel="stylesheet" href="{{ static('css/admin.css') }}?v=20261222c">
   {% block head %}{% endblock head %}
 </head>
 {% set signed_in = user.is_authenticated %}
@@ -38,12 +38,9 @@
       <h2>{{ group.title }}</h2>
       <ul>
         {% for item in group['items'] %}<li><a href="{{ url('admin:list', item.slug) }}"{% if resource and resource.slug == item.slug %} aria-current="page"{% endif %}>{{ item.title }}</a></li>{% endfor %}
+        {% if group.title == '계정' %}<li><a href="{{ url('admin:password') }}"{% if here == 'password' %} aria-current="page"{% endif %}>비밀번호 변경</a></li>{% endif %}
       </ul>
       {% endfor %}
-      <h2>계정</h2>
-      <ul>
-        <li><a href="{{ url('admin:password') }}"{% if here == 'password' %} aria-current="page"{% endif %}>비밀번호 변경</a></li>
-      </ul>
     </nav>
     {% endif %}
     <main class="adm-main" id="adm-main">
@@ -56,7 +53,7 @@
       {% block content %}{% endblock content %}
     </main>
   </div>
-  {% if signed_in %}<script src="{{ static('js/admin.js') }}?v=20261207u" defer></script>{% endif %}
+  {% if signed_in %}<script src="{{ static('js/admin.js') }}?v=20261222c" defer></script>{% endif %}
   {% block scripts %}{% endblock scripts %}
 </body>
 </html>

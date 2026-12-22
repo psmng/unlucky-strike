@@ -18,6 +18,7 @@ pub mod macro_data;
 pub mod market_funds;
 pub mod markets;
 pub mod monitor;
+pub mod notices;
 pub mod price_index;
 pub mod rates;
 pub mod scheduler;

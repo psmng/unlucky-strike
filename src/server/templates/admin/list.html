@@ -17,6 +17,7 @@
   </div>
 </div>
 {% if flash %}<p class="adm-flash" role="status">{{ flash }}</p>{% endif %}
+{% if resource.note %}<p class="adm-help adm-note">{{ resource.note }}</p>{% endif %}
 
 {% if not rows %}
 <div class="adm-empty">
@@ -25,10 +26,19 @@
   <p><a href="?">검색 지우기</a></p>
   {% else %}
   <p>아직 {{ resource.title }} 항목이 없습니다.</p>
-  {% if not resource.read_only %}<p><a class="adm-btn adm-primary" href="{{ url('admin:add', resource.slug) }}">+ 첫 항목 추가</a></p>{% else %}<p class="adm-help">스케줄러 작업이 자동으로 채우는 읽기 전용 목록입니다.</p>{% endif %}
+  {% if not resource.read_only %}<p><a class="adm-btn adm-primary" href="{{ url('admin:add', resource.slug) }}">+ 첫 항목 추가</a></p>{% else %}<p class="adm-help">자동으로 기록되는 읽기 전용 목록입니다.</p>{% endif %}
   {% endif %}
 </div>
 {% else %}
+{% if resource.bulk %}
+<form method="post" action="{{ url('admin:bulk_delete', resource.slug) }}" class="adm-bulk" data-bulk>
+{{ csrf_input() }}
+<input type="hidden" name="q" value="{{ q }}">
+<div class="adm-bulk-bar">
+  <label data-bulk-all hidden><input type="checkbox"> 이 페이지 모두 선택</label>
+  <button type="submit" class="adm-btn">선택 삭제<span data-bulk-count></span></button>
+</div>
+{% endif %}
 <div class="table-scroll adm-table-wrap">
 <table class="adm-table adm-list">
   <thead><tr>{% for h in headers %}<th scope="col"{% if h.class %} class="{{ h.class }}"{% endif %}>{{ h.label }}</th>{% endfor %}</tr></thead>
@@ -38,10 +48,13 @@
       {% for cell in row.cells %}
       {% set cls = headers[loop.index0].class %}
       <td{% if cls %} class="{{ cls }}"{% endif %} data-label="{{ headers[loop.index0].label }}">
+        {%- if loop.first and resource.bulk -%}
+        <input type="checkbox" name="id" value="{{ row.id }}" aria-label="#{{ row.id }} {{ cell }} 선택">
+        {% endif -%}
         {%- if loop.first and not resource.read_only -%}
         <a href="{{ url('admin:change', resource.slug, row.id) }}">{{ cell|default('(비어 있음)') }}</a>
         {%- elif cls == 'c-tag' and cell -%}
-        <span class="adm-badge {% if cell in ['공개', '사용'] %}b-ok{% elif cell in ['숨김'] %}b-warn{% elif cell in ['임시저장', '비공개', '중지'] %}b-off{% endif %}">{{ cell }}</span>
+        <span class="adm-badge {% if cell in ['공개', '사용', '성공'] %}b-ok{% elif cell in ['숨김', '실패', '권한 없음'] %}b-warn{% elif cell in ['임시저장', '비공개', '중지'] %}b-off{% endif %}">{{ cell }}</span>
         {%- else -%}
         {{ cell }}
         {%- endif -%}
@@ -52,6 +65,7 @@
   </tbody>
 </table>
 </div>
+{% if resource.bulk %}</form>{% endif %}
 <nav class="adm-pager" aria-label="페이지">
   <span class="adm-help">{{ first }}–{{ last }} / {{ page.count }}</span>
   {% if page.has_other_pages %}

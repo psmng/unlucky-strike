@@ -14,7 +14,7 @@ use serde_json::{Value as Json, json};
 use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, redirect, render};
 use crate::auth;
 use crate::handlers::gallery::{check_image, media_url, remove_photo_files, save_image};
-use crate::handlers::posts;
+use crate::handlers::{logins, posts};
 use crate::jobs::macro_data::MACRO_METRICS;
 
 #[derive(Clone)]
@@ -96,6 +96,11 @@ struct Resource {
     /// Statements run before DELETE (Django did these cascades in Python).
     before_delete: Vec<&'static str>,
     read_only: bool,
+    /// Checkboxes on the list to delete several rows at once. Only for
+    /// tables whose rows nothing else refers to.
+    bulk: bool,
+    /// A line under the list title.
+    note: &'static str,
     photos: bool,
     public_url: Option<&'static str>,
 }
@@ -115,6 +120,8 @@ fn resource(slug: &'static str, title: &'static str, group: &'static str, table:
         on_update: Vec::new(),
         before_delete: Vec::new(),
         read_only: false,
+        bulk: false,
+        note: "",
         photos: false,
         public_url: None,
     }
@@ -189,6 +196,7 @@ fn resources() -> Vec<Resource> {
         field("post_id", "글", Kind::Select(Options::Sql("SELECT id::int8::text, title FROM blog_post ORDER BY created_on DESC"))),
     ];
     r.on_insert = vec![("created_on", "now()")];
+    r.bulk = true;
     v.push(r);
 
     let mut r = resource("galleries", "앨범", "갤러리", "gallery_gallery");
@@ -256,8 +264,9 @@ fn resources() -> Vec<Resource> {
 
     let mut r = resource("gallery-comments", "갤러리 댓글", "갤러리", "gallery_comment");
     r.columns = vec![
-        ("게시물", "t.post_id::text"),
+        ("작성자", "coalesce((SELECT username FROM auth_user u WHERE u.id = t.user_id), '(탈퇴)')"),
         ("내용", "left(t.text, 60)"),
+        ("게시물", "t.post_id::text"),
         ("숨김", "CASE WHEN t.is_removed THEN '숨김' ELSE '' END"),
         ("작성", "to_char(t.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')"),
     ];
@@ -273,6 +282,7 @@ fn resources() -> Vec<Resource> {
         optional(field("is_removed", "숨김", Kind::Bool)),
     ];
     r.on_insert = vec![("created_at", "now()"), ("user_id", "$USER")];
+    r.bulk = true;
     v.push(r);
 
     let mut r = resource("etfs", "ETF", "금융", "projects_etf");
@@ -358,6 +368,21 @@ fn resources() -> Vec<Resource> {
     r.order = "t.delivered_at DESC";
     r.read_only = true;
     v.push(r);
+
+    let mut r = resource("logins", "로그인 이력", "계정", "admin_login_event");
+    let outcome = "CASE t.outcome WHEN 'success' THEN '성공' WHEN 'denied' THEN '권한 없음' ELSE '실패' END";
+    r.columns = vec![
+        ("아이디", "CASE t.username WHEN '' THEN '(없는 아이디)' ELSE t.username END"),
+        ("결과", outcome),
+        ("IP 주소", "t.ip"),
+        ("기기", "t.device"),
+        ("시각", "to_char(t.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS')"),
+    ];
+    r.search = vec!["t.username", outcome, "t.ip", "t.device"];
+    r.read_only = true;
+    r.note = "모르는 곳에서 성공한 로그인이 있으면 비밀번호를 바꾸세요. 바꾸면 로그인된 다른 기기는 모두 로그아웃됩니다. \
+              성공은 1년, 실패는 90일 동안 보관합니다.";
+    v.push(r);
     let _ = KST_TS;
     v
 }
@@ -407,6 +432,7 @@ pub async fn route(app: &Shared, req: Req, name: &str) -> HandlerResult {
             edit(app, req, user, Some(pk)).await
         }
         "delete" => delete(app, req).await,
+        "bulk_delete" => bulk_delete(app, req).await,
         _ => Err(AppError::NotFound),
     };
     result.map(no_store)
@@ -428,7 +454,14 @@ async fn login(app: &Shared, mut req: Req) -> HandlerResult {
         let get = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default();
         username = get("username").trim().to_string();
         let next = safe_next(&get("next"));
-        match auth::authenticate(&app.db, &username, &get("password")).await {
+        let account = auth::authenticate(&app.db, &username, &get("password")).await;
+        let outcome = match &account {
+            Some(user) if user.can_admin() => logins::Outcome::Success,
+            Some(_) => logins::Outcome::Denied,
+            None => logins::Outcome::Failed,
+        };
+        logins::record(&app.db, &req.headers, &username, outcome).await;
+        match account {
             Some(user) if user.can_admin() => {
                 let mut response = redirect(&next, false);
                 let cookie = auth::session_cookie(&app.config.secret_key, &user, req.secure(&app.config));
@@ -543,6 +576,10 @@ async fn index(app: &Shared, req: Req) -> HandlerResult {
     }
     if scheduler_silent == Some(true) {
         attention.push(json!({"level": "error", "text": "스케줄러 기록이 20분 넘게 없습니다", "url": "/admin/system/"}));
+    }
+    let failures = logins::failures_today(&app.db).await;
+    if failures >= logins::DASHBOARD_FAILURES {
+        attention.push(json!({"level": "warn", "text": format!("최근 24시간 로그인 실패 {failures}회"), "url": "/admin/logins/"}));
     }
 
     // Last 7 days with data (GA4 lags a day, Search Console 2-3 days).
@@ -683,10 +720,15 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
         "저장했습니다."
     } else if req.get("deleted").is_some() && r.slug == "posts" {
         "휴지통으로 옮겼습니다. 휴지통에서 복구할 수 있습니다."
-    } else if req.get("deleted").is_some() {
-        "삭제했습니다."
+    } else if let Some(n) = req.get("deleted") {
+        &match n.parse::<u32>() {
+            Ok(n) if n > 1 => format!("{n}개를 삭제했습니다."),
+            _ => "삭제했습니다.".to_string(),
+        }
     } else if req.get("restored").is_some() {
         "복구했습니다."
+    } else if req.get("unselected").is_some() {
+        "선택한 항목이 없습니다. 삭제할 항목을 먼저 선택하세요."
     } else {
         ""
     };
@@ -695,7 +737,7 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
         &req,
         "admin/list.html",
         json!({
-            "resource": {"slug": r.slug, "title": r.title, "group": r.group, "read_only": r.read_only, "searchable": !r.search.is_empty()},
+            "resource": {"slug": r.slug, "title": r.title, "group": r.group, "read_only": r.read_only, "searchable": !r.search.is_empty(), "bulk": r.bulk, "note": r.note},
             "headers": r.columns.iter().map(|c| json!({"label": c.0, "class": column_class(c.0, c.1)})).collect::<Vec<_>>(),
             "rows": rows,
             "page": page,
@@ -713,7 +755,7 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
 /// Table cell style for a list column: dates and short status words stay on
 /// one line, numbers line up on the right, the rest wraps.
 fn column_class(label: &str, expr: &str) -> &'static str {
-    const TAGS: [&str; 5] = ["상태", "공개", "사용", "숨김", "조건"];
+    const TAGS: [&str; 6] = ["상태", "공개", "사용", "숨김", "조건", "결과"];
     if TAGS.contains(&label) {
         "c-tag"
     } else if expr.contains("to_char(") || expr.contains("_date") || expr.contains("observed_on") || label.ends_with('일') {
@@ -1217,9 +1259,70 @@ async fn delete(app: &Shared, mut req: Req) -> HandlerResult {
     .await
 }
 
+/// Delete the rows ticked on a list: first a page naming them, then, with
+/// `confirm` set, the deletion. The search stays on the way back.
+async fn bulk_delete(app: &Shared, mut req: Req) -> HandlerResult {
+    let r = find_resource(req.route.param("resource"))?;
+    if !r.bulk {
+        return Err(AppError::NotFound);
+    }
+    if !req.is_post() {
+        return Ok(redirect(&format!("/admin/{}/", r.slug), false));
+    }
+    let form = req.form().await?;
+    let get = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
+    let ids: Vec<i64> = form.iter().filter(|(k, _)| k == "id").filter_map(|(_, v)| v.parse().ok()).collect();
+    let q = get("q");
+    let back = |result: &str| {
+        let query = if q.is_empty() { String::new() } else { format!("&{}", serde_urlencoded::to_string([("q", q)]).unwrap_or_default()) };
+        redirect(&format!("/admin/{}/?{result}{query}", r.slug), false)
+    };
+    if ids.is_empty() {
+        return Ok(back("unselected=1"));
+    }
+    if !get("confirm").is_empty() {
+        let deleted = sqlx::query(AssertSqlSafe(format!("DELETE FROM {} t WHERE t.id = ANY($1) AND {}", r.table, r.scope)))
+            .bind(&ids)
+            .execute(&app.db)
+            .await?
+            .rows_affected();
+        return Ok(back(&format!("deleted={deleted}")));
+    }
+    let cols = r.columns.iter().map(|(_, e)| format!("coalesce(({e})::text, '')")).collect::<Vec<_>>().join(", ");
+    let rows: Vec<(i64, Vec<String>)> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT t.id::int8, ARRAY[{cols}] FROM {} t WHERE t.id = ANY($1) AND {} ORDER BY {}",
+        r.table, r.scope, r.order
+    )))
+    .bind(&ids)
+    .fetch_all(&app.db)
+    .await?;
+    if rows.is_empty() {
+        return Ok(back("unselected=1"));
+    }
+    render(
+        app,
+        &req,
+        "admin/bulk_delete.html",
+        json!({
+            "resource": {"slug": r.slug, "title": r.title, "group": r.group},
+            "headers": r.columns.iter().map(|c| json!({"label": c.0, "class": column_class(c.0, c.1)})).collect::<Vec<_>>(),
+            "rows": rows.into_iter().map(|(id, cells)| json!({"id": id, "cells": cells})).collect::<Vec<_>>(),
+            "q": q,
+        }),
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bulk_deletion_only_where_rows_stand_alone() {
+        for r in resources().iter().filter(|r| r.bulk) {
+            assert!(r.before_delete.is_empty() && !r.photos && !r.read_only, "{}", r.slug);
+        }
+    }
 
     #[test]
     fn slugs() {
