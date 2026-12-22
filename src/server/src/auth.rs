@@ -13,7 +13,8 @@ use sqlx::PgPool;
 
 pub const SESSION_COOKIE: &str = "us_session";
 pub const CSRF_COOKIE: &str = "csrftoken";
-const SESSION_DAYS: i64 = 14;
+/// How long a sign-in lasts, counted from the sign-in itself.
+pub const SESSION_DAYS: i64 = 30;
 const NEW_HASH_ITERATIONS: u32 = 870_000;
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -191,6 +192,16 @@ pub async fn authenticate(db: &PgPool, username: &str, password: &str) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sign_in_lasts_thirty_days() {
+        let user = User { id: 1, username: "a".into(), is_staff: true, is_superuser: true, password: "p".into() };
+        assert!(session_cookie("secret", &user, true).contains("; Max-Age=2592000; "));
+        let value = session_value("secret", &user);
+        let data = String::from_utf8(URL_SAFE_NO_PAD.decode(value.split_once('.').unwrap().0).unwrap()).unwrap();
+        let expires: i64 = data.split(':').nth(1).unwrap().parse().unwrap();
+        assert!((expires - chrono::Utc::now().timestamp() - 30 * 86_400).abs() < 5);
+    }
 
     #[test]
     fn verifies_django_hashes() {

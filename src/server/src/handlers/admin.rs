@@ -474,7 +474,8 @@ async fn login(app: &Shared, mut req: Req) -> HandlerResult {
             }
         }
     }
-    render(app, &req, "admin/login.html", json!({"error": error, "next": next, "username": username})).await
+    render(app, &req, "admin/login.html", json!({"error": error, "next": next, "username": username, "session_days": auth::SESSION_DAYS}))
+        .await
 }
 
 async fn logout(_app: &Shared, mut req: Req) -> HandlerResult {
