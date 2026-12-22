@@ -12,6 +12,7 @@
       {% if q %}<a class="adm-btn adm-quiet" href="?">지우기</a>{% endif %}
     </form>
     {% endif %}
+    {% if trash is not none %}<a class="adm-btn" href="{{ url('admin:post_trash') }}">휴지통 {{ trash }}</a>{% endif %}
     {% if not resource.read_only %}<a class="adm-btn adm-primary" href="{{ url('admin:add', resource.slug) }}">+ 추가</a>{% endif %}
   </div>
 </div>

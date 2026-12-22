@@ -27,9 +27,10 @@
   {% block structured_data %}{% endblock structured_data %}
   {% if current_tool %}{{ breadcrumb_jsonld(current_category, current_tool) }}{% elif current_category %}{{ breadcrumb_jsonld(current_category) }}{% endif %}
 
-  <link rel="stylesheet" href="{{ static('css/style.css') }}?v=20261218b">
+  <link rel="stylesheet" href="{{ static('css/style.css') }}?v=20261222a">
   {% block page_head %}{% endblock page_head %}
 
+  {% block analytics %}
   <!-- Google Analytics 4 (gtag.js). Do not add the same ID as a GTM tag: it would double count. -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-Q1ZMP076V4"></script>
   <script>
@@ -38,6 +39,7 @@
     gtag('js', new Date());
     gtag('config', 'G-Q1ZMP076V4');
   </script>
+  {% endblock analytics %}
 
   {% block adsense %}
   <!-- Google AdSense-->
@@ -48,10 +50,12 @@
 </head>
 
 <body>
+  {% block gtm_noscript %}
   <!-- Google Tag Manager (noscript) -->
   <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-P82J5MW4"
   height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <!-- End Google Tag Manager (noscript) -->
+  {% endblock gtm_noscript %}
   <a class="skip-link" href="#content">본문 바로가기</a>
 
   <div class="util-bar">
@@ -197,6 +201,7 @@
     <p class="footer-copy">© Unlucky Strike · 금융 정보는 참고용이며 투자 권유가 아닙니다. · <a href="https://github.com/JoHyukJun/unlucky-strike">GitHub</a></p>
   </footer>
 
+  {% block gtm %}
   <script>
     (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
     new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
@@ -204,6 +209,7 @@
     'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
     })(window,document,'script','dataLayer','GTM-P82J5MW4');
   </script>
+  {% endblock gtm %}
 </body>
 
 </html>

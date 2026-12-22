@@ -4,15 +4,20 @@
 {% block content %}
 <div class="adm-head"><h1>{{ resource.title }} 삭제</h1></div>
 <section class="adm-confirm" aria-labelledby="confirm-title">
-  <h2 id="confirm-title">이 항목을 삭제할까요?</h2>
+  <h2 id="confirm-title">{% if resource.slug == 'posts' %}이 글을 휴지통으로 옮길까요?{% else %}이 항목을 삭제할까요?{% endif %}</h2>
   <p class="adm-confirm-target">{{ label|default('(이름 없음)') }} <span class="adm-help">#{{ pk }}</span></p>
   <ul>
+    {% if resource.slug == 'posts' %}
+    <li>글이 사이트와 사이트맵에서 바로 사라집니다. 검색으로 들어오던 글이면 유입도 끊깁니다.</li>
+    <li>휴지통에서 댓글까지 그대로 복구할 수 있습니다.</li>
+    {% else %}
     {% if cascade %}<li>{{ cascade }}</li>{% endif %}
     <li><strong>삭제하면 되돌릴 수 없습니다.</strong> 필요하면 먼저 내용을 따로 보관하세요.</li>
+    {% endif %}
   </ul>
   <form method="post" class="adm-actions">
     {{ csrf_input() }}
-    <button type="submit" class="adm-btn adm-danger">삭제</button>
+    <button type="submit" class="adm-btn adm-danger">{% if resource.slug == 'posts' %}휴지통으로 옮기기{% else %}삭제{% endif %}</button>
     <a class="adm-btn" href="{{ url('admin:change', resource.slug, pk) }}">취소</a>
   </form>
 </section>

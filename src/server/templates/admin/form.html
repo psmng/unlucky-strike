@@ -57,9 +57,10 @@
 {% block content %}
 <div class="adm-head">
   <h1>{{ resource.title }} {% if pk %}수정 <small>#{{ pk }}</small>{% else %}추가{% endif %}</h1>
-  {% if public_url %}<div class="adm-tools"><a class="adm-btn" href="{{ public_url }}" target="_blank" rel="noopener">사이트에서 보기<span class="adm-ext" aria-hidden="true">↗</span></a></div>{% endif %}
+  {% if public_url %}<div class="adm-tools">{% if versions is not none %}<a class="adm-btn" href="{{ url('admin:post_history', pk) }}">수정 이력 {{ versions }}</a>{% endif %}<a class="adm-btn" href="{{ public_url }}" target="_blank" rel="noopener">{% if preview %}미리보기{% else %}사이트에서 보기{% endif %}<span class="adm-ext" aria-hidden="true">↗</span></a></div>{% endif %}
 </div>
 {% if saved %}<p class="adm-flash" role="status">저장했습니다.</p>{% endif %}
+{% if reverted %}<p class="adm-flash" role="status">선택한 버전으로 되돌렸습니다. 되돌리기 전 내용도 수정 이력에 남아 있습니다.</p>{% endif %}
 {% if errors %}<div class="adm-error" role="alert"><strong>저장하지 못했습니다.</strong>{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
 
 <form method="post" enctype="multipart/form-data" class="adm-form{% if has_html %} adm-form-wide{% endif %}" id="adm-form">

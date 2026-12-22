@@ -195,6 +195,21 @@ input[type=file] { font-size: 13px; max-width: 100%; }
 .adm-confirm-target { font-size: 15px; font-weight: 600; margin: 0 0 8px; word-break: break-word; }
 .adm-confirm ul { margin: 0 0 14px; padding-left: 18px; color: #3d4247; }
 
+/* Blog post trash and history */
+.adm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.adm-row-actions { white-space: nowrap; width: 1%; }
+.adm-row-actions form { display: inline-block; margin: 0 8px 0 0; }
+.adm-row-actions button { height: 26px; }
+.pv-diff { background: var(--panel); border: 1px solid var(--line); }
+.pv-line { margin: 0; padding: 3px 12px; overflow-wrap: anywhere; border-left: 4px solid transparent; }
+.pv-old { background: #fdeeec; border-left-color: var(--error); }
+.pv-new { background: #ebf6ee; border-left-color: var(--ok); }
+.pv-gap { margin: 0; padding: 2px 16px; font-size: 12px; color: var(--muted); background: #f7f7f5; }
+.pv-key { padding: 0 6px; border-left: 4px solid; color: var(--ink); }
+.pv-key.pv-old { border-left-color: var(--error); }
+.pv-key.pv-new { border-left-color: var(--ok); }
+.pv-frame { width: 100%; height: 560px; border: 1px solid var(--line); background: #fff; }
+
 /* Login */
 .adm-login { max-width: 360px; margin: 56px auto; background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--accent); padding: 20px 24px; }
 .adm-login h1 { display: flex; align-items: center; gap: 10px; font-size: 18px; margin-bottom: 16px; }

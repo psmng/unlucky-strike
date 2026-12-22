@@ -1,13 +1,25 @@
 {% extends "base.html" %}
 
 {% block title%}{{ post.title }}{% for category in post.categories %} | {{ category.name }}{% endfor %} - Unlucky Strike{% endblock title %}
-{% block meta %}<meta name="description" content="{{ post|post_description }}">{% endblock meta %}
+{% block meta %}{% if preview %}<meta name="robots" content="noindex, nofollow">{% endif %}<meta name="description" content="{{ post|post_description }}">{% endblock meta %}
 {% block og_type %}article{% endblock og_type %}
-{% block structured_data %}{{ blogposting_jsonld(post) }}{% endblock structured_data %}
+{% block structured_data %}{% if not preview %}{{ blogposting_jsonld(post) }}{% endif %}{% endblock structured_data %}
+{# A preview (draft or trash, admins only) sends no analytics and shows no ads. #}
+{% block canonical %}{% if not preview %}{{ super() }}{% endif %}{% endblock canonical %}
+{% block analytics %}{% if not preview %}{{ super() }}{% endif %}{% endblock analytics %}
+{% block gtm_noscript %}{% if not preview %}{{ super() }}{% endif %}{% endblock gtm_noscript %}
+{% block gtm %}{% if not preview %}{{ super() }}{% endif %}{% endblock gtm %}
+{% block adsense %}{% if not preview %}{{ super() }}{% endif %}{% endblock adsense %}
+{% block mid_ad %}{% if not preview %}{{ super() }}{% endif %}{% endblock mid_ad %}
+{% block side_ad %}{% if not preview %}{{ super() }}{% endif %}{% endblock side_ad %}
+{% block side_ad_tall %}{% if not preview %}{{ super() }}{% endif %}{% endblock side_ad_tall %}
 
 {% block content %}
 
 <nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('blog_index') }}">블로그</a>{% with category=post.categories|first %}{% if category %} › <a href="{{ url('blog_category', category.name) }}">{{ category.name }}</a>{% endif %}{% endwith %}</nav>
+{% if preview %}
+<p class="post-preview" role="status"><strong>미리보기</strong> 이 글은 {{ preview }} 상태라 관리자에게만 보입니다. <a href="{% if trashed %}{{ url('admin:post_trash') }}{% else %}{{ url('admin:change', 'posts', post.pk) }}{% endif %}">{% if trashed %}휴지통{% else %}글 수정{% endif %}</a></p>
+{% endif %}
 <article class="post">
   <h1 id="post-title">{{ post.title }}</h1>
   <p class="post-meta">
@@ -20,8 +32,9 @@
   </div>
 </article>
 
-{% with ad_class="ad-content", ad_place="blog" %}{% include "ad_unit.html" %}{% endwith %}
+{% if not preview %}{% with ad_class="ad-content", ad_place="blog" %}{% include "ad_unit.html" %}{% endwith %}{% endif %}
 
+{% if comments or not preview %}
 <section class="box comments" aria-labelledby="comments-title">
   <h2 id="comments-title">댓글</h2>
   <div class="box-body">
@@ -33,6 +46,7 @@
     {% endfor %}
 
     {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
+    {% if not preview %}
     <form action="/blog/{{ post.pk }}" method="post" class="comment-form">
       {{ csrf_input() }}
       <label for="id_author">이름</label>
@@ -45,8 +59,10 @@
       <div style="position:absolute;left:-9999px" aria-hidden="true"><input type="text" name="website" tabindex="-1" autocomplete="off"></div>
       <button type="submit" class="btn btn-primary">댓글 등록</button>
     </form>
+    {% endif %}
   </div>
 </section>
+{% endif %}
 
 <script>
   document.addEventListener("DOMContentLoaded", function() {
