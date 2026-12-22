@@ -1632,6 +1632,7 @@ async fn comment_and_login_checks(app: &axum::Router, db: &sqlx::PgPool, session
     }
     assert!(!history.contains("my-secret-typed-here") && !history.contains("10.9.9.9") && !history.contains("name=\"id\""));
     assert!(page("/admin/").await.contains("최근 24시간 로그인 실패 6회"));
+    assert!(get(app, "/admin/login/").await.1.contains("로그인은 30일 동안 유지됩니다."));
     assert!(get(app, "/admin/logins/").await.2.unwrap().starts_with("/admin/login/"), "sign-in needed");
 
     // The scheduler's side: kept while Discord refuses, one message, then gone.
