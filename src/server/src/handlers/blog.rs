@@ -185,8 +185,29 @@ fn pick_related(posts: &[Neighbour], current: i64) -> (Option<&Neighbour>, Optio
     (previous, next, more.into_iter().take(MORE).map(|(_, p)| p).collect())
 }
 
-/// Tools that go with a post, by its categories.
-fn related_tools(categories: &[CategoryRef]) -> Vec<catalog::ToolView> {
+/// Published posts that go with a tool (catalog::GUIDES), in that order. A
+/// page is still served without them when the database does not answer.
+pub async fn guides(db: &PgPool, url_name: &str) -> Vec<serde_json::Value> {
+    let wanted = catalog::guides(url_name);
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT p.id::int8, p.title FROM blog_post p
+         JOIN unnest($1::text[]) WITH ORDINALITY AS w(post, place) ON p.slug = w.post OR p.id::text = w.post
+         WHERE p.status = 1 ORDER BY w.place",
+    )
+    .bind(wanted.iter().map(|w| w.to_string()).collect::<Vec<_>>())
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+    rows.into_iter().map(|(id, title)| json!({"pk": id, "title": title})).collect()
+}
+
+/// Tools that go with a post: the ones it is a guide for, then by its
+/// categories.
+fn related_tools(id: i64, slug: &str, categories: &[CategoryRef]) -> Vec<catalog::ToolView> {
+    const MOST: usize = 5;
     let has = |names: &[&str]| categories.iter().any(|c| names.contains(&c.name.to_lowercase().as_str()));
     let names: &[&str] = if has(&["finance"]) {
         &["exchange_rate", "us_interest_rates", "us_economy", "interest_rates"]
@@ -199,7 +220,13 @@ fn related_tools(categories: &[CategoryRef]) -> Vec<catalog::ToolView> {
     } else {
         &["regex_tester", "character_counter", "unit_converter"]
     };
-    names.iter().filter_map(|name| catalog::find_tool(name, &[])).map(|(tool, _)| tool.view()).collect()
+    let mut all = catalog::tools_for_post(id, slug);
+    for name in names {
+        if !all.contains(name) {
+            all.push(name);
+        }
+    }
+    all.into_iter().take(MOST).filter_map(|name| catalog::find_tool(name, &[])).map(|(tool, _)| tool.view()).collect()
 }
 
 async fn neighbours(db: &PgPool, id: i64) -> anyhow::Result<Vec<Neighbour>> {
@@ -223,6 +250,7 @@ async fn neighbours(db: &PgPool, id: i64) -> anyhow::Result<Vec<Neighbour>> {
 struct PostRow {
     id: i64,
     title: String,
+    slug: String,
     body: Option<String>,
     status: i32,
     created_on: DateTime<Utc>,
@@ -235,7 +263,7 @@ struct PostRow {
 pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
     let pk: i64 = req.route.param("pk").parse().map_err(|_| AppError::NotFound)?;
     let post: PostRow = sqlx::query_as(
-        "SELECT p.id::int8 AS id, p.title, p.body, p.status::int4 AS status, p.created_on, p.last_modified, u.username, u.first_name, u.last_name
+        "SELECT p.id::int8 AS id, p.title, p.slug, p.body, p.status::int4 AS status, p.created_on, p.last_modified, u.username, u.first_name, u.last_name
          FROM blog_post p JOIN auth_user u ON u.id = p.author_id WHERE p.id = $1",
     )
     .bind(pk)
@@ -317,7 +345,7 @@ pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
             "previous": previous.map(link),
             "next": next.map(link),
             "more_posts": more.into_iter().map(link).collect::<Vec<_>>(),
-            "post_tools": related_tools(&categories),
+            "post_tools": related_tools(post.id, &post.slug, &categories),
             "comments": comments,
             "comment_validator": comment_validator,
             "form_error": form_error,

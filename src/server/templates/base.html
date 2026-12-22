@@ -148,6 +148,14 @@
         </ul>
       </section>
       {% endif %}
+      {% if guides %}
+      <section class="box side-guides">
+        <h2>관련 글</h2>
+        <ul>
+          {% for post in guides %}<li><a href="{{ url('blog_detail', post.pk) }}">{{ post.title }}</a></li>{% endfor %}
+        </ul>
+      </section>
+      {% endif %}
       {% if originals %}
       <section class="box side-originals">
         <h2><a href="{{ url('tools_category', 'originals') }}">재미·발견</a></h2>

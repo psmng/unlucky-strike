@@ -1515,6 +1515,7 @@ async fn site_end_to_end() {
     post_protection_checks(&app, &db, &cookie).await;
     comment_and_login_checks(&app, &db, &cookie).await;
     old_post_checks(&app, &db).await;
+    year_end_post_checks(&app, &db).await;
 
     let response = app
         .clone()
@@ -2212,4 +2213,70 @@ async fn gallery_upload_checks(app: &axum::Router, db: &sqlx::PgPool, session_co
     let (ct, body) = multipart_body(&[("csrfmiddlewaretoken", "wrong")], &[("a.png", &padded_png(100))]);
     assert_eq!(post(ct, body, true, true).await.0, StatusCode::FORBIDDEN);
     assert_eq!(posts().await, before);
+}
+
+/// The 연말정산 posts of migration 0022, and the links between posts and tools.
+async fn year_end_post_checks(app: &axum::Router, db: &sqlx::PgPool) {
+    let tool = "/projects/year-end-tax-calculator/";
+    assert!(!get(app, tool).await.1.contains("side-guides"), "no box without posts");
+    let add = || async { sqlx::raw_sql(include_str!("../migrations/0022_year_end_tax_posts.sql")).execute(db).await.unwrap() };
+    let count = || async {
+        let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM blog_post WHERE slug LIKE 'year-end-tax-%'").fetch_one(db).await.unwrap();
+        n
+    };
+    add().await;
+    assert_eq!(count().await, 0, "left alone without post 391");
+
+    sqlx::query("INSERT INTO blog_category (name, created_on, last_modified) SELECT 'Finance', now(), now() WHERE NOT EXISTS (SELECT 1 FROM blog_category WHERE lower(name) = 'finance')")
+        .execute(db)
+        .await
+        .unwrap();
+    for (id, title) in [(390, "만 나이 통일 이후에도 '연 나이'를 쓰는 곳"), (391, "2027년 국민연금 인상")] {
+        sqlx::query(
+            "INSERT INTO blog_post (id, title, slug, author_id, body, created_on, last_modified, status)
+             VALUES ($1, $2, 'dec-' || $1, 1, '<p>원래 본문</p>', '2026-12-06', '2026-12-06', 1)",
+        )
+        .bind(id)
+        .bind(title)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    add().await;
+    add().await;
+    assert_eq!(count().await, 2, "added once");
+
+    let posts: Vec<(i64, String, i64)> = sqlx::query_as(
+        "SELECT p.id::int8, p.body, (SELECT count(*) FROM blog_post_categories c WHERE c.post_id = p.id)
+         FROM blog_post p WHERE slug LIKE 'year-end-tax-%' ORDER BY slug DESC",
+    )
+    .fetch_all(db)
+    .await
+    .unwrap();
+    let (documents, dependents) = (posts[0].0, posts[1].0);
+    let (_, sitemap, _) = get(app, "/sitemap-blog.xml").await;
+    for ((id, body, categories), other) in posts.iter().zip([dependents, documents]) {
+        assert_eq!(*categories, 1);
+        assert!(!body.contains("{{") && body.contains(&format!("/blog/{other}\"")), "{id}");
+        assert!(sitemap.contains(&format!("/blog/{id}<")), "{id} in the sitemap");
+        let (status, page, _) = get(app, &format!("/blog/{id}")).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(page.split("함께 쓰는 도구").nth(1).unwrap().contains(tool), "{id} leads to the calculator");
+    }
+    for (id, link) in [(390, dependents), (391, documents)] {
+        let (body, versions): (String, i64) =
+            sqlx::query_as("SELECT body, (SELECT count(*) FROM blog_post_revision WHERE post_id = p.id) FROM blog_post p WHERE id = $1")
+                .bind(id)
+                .fetch_one(db)
+                .await
+                .unwrap();
+        assert!(body.starts_with("<p>원래 본문</p>") && body.matches(&format!("/blog/{link}\"")).count() == 1, "{body}");
+        assert_eq!(versions, 1);
+    }
+
+    let (_, page, _) = get(app, tool).await;
+    assert!(page.contains("side-guides") && page.contains(&format!("href=\"/blog/{documents}\"")));
+    sqlx::query("UPDATE blog_post SET status = 0 WHERE id = $1").bind(documents as i32).execute(db).await.unwrap();
+    assert!(!get(app, tool).await.1.contains(&format!("href=\"/blog/{documents}\"")), "unpublished posts are not linked");
+    sqlx::query("UPDATE blog_post SET status = 1 WHERE id = $1").bind(documents as i32).execute(db).await.unwrap();
 }
