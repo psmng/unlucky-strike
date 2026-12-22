@@ -968,6 +968,7 @@ async fn site_end_to_end() {
         "holiday season sections"
     );
     let (_, body, _) = get(&app, "/projects/vat-calculator/").await;
+    assert!(body.contains("2027년 지급분부터 2.2%"), "freelancer withholding rate from 2027");
     assert!(
         body.contains("금액별 부가세 표")
             && body.contains("909,091원")
