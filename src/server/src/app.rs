@@ -228,6 +228,7 @@ async fn base_context(app: &AppState, req: &Req) -> BTreeMap<String, Value> {
     if let Some((tool, category)) = found {
         ctx.insert("current_tool".into(), Value::from(Serde(tool.view())));
         ctx.insert("related_tools".into(), Value::from(Serde(catalog::related_tools(tool, category, 6))));
+        ctx.insert("guides".into(), Value::from(Serde(crate::handlers::blog::guides(&app.db, tool.url_name).await)));
     }
     // Seasonal strip under the menu (December to February): 연말정산 and new-year pages.
     let month = chrono::Datelike::month(&crate::util::today_kst());

@@ -166,6 +166,13 @@
   </ul>
   <p class="box-note">출처: <a href="https://www.nts.go.kr/nts/na/ntt/selectNttInfo.do?nttSn=1356780" target="_blank" rel="noopener noreferrer">국세청 보도자료(2026.12.16.)</a>, <a href="https://m.easylaw.go.kr/MOB/OnhunqnaInfoRetrieve.laf?onhunqnaAstSeq=89&amp;onhunqueSeq=4430" target="_blank" rel="noopener noreferrer">찾기쉬운 생활법령정보(자녀세액공제)</a>, 2027년 개정은 <a href="https://www.intn.co.kr/news/articleView.html?idxno=3000711" target="_blank" rel="noopener noreferrer">국세신문</a>·<a href="https://www.rcast.co.kr/news/articleView.html?idxno=32333" target="_blank" rel="noopener noreferrer">리얼캐스트</a> 보도. 2026년 12월 22일 확인.</p>
 
+  {% if guides %}
+  <h3>자세히 읽기</h3>
+  <ul>
+    {% for post in guides %}<li><a href="{{ url('blog_detail', post.pk) }}">{{ post.title }}</a></li>{% endfor %}
+  </ul>
+  {% endif %}
+
   <h2>2026년 귀속 주요 공제 기준</h2>
   <div class="table-scroll">
   <table class="data-table">

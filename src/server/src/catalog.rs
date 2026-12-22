@@ -435,15 +435,15 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("salary_calculator", &["year_end_tax_calculator", "severance_calculator", "unemployment_benefit_calculator", "savings_rates"]),
     ("year_end_tax_calculator", &["salary_calculator", "savings_calculator", "deposit_rates", "severance_calculator"]),
     ("hourly_wage_calculator", &["salary_calculator", "severance_calculator", "unemployment_benefit_calculator"]),
-    ("severance_calculator", &["unemployment_benefit_calculator", "salary_calculator", "deposit_rates"]),
+    ("severance_calculator", &["unemployment_benefit_calculator", "salary_calculator", "year_end_tax_calculator", "deposit_rates"]),
     ("unemployment_benefit_calculator", &["severance_calculator", "salary_calculator", "age_calculator"]),
     ("loan_calculator", &["mortgage_rates", "credit_loan_rates", "prepayment_fee_calculator", "interest_rates"]),
     ("prepayment_fee_calculator", &["loan_calculator", "mortgage_rates", "credit_loan_rates"]),
-    ("savings_calculator", &["deposit_rates", "savings_rates", "interest_rates"]),
+    ("savings_calculator", &["deposit_rates", "savings_rates", "year_end_tax_calculator", "interest_rates"]),
     ("car_tax_calculator", &["acquisition_tax_calculator", "oil_price", "loan_calculator", "public_holidays"]),
     ("acquisition_tax_calculator", &["apt_trade", "brokerage_fee_calculator", "mortgage_rates", "pyeong_calculator"]),
     ("brokerage_fee_calculator", &["acquisition_tax_calculator", "rent_conversion_calculator", "jeonse_loan_rates"]),
-    ("rent_conversion_calculator", &["jeonse_loan_rates", "interest_rates", "brokerage_fee_calculator"]),
+    ("rent_conversion_calculator", &["jeonse_loan_rates", "year_end_tax_calculator", "interest_rates", "brokerage_fee_calculator"]),
     ("pyeong_calculator", &["apt_trade", "acquisition_tax_calculator", "brokerage_fee_calculator", "unit_converter"]),
     ("age_calculator", &["lunar_converter", "saju_test", "birth_economy", "date_calculator"]),
     ("lunar_converter", &["age_calculator", "saju_test", "public_holidays", "date_calculator"]),
@@ -471,6 +471,31 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("cd_pressing_decoder", &["birth_economy", "jinx_lab", "lunar_converter"]),
     ("saju_test", &["lunar_converter", "birth_economy", "jinx_lab", "age_calculator", "lotto_number_generator"]),
 ];
+
+/// Blog posts that go with a tool, by number or by slug (a new post gets its
+/// number only in the production database). Shown beside the tool, and the
+/// tools under the post. Posts that do not exist or are not published are
+/// skipped.
+pub static GUIDES: &[(&str, &[&str])] = &[
+    ("year_end_tax_calculator", &["year-end-tax-simplified-service-documents", "year-end-tax-dependent-deduction", "391"]),
+    ("salary_calculator", &["391", "year-end-tax-dependent-deduction"]),
+    ("age_calculator", &["390", "year-end-tax-dependent-deduction"]),
+    ("rent_conversion_calculator", &["year-end-tax-simplified-service-documents"]),
+    ("loan_calculator", &["387"]),
+    ("character_counter", &["388"]),
+    ("pyeong_calculator", &["389"]),
+    ("image_compressor", &["392"]),
+];
+
+pub fn guides(url_name: &str) -> &'static [&'static str] {
+    GUIDES.iter().find(|(name, _)| *name == url_name).map(|(_, posts)| *posts).unwrap_or(&[])
+}
+
+/// The tools whose guides include this post.
+pub fn tools_for_post(id: i64, slug: &str) -> Vec<&'static str> {
+    let number = id.to_string();
+    GUIDES.iter().filter(|(_, posts)| posts.iter().any(|p| *p == number || *p == slug)).map(|(name, _)| *name).collect()
+}
 
 /// Curated next steps first, then other tools in the same category, then
 /// popular tools elsewhere.
@@ -538,6 +563,19 @@ mod tests {
         let (t, c) = find_tool("year_end_tax_calculator", &[]).unwrap();
         assert_eq!(c.slug, "calculators");
         assert!(related_tools(t, c, 6).iter().all(|v| v.title != t.title));
+    }
+
+    #[test]
+    fn guides_name_real_tools() {
+        for (name, _) in GUIDES {
+            assert!(find_tool(name, &[]).is_some(), "{name}");
+        }
+        assert_eq!(tools_for_post(391, "anything"), ["year_end_tax_calculator", "salary_calculator"]);
+        assert_eq!(
+            tools_for_post(1, "year-end-tax-simplified-service-documents"),
+            ["year_end_tax_calculator", "rent_conversion_calculator"]
+        );
+        assert!(tools_for_post(39, "").is_empty());
     }
 
     #[test]
