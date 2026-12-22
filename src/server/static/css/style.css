@@ -590,6 +590,11 @@ th {
   -webkit-overflow-scrolling: touch;
 }
 
+/* scroll-focus.js: drawn inside, where a clipping parent cannot hide it. */
+[data-scroll-focus]:focus-visible {
+  outline-offset: -2px;
+}
+
 .table-scroll > table {
   max-width: none;
 }

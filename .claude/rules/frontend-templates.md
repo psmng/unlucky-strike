@@ -36,3 +36,5 @@ paths:
 ## 접근성
 - 모든 입력에 `<label for>`. 섹션에는 `aria-label`. 장식용 아이콘은 `aria-hidden="true"`.
 - 키보드만으로 모든 도구를 쓸 수 있어야 합니다.
+- 넓은 표는 `<div class="table-scroll">`로 감쌉니다. 표가 넘칠 때만 `static/js/scroll-focus.js`(모든 페이지)가 키보드 초점과 이름을 붙이므로
+  `tabindex`를 직접 넣지 않습니다.
