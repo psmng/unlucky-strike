@@ -75,6 +75,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("interest_rates", "projects/interest-rates/"),
     ("us_interest_rates", "projects/us-interest-rates/"),
     ("us_economy", "projects/us-economy/"),
+    ("finance_calendar", "projects/finance-calendar/"),
     ("ipo", "projects/ipo/"),
     ("ipo_detail", "projects/ipo/<slug:corp_code>/"),
     ("apt_subscription", "projects/apt-subscription/"),

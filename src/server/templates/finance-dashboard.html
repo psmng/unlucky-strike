@@ -79,10 +79,21 @@
 </section>
 
 <div class="mm-grid">
-  <section class="mm-panel mm-w6" aria-labelledby="mm-fx">
+  <div class="mm-w6 mm-stack">
+  <section class="mm-panel" aria-labelledby="mm-fx">
     <h2 id="mm-fx">환율 <span class="mm-src">매매기준율 · 한국은행 ECOS</span> <a class="more" href="{{ url('exchange_rate') }}">22개 통화 ›</a></h2>
     <div class="table-scroll">{{ quote_table(fx_rows, "주요 환율", "통화") }}</div>
   </section>
+  {% if fin_events %}
+  <section class="mm-panel" id="fin-events" aria-labelledby="mm-events">
+    <h2 id="mm-events">다가오는 일정 <span class="mm-src">한국 시간</span> <a class="more" href="{{ url('finance_calendar') }}">금통위·FOMC 전체 ›</a></h2>
+    <table class="mm-table mm-events">
+      <caption class="sr-only">다가오는 금통위, FOMC, 경제지표 발표</caption>
+      <tbody>{% for e in fin_events %}<tr><td class="num">{{ e.dday }}</td><td><time datetime="{{ e.date }}">{{ e.day }}</time> {{ e.time }}</td><th scope="row">{{ e.title }}</th></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  {% endif %}
+  </div>
 
   <section class="mm-panel mm-w6" aria-labelledby="mm-eq">
     <h2 id="mm-eq">증시 · 원자재 <span class="mm-src">ECOS · FRED(EIA){% if gold_rows %} · KRX 금시장{% endif %}</span> <a class="more" href="{{ url('stock_index') }}">지수 ›</a></h2>
@@ -325,6 +336,7 @@
       <li><a href="{{ url('interest_rates') }}">오늘 금리</a></li>
       <li><a href="{{ url('us_interest_rates') }}">미국 금리</a></li>
       <li><a href="{{ url('us_economy') }}">미국 경제지표(CPI·고용)</a></li>
+      <li><a href="{{ url('finance_calendar') }}">2027 금융 일정(금통위·FOMC)</a></li>
       <li><a href="{{ url('stock_index') }}">코스피·코스닥 지수</a></li>
       <li><a href="{{ url('oil_price') }}">국제유가</a></li>
       <li><a href="{{ url('gold_price') }}">금 시세·금값 계산기</a></li>

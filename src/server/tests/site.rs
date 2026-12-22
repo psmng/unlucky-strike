@@ -486,10 +486,21 @@ async fn site_end_to_end() {
     assert!(body.contains("<title>미국 경제지표 - 미국 CPI 2."), "us economy title");
     assert!(body.contains("소비자물가(CPI) 상승률") && body.contains("근원 PCE 상승률") && body.contains("비농업 고용 증감"));
     assert!(body.contains("실업률") && body.contains(">4.0%</strong>"), "latest unemployment rate");
-    assert!(body.contains("D-12") && body.contains("밤 ") && body.contains("일정 미정"), "release schedule");
+    assert!(body.contains("D-12") && body.contains("밤 ") && !body.contains("일정 미정"), "release schedule");
     assert!(body.contains("달러지수 (광의, 26개 통화)") && body.contains("<strong>120.00</strong>"));
     assert!(body.contains("not endorsed or certified by the Federal Reserve Bank of St. Louis") && body.contains("BLS.gov cannot vouch"));
     assert!(!body.contains("noindex"));
+
+    // Year calendar: every meeting and release, times in Korea, the hub's next events.
+    let (status, body, _) = get(&app, "/projects/finance-calendar/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>2027 금융 일정 - 금통위·FOMC 일정") && !body.contains("noindex"));
+    assert_eq!(body.matches("data-kind=\"bok\"").count(), 9, "8 rate decisions and the filter button");
+    assert_eq!(body.matches("data-kind=\"fomc\"").count(), 8, "7 meetings and the filter button");
+    assert!(body.contains("<time datetime=\"2027-01-14\">1월 14일(목)</time>") && body.contains("1월 26~27일"));
+    assert!(body.contains("<time datetime=\"2027-03-18\">3월 18일(목)</time> 새벽 3시"), "FOMC in Korean summer time");
+    assert!(body.contains("미국 노동통계국") && body.contains("투자 권유가 아닙니다"));
+    assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
 
     // 청약: open notices, 무순위, recent results; detail pages with types, results and the district link.
     let (status, body, _) = get(&app, "/projects/apt-subscription/").await;
@@ -519,6 +530,10 @@ async fn site_end_to_end() {
     assert!(body.contains("id=\"mm-usmacro\"") && body.contains("다음 발표: <strong>고용보고서"), "US indicators on the hub");
     assert!(body.contains("전세 중위가") && body.contains("21억 5,000"), "Seoul 전세 on the hub");
     assert!(body.contains("주간 2026년 49주") && body.contains("+0.10%"), "weekly index on the hub");
+    let events = &body[body.find("id=\"fin-events\"").unwrap()..];
+    let events = &events[..events.find("</section>").unwrap()];
+    assert_eq!(events.matches("<tr>").count(), 4, "next events on the hub");
+    assert!(events.contains("href=\"/projects/finance-calendar/\"") && events.contains("고용보고서"));
     // Only the series that stopped updating is marked, and its last value stays.
     assert_eq!(body.matches("class=\"mm-late\"").count(), 1, "one late row");
     let row = &body[body.find(">신용거래대주 ").unwrap()..];

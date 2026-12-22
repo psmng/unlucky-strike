@@ -137,4 +137,4 @@
 }
 
 /* Long ETF names in the schedule wrap instead of being cut off by the scroll box. */
-#calendar .mm-table tbody th { white-space: normal; }
+#calendar .mm-table tbody th, .mm-events tbody th { white-space: normal; }
