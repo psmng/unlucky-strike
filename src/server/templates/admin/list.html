@@ -17,6 +17,7 @@
   </div>
 </div>
 {% if flash %}<p class="adm-flash" role="status">{{ flash }}</p>{% endif %}
+{% if resource.note %}<p class="adm-help adm-note">{{ resource.note }}</p>{% endif %}
 
 {% if not rows %}
 <div class="adm-empty">
@@ -25,7 +26,7 @@
   <p><a href="?">검색 지우기</a></p>
   {% else %}
   <p>아직 {{ resource.title }} 항목이 없습니다.</p>
-  {% if not resource.read_only %}<p><a class="adm-btn adm-primary" href="{{ url('admin:add', resource.slug) }}">+ 첫 항목 추가</a></p>{% else %}<p class="adm-help">스케줄러 작업이 자동으로 채우는 읽기 전용 목록입니다.</p>{% endif %}
+  {% if not resource.read_only %}<p><a class="adm-btn adm-primary" href="{{ url('admin:add', resource.slug) }}">+ 첫 항목 추가</a></p>{% else %}<p class="adm-help">자동으로 기록되는 읽기 전용 목록입니다.</p>{% endif %}
   {% endif %}
 </div>
 {% else %}
@@ -53,7 +54,7 @@
         {%- if loop.first and not resource.read_only -%}
         <a href="{{ url('admin:change', resource.slug, row.id) }}">{{ cell|default('(비어 있음)') }}</a>
         {%- elif cls == 'c-tag' and cell -%}
-        <span class="adm-badge {% if cell in ['공개', '사용'] %}b-ok{% elif cell in ['숨김'] %}b-warn{% elif cell in ['임시저장', '비공개', '중지'] %}b-off{% endif %}">{{ cell }}</span>
+        <span class="adm-badge {% if cell in ['공개', '사용', '성공'] %}b-ok{% elif cell in ['숨김', '실패', '권한 없음'] %}b-warn{% elif cell in ['임시저장', '비공개', '중지'] %}b-off{% endif %}">{{ cell }}</span>
         {%- else -%}
         {{ cell }}
         {%- endif -%}

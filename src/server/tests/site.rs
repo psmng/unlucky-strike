@@ -1504,6 +1504,7 @@ async fn site_end_to_end() {
     gallery_upload_checks(&app, &db, &cookie).await;
     gallery_site_checks(&app, &db, &cookie).await;
     post_protection_checks(&app, &db, &cookie).await;
+    comment_and_login_checks(&app, &db, &cookie).await;
 
     let response = app
         .clone()
@@ -1516,6 +1517,139 @@ async fn site_end_to_end() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+/// New comments and sign-ins leave notices that go to Discord in one message,
+/// comments can be deleted several at a time, and every sign-in attempt is
+/// kept.
+async fn comment_and_login_checks(app: &axum::Router, db: &sqlx::PgPool, session_cookie: &str) {
+    let csrf = "abcdefghijklmnopqrstuvwxyz0123456789ABCD";
+    let visitor = format!("csrftoken={csrf}");
+    let admin = format!("{session_cookie}; {visitor}");
+    let send = async |path: &str, cookie: &str, fields: &[(&str, &str)]| {
+        let mut fields = fields.to_vec();
+        fields.push(("csrfmiddlewaretoken", csrf));
+        let request = Request::post(path)
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("x-forwarded-for", "10.9.9.9, 203.0.113.7")
+            .header(header::USER_AGENT, "curl/8.9")
+            .body(Body::from(serde_urlencoded::to_string(&fields).unwrap()))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        let (status, location) = (response.status(), response.headers().get(header::LOCATION).map(|v| v.to_str().unwrap().to_string()));
+        let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+        (status, location.unwrap_or(body))
+    };
+    let page = async |path: &str| {
+        let request = Request::get(path).header(header::COOKIE, &admin).body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
+    };
+    let notices = async || -> Vec<(String, String)> {
+        sqlx::query_as("SELECT kind::text, text FROM admin_notice ORDER BY id").fetch_all(db).await.unwrap()
+    };
+    let count = async |sql: &'static str| sqlx::query_as::<_, (i64,)>(sql).fetch_one(db).await.unwrap().0;
+    sqlx::raw_sql("DELETE FROM admin_notice; DELETE FROM admin_login_event").execute(db).await.unwrap();
+
+    // A visitor's comment leaves a notice, the admin's own does not.
+    for (cookie, body) in [(&visitor, "spam-x 1"), (&visitor, "spam-x 2"), (&admin, "spam-x 3"), (&visitor, "keep")] {
+        let fields = [("author", "방문자*"), ("body", body), ("verification", "1"), ("current_comment_validator", "1")];
+        assert_eq!(send("/blog/1", cookie, &fields).await, (StatusCode::FOUND, "/blog/1#comments-title".into()));
+    }
+    let waiting = notices().await;
+    assert_eq!(waiting.len(), 3, "{waiting:?}");
+    assert!(waiting[0].0 == "comment" && waiting[0].1.starts_with("방문자\\*: spam-x 1 (글: "), "{waiting:?}");
+
+    // Bulk deletion: nothing ticked, a page naming the rows, then the delete.
+    let listed = page("/admin/comments/?q=spam-x").await;
+    assert!(listed.contains("data-bulk") && listed.matches("name=\"id\"").count() == 3);
+    assert!(!page("/admin/categories/").await.contains("data-bulk"));
+    let url = "/admin/comments/delete/";
+    assert_eq!(send(url, &admin, &[("q", "spam-x")]).await.1, "/admin/comments/?unselected=1&q=spam-x");
+    let ids: Vec<(String,)> =
+        sqlx::query_as("SELECT id::text FROM blog_comment WHERE body LIKE 'spam-x%' ORDER BY id").fetch_all(db).await.unwrap();
+    let mut fields: Vec<(&str, &str)> = ids.iter().map(|(id,)| ("id", id.as_str())).collect();
+    fields.push(("q", "spam-x"));
+    let (status, body) = send(url, &admin, &fields).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("선택한 3개를 삭제할까요?") && body.contains("spam-x 2") && !body.contains("keep"));
+    let spam = "SELECT count(*) FROM blog_comment WHERE body LIKE 'spam-x%'";
+    assert_eq!(count(spam).await, 3, "asking deletes nothing");
+    fields.push(("confirm", "1"));
+    assert!(send(url, &visitor, &fields).await.1.starts_with("/admin/login/"));
+    let forged = Request::post(url)
+        .header(header::COOKIE, &admin)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(serde_urlencoded::to_string(&fields).unwrap()))
+        .unwrap();
+    assert_eq!(app.clone().oneshot(forged).await.unwrap().status(), StatusCode::FORBIDDEN);
+    assert_eq!(count(spam).await, 3);
+    assert_eq!(send(url, &admin, &fields).await.1, "/admin/comments/?deleted=3&q=spam-x");
+    assert_eq!((count(spam).await, count("SELECT count(*) FROM blog_comment WHERE body = 'keep'").await), (0, 1));
+    assert!(page("/admin/comments/?deleted=3").await.contains("3개를 삭제했습니다."));
+    assert_eq!(send("/admin/posts/delete/", &admin, &[("id", "1"), ("confirm", "1")]).await.0, StatusCode::NOT_FOUND);
+
+    // Sign-ins: an unknown name is not kept (it may be a password), the
+    // fifth failure raises one notice, a success another.
+    sqlx::raw_sql("DELETE FROM admin_notice").execute(db).await.unwrap();
+    let login = async |name: &str, password: &str| send("/admin/login/", &visitor, &[("username", name), ("password", password)]).await;
+    assert_eq!(login("my-secret-typed-here", "x").await.0, StatusCode::OK);
+    sqlx::raw_sql("INSERT INTO admin_login_event (outcome) SELECT 'failed' FROM generate_series(1, 3)").execute(db).await.unwrap();
+    assert!(notices().await.is_empty(), "four failures are quiet");
+    let (name,): (String,) = sqlx::query_as("SELECT username::text FROM auth_user WHERE id = 1").fetch_one(db).await.unwrap();
+    for _ in 0..2 {
+        assert_eq!(login(&name, "wrong").await.0, StatusCode::OK);
+    }
+    let waiting = notices().await;
+    assert_eq!(waiting.len(), 1, "{waiting:?}");
+    assert!(waiting[0].1.contains("로그인 실패 5회") && waiting[0].1.contains("203.0.113.7, curl/8.9"), "{waiting:?}");
+    let hash = unluckystrike::auth::make_password("right-password");
+    let (old,): (String,) = sqlx::query_as("SELECT password::text FROM auth_user WHERE id = 1").fetch_one(db).await.unwrap();
+    let set = async |hash: &str| sqlx::query("UPDATE auth_user SET password = $1 WHERE id = 1").bind(hash).execute(db).await.unwrap();
+    set(&hash).await;
+    for _ in 0..2 {
+        assert_eq!(login(&name, "right-password").await, (StatusCode::FOUND, "/admin/".into()));
+    }
+    set(&old).await;
+    let waiting = notices().await;
+    assert!(waiting[1].1.contains("처음 보는 주소") && !waiting[2].1.contains("처음 보는 주소"), "{waiting:?}");
+    let history = page("/admin/logins/").await;
+    for text in ["(없는 아이디)", "203.0.113.7", "curl/8.9", "성공", "실패", "비밀번호 변경"] {
+        assert!(history.contains(text), "history should show {text}");
+    }
+    assert!(!history.contains("my-secret-typed-here") && !history.contains("10.9.9.9") && !history.contains("name=\"id\""));
+    assert!(page("/admin/").await.contains("최근 24시간 로그인 실패 6회"));
+    assert!(get(app, "/admin/logins/").await.2.unwrap().starts_with("/admin/login/"), "sign-in needed");
+
+    // The scheduler's side: kept while Discord refuses, one message, then gone.
+    use unluckystrike::jobs::notices::send_pending;
+    let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
+    let store = sent.clone();
+    let hook = axum::Router::new()
+        .route(
+            "/ok",
+            axum::routing::post(move |axum::Json(body): axum::Json<serde_json::Value>| async move {
+                store.lock().unwrap().push(body);
+                StatusCode::NO_CONTENT
+            }),
+        )
+        .route("/busy", axum::routing::post(|| async { StatusCode::TOO_MANY_REQUESTS }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, hook).await });
+    let http = unluckystrike::jobs::http_client();
+    let site = "https://unluckystrike.com";
+    assert!(!send_pending(db, &http, "", site).await.unwrap(), "no webhook, nothing sent");
+    assert!(send_pending(db, &http, &format!("{base}/busy"), site).await.unwrap_err().to_string().contains("429"));
+    assert_eq!(notices().await.len(), 3, "kept until accepted");
+    assert!(send_pending(db, &http, &format!("{base}/ok"), site).await.unwrap());
+    assert!(!send_pending(db, &http, &format!("{base}/ok"), site).await.unwrap());
+    let sent = sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0]["content"].as_str().unwrap().contains("관리자 로그인 3건"), "{sent:?}");
+    assert_eq!(sent[0]["allowed_mentions"], serde_json::json!({"parse": []}));
 }
 
 /// Blog posts: drafts open only for admins, deleting goes through the trash,

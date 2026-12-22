@@ -122,6 +122,7 @@ button:hover, .adm-btn:hover { border-color: #7d7d78; text-decoration: none; }
 .adm-table .c-num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; width: 1%; }
 .adm-table .c-code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #4a4f54; overflow-wrap: anywhere; }
 .adm-table .c-who { white-space: nowrap; color: #4a4f54; width: 1%; }
+.adm-note { margin: 0 0 10px; }
 .adm-bulk { margin: 0; }
 .adm-bulk-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
 .adm-bulk-bar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }

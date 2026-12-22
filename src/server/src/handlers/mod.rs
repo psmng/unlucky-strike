@@ -12,6 +12,7 @@ pub mod home;
 pub mod ipo;
 pub mod jinx;
 pub mod jobs;
+pub mod logins;
 pub mod lotto;
 pub mod lunar;
 pub mod markets;

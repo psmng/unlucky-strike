@@ -14,7 +14,7 @@ use serde_json::{Value as Json, json};
 use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, redirect, render};
 use crate::auth;
 use crate::handlers::gallery::{check_image, media_url, remove_photo_files, save_image};
-use crate::handlers::posts;
+use crate::handlers::{logins, posts};
 use crate::jobs::macro_data::MACRO_METRICS;
 
 #[derive(Clone)]
@@ -99,6 +99,8 @@ struct Resource {
     /// Checkboxes on the list to delete several rows at once. Only for
     /// tables whose rows nothing else refers to.
     bulk: bool,
+    /// A line under the list title.
+    note: &'static str,
     photos: bool,
     public_url: Option<&'static str>,
 }
@@ -119,6 +121,7 @@ fn resource(slug: &'static str, title: &'static str, group: &'static str, table:
         before_delete: Vec::new(),
         read_only: false,
         bulk: false,
+        note: "",
         photos: false,
         public_url: None,
     }
@@ -365,6 +368,21 @@ fn resources() -> Vec<Resource> {
     r.order = "t.delivered_at DESC";
     r.read_only = true;
     v.push(r);
+
+    let mut r = resource("logins", "로그인 이력", "계정", "admin_login_event");
+    let outcome = "CASE t.outcome WHEN 'success' THEN '성공' WHEN 'denied' THEN '권한 없음' ELSE '실패' END";
+    r.columns = vec![
+        ("아이디", "CASE t.username WHEN '' THEN '(없는 아이디)' ELSE t.username END"),
+        ("결과", outcome),
+        ("IP 주소", "t.ip"),
+        ("기기", "t.device"),
+        ("시각", "to_char(t.created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS')"),
+    ];
+    r.search = vec!["t.username", outcome, "t.ip", "t.device"];
+    r.read_only = true;
+    r.note = "모르는 곳에서 성공한 로그인이 있으면 비밀번호를 바꾸세요. 바꾸면 로그인된 다른 기기는 모두 로그아웃됩니다. \
+              성공은 1년, 실패는 90일 동안 보관합니다.";
+    v.push(r);
     let _ = KST_TS;
     v
 }
@@ -436,7 +454,14 @@ async fn login(app: &Shared, mut req: Req) -> HandlerResult {
         let get = |k: &str| form.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()).unwrap_or_default();
         username = get("username").trim().to_string();
         let next = safe_next(&get("next"));
-        match auth::authenticate(&app.db, &username, &get("password")).await {
+        let account = auth::authenticate(&app.db, &username, &get("password")).await;
+        let outcome = match &account {
+            Some(user) if user.can_admin() => logins::Outcome::Success,
+            Some(_) => logins::Outcome::Denied,
+            None => logins::Outcome::Failed,
+        };
+        logins::record(&app.db, &req.headers, &username, outcome).await;
+        match account {
             Some(user) if user.can_admin() => {
                 let mut response = redirect(&next, false);
                 let cookie = auth::session_cookie(&app.config.secret_key, &user, req.secure(&app.config));
@@ -551,6 +576,10 @@ async fn index(app: &Shared, req: Req) -> HandlerResult {
     }
     if scheduler_silent == Some(true) {
         attention.push(json!({"level": "error", "text": "스케줄러 기록이 20분 넘게 없습니다", "url": "/admin/system/"}));
+    }
+    let failures = logins::failures_today(&app.db).await;
+    if failures >= logins::DASHBOARD_FAILURES {
+        attention.push(json!({"level": "warn", "text": format!("최근 24시간 로그인 실패 {failures}회"), "url": "/admin/logins/"}));
     }
 
     // Last 7 days with data (GA4 lags a day, Search Console 2-3 days).
@@ -708,7 +737,7 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
         &req,
         "admin/list.html",
         json!({
-            "resource": {"slug": r.slug, "title": r.title, "group": r.group, "read_only": r.read_only, "searchable": !r.search.is_empty(), "bulk": r.bulk},
+            "resource": {"slug": r.slug, "title": r.title, "group": r.group, "read_only": r.read_only, "searchable": !r.search.is_empty(), "bulk": r.bulk, "note": r.note},
             "headers": r.columns.iter().map(|c| json!({"label": c.0, "class": column_class(c.0, c.1)})).collect::<Vec<_>>(),
             "rows": rows,
             "page": page,
@@ -726,7 +755,7 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
 /// Table cell style for a list column: dates and short status words stay on
 /// one line, numbers line up on the right, the rest wraps.
 fn column_class(label: &str, expr: &str) -> &'static str {
-    const TAGS: [&str; 5] = ["상태", "공개", "사용", "숨김", "조건"];
+    const TAGS: [&str; 6] = ["상태", "공개", "사용", "숨김", "조건", "결과"];
     if TAGS.contains(&label) {
         "c-tag"
     } else if expr.contains("to_char(") || expr.contains("_date") || expr.contains("observed_on") || label.ends_with('일') {

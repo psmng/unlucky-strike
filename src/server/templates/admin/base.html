@@ -38,12 +38,9 @@
       <h2>{{ group.title }}</h2>
       <ul>
         {% for item in group['items'] %}<li><a href="{{ url('admin:list', item.slug) }}"{% if resource and resource.slug == item.slug %} aria-current="page"{% endif %}>{{ item.title }}</a></li>{% endfor %}
+        {% if group.title == '계정' %}<li><a href="{{ url('admin:password') }}"{% if here == 'password' %} aria-current="page"{% endif %}>비밀번호 변경</a></li>{% endif %}
       </ul>
       {% endfor %}
-      <h2>계정</h2>
-      <ul>
-        <li><a href="{{ url('admin:password') }}"{% if here == 'password' %} aria-current="page"{% endif %}>비밀번호 변경</a></li>
-      </ul>
     </nav>
     {% endif %}
     <main class="adm-main" id="adm-main">
