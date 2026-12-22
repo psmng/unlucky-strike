@@ -1,0 +1,32 @@
+{% extends "admin/base.html" %}
+{% block title %}수정 이력{% endblock title %}
+{% block crumbs %}<span>{{ resource.group }}</span><a href="{{ url('admin:list', 'posts') }}">{{ resource.title }}</a><a href="{{ url('admin:change', 'posts', pk) }}">#{{ pk }}</a><span aria-current="page">수정 이력</span>{% endblock crumbs %}
+{% block content %}
+<div class="adm-head">
+  <h1>수정 이력 <small>{{ title }}</small></h1>
+  <div class="adm-tools"><a class="adm-btn" href="{{ url('admin:change', 'posts', pk) }}">글 수정으로</a></div>
+</div>
+<p class="adm-help">저장할 때마다 바뀌기 전 내용을 최근 {{ keep }}개까지 보관합니다. 버전을 누르면 지금 글과 비교하고 되돌릴 수 있습니다.</p>
+<div class="table-scroll adm-table-wrap">
+<table class="adm-table adm-list">
+  <thead><tr><th scope="col">저장한 때</th><th scope="col">제목</th><th scope="col" class="c-tag">상태</th><th scope="col" class="c-num">본문 글자(HTML)</th></tr></thead>
+  <tbody>
+    <tr>
+      <td data-label="저장한 때">{{ modified|date("Y-m-d H:i") }} <span class="adm-badge b-ok">지금 글</span></td>
+      <td data-label="제목">{{ title }}</td>
+      <td class="c-tag" data-label="상태"><span class="adm-badge {% if public %}b-ok{% else %}b-off{% endif %}">{{ status }}</span></td>
+      <td class="c-num" data-label="본문 글자">{{ chars }}</td>
+    </tr>
+    {% for v in versions %}
+    <tr>
+      <td data-label="저장한 때"><a href="{{ url('admin:post_version', pk, v.id) }}">{{ v.at|date("Y-m-d H:i") }}</a></td>
+      <td data-label="제목">{{ v.title }}</td>
+      <td class="c-tag" data-label="상태"><span class="adm-badge {% if v.public %}b-ok{% else %}b-off{% endif %}">{{ v.status }}</span></td>
+      <td class="c-num" data-label="본문 글자">{{ v.chars }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not versions %}<p class="adm-help">아직 이전 버전이 없습니다. 다음에 글을 고쳐 저장하면 지금 내용이 여기에 남습니다.</p>{% endif %}
+{% endblock content %}

@@ -1,0 +1,19 @@
+{% extends "admin/base.html" %}
+{% block title %}완전히 삭제{% endblock title %}
+{% block crumbs %}<span>{{ resource.group }}</span><a href="{{ url('admin:list', 'posts') }}">{{ resource.title }}</a><a href="{{ url('admin:post_trash') }}">휴지통</a><span aria-current="page">완전히 삭제</span>{% endblock crumbs %}
+{% block content %}
+<div class="adm-head"><h1>완전히 삭제</h1></div>
+<section class="adm-confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title">이 글을 완전히 삭제할까요?</h2>
+  <p class="adm-confirm-target">{{ title|default('(제목 없음)') }} <span class="adm-help">#{{ pk }}</span></p>
+  <ul>
+    <li>글과 수정 이력{% if comments %}, 댓글 {{ comments }}개{% endif %}가 함께 지워집니다.</li>
+    <li><strong>되돌릴 수 없습니다.</strong></li>
+  </ul>
+  <form method="post" class="adm-actions">
+    {{ csrf_input() }}
+    <button type="submit" class="adm-btn adm-danger">완전히 삭제</button>
+    <a class="adm-btn" href="{{ url('admin:post_trash') }}">취소</a>
+  </form>
+</section>
+{% endblock content %}

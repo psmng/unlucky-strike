@@ -14,6 +14,7 @@ use serde_json::{Value as Json, json};
 use crate::app::{AppError, HandlerResult, Req, Shared, json as json_response, redirect, render};
 use crate::auth;
 use crate::handlers::gallery::{check_image, media_url, remove_photo_files, save_image};
+use crate::handlers::posts;
 use crate::jobs::macro_data::MACRO_METRICS;
 
 #[derive(Clone)]
@@ -85,6 +86,8 @@ struct Resource {
     /// (header, SQL expression on alias `t`) for the list page.
     columns: Vec<(&'static str, &'static str)>,
     order: &'static str,
+    /// Which rows this section lists and counts (alias `t`).
+    scope: &'static str,
     search: Vec<&'static str>,
     fields: Vec<Field>,
     /// Extra assignments on insert / update, e.g. timestamps.
@@ -105,6 +108,7 @@ fn resource(slug: &'static str, title: &'static str, group: &'static str, table:
         table,
         columns: Vec::new(),
         order: "t.id DESC",
+        scope: "TRUE",
         search: Vec::new(),
         fields: Vec::new(),
         on_insert: Vec::new(),
@@ -131,6 +135,8 @@ fn resources() -> Vec<Resource> {
         ("수정", "to_char(t.last_modified AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')"),
     ];
     r.order = "t.created_on DESC, t.id DESC";
+    // Posts in the trash have their own page (posts::trash).
+    r.scope = "t.status <> 2";
     r.search = vec!["t.title", "t.body"];
     r.fields = vec![
         field("title", "제목", Kind::Text(255)),
@@ -156,7 +162,6 @@ fn resources() -> Vec<Resource> {
     ];
     r.on_insert = vec![("created_on", "now()"), ("last_modified", "now()")];
     r.on_update = vec![("last_modified", "now()")];
-    r.before_delete = vec!["DELETE FROM blog_comment WHERE post_id = $1", "DELETE FROM blog_post_categories WHERE post_id = $1"];
     r.public_url = Some("/blog/{id}");
     v.push(r);
 
@@ -389,6 +394,12 @@ pub async fn route(app: &Shared, req: Req, name: &str) -> HandlerResult {
         "system_jobs" => crate::handlers::jobs::list(app, req).await,
         "system_job" => crate::handlers::jobs::detail(app, req).await,
         "system_job_run" => crate::handlers::jobs::request_run(app, req, &user).await,
+        "post_trash" => posts::trash(app, req).await,
+        "post_restore" => posts::restore(app, req).await,
+        "post_purge" => posts::purge(app, req).await,
+        "post_history" => posts::history(app, req).await,
+        "post_version" => posts::version(app, req).await,
+        "post_revert" => posts::revert(app, req).await,
         "list" => list(app, req).await,
         "add" => edit(app, req, user, None).await,
         "change" => {
@@ -462,8 +473,11 @@ pub fn groups_json() -> Json {
 /// Each query is small; a failing one only blanks its own panel.
 async fn index(app: &Shared, req: Req) -> HandlerResult {
     let all = resources();
-    let count_sql =
-        all.iter().map(|r| format!("SELECT '{}'::text, count(*)::int8 FROM {}", r.slug, r.table)).collect::<Vec<_>>().join(" UNION ALL ");
+    let count_sql = all
+        .iter()
+        .map(|r| format!("SELECT '{}'::text, count(*)::int8 FROM {} t WHERE {}", r.slug, r.table, r.scope))
+        .collect::<Vec<_>>()
+        .join(" UNION ALL ");
     let counts: Vec<(String, i64)> = sqlx::query_as(AssertSqlSafe(count_sql.as_str())).fetch_all(&app.db).await.unwrap_or_default();
     let count_of = |slug: &str| counts.iter().find(|(s, _)| s == slug).map(|(_, n)| *n);
     let mut groups = Vec::new();
@@ -482,10 +496,10 @@ async fn index(app: &Shared, req: Req) -> HandlerResult {
     }
 
     let drafts: Option<(i64,)> =
-        sqlx::query_as("SELECT count(*)::int8 FROM blog_post WHERE status <> 1").fetch_optional(&app.db).await.ok().flatten();
+        sqlx::query_as("SELECT count(*)::int8 FROM blog_post WHERE status = 0").fetch_optional(&app.db).await.ok().flatten();
     let recent_posts: Vec<(i64, String, i32, String)> = sqlx::query_as(
         "SELECT id::int8, title, status::int4, to_char(last_modified AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI')
-         FROM blog_post ORDER BY last_modified DESC, id DESC LIMIT 8",
+         FROM blog_post WHERE status <> 2 ORDER BY last_modified DESC, id DESC LIMIT 8",
     )
     .fetch_all(&app.db)
     .await
@@ -636,13 +650,15 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
     let r = find_resource(req.route.param("resource"))?;
     let q = req.get("q").unwrap_or("").trim().to_string();
     let per_page = 50i64;
-    let mut where_sql = String::from("TRUE");
-    if !q.is_empty() && !r.search.is_empty() {
-        where_sql = format!("({})", r.search.iter().map(|c| format!("{c}::text ILIKE $1")).collect::<Vec<_>>().join(" OR "));
+    let searching = !q.is_empty() && !r.search.is_empty();
+    let mut where_sql = r.scope.to_string();
+    if searching {
+        where_sql =
+            format!("{} AND ({})", r.scope, r.search.iter().map(|c| format!("{c}::text ILIKE $1")).collect::<Vec<_>>().join(" OR "));
     }
     let count_sql = format!("SELECT count(*) FROM {} t WHERE {where_sql}", r.table);
     let mut cq = sqlx::query_as::<_, (i64,)>(AssertSqlSafe(count_sql.as_str()));
-    if where_sql != "TRUE" {
+    if searching {
         cq = cq.bind(crate::util::like_contains(&q));
     }
     let (count,) = cq.fetch_one(&app.db).await?;
@@ -655,17 +671,22 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
         page.offset(per_page)
     );
     let mut lq = sqlx::query_as::<_, (i64, Vec<String>)>(AssertSqlSafe(list_sql.as_str()));
-    if where_sql != "TRUE" {
+    if searching {
         lq = lq.bind(crate::util::like_contains(&q));
     }
     let rows = lq.fetch_all(&app.db).await?;
     let rows: Vec<Json> = rows.into_iter().map(|(id, cells)| json!({"id": id, "cells": cells})).collect();
+    let trash = if r.slug == "posts" { Some(posts::trash_count(app).await?) } else { None };
     let first = if count == 0 { 0 } else { page.offset(per_page) + 1 };
     let last = (page.offset(per_page) + per_page).min(count);
     let flash = if req.get("saved").is_some() {
         "저장했습니다."
+    } else if req.get("deleted").is_some() && r.slug == "posts" {
+        "휴지통으로 옮겼습니다. 휴지통에서 복구할 수 있습니다."
     } else if req.get("deleted").is_some() {
         "삭제했습니다."
+    } else if req.get("restored").is_some() {
+        "복구했습니다."
     } else {
         ""
     };
@@ -683,6 +704,7 @@ async fn list(app: &Shared, req: Req) -> HandlerResult {
             "last": last,
             "q": q,
             "flash": flash,
+            "trash": trash,
         }),
     )
     .await
@@ -784,6 +806,12 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
     if r.read_only {
         return Err(AppError::NotFound);
     }
+    let is_post = r.slug == "posts";
+    if let (true, Some(id)) = (is_post, pk) {
+        if posts::is_trashed(app, id).await? {
+            return Ok(redirect("/admin/posts/trash/", false));
+        }
+    }
     let mut values: HashMap<String, Vec<String>> = HashMap::new();
     let mut errors: Vec<String> = Vec::new();
 
@@ -862,6 +890,11 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
         if errors.is_empty() {
             let user_id = user.id.to_string();
             let mut tx = app.db.begin().await?;
+            // The post as it was, for its history.
+            let revision = match pk {
+                Some(id) if is_post => Some(posts::snapshot(&mut tx, id).await?.ok_or(AppError::NotFound)?),
+                _ => None,
+            };
             let mut binds: Vec<Option<String>> = Vec::new();
             let mut cols: Vec<String> = Vec::new();
             let mut exprs: Vec<String> = Vec::new();
@@ -910,7 +943,15 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
                         }
                     }
                     let removed = if r.photos { save_photos(app, &mut tx, id, &submitted).await? } else { Vec::new() };
-                    tx.commit().await?;
+                    let changed = match revision {
+                        Some(revision) => posts::keep_if_changed(&mut tx, id, revision).await?,
+                        None => true,
+                    };
+                    if changed {
+                        tx.commit().await?;
+                    } else {
+                        tx.rollback().await?;
+                    }
                     remove_photo_files(&app.db, &app.config.media_dir, removed).await;
                     let target = if first("_continue") == "1" {
                         format!("/admin/{}/{id}/change/?saved=1", r.slug)
@@ -923,6 +964,9 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
                 Err(sqlx::Error::Database(db)) => {
                     let _ = tx.rollback().await;
                     errors.push(match db.code().as_deref() {
+                        Some("23505") if is_post => {
+                            "제목이나 slug가 같은 글이 이미 있습니다. 휴지통에 있는 글과도 겹칠 수 없습니다.".to_string()
+                        }
                         Some("23505") => "같은 값이 이미 있습니다 (중복 불가 항목).".to_string(),
                         _ => format!("저장하지 못했습니다: {}", db.message()),
                     });
@@ -1012,6 +1056,18 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
             .map(|(pid, image, order, taken)| json!({"id": pid, "url": media_url(&image), "thumb": crate::thumbs::url_or_original(&app.config.media_dir, &image, crate::thumbs::SMALL), "order": order, "taken_date": taken.map(|d| d.to_string()).unwrap_or_default()}))
             .collect();
     }
+    // Drafts open only for admins (blog::detail), as a preview.
+    let status: Option<(i32,)> = match pk {
+        Some(id) if is_post => sqlx::query_as("SELECT status::int4 FROM blog_post WHERE id = $1").bind(id).fetch_optional(&app.db).await?,
+        _ => None,
+    };
+    let preview = status.is_some_and(|s| s.0 != posts::PUBLISHED);
+    let versions: Option<(i64,)> = match pk {
+        Some(id) if is_post => {
+            Some(sqlx::query_as("SELECT count(*) FROM blog_post_revision WHERE post_id = $1").bind(id).fetch_one(&app.db).await?)
+        }
+        _ => None,
+    };
     let public_url = match (r.public_url, pk) {
         (Some(pattern), Some(id)) => {
             let mut url = pattern.replace("{id}", &id.to_string());
@@ -1036,6 +1092,9 @@ async fn edit(app: &Shared, mut req: Req, user: auth::User, pk: Option<i64>) -> 
             "errors": errors,
             "photos": photos,
             "public_url": public_url,
+            "preview": preview,
+            "versions": versions.map(|v| v.0),
+            "reverted": req.get("reverted").is_some(),
             "saved": req.get("saved").is_some(),
         }),
     )
@@ -1096,7 +1155,6 @@ async fn save_photos(
 /// What `before_delete` also removes, in words for the confirm page.
 fn cascade_text(slug: &str) -> &'static str {
     match slug {
-        "posts" => "이 글의 댓글과 분류 연결도 함께 지워집니다.",
         "categories" => "글과의 분류 연결이 지워집니다. 글 자체는 남습니다.",
         "galleries" => "이 앨범의 사진 게시물은 남고, 앨범 없음으로 바뀝니다.",
         "gallery-posts" => "사진 파일, 태그 연결, 좋아요, 댓글도 함께 지워집니다.",
@@ -1121,8 +1179,15 @@ async fn delete(app: &Shared, mut req: Req) -> HandlerResult {
             .fetch_optional(&app.db)
             .await?
             .ok_or(AppError::NotFound)?;
+    if r.slug == "posts" && posts::is_trashed(app, pk).await? {
+        return Ok(redirect("/admin/posts/trash/", false));
+    }
     if req.is_post() {
         req.form().await?;
+        if r.slug == "posts" {
+            posts::move_to_trash(app, pk).await?;
+            return Ok(redirect("/admin/posts/?deleted=1", false));
+        }
         let mut tx = app.db.begin().await?;
         // A photo post's files go with it, once the rows are gone.
         let photo_files: Vec<(String,)> = if r.photos {

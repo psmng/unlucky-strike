@@ -991,6 +991,15 @@ blockquote {
 }
 
 /* ---------- Blog ---------- */
+/* Draft preview notice, admins only */
+.post-preview {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid #ecd08a;
+  border-left: 4px solid #9a6700;
+  background: #fff8e5;
+}
+
 .post-meta {
   margin: 0 0 16px;
   color: var(--muted);

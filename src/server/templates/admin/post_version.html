@@ -1,0 +1,34 @@
+{% extends "admin/base.html" %}
+{% block title %}이전 버전{% endblock title %}
+{% block crumbs %}<span>{{ resource.group }}</span><a href="{{ url('admin:list', 'posts') }}">{{ resource.title }}</a><a href="{{ url('admin:change', 'posts', pk) }}">#{{ pk }}</a><a href="{{ url('admin:post_history', pk) }}">수정 이력</a><span aria-current="page">{{ at|date("m-d H:i") }}</span>{% endblock crumbs %}
+{% block content %}
+<div class="adm-head">
+  <h1>{{ at|date("Y-m-d H:i") }} 버전 <small>{{ status }}</small></h1>
+  <div class="adm-tools">
+    <form method="post" action="{{ url('admin:post_revert', pk, rev) }}">{{ csrf_input() }}<button type="submit" class="adm-btn adm-primary">이 버전으로 되돌리기</button></form>
+    <a class="adm-btn" href="{{ url('admin:post_history', pk) }}">이력으로</a>
+  </div>
+</div>
+{% if conflict %}<div class="adm-error" role="alert"><strong>되돌리지 못했습니다.</strong><p>이 버전의 제목이나 slug를 지금 다른 글이 쓰고 있습니다. 그 글(휴지통 포함)의 제목을 먼저 바꾸세요.</p></div>{% endif %}
+<p class="adm-help">되돌리면 제목, slug, 작성자, 분류, 본문, 첨부 파일이 이 버전으로 바뀌고 지금 내용은 이력에 남습니다. 공개 여부는 바뀌지 않습니다.</p>
+
+<h2 class="an-h">지금 글과 다른 점 <small class="adm-help"><span class="pv-key pv-old">이 버전에만 있음</span> <span class="pv-key pv-new">지금 글에만 있음</span></small></h2>
+{% if title != now_title %}
+<p class="pv-line pv-old"><b>제목</b> {{ title }}</p>
+<p class="pv-line pv-new"><b>제목</b> {{ now_title }}</p>
+{% endif %}
+{% if diff is none %}
+<p class="adm-help">글이 길고 많이 달라 줄별 비교를 생략했습니다. 아래 본문을 확인하세요.</p>
+{% elif text_changed %}
+<div class="pv-diff">
+  {% for l in diff %}{% if l.kind == 'gap' %}<p class="pv-gap">같은 내용 {{ l.lines }}줄</p>{% else %}<p class="pv-line pv-{{ l.kind }}">{% if l.kind == 'old' %}<span class="adm-sr">이 버전: </span>{% elif l.kind == 'new' %}<span class="adm-sr">지금 글: </span>{% endif %}{{ l.text }}</p>{% endif %}{% endfor %}
+</div>
+{% elif body_changed %}
+<p class="adm-help">본문 글자는 같고 서식이나 링크만 다릅니다.</p>
+{% else %}
+<p class="adm-help">본문이 지금 글과 같습니다.</p>
+{% endif %}
+
+<h2 class="an-h">이 버전의 본문</h2>
+<iframe class="pv-frame" sandbox title="{{ at|date('Y-m-d H:i') }} 버전 본문" srcdoc="{{ ('<!DOCTYPE html><meta charset=utf-8><link rel=stylesheet href=' ~ static('css/style.css') ~ '><div class=post-body style=padding:12px>' ~ body ~ '</div>')|e }}"></iframe>
+{% endblock content %}

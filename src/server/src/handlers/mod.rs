@@ -16,6 +16,7 @@ pub mod lotto;
 pub mod lunar;
 pub mod markets;
 pub mod monitor;
+pub mod posts;
 pub mod priceindex;
 pub mod products;
 pub mod projects;

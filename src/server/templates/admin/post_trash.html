@@ -1,0 +1,34 @@
+{% extends "admin/base.html" %}
+{% block title %}휴지통{% endblock title %}
+{% block crumbs %}<span>{{ resource.group }}</span><a href="{{ url('admin:list', 'posts') }}">{{ resource.title }}</a><span aria-current="page">휴지통</span>{% endblock crumbs %}
+{% block content %}
+<div class="adm-head">
+  <h1>휴지통 <small>{{ rows|length }}개</small></h1>
+  <div class="adm-tools"><a class="adm-btn" href="{{ url('admin:list', 'posts') }}">글 목록으로</a></div>
+</div>
+{% if flash %}<p class="adm-flash" role="status">{{ flash }}</p>{% endif %}
+{% if not rows %}
+<div class="adm-empty"><p>휴지통이 비어 있습니다.</p></div>
+{% else %}
+<p class="adm-help">휴지통의 글은 사이트에 보이지 않습니다. 직접 지우기 전까지 그대로 남고, 복구하면 주소와 댓글이 그대로 돌아옵니다.</p>
+<div class="table-scroll adm-table-wrap">
+<table class="adm-table adm-list">
+  <thead><tr><th scope="col">제목</th><th scope="col" class="c-tag">옮기기 전</th><th scope="col" class="c-num">댓글</th><th scope="col" class="c-date">옮긴 때</th><th scope="col"><span class="adm-sr">작업</span></th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td data-label="제목"><a href="{{ url('blog_detail', r.id) }}" target="_blank" rel="noopener">{{ r.title|default('(제목 없음)') }}</a></td>
+      <td class="c-tag" data-label="옮기기 전"><span class="adm-badge {% if r.public %}b-ok{% else %}b-off{% endif %}">{{ r.before }}</span></td>
+      <td class="c-num" data-label="댓글">{{ r.comments }}</td>
+      <td class="c-date" data-label="옮긴 때">{{ r.at|date("Y-m-d H:i") if r.at else '' }}</td>
+      <td class="adm-row-actions">
+        <form method="post" action="{{ url('admin:post_restore', r.id) }}">{{ csrf_input() }}<button type="submit" aria-label="{{ r.title }} 복구">복구</button></form>
+        <a class="adm-danger-link" href="{{ url('admin:post_purge', r.id) }}" aria-label="{{ r.title }} 완전히 삭제">완전히 삭제</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock content %}

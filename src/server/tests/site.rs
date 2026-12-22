@@ -1197,7 +1197,8 @@ async fn site_end_to_end() {
             ],
         ),
         ("/admin/currencies/add/", vec!["adm-sticky-bar", "admin-form.js"]),
-        ("/admin/posts/2/delete/", vec!["이 항목을 삭제할까요?", "초안", "댓글과 분류 연결"]),
+        ("/admin/posts/2/delete/", vec!["이 글을 휴지통으로 옮길까요?", "초안", "복구할 수 있습니다"]),
+        ("/admin/categories/1/delete/", vec!["이 항목을 삭제할까요?", "되돌릴 수 없습니다"]),
         ("/admin/password/", vec!["새 비밀번호 확인", "aria-current=\"page\">비밀번호 변경"]),
         (
             "/admin/system/",
@@ -1460,6 +1461,7 @@ async fn site_end_to_end() {
 
     gallery_upload_checks(&app, &db, &cookie).await;
     gallery_site_checks(&app, &db, &cookie).await;
+    post_protection_checks(&app, &db, &cookie).await;
 
     let response = app
         .clone()
@@ -1472,6 +1474,158 @@ async fn site_end_to_end() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+/// Blog posts: drafts open only for admins, deleting goes through the trash,
+/// and every change keeps the version before it.
+async fn post_protection_checks(app: &axum::Router, db: &sqlx::PgPool, session_cookie: &str) {
+    let csrf = "abcdefghijklmnopqrstuvwxyz0123456789ABCD";
+    let cookies = format!("{session_cookie}; csrftoken={csrf}");
+    let send = |path: String, form: Option<Vec<(&'static str, String)>>, cookie: String| {
+        let app = app.clone();
+        async move {
+            let request = match form {
+                None => Request::get(path.as_str()).header(header::COOKIE, cookie).body(Body::empty()).unwrap(),
+                Some(mut fields) => {
+                    fields.push(("csrfmiddlewaretoken", csrf.to_string()));
+                    Request::post(path.as_str())
+                        .header(header::COOKIE, cookie)
+                        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                        .body(Body::from(serde_urlencoded::to_string(&fields).unwrap()))
+                        .unwrap()
+                }
+            };
+            let response = app.oneshot(request).await.unwrap();
+            let status = response.status();
+            let headers = response.headers().clone();
+            let body = String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+            (status, headers, body)
+        }
+    };
+    let admin = |path: &str| send(path.to_string(), None, cookies.clone());
+    let post = |path: String, fields: Vec<(&'static str, String)>| {
+        let sent = send(path, Some(fields), cookies.clone());
+        async move {
+            let (status, headers, body) = sent.await;
+            (status, headers.get(header::LOCATION).map(|v| v.to_str().unwrap().to_string()).unwrap_or(body))
+        }
+    };
+    let fields = |title: &str, body: &str, status: &str| {
+        vec![
+            ("title", title.to_string()),
+            ("slug", "history-post".to_string()),
+            ("author_id", "1".to_string()),
+            ("status", status.to_string()),
+            ("categories", "1".to_string()),
+            ("body", body.to_string()),
+        ]
+    };
+
+    // Draft 2: 404 for visitors and signed-out comments, a preview for admins.
+    assert_eq!(get(app, "/blog/2").await.0, StatusCode::NOT_FOUND, "draft is not public");
+    let comment = vec![("author", "a".to_string()), ("body", "b".to_string())];
+    assert_eq!(send("/blog/2".into(), Some(comment), format!("csrftoken={csrf}")).await.0, StatusCode::NOT_FOUND);
+    let (status, headers, body) = admin("/blog/2").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
+    assert!(body.contains("미리보기") && body.contains("임시저장") && body.contains("content=\"noindex, nofollow\""));
+    for text in ["adsbygoogle", "googletagmanager", "rel=\"canonical\"", "BlogPosting", "comment-form"] {
+        assert!(!body.contains(text), "preview should not contain {text}");
+    }
+    assert!(admin("/admin/posts/2/change/").await.2.contains(">미리보기<"));
+
+    // A published post: edits are kept as versions, a save without edits is not.
+    let (status, location) = post("/admin/posts/add/".into(), fields("이력 글", "<p>첫 줄</p>\n<p>둘째 줄</p>", "1")).await;
+    assert_eq!((status, location.as_str()), (StatusCode::FOUND, "/admin/posts/?saved=1"));
+    let (id,): (i64,) = sqlx::query_as("SELECT id::int8 FROM blog_post WHERE slug = 'history-post'").fetch_one(db).await.unwrap();
+    let public = format!("/blog/{id}");
+    let state = || async {
+        let row: (i64, chrono::DateTime<chrono::Utc>, String, i32) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM blog_post_revision r WHERE r.post_id = p.id), last_modified, body, status::int4 FROM blog_post p WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .unwrap();
+        row
+    };
+    let created = state().await;
+    let change = format!("/admin/posts/{id}/change/");
+    assert_eq!(post(change.clone(), fields("이력 글", "<p>첫 줄</p>\r\n<p>둘째 줄</p>", "1")).await.0, StatusCode::FOUND);
+    assert_eq!(state().await, created, "saving without edits leaves lastmod and history alone");
+    assert_eq!(post(change.clone(), fields("이력 글", "<p>첫 줄</p><p>고친 줄</p>", "1")).await.0, StatusCode::FOUND);
+    let edited = state().await;
+    assert_eq!((edited.0, edited.1 > created.1), (1, true));
+    assert!(admin(&change).await.2.contains("수정 이력 1"));
+    let (rev,): (i64,) = sqlx::query_as("SELECT id FROM blog_post_revision WHERE post_id = $1").bind(id).fetch_one(db).await.unwrap();
+    let version = format!("/admin/posts/{id}/history/{rev}/");
+    assert!(admin(&format!("/admin/posts/{id}/history/")).await.2.contains(&version));
+    let (_, _, body) = admin(&version).await;
+    for text in ["둘째 줄</p>", "고친 줄</p>", "pv-line pv-old", "pv-line pv-new", "<iframe class=\"pv-frame\" sandbox "] {
+        assert!(body.contains(text), "version page should contain {text}");
+    }
+    assert_eq!(admin(&format!("/admin/posts/1/history/{rev}/")).await.0, StatusCode::NOT_FOUND, "version of another post");
+    assert_eq!(admin(&format!("{version}revert/")).await.0, StatusCode::FOUND, "GET does not revert");
+    assert_eq!(state().await, edited);
+
+    // Going back keeps the current text as a version and stays published.
+    let (status, location) = post(format!("{version}revert/"), vec![]).await;
+    assert_eq!((status, location), (StatusCode::FOUND, format!("{change}?reverted=1")));
+    let back = state().await;
+    assert_eq!((back.0, back.2.contains("둘째 줄"), back.3), (2, true, 1));
+    let (cats,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM blog_post_categories WHERE post_id = $1").bind(id).fetch_one(db).await.unwrap();
+    assert_eq!(cats, 1, "categories come back too");
+
+    // Trash: off the site, restorable with its comments, same lastmod.
+    sqlx::query("INSERT INTO blog_comment (author, body, created_on, post_id) VALUES ('손님', '남긴 댓글', now(), $1)")
+        .bind(id)
+        .execute(db)
+        .await
+        .unwrap();
+    let purge = format!("/admin/posts/{id}/purge/");
+    assert_eq!(admin(&purge).await.0, StatusCode::NOT_FOUND, "only posts in the trash can be purged");
+    let (status, location) = post(format!("/admin/posts/{id}/delete/"), vec![]).await;
+    assert_eq!((status, location.as_str()), (StatusCode::FOUND, "/admin/posts/?deleted=1"));
+    assert_eq!(get(app, &public).await.0, StatusCode::NOT_FOUND);
+    for path in ["/blog/", "/sitemap-blog.xml", "/"] {
+        assert!(
+            !get(app, path).await.1.contains(&format!("{public}\"")) && !get(app, path).await.1.contains(&format!("{public}<")),
+            "{path}"
+        );
+    }
+    let (_, _, body) = admin("/admin/posts/?deleted=1").await;
+    assert!(body.contains("휴지통으로 옮겼습니다") && body.contains("휴지통 1") && !body.contains("이력 글"));
+    let (_, _, body) = admin("/admin/posts/trash/").await;
+    assert!(body.contains("이력 글") && body.contains(&format!("/admin/posts/{id}/restore/")));
+    assert_eq!(admin(&change).await.0, StatusCode::FOUND, "a post in the trash is not editable");
+    assert_eq!(post(change.clone(), fields("몰래 수정", "", "1")).await.1, "/admin/posts/trash/");
+    let (status, body) = post("/admin/posts/add/".into(), fields("이력 글", "", "1")).await;
+    assert!(status == StatusCode::OK && body.contains("휴지통에 있는 글과도"), "title clash is explained");
+    assert_eq!(post(format!("/admin/posts/{id}/restore/"), vec![]).await.1, "/admin/posts/?restored=1");
+    assert_eq!(state().await, back, "restored as it was");
+    let (status, body, _) = get(app, &public).await;
+    assert!(status == StatusCode::OK && body.contains("남긴 댓글"));
+
+    // Visitors cannot reach any of it.
+    for path in ["/admin/posts/trash/".to_string(), version.clone(), purge.clone()] {
+        assert_eq!(get(app, &path).await.0, StatusCode::FOUND, "{path}");
+    }
+
+    // Deleting for good, from the trash only.
+    assert_eq!(post(purge.clone(), vec![]).await.0, StatusCode::NOT_FOUND);
+    post(format!("/admin/posts/{id}/delete/"), vec![]).await;
+    assert!(admin(&purge).await.2.contains("댓글 1개"));
+    assert_eq!(post(purge, vec![]).await.1, "/admin/posts/trash/?purged=1");
+    let (left,): (i64,) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM blog_post WHERE id = $1) + (SELECT count(*) FROM blog_post_revision WHERE post_id = $1)
+              + (SELECT count(*) FROM blog_comment WHERE post_id = $1)",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
 }
 
 /// A small valid PNG padded to `size` bytes: phone-photo sized without

@@ -1,3 +1,4 @@
+use axum::http::{HeaderValue, header};
 use chrono::{DateTime, Utc};
 use rand::Rng;
 use serde::Serialize;
@@ -6,7 +7,7 @@ use sqlx::AssertSqlSafe;
 use sqlx::PgPool;
 
 use crate::app::{AppError, HandlerResult, Req, Shared, redirect, render};
-use crate::handlers::strict_page;
+use crate::handlers::{posts, strict_page};
 use crate::util::{kst, like_contains, py_isoformat_utc};
 
 const PER_PAGE: i64 = 15;
@@ -135,6 +136,7 @@ struct PostRow {
     id: i64,
     title: String,
     body: Option<String>,
+    status: i32,
     created_on: DateTime<Utc>,
     last_modified: DateTime<Utc>,
     username: String,
@@ -145,13 +147,18 @@ struct PostRow {
 pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
     let pk: i64 = req.route.param("pk").parse().map_err(|_| AppError::NotFound)?;
     let post: PostRow = sqlx::query_as(
-        "SELECT p.id::int8 AS id, p.title, p.body, p.created_on, p.last_modified, u.username, u.first_name, u.last_name
+        "SELECT p.id::int8 AS id, p.title, p.body, p.status::int4 AS status, p.created_on, p.last_modified, u.username, u.first_name, u.last_name
          FROM blog_post p JOIN auth_user u ON u.id = p.author_id WHERE p.id = $1",
     )
     .bind(pk)
     .fetch_optional(&app.db)
     .await?
     .ok_or(AppError::NotFound)?;
+    // Drafts and posts in the trash: a preview for admins, 404 for the rest.
+    let preview = post.status != posts::PUBLISHED;
+    if preview && (req.is_post() || !req.user.as_ref().is_some_and(|u| u.can_admin())) {
+        return Err(AppError::NotFound);
+    }
 
     let mut form_error = String::new();
     let mut form_values = json!({"author": "", "body": ""});
@@ -192,7 +199,7 @@ pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
     let author_name = if full_name.is_empty() { post.username.clone() } else { full_name };
     let comment_validator: u32 = rand::rng().random_range(10..100);
 
-    render(
+    let mut response = render(
         app,
         &req,
         "blog_detail.html",
@@ -212,7 +219,13 @@ pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
             "comment_validator": comment_validator,
             "form_error": form_error,
             "form_values": form_values,
+            "preview": preview.then(|| posts::status_label(post.status)),
+            "trashed": post.status == posts::TRASHED,
         }),
     )
-    .await
+    .await?;
+    if preview {
+        response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    Ok(response)
 }
