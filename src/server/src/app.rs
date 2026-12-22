@@ -187,7 +187,10 @@ async fn blog_categories(db: &PgPool) -> Value {
     let Ok(rows) = sqlx::query_as::<_, (i64, String)>("SELECT id::int8, name FROM blog_category ORDER BY id").fetch_all(db).await else {
         return Value::from(Serde(Vec::<serde_json::Value>::new()));
     };
-    let list: Vec<_> = rows.into_iter().map(|(id, name)| serde_json::json!({"id": id, "name": name})).collect();
+    let list: Vec<_> = rows
+        .into_iter()
+        .map(|(id, name)| serde_json::json!({"id": id, "label": crate::handlers::blog::category_label(&name), "name": name}))
+        .collect();
     let value = Value::from(Serde(list));
     *CACHE.lock().unwrap() = Some((std::time::Instant::now(), value.clone()));
     value

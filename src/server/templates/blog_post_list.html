@@ -4,7 +4,7 @@
   <ul>
     {% for post in post_list %}
     <li>
-      {% with category=post.categories|first %}{% if category %}<a class="tag" href="{{ url('blog_category', category.name) }}">{{ category.name }}</a>{% endif %}{% endwith %}
+      {% with category=post.categories|first %}{% if category %}<a class="tag" href="{{ url('blog_category', category.name) }}">{{ category.label }}</a>{% endif %}{% endwith %}
       <a href="{{ url('blog_detail', post.pk) }}">{{ post.title }}</a>
       <time datetime="{{ post.created_on|date('Y-m-d') }}">{{ post.created_on|date("Y.m.d") }}</time>
     </li>

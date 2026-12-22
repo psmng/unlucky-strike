@@ -147,7 +147,7 @@
         <ul>
           {% for post in latest_posts %}
           <li>
-            {% with category=post.categories|first %}{% if category %}<span class="tag">{{ category.name }}</span>{% endif %}{% endwith %}
+            {% with category=post.categories|first %}{% if category %}<span class="tag">{{ category.label }}</span>{% endif %}{% endwith %}
             <a href="{{ url('blog_detail', post.pk) }}">{{ post.title }}</a>
             <time datetime="{{ post.created_on|date('Y-m-d') }}">{{ post.created_on|date("m.d") }}</time>
           </li>
@@ -194,7 +194,7 @@
     <section class="box">
       <h2>블로그 분류</h2>
       <ul class="inline-list">
-        {% for category in blog_categories %}<li><a href="{{ url('blog_category', category.name) }}">{{ category.name }}</a></li>{% endfor %}
+        {% for category in blog_categories %}<li><a href="{{ url('blog_category', category.name) }}">{{ category.label }}</a></li>{% endfor %}
       </ul>
     </section>
     {% endif %}

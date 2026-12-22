@@ -14,6 +14,7 @@ pub mod jobs;
 pub mod lotto;
 pub mod lunar;
 pub mod photometa;
+pub mod post_html;
 pub mod routes;
 pub mod saju;
 pub mod salary;

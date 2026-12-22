@@ -1,7 +1,7 @@
 //! minijinja environment with the Django template features the site uses:
 //! `url()`, `static()`, `csrf_input()`, `now()`, the JSON-LD helpers that
 //! replaced main/templatetags/seo_tags.py, and Django-compatible filters
-//! (`date`, `default`, `floatformat`, `truncatewords`, `post_description`).
+//! (`date`, `default`, `floatformat`, `truncatewords`).
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -53,7 +53,6 @@ pub fn build_env(config: &Config) -> Environment<'static> {
     env.add_filter("default", default_filter);
     env.add_filter("floatformat", floatformat_filter);
     env.add_filter("truncatewords", truncatewords_filter);
-    env.add_filter("post_description", |post: Value| -> String { post_description(&attr_str(&post, "body"), &attr_str(&post, "title")) });
     env
 }
 
@@ -194,11 +193,16 @@ fn website_jsonld(state: &State) -> Value {
 
 fn blogposting_jsonld(state: &State, post: Value) -> Value {
     let site = lookup_str(state, "site_url");
+    let image = match attr_str(&post, "image") {
+        path if path.is_empty() => format!("{site}/static/images/unluckystrike_og.png"),
+        path => format!("{site}{path}"),
+    };
     jsonld(&serde_json::json!({
         "@context": "https://schema.org",
         "@type": "BlogPosting",
         "headline": util::truncate_chars(&attr_str(&post, "title"), 110),
-        "description": post_description(&attr_str(&post, "body"), &attr_str(&post, "title")),
+        "image": image,
+        "description": attr_str(&post, "description"),
         "url": canonical(state),
         "mainEntityOfPage": canonical(state),
         "datePublished": attr_str(&post, "created_on_iso"),
@@ -249,15 +253,6 @@ fn faqpage_jsonld(items: Value) -> Result<Value, Error> {
         "inLanguage": "ko",
         "mainEntity": entities,
     })))
-}
-
-/// Plain-text summary of a post body for meta description (about 150 chars).
-pub fn post_description(body: &str, title: &str) -> String {
-    let text = util::strip_tags(body);
-    let text = html_escape::decode_html_entities(&text);
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let text = util::truncate_chars(&text, 150);
-    if text.is_empty() { title.to_string() } else { text }
 }
 
 /// Parse the string forms the handlers put in contexts: "YYYY-MM-DD" or
@@ -428,11 +423,5 @@ mod tests {
         assert!(html.contains("\"name\": \"1평은 몇 ㎡인가요?\""));
         assert!(html.contains("\\u003Cb\\u003E"));
         assert!(faqpage_jsonld(ctx(serde_json::json!([{"q": "x"}]))).is_err());
-    }
-
-    #[test]
-    fn description_strips_html() {
-        assert_eq!(post_description("<p>Hello&nbsp;<b>world</b></p>\n<p>x</p>", "T"), "Hello world x");
-        assert_eq!(post_description("", "Title"), "Title");
     }
 }

@@ -42,6 +42,8 @@ commands:
   check-templates           load every template (used in tests/CI)
   strip-photo-location      remove GPS location from photos already under MEDIA_DIR
   make-thumbnails           make the missing 640/1440 px copies of gallery photos under MEDIA_DIR/gallery
+  store-inline-images       move photos embedded in blog posts (base64) to files under MEDIA_DIR/uploads/inline
+                            (every deploy runs it; the old text stays in the post's edit history)
   prune-gallery-files [--delete]  list (or delete) files under MEDIA_DIR/gallery that no photo uses";
 
 fn read_password() -> anyhow::Result<String> {
@@ -156,6 +158,11 @@ async fn main() -> anyhow::Result<()> {
                 }
             }
             println!("Checked {photos} photos, wrote {written} copies, {failed} failed.");
+        }
+        "store-inline-images" => {
+            let db = connect_as(&config, DbRole::Admin).await?;
+            let (posts, images, saved) = unluckystrike::post_html::store_inline_images(&db, &config.media_dir).await?;
+            println!("Moved {images} images out of {posts} posts ({:.1} MB less HTML).", saved as f64 / 1_048_576.0);
         }
         "prune-gallery-files" => {
             let db = connect_as(&config, DbRole::Admin).await?;

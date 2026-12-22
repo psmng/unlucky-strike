@@ -1514,6 +1514,7 @@ async fn site_end_to_end() {
     gallery_site_checks(&app, &db, &cookie).await;
     post_protection_checks(&app, &db, &cookie).await;
     comment_and_login_checks(&app, &db, &cookie).await;
+    old_post_checks(&app, &db).await;
 
     let response = app
         .clone()
@@ -1811,6 +1812,114 @@ async fn post_protection_checks(app: &axum::Router, db: &sqlx::PgPool, session_c
     .await
     .unwrap();
     assert_eq!(left, 0);
+}
+
+/// Old posts: what the page adds around them, the 0021 content corrections,
+/// and moving embedded photos to files.
+async fn old_post_checks(app: &axum::Router, db: &sqlx::PgPool) {
+    let signature = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.encode(padded_png(500))
+    };
+    let embedded = format!("<p>사진</p><p><img src=\"data:image/png;base64,{signature}\" style=\"height:1px\"></p>");
+    // Stored with CRLF, as the old editor saved it.
+    let process = include_str!("fixtures/post-306-before.html").replace('\n', "\r\n");
+    let posts: [(i32, &str, &str); 7] = [
+        (3, "[백준 15469번] N과 M (1)", "<h2>Problem</h2><h2>Solution</h2><pre>import itertools</pre>"),
+        (52, "[백준 9905번] 1, 2, 3 더하기", "<pre>고친 뒤에도 그대로</pre>"),
+        (305, "double free or corruption (out)", "<p>관리자가 그 사이 고친 본문</p>"),
+        (306, "[리눅스] pid로 프로세스 확인", &process),
+        (900, "[여행기] 동유럽 여행 1일차", &embedded),
+        (
+            901,
+            "[여행기] 동유럽 여행 2일차",
+            "<h1>2일차</h1><p>둘째 날</p><p><img src=\"/media/a.jpg\"></p><p><img src=\"/media/b.jpg\"></p>",
+        ),
+        (902, "[여행기] 동유럽 여행 3일차", "<p>셋째 날</p>"),
+    ];
+    sqlx::query("INSERT INTO blog_category (name, created_on, last_modified) VALUES ('euro-vision:노랑풍선', now(), now())")
+        .execute(db)
+        .await
+        .unwrap();
+    for (id, title, body) in posts {
+        sqlx::query(
+            "INSERT INTO blog_post (id, title, slug, author_id, body, created_on, last_modified, status)
+             VALUES ($1, $2, 'old-' || $1, 1, $3, timestamptz '2020-01-01' + make_interval(days => $1), '2020-01-01', 1)",
+        )
+        .bind(id)
+        .bind(title)
+        .bind(body)
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO blog_post_categories (post_id, category_id) SELECT $1, id FROM blog_category WHERE name = $2")
+            .bind(id)
+            .bind(if id >= 900 { "euro-vision:노랑풍선" } else { "파이썬" })
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
+    // The corrections, run again now that there is something to correct.
+    let correct = || async {
+        let mut conn = db.acquire().await.unwrap();
+        sqlx::raw_sql(include_str!("../migrations/0021_legacy_post_fixes.sql")).execute(&mut *conn).await.unwrap();
+        conn.close().await.unwrap(); // drops the pg_temp functions
+    };
+    let post = |id: i32| async move {
+        let row: (String, String, i64, bool) = sqlx::query_as(
+            "SELECT title, body, (SELECT count(*) FROM blog_post_revision r WHERE r.post_id = p.id), last_modified > '2020-01-02'
+             FROM blog_post p WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .unwrap();
+        row
+    };
+    correct().await;
+    assert_eq!(post(3).await.0, "[백준 15649번] N과 M (1)");
+    let (title, body, versions, modified) = post(52).await;
+    assert_eq!((title.as_str(), body.as_str()), ("[백준 9095번] 1, 2, 3 더하기", "<pre>고친 뒤에도 그대로</pre>"));
+    assert_eq!((versions, modified), (1, true));
+    assert_eq!(post(305).await.1, "<p>관리자가 그 사이 고친 본문</p>", "a post edited meanwhile is left alone");
+    assert_eq!(post(305).await.2, 0);
+    let fixed = post(306).await;
+    assert!(fixed.1.contains("<h2>반환값 읽는 법</h2>") && !fixed.1.contains('`') && fixed.2 == 1, "{}", fixed.1);
+    let (old,): (String,) = sqlx::query_as("SELECT body FROM blog_post_revision WHERE post_id = 306").fetch_one(db).await.unwrap();
+    assert_eq!(old, process, "the old text is in the edit history");
+    correct().await;
+    assert_eq!(post(306).await, fixed, "running it again changes nothing");
+
+    // Embedded photos: one file, same lastmod, old text kept, nothing left to do.
+    let media = std::env::temp_dir().join("us-test-media");
+    let moved = unluckystrike::post_html::store_inline_images(db, &media).await.unwrap();
+    assert_eq!((moved.0, moved.1), (1, 1));
+    let (_, body, versions, modified) = post(900).await;
+    assert_eq!((versions, modified), (1, false));
+    let src = body.split("src=\"/media/").nth(1).unwrap().split('"').next().unwrap();
+    assert!(src.starts_with("uploads/inline/") && media.join(src).is_file(), "{body}");
+    assert_eq!(unluckystrike::post_html::store_inline_images(db, &media).await.unwrap(), (0, 0, 0));
+
+    // The page: one h1, alt text, lazy photos, a readable category and the posts around it.
+    let (status, body, _) = get(app, "/blog/901").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.matches("<h1").count(), 1);
+    assert!(body.contains("<h2>2일차</h2>") && body.contains("alt=\"[여행기] 동유럽 여행 2일차 2\""), "{body}");
+    assert!(body.contains("loading=\"lazy\""));
+    assert!(body.contains("동유럽 여행</a>") && !body.contains(">euro-vision:노랑풍선<"));
+    assert!(body.contains("이어서 볼 글") && body.contains("href=\"/blog/900\"") && body.contains("href=\"/blog/902\""));
+    assert!(body.contains("property=\"og:image\" content=\"https://unluckystrike.com/media/a.jpg\""));
+    let (_, body, _) = get(app, "/blog/3").await;
+    assert!(body.contains("백준 15649번 &#x27;N과 M (1)&#x27; 문제의") || body.contains("백준 15649번 'N과 M (1)' 문제의"), "{body}");
+
+    // The 2019 research notes are part of the page, not fetched by a script.
+    for path in ["/projects/object-detection", "/projects/deep-learning-for-advanced-driver-assistance-system-applications"] {
+        let (status, body, _) = get(app, path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(body.contains("class=\"rs-notes\"") && !body.contains("zero-md") && !body.contains("jsdelivr"), "{path}");
+        assert_eq!(body.matches("<h1").count(), 1, "{path}");
+    }
 }
 
 /// A small valid PNG padded to `size` bytes: phone-photo sized without

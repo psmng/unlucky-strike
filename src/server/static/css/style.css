@@ -1048,7 +1048,30 @@ blockquote {
 
 .post-body img {
   display: block;
+  max-width: 100%;
+  height: auto;
   margin: 12px 0;
+}
+
+.post-more ul {
+  margin: 0;
+  padding: 4px 10px;
+  list-style: none;
+}
+
+.post-more li {
+  padding: 6px 0;
+  border-bottom: 1px dotted var(--line);
+}
+
+.post-more li:last-child {
+  border-bottom: 0;
+}
+
+.post-tools {
+  margin: 0;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
 }
 
 .comments .box-body {
@@ -1238,6 +1261,22 @@ blockquote {
   height: 900px;
   margin: 6px 0 16px;
   border: 1px solid var(--line);
+}
+
+/* Work notes written in Markdown (_object-detection-notes.html, _jadas-notes.html). */
+.rs-notes h5 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+
+.rs-notes blockquote p:last-child,
+.rs-notes li p {
+  margin: 0;
+}
+
+.rs-notes pre {
+  max-height: 420px;
+  overflow: auto;
 }
 
 .rs-videos iframe {

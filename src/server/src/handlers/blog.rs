@@ -7,8 +7,10 @@ use sqlx::AssertSqlSafe;
 use sqlx::PgPool;
 
 use crate::app::{AppError, HandlerResult, Req, Shared, redirect, render};
+use crate::catalog;
 use crate::handlers::{posts, strict_page};
 use crate::jobs::notices;
+use crate::post_html;
 use crate::util::{kst, like_contains, py_isoformat_utc};
 
 const PER_PAGE: i64 = 15;
@@ -16,7 +18,22 @@ const PER_PAGE: i64 = 15;
 #[derive(Serialize, Clone, Debug)]
 pub struct CategoryRef {
     pub id: i64,
+    /// As in the URL (/blog/<name>).
     pub name: String,
+    /// As shown on pages.
+    pub label: String,
+}
+
+/// What readers see for a category. The travel categories are named
+/// "<code>:<name>" and stay so in their (indexed) URLs.
+pub fn category_label(name: &str) -> String {
+    match name {
+        "euro-vision:노랑풍선" => "동유럽 여행",
+        "comiket-trip:코미케" => "도쿄 여행",
+        "bg-okinawa:오키나와" => "오키나와 여행",
+        _ => name.split_once(':').map(|(_, label)| label).filter(|label| !label.is_empty()).unwrap_or(name),
+    }
+    .to_string()
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -57,7 +74,7 @@ async fn categories_for(db: &PgPool, ids: &[i64]) -> anyhow::Result<Vec<(i64, Ca
     .bind(ids)
     .fetch_all(db)
     .await?;
-    Ok(rows.into_iter().map(|(post, id, name)| (post, CategoryRef { id, name })).collect())
+    Ok(rows.into_iter().map(|(post, id, name)| (post, CategoryRef { id, label: category_label(&name), name })).collect())
 }
 
 /// /blog/ and /blog/<category>: published posts, newest first, with the
@@ -126,10 +143,80 @@ pub async fn list(app: &Shared, req: Req, category: Option<String>) -> HandlerRe
             "page_range": page_range,
             "q": if q.chars().count() > 1 { q.clone() } else { String::new() },
             "type": search_type,
+            "category_label": category.as_deref().map(category_label),
             "category": category,
         }),
     )
     .await
+}
+
+/// "[IPC 프로그래밍] pipe" and "[IPC 프로그래밍] fifo" are one series.
+fn series(title: &str) -> Option<&str> {
+    let tag = title.trim().strip_prefix('[')?.split_once(']')?.0;
+    // "백준 1978번" names the problem; the series is the site.
+    Some(tag.split_once(' ').filter(|(_, rest)| rest.ends_with('번')).map(|(site, _)| site).unwrap_or(tag))
+}
+
+struct Neighbour {
+    id: i64,
+    title: String,
+    /// How many categories it shares with the current post.
+    shared: i64,
+    /// Shares the current post's smallest category.
+    narrowest: bool,
+}
+
+/// Links under a post: the ones before and after it, and up to five more on
+/// the same subject. `posts` is oldest first and holds every published post
+/// that shares a category, the current one included.
+fn pick_related(posts: &[Neighbour], current: i64) -> (Option<&Neighbour>, Option<&Neighbour>, Vec<&Neighbour>) {
+    const MORE: usize = 5;
+    let Some(here) = posts.iter().position(|p| p.id == current) else { return (None, None, Vec::new()) };
+    let tag = series(&posts[here].title);
+    let in_series = |p: &Neighbour| tag.is_some() && series(&p.title) == tag;
+    // The series when the post has one, else the narrowest category.
+    let has_series = posts.iter().any(|p| p.id != current && in_series(p) && p.narrowest);
+    let in_row = |p: &&Neighbour| p.narrowest && (!has_series || in_series(p));
+    let previous = posts[..here].iter().rev().find(in_row);
+    let next = posts[here + 1..].iter().find(in_row);
+    let mut more: Vec<(usize, &Neighbour)> =
+        posts.iter().enumerate().filter(|(_, p)| p.id != current && ![previous, next].iter().flatten().any(|n| n.id == p.id)).collect();
+    more.sort_by_key(|(i, p)| (!in_series(p), !p.narrowest, -p.shared, i.abs_diff(here)));
+    (previous, next, more.into_iter().take(MORE).map(|(_, p)| p).collect())
+}
+
+/// Tools that go with a post, by its categories.
+fn related_tools(categories: &[CategoryRef]) -> Vec<catalog::ToolView> {
+    let has = |names: &[&str]| categories.iter().any(|c| names.contains(&c.name.to_lowercase().as_str()));
+    let names: &[&str] = if has(&["finance"]) {
+        &["exchange_rate", "us_interest_rates", "us_economy", "interest_rates"]
+    } else if categories.iter().any(|c| c.label.ends_with("여행")) {
+        &["exchange_rate", "public_holidays", "date_calculator"]
+    } else if has(&["info"]) {
+        &["character_counter", "image_compressor", "age_calculator", "pyeong_calculator"]
+    } else if has(&["essay", "review"]) {
+        &["birth_economy", "jinx_lab", "saju_test"]
+    } else {
+        &["regex_tester", "character_counter", "unit_converter"]
+    };
+    names.iter().filter_map(|name| catalog::find_tool(name, &[])).map(|(tool, _)| tool.view()).collect()
+}
+
+async fn neighbours(db: &PgPool, id: i64) -> anyhow::Result<Vec<Neighbour>> {
+    let rows: Vec<(i64, String, i64, bool)> = sqlx::query_as(
+        "WITH mine AS (
+             SELECT pc.category_id, (SELECT count(*) FROM blog_post_categories x WHERE x.category_id = pc.category_id) AS size
+             FROM blog_post_categories pc WHERE pc.post_id = $1),
+         narrowest AS (SELECT category_id FROM mine ORDER BY size, category_id LIMIT 1)
+         SELECT p.id::int8, p.title, count(*), bool_or(pc.category_id = (SELECT category_id FROM narrowest))
+         FROM blog_post_categories pc JOIN blog_post p ON p.id = pc.post_id
+         WHERE pc.category_id IN (SELECT category_id FROM mine) AND (p.status = 1 OR p.id = $1)
+         GROUP BY p.id, p.title, p.created_on ORDER BY p.created_on, p.id",
+    )
+    .bind(id)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|(id, title, shared, narrowest)| Neighbour { id, title, shared, narrowest }).collect())
 }
 
 #[derive(sqlx::FromRow)]
@@ -202,6 +289,11 @@ pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
         .collect();
     let full_name = format!("{} {}", post.first_name, post.last_name).trim().to_string();
     let author_name = if full_name.is_empty() { post.username.clone() } else { full_name };
+    let around = neighbours(&app.db, pk).await?;
+    let (previous, next, more) = pick_related(&around, pk);
+    let link = |p: &Neighbour| json!({"pk": p.id, "title": p.title});
+    let body = post.body.unwrap_or_default();
+    let names: Vec<String> = categories.iter().map(|c| c.name.clone()).collect();
     let comment_validator: u32 = rand::rng().random_range(10..100);
 
     let mut response = render(
@@ -212,7 +304,9 @@ pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
             "post": {
                 "pk": post.id,
                 "title": post.title,
-                "body": post.body.unwrap_or_default(),
+                "description": post_html::description(&body, &post.title, &names),
+                "image": post_html::first_image(&body),
+                "body": post_html::prepare(&body, &post.title),
                 "author": post.username,
                 "author_name": author_name,
                 "created_on": kst(&post.created_on),
@@ -220,6 +314,10 @@ pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
                 "last_modified_iso": py_isoformat_utc(&post.last_modified),
                 "categories": categories,
             },
+            "previous": previous.map(link),
+            "next": next.map(link),
+            "more_posts": more.into_iter().map(link).collect::<Vec<_>>(),
+            "post_tools": related_tools(&categories),
             "comments": comments,
             "comment_validator": comment_validator,
             "form_error": form_error,
@@ -233,4 +331,48 @@ pub async fn detail(app: &Shared, mut req: Req) -> HandlerResult {
         response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn post(id: i64, title: &str, shared: i64, narrowest: bool) -> Neighbour {
+        Neighbour { id, title: title.into(), shared, narrowest }
+    }
+
+    #[test]
+    fn category_labels() {
+        assert_eq!(category_label("euro-vision:노랑풍선"), "동유럽 여행");
+        assert_eq!(category_label("new-trip:부산"), "부산");
+        assert_eq!(category_label("Python"), "Python");
+        assert_eq!(category_label("odd:"), "odd:");
+    }
+
+    #[test]
+    fn related_posts_follow_the_series() {
+        assert_eq!(series("[백준 1978번] 소수 찾기"), Some("백준"));
+        assert_eq!(series("[IPC 프로그래밍] pipe"), Some("IPC 프로그래밍"));
+        assert_eq!(series("보라색 환타"), None);
+
+        let posts = [
+            post(1, "[C] makefile", 1, true),
+            post(2, "[IPC 프로그래밍] pipe", 1, true),
+            post(3, "[C] 라이브러리", 1, true),
+            post(4, "[IPC 프로그래밍] fifo", 1, true),
+            post(5, "[터미널] sort", 1, false),
+            post(6, "[IPC 프로그래밍] shm", 1, true),
+            post(7, "[IPC 프로그래밍] lock", 1, true),
+        ];
+        let ids = |v: Vec<&Neighbour>| v.iter().map(|p| p.id).collect::<Vec<_>>();
+        let (previous, next, more) = pick_related(&posts, 4);
+        assert_eq!((previous.unwrap().id, next.unwrap().id), (2, 6));
+        assert_eq!(ids(more), [7, 3, 1, 5], "series, then the same category, then the rest");
+        // First of its series; a post without a series walks its category.
+        assert!(pick_related(&posts, 2).0.is_none());
+        let plain = [post(1, "가", 1, true), post(2, "나", 1, true), post(3, "[C] 다", 1, true)];
+        let (previous, next, _) = pick_related(&plain, 2);
+        assert_eq!((previous.unwrap().id, next.unwrap().id), (1, 3));
+        assert!(pick_related(&[], 1).2.is_empty());
+    }
 }
