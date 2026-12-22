@@ -682,16 +682,17 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
     };
     let months: Vec<(NaiveDate, i32, Option<i32>, Option<i32>, DateTime<Utc>)> = sqlx::query_as(
         "SELECT deal_month, trades, median_price, median_pyeong_price, fetched_at FROM projects_apttrade_month
-         WHERE region_code = $1 ORDER BY deal_month DESC",
+         WHERE region_code = $1 ORDER BY deal_month DESC LIMIT 24",
     )
     .bind(&code)
     .fetch_all(&app.db)
     .await?;
     let recent: Vec<TradeRow> = sqlx::query_as(
         "SELECT deal_date, apt_name, dong, area, floor, price, build_year, cancelled, direct FROM projects_apttrade
-         WHERE region_code = $1 ORDER BY deal_date DESC, id DESC LIMIT 100",
+         WHERE region_code = $1 AND deal_date >= $2 ORDER BY deal_date DESC, id DESC LIMIT 100",
     )
     .bind(&code)
+    .bind(month_start(today, crate::jobs::apt_trade::MONTHS - 1))
     .fetch_all(&app.db)
     .await?;
     let since = today - Duration::days(92);
@@ -809,7 +810,7 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
                 "month": month_label(m.0), "trades": fmt_num(m.1 as f64, 0),
                 "median": m.2.map(|v| won_text(v as i64)), "per_pyeong": m.3.map(|v| fmt_num(v as f64, 0)),
             })),
-            "months": months.iter().take(24).map(|(m, n, median, per_pyeong, _)| {
+            "months": months.iter().map(|(m, n, median, per_pyeong, _)| {
                 let rent = rent_months.iter().find(|r| r.deal_month == *m);
                 json!({
                     "month": month_label(*m), "trades": fmt_num(*n as f64, 0),

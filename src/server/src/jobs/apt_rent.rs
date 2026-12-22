@@ -280,6 +280,8 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
         refresh: REFRESH_MONTHS,
         keep: MONTHS,
         recheck: RECHECK,
+        history: MONTHS,
+        recheck_history: 0,
     };
     let (mut saved_months, mut read, mut written, mut failures_in_row) = (0, 0, 0, 0);
     let mut failures = Vec::new();
