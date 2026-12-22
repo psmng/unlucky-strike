@@ -9,33 +9,43 @@
 <p><a href="{{ url('puzzle_arcade') }}">← 퍼즐 아케이드</a></p>
 <h1>카드 짝맞추기</h1>
 <section class="arcade-panel" aria-label="카드 짝맞추기">
-  <div class="game-toolbar">
-    <strong>이동: <span id="memory-moves">0</span></strong>
-    <strong>최고 기록: <span id="memory-best">-</span></strong>
-    <button type="button" id="restart-memory">다시 섞기</button>
+  <div class="game-stats">
+    <div><span>이동</span><strong id="memory-moves">0</strong></div>
+    <div><span>시간</span><strong id="memory-time">0:00</strong></div>
+    <div><span>최고 기록(이동)</span><strong id="memory-best">-</strong></div>
   </div>
-  <div id="board-memory" class="board-memory"></div>
-  <p class="game-help">같은 모양의 카드를 모두 찾으세요</p>
+  <div class="game-actions">
+    <div id="memory-levels" class="game-choice" role="group" aria-label="난이도">
+      <button type="button" value="easy" aria-pressed="false">쉬움</button>
+      <button type="button" value="normal" aria-pressed="true">보통</button>
+      <button type="button" value="hard" aria-pressed="false">어려움</button>
+    </div>
+    <button type="button" id="restart-memory" class="game-new">다시 섞기</button>
+  </div>
   <div id="game-result" class="game-result" role="status"></div>
+  <div id="board-memory" class="board-memory" role="group" aria-label="카드"></div>
+  <p class="game-help">같은 모양의 카드를 모두 찾으세요</p>
+  <div id="game-live" class="sr-only" role="status"></div>
 </section>
+<script src="{{ static('projects/js/game-common.js') }}"></script>
 <script src="{{ static('projects/js/game-memory.js') }}"></script>
 {% from "_tool_guide.html" import faq %}
 <section class="tool-guide" aria-labelledby="guide-title">
   <h2 id="guide-title">카드 짝맞추기 방법</h2>
   <ul>
-    <li><strong>카드</strong>: 모양 8가지가 두 장씩, 모두 16장이 뒤집혀 섞여 있습니다.</li>
-    <li><strong>뒤집기</strong>: 카드 두 장을 차례로 누릅니다. 모양이 같으면 열린 채로 남고, 다르면 잠시 뒤 다시 덮입니다.</li>
+    <li><strong>카드</strong>: 모양 8가지가 두 장씩, 모두 16장이 뒤집혀 섞여 있습니다(보통). 쉬움은 12장, 어려움은 30장입니다.</li>
+    <li><strong>뒤집기</strong>: 카드 두 장을 차례로 누릅니다. 모양이 같으면 열린 채로 남고, 다르면 잠시 뒤 다시 덮입니다. 기다리지 않고 다음 카드를 바로 눌러도 됩니다.</li>
     <li><strong>이동</strong>: 두 장을 뒤집을 때마다 이동이 1 늘어납니다. 모든 짝을 찾으면 끝나며, 이동 수가 적을수록 좋은 기록입니다.</li>
-    <li><strong>최고 기록</strong>: 가장 적은 이동 수가 이 브라우저에 저장됩니다. 최소 기록은 이론상 8번입니다.</li>
+    <li><strong>최고 기록</strong>: 난이도마다 가장 적은 이동 수가 이 브라우저에 저장됩니다. 보통의 최소 기록은 이론상 8번입니다.</li>
   </ul>
 
   <h2>기록을 줄이는 요령</h2>
   <p><strong>처음 몇 번은 위치를 외우는 데 쓰세요.</strong> 아직 보지 못한 카드를 먼저 뒤집고, 짝을 이미 본 모양이 나오면 바로 그 짝을 엽니다.</p>
-  <p><strong>줄 단위로 기억하세요.</strong> "윗줄 둘째 ★, 셋째 줄 끝 ●"처럼 위치를 말로 붙이면 오래 기억됩니다.</p>
+  <p><strong>줄 단위로 기억하세요.</strong> "윗줄 둘째 별, 셋째 줄 끝 하트"처럼 위치를 말로 붙이면 오래 기억됩니다.</p>
   <p>짧은 기억력 훈련이나 아이와 함께하는 두뇌 게임으로도 좋습니다.</p>
 </section>
 {{ faq([
-  {"q": "카드 짝맞추기 최소 이동은 몇 번인가요?", "a": "짝이 8쌍이므로 운이 아주 좋으면 8번에 끝납니다. 보통 처음 보는 카드를 기억하는 데 이동이 쓰여 15~25번 정도가 일반적입니다."},
+  {"q": "카드 짝맞추기 최소 이동은 몇 번인가요?", "a": "보통 난이도는 짝이 8쌍이므로 운이 아주 좋으면 8번에 끝납니다. 보통 처음 보는 카드를 기억하는 데 이동이 쓰여 15~25번 정도가 일반적입니다."},
   {"q": "기록은 어디에 저장되나요?", "a": "가장 적은 이동 수가 이 브라우저의 로컬 저장소에만 저장됩니다. 서버로 보내지 않습니다."},
   {"q": "아이와 함께 해도 되나요?", "a": "네. 글자 없이 모양만 맞추는 게임이라 어린이도 쉽게 할 수 있고, 휴대폰과 태블릿에서 터치로 플레이할 수 있습니다."}
 ]) }}

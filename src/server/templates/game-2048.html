@@ -9,15 +9,25 @@
 <p><a href="{{ url('puzzle_arcade') }}">← 퍼즐 아케이드</a></p>
 <h1>2048</h1>
 <section class="arcade-panel" aria-label="2048">
-  <div class="game-toolbar">
-    <strong>점수: <span id="score-2048">0</span></strong>
-    <strong>최고: <span id="best-2048">0</span></strong>
-    <button type="button" id="restart-2048">새 게임</button>
+  <div class="game-stats">
+    <div><span>점수</span><strong id="score-2048">0</strong></div>
+    <div><span>최고 점수</span><strong id="best-2048">0</strong></div>
+    <div><span>최고 타일</span><strong id="tile-2048-best">-</strong></div>
   </div>
-  <div id="board-2048" class="board-2048" tabindex="0"></div>
-  <p class="game-help">화살표 키 또는 스와이프로 이동</p>
+  <div class="game-actions">
+    <button type="button" id="undo-2048" disabled>되돌리기</button>
+    <button type="button" id="restart-2048" class="game-new">새 게임</button>
+  </div>
   <div id="game-result" class="game-result" role="status"></div>
+  <div id="board-2048" class="board-2048" role="application" tabindex="0" aria-label="2048 판, 화살표 키로 이동" aria-describedby="state-2048">
+    <div class="cells-2048" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div id="tiles-2048" class="tiles-2048" aria-hidden="true"></div>
+  </div>
+  <p id="state-2048" class="sr-only"></p>
+  <p class="game-help">화살표 키 또는 스와이프로 이동 · 하던 게임은 자동으로 저장됩니다</p>
+  <div id="game-live" class="sr-only" role="status"></div>
 </section>
+<script src="{{ static('projects/js/game-common.js') }}"></script>
 <script src="{{ static('projects/js/game-2048.js') }}"></script>
 {% from "_tool_guide.html" import faq %}
 <section class="tool-guide" aria-labelledby="guide-title">
@@ -28,6 +38,8 @@
     <li><strong>새 타일</strong>: 한 번 움직일 때마다 빈칸에 2 또는 4가 하나 생깁니다.</li>
     <li><strong>목표</strong>: 2048 타일을 만들면 목표 달성이고, 그 뒤로도 4096, 8192에 계속 도전할 수 있습니다. 더 이상 움직일 수 없으면 게임이 끝납니다.</li>
     <li><strong>점수</strong>: 합쳐서 만든 타일의 숫자만큼 점수가 오르고, 최고 점수는 이 브라우저에 저장됩니다.</li>
+    <li><strong>되돌리기</strong>: 잘못 움직였다면 되돌리기(Ctrl+Z)로 최근 20수까지 되돌립니다. 게임이 끝난 뒤에도 쓸 수 있습니다.</li>
+    <li><strong>이어하기</strong>: 페이지를 닫아도 진행 중인 판이 남아 있어, 다시 열면 그대로 이어집니다.</li>
   </ul>
 
   <h2>2048 잘하는 법</h2>
@@ -39,6 +51,7 @@
 {{ faq([
   {"q": "2048은 어떻게 끝나나요?", "a": "보드에 빈칸이 없고, 이웃한 같은 숫자도 없어 어느 방향으로도 움직일 수 없으면 게임이 끝납니다. 2048 타일을 만들면 달성 메시지가 나오고 계속 이어서 할 수 있습니다."},
   {"q": "휴대폰에서도 할 수 있나요?", "a": "네. 보드 위에서 위, 아래, 왼쪽, 오른쪽으로 스와이프하면 됩니다. 설치나 회원가입이 필요 없습니다."},
+  {"q": "하던 게임을 이어서 할 수 있나요?", "a": "네. 진행 중인 판이 이 브라우저에 자동으로 저장되어, 페이지를 닫았다가 다시 열어도 이어서 할 수 있습니다. 새 게임을 누르면 처음부터 시작합니다."},
   {"q": "최고 점수는 어디에 저장되나요?", "a": "이 브라우저의 로컬 저장소(localStorage)에만 저장됩니다. 서버로 보내지 않으며, 브라우저 데이터를 지우거나 다른 기기에서 하면 기록이 보이지 않습니다."},
   {"q": "2048을 깨는 가장 쉬운 전략은 무엇인가요?", "a": "가장 큰 타일을 한 구석에 두고, 그 구석 방향 두 가지 키를 주로 쓰는 '구석 전략'이 가장 널리 쓰입니다. 큰 숫자를 구석부터 내림차순으로 줄 세우면 연쇄 합치기가 쉬워집니다."}
 ]) }}

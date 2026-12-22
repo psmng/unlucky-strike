@@ -8,26 +8,42 @@
 {% block content %}
 <p><a href="{{ url('puzzle_arcade') }}">← 퍼즐 아케이드</a></p>
 <h1>지뢰찾기</h1>
-<section class="arcade-panel" aria-label="지뢰찾기">
-  <div class="game-toolbar">
-    <strong>지뢰: <span id="mines-left">10</span></strong>
-    <strong>시간: <span id="mine-time">0</span>s</strong>
-    <button type="button" id="restart-mines">새 게임</button>
+<section class="arcade-panel mines-panel" aria-label="지뢰찾기">
+  <div class="game-stats">
+    <div><span>남은 지뢰</span><strong id="mines-left">10</strong></div>
+    <div><span>시간</span><strong id="mine-time">0:00</strong></div>
+    <div><span>최고 기록</span><strong id="mine-best">-</strong></div>
+    <div><span>승리/판수</span><strong id="mine-wins">0/0</strong></div>
   </div>
-  <div id="board-mines" class="board-mines"></div>
-  <p class="game-help">왼쪽 클릭: 열기 · 오른쪽 클릭 또는 길게 누르기: 깃발</p>
+  <div class="game-actions">
+    <div id="mine-levels" class="game-choice" role="group" aria-label="난이도">
+      <button type="button" value="easy" aria-pressed="true">초급</button>
+      <button type="button" value="normal" aria-pressed="false">중급</button>
+      <button type="button" value="hard" aria-pressed="false">고급</button>
+    </div>
+    <button type="button" id="flag-mode" aria-pressed="false">깃발 모드</button>
+    <button type="button" id="restart-mines" class="game-new">새 게임</button>
+  </div>
   <div id="game-result" class="game-result" role="status"></div>
+  <div id="mines-scroll" class="mines-scroll">
+    <div id="board-mines" class="board-mines" role="grid" aria-label="지뢰찾기 판"></div>
+  </div>
+  <p class="game-help">클릭: 열기 · 오른쪽 클릭이나 길게 누르기: 깃발 · 열린 숫자 클릭: 주변 한꺼번에 열기</p>
+  <div id="game-live" class="sr-only" role="status"></div>
 </section>
+<script src="{{ static('projects/js/game-common.js') }}"></script>
 <script src="{{ static('projects/js/game-minesweeper.js') }}"></script>
 {% from "_tool_guide.html" import faq %}
 <section class="tool-guide" aria-labelledby="guide-title">
   <h2 id="guide-title">지뢰찾기 하는 법</h2>
   <ul>
-    <li><strong>보드</strong>: 9×9 칸에 지뢰 10개가 숨어 있습니다(초급 난이도).</li>
+    <li><strong>보드</strong>: 초급은 9×9 칸에 지뢰 10개가 숨어 있습니다. 중급은 16×16 칸에 40개, 고급은 30×16 칸에 99개입니다.</li>
     <li><strong>열기</strong>: 칸을 클릭(탭)하면 열립니다. 지뢰를 열면 게임이 끝납니다.</li>
     <li><strong>숫자</strong>: 열린 칸의 숫자는 둘러싼 8칸에 있는 지뢰의 개수입니다. 빈칸(0)이면 주변이 자동으로 함께 열립니다.</li>
-    <li><strong>깃발</strong>: 지뢰라고 생각하는 칸은 오른쪽 클릭(휴대폰은 길게 누르기)으로 깃발을 꽂아 표시합니다.</li>
-    <li><strong>승리</strong>: 지뢰가 아닌 칸을 모두 열면 이깁니다. 시간이 짧을수록 좋은 기록입니다.</li>
+    <li><strong>깃발</strong>: 지뢰라고 생각하는 칸은 오른쪽 클릭(휴대폰은 길게 누르기)으로 깃발을 꽂아 표시합니다. 깃발 모드를 켜면 한 번 눌러 바로 꽂을 수 있습니다.</li>
+    <li><strong>한꺼번에 열기</strong>: 숫자만큼 깃발을 꽂은 뒤 그 숫자를 클릭하면 나머지 주변 칸이 모두 열립니다. 깃발이 틀렸다면 지뢰가 터집니다.</li>
+    <li><strong>키보드</strong>: 방향키로 칸을 옮기고, Enter로 열고, F로 깃발을 꽂습니다.</li>
+    <li><strong>승리</strong>: 지뢰가 아닌 칸을 모두 열면 이깁니다. 시간이 짧을수록 좋은 기록이며, 난이도별 최고 기록이 이 브라우저에 저장됩니다.</li>
   </ul>
 
   <h2>자주 나오는 패턴</h2>
@@ -46,8 +62,8 @@
 </section>
 {{ faq([
   {"q": "지뢰찾기 숫자는 무슨 뜻인가요?", "a": "그 칸을 둘러싼 가로, 세로, 대각선 8칸 안에 있는 지뢰의 개수입니다. 예를 들어 3이면 주변 8칸 중 3칸이 지뢰입니다."},
-  {"q": "휴대폰에서 깃발은 어떻게 꽂나요?", "a": "칸을 길게 누르면 깃발이 꽂히고, 다시 길게 누르면 풀립니다. PC에서는 마우스 오른쪽 버튼을 씁니다."},
-  {"q": "운에 맡겨야 하는 상황도 있나요?", "a": "네. 지뢰찾기는 판에 따라 남은 단서만으로 확정할 수 없는 칸이 생기며, 이때는 확률이 낮아 보이는 칸을 골라야 합니다. 다만 이 게임에서 첫 클릭은 항상 안전합니다."},
-  {"q": "윈도우 지뢰찾기와 무엇이 같나요?", "a": "9×9 칸, 지뢰 10개인 초급 판과 숫자 규칙, 깃발 표시가 같습니다. 설치 없이 브라우저에서 바로 할 수 있습니다."}
+  {"q": "휴대폰에서 깃발은 어떻게 꽂나요?", "a": "칸을 길게 누르면 깃발이 꽂히고, 다시 길게 누르면 풀립니다. 깃발 모드 버튼을 켜면 짧게 눌러도 깃발이 꽂힙니다. PC에서는 마우스 오른쪽 버튼을 씁니다."},
+  {"q": "운에 맡겨야 하는 상황도 있나요?", "a": "네. 지뢰찾기는 판에 따라 남은 단서만으로 확정할 수 없는 칸이 생기며, 이때는 확률이 낮아 보이는 칸을 골라야 합니다. 다만 이 게임에서 첫 클릭은 항상 안전하고, 주변까지 함께 열립니다."},
+  {"q": "윈도우 지뢰찾기와 무엇이 같나요?", "a": "초급(9×9, 지뢰 10개), 중급(16×16, 40개), 고급(30×16, 99개)의 판 크기와 숫자 규칙, 깃발 표시가 같습니다. 폭이 좁은 휴대폰에서는 고급 판을 세로로 돌려 보여 줍니다. 설치 없이 브라우저에서 바로 할 수 있습니다."}
 ]) }}
 {% endblock %}
