@@ -14,6 +14,7 @@ pub mod indexnow;
 pub mod lock;
 pub mod lotto;
 pub mod macro_data;
+pub mod market_funds;
 pub mod markets;
 pub mod monitor;
 pub mod price_index;

@@ -6,7 +6,8 @@
 //! analytics for the admin dashboard run with the daily jobs (청약 notices also
 //! with the intraday ones), apartment rents at 15:00 UTC (00:00 KST) and
 //! trades at 17:00 UTC (02:00 KST), the weekly apartment price index at
-//! 06:00 UTC (15:00 KST, after the Thursday 14:00 release), 로또 results at
+//! 06:00 UTC (15:00 KST, after the Thursday 14:00 release), investor deposits
+//! and credit balances at 05:00 UTC (14:00 KST), 로또 results at
 //! 12:00 and 14:00 UTC (21:00 and 23:00 KST, after the Saturday draw), and new or
 //! changed sitemap URLs go to IndexNow at 19:00 UTC (04:00 KST).
 //!
@@ -117,6 +118,9 @@ pub const JOBS: &[JobInfo] = &[
     JobInfo {
         name: "sync_market_data", label: "코스피·코스닥·유가·미국 금리·경제지표 (ECOS, FRED)", group: "금융 시장"
     },
+    JobInfo {
+        name: "sync_market_funds", label: "투자자예탁금·신용융자 (금융투자협회, 공공데이터포털)", group: "금융 시장"
+    },
     JobInfo { name: "sync_macro_data", label: "거시지표·알림 (ECOS, FRED)", group: "금융 시장" },
     JobInfo { name: "sync_history_data", label: "장기 시계열 (ECOS, FRED)", group: "금융 시장" },
     JobInfo { name: "sync_disclosures", label: "공시 (OpenDART)", group: "공시·금융상품" },
@@ -184,6 +188,7 @@ const DAILY: &[&str] = &[
     "sync_analytics",
     "sync_apt_subscriptions",
     "sync_lotto",
+    "sync_market_funds",
 ];
 const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"];
 /// Apartment trades alone at 02:00 KST: thousands of calls, done before the
@@ -194,6 +199,9 @@ const APT_RENTS: &[&str] = &["sync_apt_rents"];
 /// R-ONE publishes the weekly index on Thursdays at 14:00 KST; a daily run
 /// after that is a handful of calls and picks up revisions.
 const PRICE_INDEX: &[&str] = &["sync_disclosures", "sync_price_index"];
+/// 금융투자협회 figures appear after 13:00 KST on the next business day; the
+/// 03:00 KST daily run picks up days published late.
+const MARKET_FUNDS: &[&str] = &["sync_disclosures", "sync_market_funds"];
 const DISCLOSURES: &[&str] = &["sync_disclosures"];
 /// 아파트 단지 summaries alone at 06:00 KST: DB only, after the 00:00 KST
 /// rents and 02:00 KST trades, away from the busy 03:00 KST daily jobs.
@@ -211,7 +219,7 @@ const SCHEDULE: &[(u32, &[&str])] = &[
     (2, DISCLOSURES),
     (3, DISCLOSURES),
     (4, DISCLOSURES),
-    (5, DISCLOSURES),
+    (5, MARKET_FUNDS),
     (6, PRICE_INDEX),
     (7, INTRADAY),
     (8, DISCLOSURES),
@@ -367,6 +375,7 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
         "sync_apt_trades" => super::apt_trade::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_apt_rents" => super::apt_rent::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_apt_complexes" => super::apt_complex::sync(db).await,
+        "sync_market_funds" => super::market_funds::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_price_index" => super::price_index::sync(db, http, &config.reb_api_key).await,
         "sync_lotto" => super::lotto::sync(db, http).await,
         "sync_macro_data" => {
@@ -728,7 +737,8 @@ mod tests {
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T19:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T21:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 10);
+        assert_eq!(jobs_at(18).len(), 11);
+        assert_eq!(hours_of("sync_market_funds"), [5, 18]);
         assert_eq!(jobs_at(12), ["sync_lotto"]);
         assert_eq!(hours_of("sync_lotto"), [12, 14, 18]);
         assert_eq!(jobs_at(21), ["sync_apt_complexes"]);
@@ -737,11 +747,11 @@ mod tests {
             jobs_at(1),
             ["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"]
         );
-        assert_eq!(jobs_at(5), ["sync_disclosures"]);
+        assert_eq!(jobs_at(5), ["sync_disclosures", "sync_market_funds"]);
         assert_eq!(jobs_at(15), ["sync_apt_rents"]);
         assert_eq!(jobs_at(6), ["sync_disclosures", "sync_price_index"]);
         assert!(jobs_at(13).is_empty());
-        assert_eq!(all_jobs().len(), 16);
+        assert_eq!(all_jobs().len(), 17);
         assert_eq!(hours_of("sync_analytics"), [18]);
         assert_eq!(longest_gap_hours("sync_analytics"), 24);
         assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);

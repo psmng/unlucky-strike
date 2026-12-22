@@ -3,6 +3,7 @@
 
 {% macro chg(c) %}{% if c %}<td class="num fx-{{ c.dir }}">{{ c.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}{% endmacro %}
 {% macro sparkcell(points, d, cls="") %}<td class="mm-sparkcell{{ cls }}">{% if points %}<svg class="mm-spark mm-{{ d }}" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ points }}"/></svg>{% endif %}</td>{% endmacro %}
+{% macro rangecell(range) %}<td class="mm-hide-sm">{% if range %}<span class="mm-range" title="52주 {{ range.low }} ~ {{ range.high }}"><span class="mm-range-lo">{{ range.low }}</span><span class="mm-bar"><i style="left: {{ range.pos }}%"></i></span><span class="mm-range-hi">{{ range.high }}</span></span>{% endif %}</td>{% endmacro %}
 {% macro quote_table(rows, caption, first="종목") %}
 <table class="mm-table">
   <caption class="sr-only">{{ caption }}</caption>
@@ -15,7 +16,7 @@
       <td class="num mm-val" title="기준일 {{ r.date }}">{{ r.value }}</td>
       {{ chg(r.d1) }}{{ chg(r.m1) }}
       {% if r.y1 %}<td class="num fx-{{ r.y1.dir }} mm-hide-sm">{{ r.y1.text }}</td>{% else %}<td class="num muted mm-hide-sm">-</td>{% endif %}
-      <td class="mm-hide-sm">{% if r.range %}<span class="mm-range" title="52주 {{ r.range.low }} ~ {{ r.range.high }}"><span class="mm-range-lo">{{ r.range.low }}</span><span class="mm-bar"><i style="left: {{ r.range.pos }}%"></i></span><span class="mm-range-hi">{{ r.range.high }}</span></span>{% endif %}</td>
+      {{ rangecell(r.range) }}
       {{ sparkcell(r.spark, r.dir, " mm-hide-sm") }}
       {% else %}
       <td class="num muted" colspan="6">수집된 데이터 없음</td>
@@ -102,6 +103,33 @@
     </table>
     </div>
     <p class="mm-note">{% for o in oil_rows %}{% if o.won_per_liter %}{{ o.name }} 리터당 약 {{ o.won_per_liter }}원 {% endif %}{% endfor %}(현재 원/달러 환율로 환산, 세금·정제비 제외)</p>
+  </section>
+
+  <section class="mm-panel mm-w12" id="market-funds" aria-labelledby="mm-funds">
+    <h2 id="mm-funds">증시 자금 동향 <span class="mm-src">잔고 · 금융투자협회</span></h2>
+    <div class="table-scroll">
+    <table class="mm-table">
+      <caption class="sr-only">투자자예탁금과 신용공여 잔고</caption>
+      <thead><tr><th scope="col">구분</th><th scope="col" class="num">잔고</th><th scope="col" class="num">1D</th><th scope="col" class="num">1M</th><th scope="col" class="num">1Y</th><th scope="col" class="mm-hide-sm">52주 범위</th><th scope="col" class="num mm-hide-sm">기준일</th><th scope="col" class="mm-hide-sm">90일</th></tr></thead>
+      <tbody>
+        {% for r in fund_rows %}
+        <tr>
+          <th scope="row">{{ r.name }}</th>
+          {% if r.value %}
+          <td class="num mm-val" title="기준일 {{ r.date }}">{{ r.value }}</td>
+          {{ chg(r.d1) }}{{ chg(r.m1) }}{{ chg(r.y1) }}
+          {{ rangecell(r.range) }}
+          <td class="num muted mm-hide-sm">{{ r.date }}</td>
+          {{ sparkcell(r.spark, r.dir, " mm-hide-sm") }}
+          {% else %}
+          <td class="num muted" colspan="7">수집된 데이터 없음</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if fund_ratio %}<p class="mm-note">예탁금 대비 신용융자 <strong>{{ fund_ratio.value }}%</strong> ({{ fund_ratio.date }} 기준{% if fund_ratio.year_ago %}, 1년 전 {{ fund_ratio.year_ago }}%{% endif %})</p>{% endif %}
   </section>
 
   <section class="mm-panel mm-w4" aria-labelledby="mm-kr">
@@ -325,12 +353,14 @@
   <ul>
     <li><strong>1D·1M·1Y</strong>: 직전 관측일, 30일 전, 1년 전과 비교한 변화입니다. 환율·지수·유가는 %, 금리와 금리차는 bp(1bp = 0.01%p)로 표시합니다.</li>
     <li><strong>52주 범위</strong>: 최근 1년 최저·최고 사이에서 현재 값의 위치입니다. 막대 표시가 오른쪽일수록 1년 고점에 가깝습니다.</li>
+    <li><strong>증시 자금 동향</strong>: 투자자예탁금은 주식을 사려고 증권사에 맡겨 둔 돈, 신용거래융자는 증권사에서 빌려 주식을 산 금액의 잔고입니다. 예탁증권담보융자는 가진 증권을 담보로 빌린 돈, 신용거래대주는 주식을 빌려서 판 금액입니다.</li>
     <li><strong>금리차</strong>: 한미 기준금리 차는 한국은행 기준금리에서 미국 기준금리 상단을 뺀 값, 장단기 금리차는 장기물에서 단기물을 뺀 값입니다. 음수는 역전을 뜻합니다. 신용 스프레드는 회사채 AA- 3년과 국고채 3년의 차이입니다.</li>
     <li><strong>수익률 곡선</strong>: 만기별 국채 금리를 이은 선입니다. 점선은 1년 전 곡선입니다.</li>
   </ul>
   <h2>데이터 출처와 갱신 시각</h2>
   <ul>
     <li><strong>환율·코스피·코스닥·한국 금리</strong>: 한국은행 ECOS, 매일 10시·16시·03시 수집(환율은 매매기준율).</li>
+    <li><strong>증시 자금 동향</strong>: 금융위원회·금융투자협회 통계(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
     <li><strong>미국 금리·국제유가</strong>: 미국 FRED(연준, EIA) 일별 관측값, 한국 시간으로 하루 늦게 반영됩니다.</li>
     <li><strong>예금·적금·대출 금리</strong>: 평균 금리는 한국은행 ECOS 월별 신규취급액 기준, 상품 금리는 금융감독원 금융상품 한눈에(매일 03시).</li>
     <li><strong>미국 경제지표</strong>: 미국 노동통계국(CPI·고용), 경제분석국(PCE), 연준(달러지수) 자료를 FRED로 매일 수집합니다.</li>

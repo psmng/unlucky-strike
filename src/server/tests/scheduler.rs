@@ -11,12 +11,59 @@ use sqlx::PgPool;
 use unluckystrike::jobs::apt_rent::{self, Rent};
 use unluckystrike::jobs::apt_trade::{self, Trade};
 use unluckystrike::jobs::lock::JobLock;
+use unluckystrike::jobs::market_funds;
 use unluckystrike::jobs::monitor::{RunError, run_recorded};
 use unluckystrike::jobs::scheduler::{self, CRASHED, INTERRUPTED, Trigger};
 use unluckystrike::{DbRole, MIGRATOR, config::Config, connect_as, jobs};
 
 async fn sql(db: &PgPool, text: &'static str) {
     sqlx::raw_sql(text).execute(db).await.expect(text);
+}
+
+/// 금융투자협회 answers from a local server: both operations are saved, a
+/// failing one keeps the other, and a second run updates in place.
+async fn market_funds_are_saved(db: &PgPool, http: &reqwest::Client) {
+    use axum::{extract::Path, http::StatusCode, routing::get};
+    let day = unluckystrike::util::today_kst().pred_opt().unwrap().format("%Y%m%d");
+    let answer = |item: String| {
+        format!(
+            r#"{{"response":{{"header":{{"resultCode":"00"}},"body":{{"totalCount":1,"items":{{"item":[{{"basDt":"{day}",{item}}}]}}}}}}}}"#
+        )
+    };
+    let deposit = answer(r#""invrDpsgAmt":"85012345678901""#.into());
+    let credit = answer(r#""crdTrFingWhl":"27100000000000","crdTrLndrWhl":"5000000000","dpsgScrtMogFing":"24000000000000""#.into());
+    let serve = async |credit: Option<String>| {
+        let deposit = deposit.clone();
+        let app = axum::Router::new().route(
+            "/{operation}",
+            get(move |Path(operation): Path<String>| async move {
+                if operation == "getSecuritiesMarketTotalCapitalInfo" {
+                    return (StatusCode::OK, deposit);
+                }
+                credit.map_or((StatusCode::FORBIDDEN, String::new()), |c| (StatusCode::OK, c))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        base
+    };
+    let stored = async || -> Vec<(String, String)> {
+        sqlx::query_as("SELECT metric::text, value::float8::text FROM projects_macroobservation WHERE metric LIKE 'mf%' ORDER BY metric")
+            .fetch_all(db)
+            .await
+            .unwrap()
+    };
+    let error = market_funds::sync_from(&serve(None).await, db, http, "key").await.unwrap_err().to_string();
+    assert!(error.contains("getGrantingOfCreditBalanceInfo") && error.contains("HTTP 403"), "{error}");
+    assert_eq!(stored().await, [("mf_deposit".to_string(), "850123.46".to_string())]);
+    let base = serve(Some(credit)).await;
+    for _ in 0..2 {
+        market_funds::sync_from(&base, db, http, "key").await.unwrap();
+        let rows = stored().await;
+        assert_eq!(rows.iter().map(|r| r.1.as_str()).collect::<Vec<_>>(), ["850123.46", "271000", "240000", "50"]);
+    }
+    assert!(market_funds::sync_from(&base, db, http, "").await.is_err(), "no key");
 }
 
 /// (ok, failures, message) of a job's status.
@@ -50,6 +97,8 @@ async fn scheduler_against_postgres() {
     MIGRATOR.run(&db).await.expect("migrate");
     let http = jobs::http_client();
     let run = |job: &'static str| run_recorded(job, Trigger::Schedule, &db, &http, &config);
+
+    market_funds_are_saved(&db, &http).await;
 
     // A lock is exclusive per job, and ends with its connection even when
     // nobody releases it (a cancelled or panicking run).
