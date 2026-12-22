@@ -9,13 +9,19 @@
 //! (seeded by the migration, so pages work before that).
 //!
 //! Calls are spaced out (the portal answers HTTP 429 to bursts), a run stops
-//! at the first call still rate limited after a minute of retries, and an
-//! advisory lock keeps a manual run and the scheduler from overlapping.
+//! at the first call still rate limited after a minute of retries, and a
+//! retry after a failed or cut-off run continues where that run stopped.
+//!
+//! Most of what is re-read is already stored, so a month is compared with
+//! the table and only the difference is written ([`diff`]).
 
-use chrono::{Datelike, Duration, NaiveDate};
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
+
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde_json::Value;
-use sqlx::PgPool;
+use sqlx::{FromRow, PgPool, Row};
 
 use super::applyhome::service_key;
 use super::{RETRY, Retry, send_with_retry};
@@ -37,11 +43,15 @@ pub(crate) const CALL_GAP: std::time::Duration = std::time::Duration::from_milli
 /// A 429 needs a longer cool-down than the shared 2/4/8 s retry gives.
 pub(crate) const TRADE_RETRY: Retry =
     Retry { attempts: 4, base: std::time::Duration::from_secs(15), max_wait: std::time::Duration::from_secs(60) };
-/// Advisory lock id, so a manual run and the scheduler never call at once.
-const LOCK_ID: i64 = 0x4150_5454_5244; // "APTTRD"
+/// How long after a failed run its fetched months are still good enough to
+/// skip. Under a day, so the next day's run reads everything again.
+const RESUME_HOURS: i32 = 12;
+/// A stored month with at least this many rows is not emptied because of an
+/// answer without rows: that is an API fault, not every deal disappearing.
+const TRUST_EMPTY_BELOW: usize = 5;
 
 /// One deal as stored.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq, Hash, sqlx::FromRow)]
 pub struct Trade {
     pub deal_date: NaiveDate,
     pub apt_name: String,
@@ -179,18 +189,47 @@ async fn fetch_month(http: &reqwest::Client, key: &str, region: &str, month: Nai
     Ok(trades)
 }
 
-/// Replace one district-month with what the API returned now.
-async fn save_month(db: &PgPool, region: &str, month: NaiveDate, trades: &[Trade]) -> anyhow::Result<()> {
+/// What to change so that the `stored` rows (with their ids) become `fetched`:
+/// ids to delete and rows to insert. Equal rows are matched one to one (two
+/// identical deals are two rows).
+pub(crate) fn diff<'a, T: Eq + Hash>(stored: Vec<(i64, T)>, fetched: &[&'a T]) -> (Vec<i64>, Vec<&'a T>) {
+    let mut have: HashMap<T, Vec<i64>> = HashMap::with_capacity(stored.len());
+    for (id, row) in stored {
+        have.entry(row).or_default().push(id);
+    }
+    let added = fetched.iter().copied().filter(|row| have.get_mut(*row).and_then(Vec::pop).is_none()).collect();
+    (have.into_values().flatten().collect(), added)
+}
+
+/// Whether an answer of `fetched` rows may replace `stored` ones.
+pub(crate) fn plausible(stored: usize, fetched: usize) -> bool {
+    fetched > 0 || stored < TRUST_EMPTY_BELOW
+}
+
+/// Bring one district-month in line with what the API returned now. Returns
+/// the rows written or deleted, or None when the answer was not believed.
+pub async fn save_month(db: &PgPool, region: &str, month: NaiveDate, trades: &[Trade]) -> anyhow::Result<Option<usize>> {
     let next = month_start(month + Duration::days(40), 0);
-    let mut tx = db.begin().await?;
-    sqlx::query("DELETE FROM projects_apttrade WHERE region_code = $1 AND deal_date >= $2 AND deal_date < $3")
-        .bind(region)
-        .bind(month)
-        .bind(next)
-        .execute(&mut *tx)
-        .await?;
     let trades: Vec<&Trade> = trades.iter().filter(|t| t.deal_date >= month && t.deal_date < next).collect();
-    if !trades.is_empty() {
+    let mut tx = db.begin().await?;
+    let stored = sqlx::query(
+        "SELECT id, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct
+         FROM projects_apttrade WHERE region_code = $1 AND deal_date >= $2 AND deal_date < $3",
+    )
+    .bind(region)
+    .bind(month)
+    .bind(next)
+    .fetch_all(&mut *tx)
+    .await?;
+    if !plausible(stored.len(), trades.len()) {
+        return Ok(None);
+    }
+    let stored = stored.iter().map(|r| Ok((r.try_get("id")?, Trade::from_row(r)?))).collect::<sqlx::Result<Vec<_>>>()?;
+    let (gone, new) = diff(stored, &trades);
+    if !gone.is_empty() {
+        sqlx::query("DELETE FROM projects_apttrade WHERE id = ANY($1)").bind(&gone).execute(&mut *tx).await?;
+    }
+    if !new.is_empty() {
         sqlx::query(
             "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
              SELECT $1, d, n, g, j, a, f, p, y, c, r
@@ -198,16 +237,16 @@ async fn save_month(db: &PgPool, region: &str, month: NaiveDate, trades: &[Trade
                AS t(d, n, g, j, a, f, p, y, c, r)",
         )
         .bind(region)
-        .bind(trades.iter().map(|t| t.deal_date).collect::<Vec<_>>())
-        .bind(trades.iter().map(|t| t.apt_name.clone()).collect::<Vec<_>>())
-        .bind(trades.iter().map(|t| t.dong.clone()).collect::<Vec<_>>())
-        .bind(trades.iter().map(|t| t.jibun.clone()).collect::<Vec<_>>())
-        .bind(trades.iter().map(|t| t.area).collect::<Vec<_>>())
-        .bind(trades.iter().map(|t| t.floor).collect::<Vec<_>>())
-        .bind(trades.iter().map(|t| t.price).collect::<Vec<_>>())
-        .bind(trades.iter().map(|t| t.build_year).collect::<Vec<_>>())
-        .bind(trades.iter().map(|t| t.cancelled).collect::<Vec<_>>())
-        .bind(trades.iter().map(|t| t.direct).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.deal_date).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.apt_name.as_str()).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.dong.as_str()).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.jibun.as_str()).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.area).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.floor).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.price).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.build_year).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.cancelled).collect::<Vec<_>>())
+        .bind(new.iter().map(|t| t.direct).collect::<Vec<_>>())
         .execute(&mut *tx)
         .await?;
     }
@@ -226,7 +265,7 @@ async fn save_month(db: &PgPool, region: &str, month: NaiveDate, trades: &[Trade
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(())
+    Ok(Some(gone.len() + new.len()))
 }
 
 /// 시군구 rows (code, 시도, name) from a 법정동코드 answer: 시군구-level rows
@@ -363,40 +402,51 @@ pub fn retired_report(was_active: &[(String, String, String)], now: &[(String, S
         .collect()
 }
 
-/// (region, month) pairs to fetch this run: the recent months everywhere,
-/// then missing older months, newest first, up to the budget.
-pub fn plan(regions: &[String], fetched: &[(String, NaiveDate)], today: NaiveDate, budget: usize) -> Vec<(String, NaiveDate)> {
-    plan_months(regions, fetched, today, budget, REFRESH_MONTHS, MONTHS)
+/// District-months.
+pub(crate) type Months = HashSet<(String, NaiveDate)>;
+
+/// Months the last run fetched before it failed or was cut off: fetched
+/// after the job's last success (a success is recorded after its last
+/// month, so nothing is skipped then).
+pub async fn resume(db: &PgPool, job: &str, fetched_at: &[(String, NaiveDate, DateTime<Utc>)]) -> sqlx::Result<Months> {
+    let (since,): (DateTime<Utc>,) = sqlx::query_as(
+        "SELECT greatest((SELECT last_success_at FROM scheduler_job_status WHERE job = $1), now() - make_interval(hours => $2))",
+    )
+    .bind(job)
+    .bind(RESUME_HOURS)
+    .fetch_one(db)
+    .await?;
+    let done: Months = fetched_at.iter().filter(|(_, _, at)| *at > since).map(|(r, m, _)| (r.clone(), *m)).collect();
+    if !done.is_empty() {
+        println!("{job}: skipping {} district-month(s) the unfinished run already read.", done.len());
+    }
+    Ok(done)
 }
 
-/// [`plan`] with the refresh window and the months kept as arguments.
-pub fn plan_months(
-    regions: &[String],
-    fetched: &[(String, NaiveDate)],
-    today: NaiveDate,
-    budget: usize,
-    refresh: u32,
-    months: u32,
-) -> Vec<(String, NaiveDate)> {
-    let mut out = Vec::new();
-    for back in 0..refresh {
-        for r in regions {
-            out.push((r.clone(), month_start(today, back)));
-        }
+/// What to fetch: the last `refresh` months everywhere except those already
+/// `done` by an unfinished run, then older months (up to `keep`) that were
+/// never fetched, newest first, up to the budget.
+pub struct Plan<'a> {
+    pub regions: &'a [String],
+    pub fetched: &'a Months,
+    pub done: &'a Months,
+    pub today: NaiveDate,
+    pub budget: usize,
+    pub refresh: u32,
+    pub keep: u32,
+}
+
+impl Plan<'_> {
+    pub fn months(&self) -> Vec<(String, NaiveDate)> {
+        (0..self.keep)
+            .flat_map(|back| {
+                let month = month_start(self.today, back);
+                let skip = if back < self.refresh { self.done } else { self.fetched };
+                self.regions.iter().map(move |r| (r.clone(), month)).filter(move |key| !skip.contains(key))
+            })
+            .take(self.budget)
+            .collect()
     }
-    'backfill: for back in refresh..months {
-        let month = month_start(today, back);
-        for r in regions {
-            if out.len() >= budget {
-                break 'backfill;
-            }
-            if !fetched.iter().any(|(fr, fm)| fr == r && *fm == month) {
-                out.push((r.clone(), month));
-            }
-        }
-    }
-    out.truncate(budget);
-    out
 }
 
 /// sync_apt_trades.
@@ -404,41 +454,34 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
     if api_key.is_empty() {
         anyhow::bail!("Missing required environment variable: DATA_GO_KR_API_KEY");
     }
-    // Held on its own connection for the whole run; released when it closes.
-    let mut lock = db.acquire().await?;
-    let (locked,): (bool,) = sqlx::query_as("SELECT pg_try_advisory_lock($1)").bind(LOCK_ID).fetch_one(&mut *lock).await?;
-    if !locked {
-        println!("Another sync_apt_trades run is in progress; skipping.");
-        return Ok(());
-    }
-    let result = sync_locked(db, http, api_key).await;
-    sqlx::query("SELECT pg_advisory_unlock($1)").bind(LOCK_ID).execute(&mut *lock).await?;
-    result
-}
-
-async fn sync_locked(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
     let key = service_key(api_key);
     refresh_regions(db, http, &key).await?;
     let today = crate::util::today_kst();
     let oldest = month_start(today, MONTHS - 1);
     let regions: Vec<(String,)> = sqlx::query_as("SELECT code FROM projects_region WHERE active ORDER BY code").fetch_all(db).await?;
     let regions: Vec<String> = regions.into_iter().map(|r| r.0).collect();
-    let fetched: Vec<(String, NaiveDate)> =
-        sqlx::query_as("SELECT region_code, deal_month FROM projects_apttrade_month WHERE deal_month >= $1")
+    let fetched_at: Vec<(String, NaiveDate, DateTime<Utc>)> =
+        sqlx::query_as("SELECT region_code, deal_month, fetched_at FROM projects_apttrade_month WHERE deal_month >= $1")
             .bind(oldest)
             .fetch_all(db)
             .await?;
-    let mut saved_months = 0;
-    let mut saved_trades = 0;
+    let done = resume(db, "sync_apt_trades", &fetched_at).await?;
+    let fetched: Months = fetched_at.into_iter().map(|(r, m, _)| (r, m)).collect();
+    let plan =
+        Plan { regions: &regions, fetched: &fetched, done: &done, today, budget: CALL_BUDGET, refresh: REFRESH_MONTHS, keep: MONTHS };
+    let (mut saved_months, mut read, mut written) = (0, 0, 0);
     let mut failures_in_row = 0;
     let mut failures = Vec::new();
-    for (region, month) in plan(&regions, &fetched, today, CALL_BUDGET) {
+    for (region, month) in plan.months() {
         match fetch_month(http, &key, &region, month).await {
             Ok(trades) => {
                 failures_in_row = 0;
-                save_month(db, &region, month, &trades).await?;
+                match save_month(db, &region, month, &trades).await? {
+                    Some(rows) => written += rows,
+                    None => tracing::warn!("{region} {}: empty answer for a month with trades; kept them", month.format("%Y-%m")),
+                }
                 saved_months += 1;
-                saved_trades += trades.len();
+                read += trades.len();
             }
             Err(e) => {
                 failures_in_row += 1;
@@ -454,7 +497,7 @@ async fn sync_locked(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyh
     }
     sqlx::query("DELETE FROM projects_apttrade WHERE deal_date < $1").bind(oldest).execute(db).await?;
     sqlx::query("DELETE FROM projects_apttrade_month WHERE deal_month < $1").bind(oldest).execute(db).await?;
-    println!("Saved {saved_trades} apartment trade(s) in {saved_months} district-month(s).");
+    println!("Read {read} apartment trade(s) in {saved_months} district-month(s); {written} row(s) changed.");
     if !failures.is_empty() {
         let shown: Vec<&String> = failures.iter().take(5).collect();
         anyhow::bail!("Apartment trade sync failed for {} district-month(s): {:?}", failures.len(), shown);
@@ -504,12 +547,33 @@ mod tests {
     fn plans_refresh_then_backfill() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
         let regions = vec!["11110".to_string(), "11140".to_string()];
-        let fetched = vec![("11110".to_string(), month_start(today, 3))];
-        let p = plan(&regions, &fetched, today, 8);
+        let fetched = Months::from([("11110".to_string(), month_start(today, 3))]);
+        let none = Months::new();
+        let plan = Plan { regions: &regions, fetched: &fetched, done: &none, today, budget: 8, refresh: REFRESH_MONTHS, keep: MONTHS };
+        let p = plan.months();
         assert_eq!(p.len(), 8);
         assert_eq!(p[0], ("11110".to_string(), month_start(today, 0)));
         assert_eq!(p[6], ("11140".to_string(), month_start(today, 3)));
         assert_eq!(p[7], ("11110".to_string(), month_start(today, 4)));
+        // After a cut-off run, what it read is left out and the rest keeps its order.
+        let done = Months::from([("11110".to_string(), month_start(today, 0)), ("11140".to_string(), month_start(today, 0))]);
+        let p = Plan { done: &done, ..plan }.months();
+        assert_eq!(p[0], ("11110".to_string(), month_start(today, 1)));
+        assert_eq!(p.len(), 8);
+    }
+
+    #[test]
+    fn writes_only_the_difference() {
+        let (trades, _) = parse_page(SAMPLE).unwrap();
+        let (a, b) = (&trades[0], &trades[1]);
+        let copy = || parse_page(SAMPLE).unwrap().0.into_iter();
+        let stored = |ids: [i64; 2]| ids.into_iter().zip(copy()).collect::<Vec<_>>();
+        assert_eq!(diff(stored([1, 2]), &[b, a]), (vec![], vec![]));
+        assert_eq!(diff(stored([1, 2]), &[a]), (vec![2], vec![]));
+        // Two identical deals are two rows.
+        assert_eq!(diff(stored([1, 2]), &[a, a, b]), (vec![], vec![a]));
+        assert_eq!(diff(vec![], &[a]), (vec![], vec![a]));
+        assert!(plausible(300, 1) && plausible(4, 0) && !plausible(300, 0));
     }
 
     #[test]
