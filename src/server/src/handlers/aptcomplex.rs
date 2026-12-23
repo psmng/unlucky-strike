@@ -149,8 +149,8 @@ pub fn chart(area: &AreaStat, trades: &[TradePt], start: NaiveDate, end: NaiveDa
     Some(chart)
 }
 
-/// The long-term prices of an area since `from`: quarterly median line with
-/// the highest deal marked, and a table by year, newest first. None when the
+/// The long-term prices of an area since `from`: quarterly median lines of
+/// 매매 and 전세 with the highest deal marked, and a table by year, newest first. None when the
 /// area has no deal older than the last two years.
 pub fn history(area: &AreaStat, from: NaiveDate, end: NaiveDate) -> Option<Value> {
     let top = area.top.as_ref()?;
@@ -159,12 +159,17 @@ pub fn history(area: &AreaStat, from: NaiveDate, end: NaiveDate) -> Option<Value
     }
     // A quarter's median sits in its middle, within the chart.
     let middle = |q: i32| NaiveDate::from_ymd_opt(q.div_euclid(4), q.rem_euclid(4) as u32 * 3 + 2, 15).unwrap_or(from).clamp(from, end);
-    let line: Vec<(NaiveDate, i32)> = area.quarters.iter().map(|(q, p)| (middle(*q), *p)).collect();
-    let axes = Axes::new(from, end, line.iter().map(|p| p.1).chain([top.p]));
+    let points = |quarters: &[(i32, i32)]| -> Vec<(NaiveDate, i32)> { quarters.iter().map(|(q, p)| (middle(*q), *p)).collect() };
+    let line = points(&area.quarters);
+    let mut jeonse = points(&area.jeonse_quarters);
+    jeonse.retain(|p| p.0 >= from);
+    let axes = Axes::new(from, end, line.iter().chain(&jeonse).map(|p| p.1).chain([top.p]));
     let mut view = axes.labels();
     view["key"] = json!(area.key);
     view["line"] = json!(axes.line(&line));
     view["dots"] = line.iter().map(|p| axes.point(*p)).collect();
+    view["jeonse_line"] = json!(axes.line(&jeonse));
+    view["has_jeonse"] = json!(jeonse.len() > 1);
     view["top"] = axes.point((top.d, top.p));
     // A year the stored months cover only in part is not compared with.
     let whole = |y: &YearPt| y.y > from.year() || from.month() == 1;
@@ -174,7 +179,11 @@ pub fn history(area: &AreaStat, from: NaiveDate, end: NaiveDate) -> Option<Value
         .enumerate()
         .map(|(i, y)| {
             let before = i.checked_sub(1).map(|i| &area.years[i]).filter(|b| b.y == y.y - 1 && whole(b));
+            // Medians of different floors and conditions: a share outside the
+            // range the 전세가율 of a district accepts says nothing.
+            let ratio = y.j.map(|j| j as f64 / y.p as f64 * 100.0).filter(|r| (10.0..=150.0).contains(r));
             json!({
+                "jeonse": y.j.map(|j| eok(j as i64)), "ratio": ratio.map(|r| format!("{r:.0}%")),
                 "year": y.y, "n": y.n, "median": eok(y.p as i64), "high": eok(y.h as i64), "low": eok(y.l as i64),
                 "yoy": before.and_then(|b| change(b.p, y.p)),
                 "partial": if !whole(y) { Some(format!("{}월부터", from.month())) } else if y.y == end.year() { Some("올해".to_string()) } else { None },
@@ -410,6 +419,7 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
         json!({
             "from": s.from.map(|d| d.format("%Y.%m").to_string()),
             "from_text": s.from.map(|d| d.format("%Y년 %-m월").to_string()),
+            "jeonse_from_text": s.jeonse_from.map(|d| d.format("%Y년 %-m월").to_string()),
             "histories": histories,
             "build_year": s.build_year,
             "age": s.build_year.map(|y| today.year() - i32::from(y)),
@@ -527,6 +537,7 @@ mod tests {
             brokered: None,
             years: vec![],
             quarters: vec![],
+            jeonse_quarters: vec![],
         };
         let trades = vec![
             TradePt { d: d("2026-01-10"), a: 84.43, f: None, p: 200000, c: false, x: false, b: false },
@@ -547,7 +558,7 @@ mod tests {
         // Long-term prices: nothing before the job has them.
         let (from, today) = (d("2016-12-01"), d("2026-12-17"));
         assert!(history(&area, from, today).is_none());
-        let year = |y, n, p| YearPt { y, n, p, h: p + 10000, l: p - 10000 };
+        let year = |y, n, p| YearPt { y, n, p, h: p + 10000, l: p - 10000, j: None };
         let area = AreaStat {
             top: Some(TopDeal { d: d("2021-10-02"), p: 290000, f: Some(5), x: false }),
             years: vec![year(2016, 1, 110000), year(2017, 9, 120000), year(2018, 8, 150000), year(2021, 4, 280000), year(2026, 2, 240000)],
@@ -565,5 +576,18 @@ mod tests {
         // Compared with the year before only: not across a gap, and not with
         // a year that is stored in part.
         assert_eq!(years.iter().map(|y| y["yoy"]["pct"].as_str()).collect::<Vec<_>>(), [None, None, Some("+25.0%"), None, None]);
+        assert_eq!((&h["has_jeonse"], &years[0]["jeonse"]), (&json!(false), &Value::Null));
+
+        // With 전세: its own line on the same axis, and the 전세가율 by year.
+        let mut area = area;
+        area.jeonse_quarters = vec![(2018 * 4, 60000), (2026 * 4 + 3, 120000)];
+        (area.years[2].j, area.years[4].j) = (Some(60000), Some(120000));
+        // A 전세 median far off the 매매 one is two different kinds of deals.
+        area.years[3].j = Some(20000);
+        let h = history(&area, from, today).unwrap();
+        assert_eq!((&h["has_jeonse"], &h["lo"]), (&json!(true), &json!("0")));
+        assert_eq!(h["jeonse_line"].as_str().unwrap().split(' ').count(), 2);
+        let years: Vec<_> = h["years"].as_array().unwrap().iter().map(|y| (y["jeonse"].as_str(), y["ratio"].as_str())).collect();
+        assert_eq!(years, [(Some("12억"), Some("50%")), (Some("2억"), None), (Some("6억"), Some("40%")), (None, None), (None, None)]);
     }
 }

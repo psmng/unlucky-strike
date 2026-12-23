@@ -21,7 +21,8 @@
 //! drag its medians. See [`bulk_dates`].
 //!
 //! The years before the last [`SALE_MONTHS`] only add the long-term prices
-//! ([`add_history`]): yearly and quarterly medians and the highest deal. They
+//! ([`add_history`]): yearly and quarterly medians, of 전세 too, and the
+//! highest deal. They
 //! do not make a complex: one whose deals are all older has no page.
 //!
 //! Windows are whole months (this month included), so a summary changes
@@ -35,7 +36,8 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
-use super::apt_trade::{HISTORY_MONTHS, median, month_start};
+use super::apt_trade::{median, month_start};
+use super::{apt_rent, apt_trade};
 
 /// Complexes indexed by trade count (the first batch; raise to widen).
 pub const INDEX_LIMIT: i64 = 500;
@@ -53,13 +55,13 @@ pub const BULK_MIN: usize = 5;
 pub const BULK_ALWAYS: usize = 10;
 /// Months of 매매 listed and compared; older ones feed [`add_history`].
 pub const SALE_MONTHS: u32 = 24;
-/// Months of 전월세 shown (the rent job keeps 13).
+/// Months of 전월세 shown ; older 전세 contracts feed [`add_history`].
 pub const RENT_MONTHS: u32 = 13;
 /// Recent 전월세 contracts kept per complex.
 const RECENT_RENTS: usize = 40;
 /// 12-month trades a complex needs to be ranked by price in its district.
 const RANK_MIN_TRADES: u32 = 3;
-const SUMMARY_VERSION: u8 = 2;
+const SUMMARY_VERSION: u8 = 3;
 
 /// One deal of a summary: date, price or 보증금 (만원), floor.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -89,6 +91,9 @@ pub struct YearPt {
     pub p: i32,
     pub h: i32,
     pub l: i32,
+    /// 전세 median, when the whole year is stored (this year: so far).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub j: Option<i32>,
 }
 
 /// One 매매 (short keys: a busy complex has hundreds).
@@ -187,6 +192,9 @@ pub struct AreaStat {
     /// Quarter (year * 4 + 0..=3) and median 매매 price, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub quarters: Vec<(i32, i32)>,
+    /// The same of 전세 since [`Summary::jeonse_from`], for areas with `years`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jeonse_quarters: Vec<(i32, i32)>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -231,6 +239,20 @@ pub struct Summary {
     /// here on is stored. None while only the last 24 months are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<NaiveDate>,
+    /// The same for 전세. None while only the last 13 months are stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jeonse_from: Option<NaiveDate>,
+}
+
+/// A 전세 contract of the years before [`RENT_MONTHS`].
+#[derive(Debug, Clone)]
+pub struct JeonseRow {
+    pub deal_date: NaiveDate,
+    pub apt_name: String,
+    pub dong: String,
+    pub jibun: String,
+    pub area: f64,
+    pub deposit: i32,
 }
 
 /// A 매매 row as read from the trade table.
@@ -276,6 +298,8 @@ pub struct Deals {
     pub rents: Vec<RentRow>,
     /// 매매 before the last [`SALE_MONTHS`].
     pub old: Vec<TradeRow>,
+    /// 전세 before the last [`RENT_MONTHS`].
+    pub old_jeonse: Vec<JeonseRow>,
 }
 
 fn med(values: &mut [f64]) -> Option<i32> {
@@ -298,9 +322,9 @@ fn round1(v: f64) -> f64 {
 
 /// Group a district's rows by complex. A row without a 지번 joins the only
 /// complex of that name in its 법정동 that has one (both APIs leave the
-/// 지번 out now and then). `old` rows join the complexes the others make and
+/// 지번 out now and then). The old rows join the complexes the others make and
 /// are dropped when there is none (demolished, or renamed since).
-pub fn group(trades: Vec<TradeRow>, rents: Vec<RentRow>, old: Vec<TradeRow>) -> BTreeMap<Key, Deals> {
+pub fn group(trades: Vec<TradeRow>, rents: Vec<RentRow>, old: Vec<TradeRow>, old_jeonse: Vec<JeonseRow>) -> BTreeMap<Key, Deals> {
     let mut jibuns: HashMap<(String, String), HashSet<String>> = HashMap::new();
     for (dong, name, jibun) in
         trades.iter().map(|t| (&t.dong, &t.apt_name, &t.jibun)).chain(rents.iter().map(|r| (&r.dong, &r.apt_name, &r.jibun)))
@@ -330,6 +354,11 @@ pub fn group(trades: Vec<TradeRow>, rents: Vec<RentRow>, old: Vec<TradeRow>) -> 
     for t in old {
         if let Some(deals) = out.get_mut(&key(&t.dong, &t.apt_name, &t.jibun)) {
             deals.old.push(t);
+        }
+    }
+    for j in old_jeonse {
+        if let Some(deals) = out.get_mut(&key(&j.dong, &j.apt_name, &j.jibun)) {
+            deals.old_jeonse.push(j);
         }
     }
     out
@@ -452,6 +481,7 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
             brokered: None,
             years: Vec::new(),
             quarters: Vec::new(),
+            jeonse_quarters: Vec::new(),
         });
     }
     let main = areas
@@ -539,6 +569,7 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
         rank: None,
         region_per_pyeong: None,
         from: None,
+        jeonse_from: None,
     }
 }
 
@@ -547,18 +578,28 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
 /// months. 해제 and bulk days are left out as everywhere else, and 직거래 from
 /// the highest and lowest prices: between relatives they are often far off the
 /// market, which a median hides but a record does not. `from` is the first
-/// month from which on the district is stored without a gap.
-pub fn add_history(s: &mut Summary, deals: &Deals, from: NaiveDate, today: NaiveDate) {
+/// month from which on the district is stored without a gap, `jeonse_from` the
+/// same for the 전세 medians beside them (None: no more than the last 13 months).
+pub fn add_history(s: &mut Summary, deals: &Deals, from: NaiveDate, jeonse_from: Option<NaiveDate>, today: NaiveDate) {
     let recent = month_start(today, SALE_MONTHS - 1);
     if from >= recent {
         return;
     }
     s.from = Some(from);
+    s.jeonse_from = jeonse_from;
     let (bulk, bulk_old) = (bulk_dates(&deals.trades), bulk_dates(&deals.old));
     let mut by_area: HashMap<i32, Vec<&TradeRow>> = HashMap::new();
     let old = deals.old.iter().filter(|t| t.deal_date >= from && !bulk_old.contains(&t.deal_date));
     for t in old.chain(deals.trades.iter().filter(|t| !bulk.contains(&t.deal_date))).filter(|t| !t.cancelled) {
         by_area.entry(area_key(t.area)).or_default().push(t);
+    }
+    let mut jeonse: HashMap<i32, Vec<(NaiveDate, i32)>> = HashMap::new();
+    if let Some(from) = jeonse_from {
+        let recent = deals.rents.iter().filter(|r| r.monthly_rent == 0).map(|r| (r.deal_date, r.area, r.deposit));
+        let all = deals.old_jeonse.iter().map(|j| (j.deal_date, j.area, j.deposit)).chain(recent);
+        for (date, area, deposit) in all.filter(|j| j.0 >= from) {
+            jeonse.entry(area_key(area)).or_default().push((date, deposit));
+        }
     }
     for area in &mut s.areas {
         let Some(sales) = by_area.get(&area.key) else { continue };
@@ -573,12 +614,16 @@ pub fn add_history(s: &mut Summary, deals: &Deals, from: NaiveDate, today: Naive
         if sales.iter().all(|t| t.deal_date >= recent) {
             continue;
         }
-        let (mut years, mut quarters): (BTreeMap<i32, Vec<&TradeRow>>, BTreeMap<i32, Vec<f64>>) = Default::default();
+        let mut years: BTreeMap<i32, Vec<&TradeRow>> = BTreeMap::new();
         for t in sales {
             years.entry(t.deal_date.year()).or_default().push(t);
-            quarters.entry(t.deal_date.year() * 4 + t.deal_date.month0() as i32 / 3).or_default().push(t.price as f64);
         }
-        area.quarters = quarters.into_iter().filter_map(|(q, mut prices)| Some((q, med(&mut prices)?))).collect();
+        let quarter = |d: NaiveDate| d.year() * 4 + d.month0() as i32 / 3;
+        let leases = jeonse.get(&area.key).map(Vec::as_slice).unwrap_or_default();
+        area.quarters = medians(sales.iter().map(|t| (quarter(t.deal_date), t.price)));
+        area.jeonse_quarters = medians(leases.iter().map(|(d, deposit)| (quarter(*d), *deposit)));
+        let stored = |year: i32| jeonse_from.is_some_and(|from| year > from.year() || (year == from.year() && from.month() == 1));
+        let by_year: HashMap<i32, i32> = medians(leases.iter().map(|(d, deposit)| (d.year(), *deposit))).into_iter().collect();
         area.years = years
             .into_iter()
             .filter_map(|(y, sales)| {
@@ -589,10 +634,20 @@ pub fn add_history(s: &mut Summary, deals: &Deals, from: NaiveDate, today: Naive
                     p: med(&mut sales.iter().map(|t| t.price as f64).collect::<Vec<_>>())?,
                     h: prices().max()?,
                     l: prices().min()?,
+                    j: by_year.get(&y).copied().filter(|_| stored(y)),
                 })
             })
             .collect();
     }
+}
+
+/// Median price per period, oldest first.
+fn medians(prices: impl Iterator<Item = (i32, i32)>) -> Vec<(i32, i32)> {
+    let mut periods: BTreeMap<i32, Vec<f64>> = BTreeMap::new();
+    for (period, price) in prices {
+        periods.entry(period).or_default().push(price as f64);
+    }
+    periods.into_iter().filter_map(|(period, mut prices)| Some((period, med(&mut prices)?))).collect()
 }
 
 /// The brokered deals of `sales`, or all of them when every one is a 직거래.
@@ -601,17 +656,21 @@ fn without_direct<'a>(sales: &[&'a TradeRow]) -> Vec<&'a TradeRow> {
     if brokered.is_empty() { sales.to_vec() } else { brokered }
 }
 
-/// First month from which on every month up to the newest of `stored` (newest
-/// first) is there.
-pub fn without_gap(stored: &[NaiveDate]) -> Option<NaiveDate> {
-    let mut from = *stored.first()?;
-    for month in &stored[1..] {
-        if *month != month_start(from, 1) {
+/// First month with a deal from which on every month up to the newest of
+/// `stored` (newest first, with its number of deals) is there.
+pub fn without_gap(stored: &[(NaiveDate, i32)]) -> Option<NaiveDate> {
+    let mut from = None;
+    let mut next = stored.first()?.0;
+    for (month, deals) in stored {
+        if *month != next {
             break;
         }
-        from = *month;
+        if *deals > 0 {
+            from = Some(*month);
+        }
+        next = month_start(*month, 1);
     }
-    Some(from)
+    from
 }
 
 /// Fill each summary's place by price per 3.3㎡ among the district's
@@ -635,15 +694,32 @@ fn num(d: &Decimal) -> f64 {
 
 /// Summarize one 시군구 and store it; returns the number of complexes.
 pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::Result<usize> {
-    let recent = month_start(today, SALE_MONTHS - 1);
-    let stored: Vec<(NaiveDate,)> = sqlx::query_as(
-        "SELECT deal_month FROM projects_apttrade_month WHERE region_code = $1 AND deal_month >= $2 ORDER BY deal_month DESC",
+    let (recent, recent_rents) = (month_start(today, SALE_MONTHS - 1), month_start(today, RENT_MONTHS - 1));
+    let stored: Vec<(NaiveDate, i32)> = sqlx::query_as(
+        "SELECT deal_month, trades FROM projects_apttrade_month WHERE region_code = $1 AND deal_month >= $2 ORDER BY deal_month DESC",
     )
     .bind(code)
-    .bind(month_start(today, HISTORY_MONTHS - 1))
+    .bind(apt_trade::HISTORY_FROM)
     .fetch_all(db)
     .await?;
-    let from = without_gap(&stored.into_iter().map(|m| m.0).collect::<Vec<_>>()).unwrap_or(recent);
+    let from = without_gap(&stored).unwrap_or(recent);
+    let stored: Vec<(NaiveDate, i32)> = sqlx::query_as(
+        "SELECT deal_month, contracts FROM projects_aptrent_month WHERE region_code = $1 AND deal_month >= $2 ORDER BY deal_month DESC",
+    )
+    .bind(code)
+    .bind(apt_rent::HISTORY_FROM)
+    .fetch_all(db)
+    .await?;
+    let jeonse_from = without_gap(&stored).filter(|from| *from < recent_rents);
+    let old_jeonse: Vec<(NaiveDate, String, String, String, Decimal, i32)> = sqlx::query_as(
+        "SELECT deal_date, apt_name, dong, jibun, area, deposit
+         FROM projects_aptrent WHERE region_code = $1 AND deal_date >= $2 AND deal_date < $3 AND monthly_rent = 0",
+    )
+    .bind(code)
+    .bind(jeonse_from.unwrap_or(recent_rents))
+    .bind(recent_rents)
+    .fetch_all(db)
+    .await?;
     #[allow(clippy::type_complexity)]
     let trades: Vec<(NaiveDate, String, String, String, Decimal, Option<i16>, i32, Option<i16>, bool, bool)> = sqlx::query_as(
         "SELECT deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct
@@ -674,7 +750,7 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
          FROM projects_aptrent WHERE region_code = $1 AND deal_date >= $2",
     )
     .bind(code)
-    .bind(month_start(today, RENT_MONTHS - 1))
+    .bind(recent_rents)
     .fetch_all(db)
     .await?;
     let trades: Vec<TradeRow> = trades
@@ -712,7 +788,11 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
         .collect();
     let m12 = month_start(today, 11);
     let (trades, old): (Vec<TradeRow>, Vec<TradeRow>) = trades.into_iter().partition(|t| t.deal_date >= recent);
-    let groups = group(trades, rents, old);
+    let old_jeonse = old_jeonse
+        .into_iter()
+        .map(|(deal_date, apt_name, dong, jibun, area, deposit)| JeonseRow { deal_date, apt_name, dong, jibun, area: num(&area), deposit })
+        .collect();
+    let groups = group(trades, rents, old, old_jeonse);
     // The district's median over every complex's deals, bulk days left out.
     let mut district: Vec<f64> = Vec::new();
     for deals in groups.values() {
@@ -731,7 +811,7 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
         .values()
         .map(|deals| {
             let mut s = summarize(&deals.trades, &deals.rents, today);
-            add_history(&mut s, deals, from, today);
+            add_history(&mut s, deals, from, jeonse_from, today);
             s
         })
         .collect();
@@ -876,10 +956,18 @@ mod tests {
         let rents = vec![rent("2026-11-04", "은마", "", 84.43, 70000, 0), rent("2026-11-05", "쌍용", "", 84.0, 50000, 0)];
         // Old deals join a complex that is there, and make no new one.
         let old = vec![trade("2018-05-02", "은마", "316", 84.43, 130000), trade("2018-05-02", "개포주공1단지", "141", 50.0, 150000)];
-        let g = group(trades, rents, old);
+        let lease = |name: &str, jibun: &str| JeonseRow {
+            deal_date: d("2018-05-02"),
+            apt_name: name.into(),
+            dong: "대치동".into(),
+            jibun: jibun.into(),
+            area: 84.43,
+            deposit: 40000,
+        };
+        let g = group(trades, rents, old, vec![lease("은마", ""), lease("개포주공1단지", "141")]);
         assert_eq!(g.len(), 2);
         let eunma = &g[&("대치동".to_string(), "316".to_string(), "은마".to_string())];
-        assert_eq!((eunma.trades.len(), eunma.rents.len(), eunma.old.len()), (2, 1, 1));
+        assert_eq!((eunma.trades.len(), eunma.rents.len(), eunma.old.len(), eunma.old_jeonse.len()), (2, 1, 1, 1));
         assert!(g.contains_key(&("대치동".to_string(), String::new(), "쌍용".to_string())));
     }
 
@@ -937,6 +1025,7 @@ mod tests {
                 trade("2025-03-01", "은마", "316", 59.9, 170000),
             ],
             rents: vec![],
+            old_jeonse: vec![],
             old: vec![
                 trade("2016-11-30", "은마", "316", 84.43, 990000), // before `from`
                 trade("2017-01-05", "은마", "316", 84.43, 120000),
@@ -951,15 +1040,15 @@ mod tests {
         deals.old.extend((0..12).map(|_| trade("2022-01-10", "은마", "316", 84.43, 300000)));
         let mut s = summarize(&deals.trades, &deals.rents, today);
         let before = s.clone();
-        add_history(&mut s, &deals, d("2025-01-01"), today);
+        add_history(&mut s, &deals, d("2025-01-01"), None, today);
         assert_eq!(s, before, "nothing older than two years is stored yet");
 
-        add_history(&mut s, &deals, d("2016-12-01"), today);
+        add_history(&mut s, &deals, d("2016-12-01"), None, today);
         assert_eq!(s.from, Some(d("2016-12-01")));
         let a = s.areas.iter().find(|a| a.key == 84).unwrap();
         // The later of two equal prices.
         assert_eq!(a.top, Some(TopDeal { d: d("2021-11-02"), p: 290000, f: Some(5), x: false }));
-        let year = |y, n, p, h, l| YearPt { y, n, p, h, l };
+        let year = |y, n, p, h, l| YearPt { y, n, p, h, l, j: None };
         assert_eq!(
             a.years,
             [
@@ -989,7 +1078,7 @@ mod tests {
         }
         deals.trades[2].direct = true;
         let mut s = summarize(&deals.trades, &deals.rents, today);
-        add_history(&mut s, &deals, d("2016-12-01"), today);
+        add_history(&mut s, &deals, d("2016-12-01"), None, today);
         let a = s.areas.iter().find(|a| a.key == 84).unwrap();
         assert_eq!((a.last.as_ref().unwrap().p, a.brokered.as_ref().unwrap().p, a.top.as_ref().unwrap().p), (150000, 280000, 290000));
         assert_eq!(a.years[1], year(2021, 4, 290000, 290000, 290000));
@@ -998,7 +1087,55 @@ mod tests {
         assert!(small.top.as_ref().unwrap().x && small.brokered.is_none());
 
         assert_eq!(without_gap(&[]), None);
-        assert_eq!(without_gap(&[d("2026-12-01"), d("2026-11-01"), d("2026-09-01")]), Some(d("2026-11-01")));
+        let stored = [(d("2026-12-01"), 3), (d("2026-11-01"), 0), (d("2026-10-01"), 1), (d("2026-08-01"), 2)];
+        assert_eq!(without_gap(&stored), Some(d("2026-10-01")));
+        // Read, but without a deal: the period does not start there.
+        assert_eq!(without_gap(&stored[..2]), Some(d("2026-12-01")));
+        assert_eq!(without_gap(&stored[1..2]), None);
+    }
+
+    #[test]
+    fn adds_yearly_jeonse() {
+        let today = d("2026-12-17");
+        let lease = |date: &str, area, deposit| JeonseRow {
+            deal_date: d(date),
+            apt_name: "은마".into(),
+            dong: "대치동".into(),
+            jibun: "316".into(),
+            area,
+            deposit,
+        };
+        let deals = Deals {
+            trades: vec![trade("2026-12-03", "은마", "316", 84.43, 280000)],
+            old: vec![
+                trade("2010-03-05", "은마", "316", 84.43, 100000),
+                trade("2017-03-05", "은마", "316", 84.43, 120000),
+                trade("2018-03-05", "은마", "316", 84.43, 140000),
+            ],
+            rents: vec![rent("2026-10-04", "은마", "316", 84.43, 90000, 0), rent("2026-10-05", "은마", "316", 84.43, 20000, 150)],
+            old_jeonse: vec![
+                lease("2017-02-01", 84.43, 50000), // before the first month without a gap
+                lease("2017-06-01", 84.43, 60000),
+                lease("2018-02-01", 84.97, 64000),
+                lease("2018-03-01", 84.43, 66000),
+                lease("2018-03-01", 59.9, 30000),
+            ],
+        };
+        let built = |rent_from: Option<&str>| {
+            let mut s = summarize(&deals.trades, &deals.rents, today);
+            add_history(&mut s, &deals, d("2006-01-01"), rent_from.map(d), today);
+            let area = s.areas.iter().find(|a| a.key == 84).unwrap().clone();
+            (s.jeonse_from, area.years.iter().map(|y| (y.y, y.j)).collect::<Vec<_>>(), area.jeonse_quarters)
+        };
+        let (from, years, quarters) = built(Some("2017-05-01"));
+        assert_eq!(from, Some(d("2017-05-01")));
+        // 2010: no contracts published yet; 2017: stored only in part.
+        // 월세 is not a 전세 price.
+        assert_eq!(years, [(2010, None), (2017, None), (2018, Some(65000)), (2026, Some(90000))]);
+        assert_eq!(quarters, [(2017 * 4 + 1, 60000), (2018 * 4, 65000), (2026 * 4 + 3, 90000)]);
+        // Only the last 13 months are stored: nothing to add.
+        let (from, years, quarters) = built(None);
+        assert!(from.is_none() && years.iter().all(|y| y.1.is_none()) && quarters.is_empty());
     }
 
     #[test]

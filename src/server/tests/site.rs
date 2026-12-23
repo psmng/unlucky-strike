@@ -95,6 +95,13 @@ async fn app() -> Option<axum::Router> {
          SELECT '11680', (date_trunc('month', current_date) - make_interval(months => n))::date + 5, '은마', '대치동', '316', 84.43, 11,
                 CASE WHEN n = 40 THEN 310000 ELSE 150000 + n * 100 END, 1979, false, false FROM generate_series(26, 60) n
          UNION ALL SELECT '11680', current_date - 1000, '철거된주공', '대치동', '77', 50, 2, 90000, 1980, false, false",
+        // And as many of 전월세, 은마 with a 전세 in each month.
+        "INSERT INTO projects_aptrent_month (region_code, deal_month, contracts, jeonse, wolse, renewals, rr_used, fetched_at)
+         SELECT '11680', (date_trunc('month', current_date) - make_interval(months => n))::date, 1, 1, 0, 0, 0, now() FROM generate_series(2, 60) n",
+        "INSERT INTO projects_aptrent (region_code, deal_date, apt_name, dong, jibun, area, floor, deposit, monthly_rent, build_year,
+           renewal, rr_used, pre_deposit, pre_monthly_rent, term)
+         SELECT '11680', (date_trunc('month', current_date) - make_interval(months => n))::date + 5, '은마', '대치동', '316', 84.43, 5, 77770, 0,
+                1979, false, false, NULL, NULL, '' FROM generate_series(14, 60) n",
         // A bulk day: 12 직거래 filed at once (left out of counts and ranks).
         "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
          SELECT '11680', current_date - 10, '일괄단지', '대치동', '9', 59.9, n, 90000, 2024, false, true FROM generate_series(1, 12) n",
@@ -590,6 +597,7 @@ async fn site_end_to_end() {
     assert!(body.contains("· 전세 중위 21억 5,000만원</title>"), "rent in the district title");
     assert!(body.contains("id=\"ar-rents\"") && body.contains("21억") && body.contains("갱신·갱신권") && body.contains("20억"));
     assert!(body.contains("6억/180") && body.contains("전세가율</dt><dd><strong>50.0%</strong>"));
+    assert!(!body.contains("7억 7,770"), "contracts of years ago in the recent list");
     assert!(body.contains("id=\"ar-weekly\"") && body.contains("강남구 주간 아파트 가격동향") && body.contains("+0.18%"));
     assert!(body.contains("id=\"ar-ratio\"") && body.contains("래미안대치팰리스"), "complex 전세가율 from matched trade and rent");
     let (status, body, _) = get(&app, "/projects/apt-trade/11110/").await;
@@ -629,8 +637,11 @@ async fn site_end_to_end() {
     assert!(body.contains("id=\"ac-chart\"") && body.contains("<circle") && !body.contains("class=\"ac-tabs\""));
     assert!(body.contains("21억 5,000") && body.contains("6억/180"), "rents of the complex");
     assert!(body.contains("\"@type\": \"ApartmentComplex\"") && body.contains("\"streetAddress\": \"대치동 316\""));
-    // Ten-year prices: the record, the yearly table and the latest deal against it.
+    // Long-term prices: the record, the yearly table and the latest deal against it.
     for part in [
+        "분기별 전세 중위",
+        "<td class=\"num\">7억 7,770</td>",
+        "전세는 20",
         "id=\"ac-history\"",
         "<dt>최고가 <small>",
         "31억</strong>",

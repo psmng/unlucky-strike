@@ -9,8 +9,9 @@
 //! newest first within a call budget and then re-read in turn, calls are
 //! spaced out, a run stops at the first call still rate limited, a retry
 //! continues where the failed run stopped, incomplete answers are refused,
-//! and only rows that changed are written. Rent contracts outnumber sales
-//! about three to one, so only 13 months are kept to spare the Pi's disk.
+//! and only rows that changed are written. The last [`MONTHS`] feed every
+//! page; the ones before, back to [`HISTORY_FROM`], only the yearly 전세 prices
+//! of the 단지 pages.
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use rust_decimal::Decimal;
@@ -18,15 +19,21 @@ use sqlx::{FromRow, PgPool, Row};
 
 use super::applyhome::service_key;
 use super::apt_trade::{
-    FetchError, MAX_FAILURES_IN_ROW, Page, Plan, RECHECK, diff, fetch_month, int, median, month_start, parse_page_with, plausible, resume,
-    tag,
+    FetchError, MAX_FAILURES_IN_ROW, Page, Plan, RECHECK, RECHECK_HISTORY, diff, fetch_month, int, median, month_start, months_since,
+    parse_page_with, plausible, prune_table, resume, tag,
 };
 
 const RENT_URL: &str = "https://apis.data.go.kr/1613000/RTMSDataSvcAptRent/getRTMSDataSvcAptRent";
-/// API calls per run (10,000 a day per API by default; the trade job has its own quota).
-const CALL_BUDGET: usize = 2500;
-/// Months kept, the current one included.
+/// District-months read per night; the API has its own 10,000 calls a day.
+/// Rents need more calls per month than sales (1,000 rows each), and a run of
+/// this size takes about two hours, so it is done when the trades start at
+/// 02:00. About 4,000 are left for the backfill, so all months since 2011
+/// (some 48,000 district-months) take about twelve nights.
+const CALL_BUDGET: usize = 5000;
+/// Months every page works from, the current one included.
 pub const MONTHS: u32 = 13;
+/// First month kept: the ministry publishes 전월세 from here on.
+pub const HISTORY_FROM: NaiveDate = NaiveDate::from_ymd_opt(2011, 1, 1).unwrap();
 const REFRESH_MONTHS: u32 = 3;
 /// Months of contracts compared for the 전세가율.
 pub const RATIO_MONTHS: u32 = 6;
@@ -252,6 +259,11 @@ pub async fn update_jeonse_ratios(db: &PgPool, today: NaiveDate) -> anyhow::Resu
     Ok(())
 }
 
+/// Delete what is no longer kept, see `apt_trade::prune_table`.
+pub async fn prune(db: &PgPool, today: NaiveDate) -> sqlx::Result<()> {
+    prune_table(db, "projects_aptrent", HISTORY_FROM, month_start(today, MONTHS - 1)).await
+}
+
 /// sync_apt_rents.
 pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
     if api_key.is_empty() {
@@ -262,12 +274,12 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
     // first after a 행정구역 change switches both to the new codes.
     super::apt_trade::refresh_regions(db, http, &key).await?;
     let today = crate::util::today_kst();
-    let oldest = month_start(today, MONTHS - 1);
+    let recent = month_start(today, MONTHS - 1);
     let regions: Vec<(String,)> = sqlx::query_as("SELECT code FROM projects_region WHERE active ORDER BY code").fetch_all(db).await?;
     let regions: Vec<String> = regions.into_iter().map(|r| r.0).collect();
     let fetched_at: Vec<(String, NaiveDate, DateTime<Utc>)> =
         sqlx::query_as("SELECT region_code, deal_month, fetched_at FROM projects_aptrent_month WHERE deal_month >= $1")
-            .bind(oldest)
+            .bind(HISTORY_FROM)
             .fetch_all(db)
             .await?;
     let done = resume(db, "sync_apt_rents", &fetched_at).await?;
@@ -280,10 +292,11 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
         refresh: REFRESH_MONTHS,
         keep: MONTHS,
         recheck: RECHECK,
-        history: MONTHS,
-        recheck_history: 0,
+        history: months_since(HISTORY_FROM, today),
+        recheck_history: RECHECK_HISTORY,
     };
     let (mut saved_months, mut read, mut written, mut failures_in_row) = (0, 0, 0, 0);
+    let (mut history_months, mut history_rows) = (0, 0);
     let mut failures = Vec::new();
     for (region, month) in plan.months() {
         match fetch_month(http, RENT_URL, "전월세 API", &key, (&region, month), parse_page).await {
@@ -297,6 +310,15 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
                 }
                 saved_months += 1;
                 read += rents.len();
+                if month < recent {
+                    history_months += 1;
+                    history_rows += rents.len();
+                }
+            }
+            // No reason to retry the whole run or to alert, see `apt_trade`.
+            Err(FetchError::Incomplete(e)) if month < recent => {
+                failures_in_row = 0;
+                println!("{region} {}: {e}; asking again on the next run", month.format("%Y-%m"));
             }
             // The API works, so the other months are still worth reading.
             Err(FetchError::Incomplete(e)) => {
@@ -313,14 +335,16 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
             }
         }
     }
-    sqlx::query("DELETE FROM projects_aptrent WHERE deal_date < $1").bind(oldest).execute(db).await?;
-    sqlx::query("DELETE FROM projects_aptrent_month WHERE deal_month < $1").bind(oldest).execute(db).await?;
+    prune(db, today).await?;
     // Also when nothing was left to fetch: the unfinished run may have
     // stopped just before this.
     if saved_months > 0 || failures.is_empty() {
         update_jeonse_ratios(db, today).await?;
     }
-    println!("Read {read} apartment rent contract(s) in {saved_months} district-month(s); {written} row(s) changed.");
+    println!(
+        "Read {read} apartment rent contract(s) in {saved_months} district-month(s); {written} row(s) changed. \
+         Older than 13 months: {history_rows} contract(s) in {history_months} of those district-month(s)."
+    );
     if !failures.is_empty() {
         let shown: Vec<&String> = failures.iter().take(5).collect();
         anyhow::bail!("Apartment rent sync failed for {} district-month(s): {:?}", failures.len(), shown);
@@ -352,8 +376,8 @@ mod tests {
         assert!(b.renewal && b.rr_used && !b.is_jeonse());
         assert_eq!(b.term, "26.12~28.12");
         assert_eq!(b.deal_date, NaiveDate::from_ymd_opt(2026, 12, 2).unwrap());
-        let err = parse_page("<response><header><resultCode>03</resultCode></header></response>").unwrap_err();
-        assert_eq!(err, "전월세 API returned status 03");
+        let err = parse_page("<response><header><resultCode>22</resultCode></header></response>").unwrap_err();
+        assert_eq!(err, "전월세 API returned status 22");
     }
 
     #[test]

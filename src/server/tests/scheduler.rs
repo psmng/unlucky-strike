@@ -241,26 +241,39 @@ async fn scheduler_against_postgres() {
     old_months_are_pruned(&db).await;
 }
 
-/// Ten years are kept for the current districts, two for retired codes.
+/// Everything since the first published month (매매 2006-01, 전월세 2011-01) is
+/// kept for the current districts, only the recent months for retired codes.
 async fn old_months_are_pruned(db: &PgPool) {
-    sql(db, "TRUNCATE projects_apttrade, projects_apttrade_month").await;
+    sql(db, "TRUNCATE projects_apttrade, projects_apttrade_month, projects_aptrent, projects_aptrent_month").await;
     sql(db, "UPDATE projects_region SET active = false WHERE code = '46150'").await;
-    let today = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+    let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+    let today = day(2026, 12, 22);
+    let (trade_months, rent_months) = (
+        [day(2026, 12, 1), day(2025, 1, 1), day(2024, 12, 1), day(2006, 1, 1), day(2005, 12, 1)],
+        [day(2026, 12, 1), day(2025, 12, 1), day(2025, 11, 1), day(2011, 1, 1), day(2010, 12, 1)],
+    );
     for region in ["11680", "46150"] {
-        for back in [0, 23, 24, 120, 121] {
-            let month = apt_trade::month_start(today, back);
+        for month in trade_months {
             apt_trade::save_month(db, region, month, &[Trade { deal_date: month, ..trade("은마", 1, 1) }]).await.unwrap();
+        }
+        for month in rent_months {
+            apt_rent::save_month(db, region, month, &[Rent { deal_date: month, ..rent("은마", 1, 1) }]).await.unwrap();
         }
     }
     apt_trade::prune(db, today).await.unwrap();
-    for (table, column) in [("projects_apttrade", "deal_date"), ("projects_apttrade_month", "deal_month")] {
+    apt_rent::prune(db, today).await.unwrap();
+    for (table, column, months) in [
+        ("projects_apttrade", "deal_date", trade_months),
+        ("projects_apttrade_month", "deal_month", trade_months),
+        ("projects_aptrent", "deal_date", rent_months),
+        ("projects_aptrent_month", "deal_month", rent_months),
+    ] {
         let left: Vec<(String, i64, NaiveDate)> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT region_code, count(*), min({column}) FROM {table} GROUP BY 1 ORDER BY 1")))
                 .fetch_all(db)
                 .await
                 .unwrap();
-        let kept = |region: &str, n, back| (region.to_string(), n, apt_trade::month_start(today, back));
-        assert_eq!(left, [kept("11680", 4, 120), kept("46150", 2, 23)], "{table}");
+        assert_eq!(left, [("11680".to_string(), 4, months[3]), ("46150".to_string(), 2, months[1])], "{table}");
     }
 }
 
