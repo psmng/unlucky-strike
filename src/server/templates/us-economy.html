@@ -43,14 +43,14 @@
 </dl>
 
 <section class="box" aria-labelledby="ue-schedule">
-  <h2 id="ue-schedule">다음 발표 일정 <span class="more">한국 시간, 미국 동부 오전 8시 30분 발표</span></h2>
+  <h2 id="ue-schedule">다음 발표 일정 <a class="more" href="{{ url('finance_calendar') }}">2027년 전체 일정 ›</a></h2>
   <div class="table-scroll">
   <table class="data-table">
     <thead><tr><th scope="col">지표</th><th scope="col">다음 발표</th><th scope="col" class="num">남은 날</th><th scope="col" class="num fx-hide-sm">지난 발표</th></tr></thead>
     <tbody>{% for r in schedule %}<tr><th scope="row">{{ r.name }}</th><td>{% if r.next %}<time datetime="{{ r.next_date }}">{{ r.next }}</time>{% else %}<span class="muted">일정 미정</span>{% endif %}</td><td class="num">{% if r.days is not none %}{% if r.days == 0 %}오늘{% else %}D-{{ r.days }}{% endif %}{% else %}-{% endif %}</td><td class="num fx-hide-sm">{{ r.last or "-" }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
-  <p class="box-note">발표일은 FRED와 미국 노동통계국(BLS)이 공개한 공식 일정입니다. 정부 사정으로 바뀔 수 있습니다.</p>
+  <p class="box-note">한국 시간이며 미국 동부 오전 8시 30분에 발표합니다. 발표일은 FRED와 미국 노동통계국(BLS), 경제분석국(BEA)이 공개한 공식 일정입니다. 정부 사정으로 바뀔 수 있습니다.</p>
 </section>
 
 <section class="box" aria-labelledby="ue-table">

@@ -4,6 +4,7 @@ pub mod aptcomplex;
 pub mod birth;
 pub mod blog;
 pub mod cdcode;
+pub mod econcalendar;
 pub mod etf;
 pub mod finance;
 pub mod gallery;
@@ -99,6 +100,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "interest_rates" => rates::page(app, req).await,
         "us_interest_rates" => rates::us_page(app, req).await,
         "us_economy" => useconomy::page(app, req).await,
+        "finance_calendar" => econcalendar::page(app, req).await,
         "ipo" => ipo::index(app, req).await,
         "ipo_detail" => ipo::detail(app, req).await,
         "apt_subscription" => realestate::subscriptions(app, req).await,

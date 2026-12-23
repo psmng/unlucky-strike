@@ -575,6 +575,7 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             "weekly_week": weekly["week"].clone(),
             "weekly_rows": weekly_rows,
             "us_macro": crate::handlers::useconomy::compact(db, today).await?,
+            "fin_events": crate::handlers::econcalendar::upcoming(db, today, 4).await?,
             "fetched_at": fetched.map(|(t,)| kst_text(&t)),
             "has_data": has_data,
     }) else {

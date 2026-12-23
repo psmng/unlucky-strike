@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}{{ year }} 금융 일정 - 금통위·FOMC 일정, 미국 CPI·고용·PCE, GDP 발표일(한국 시간){% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ year }}년 한국은행 금통위 {{ bok|length }}회와 미국 FOMC {{ fomc|length }}회 일정, 미국 CPI·고용보고서·PCE와 한국 GDP 발표일을 한국 시간과 D-day로 정리했습니다. 한국은행, 연준, 미국 노동통계국·경제분석국이 공개한 일정입니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(year ~ " 금융 일정", year ~ "년 금통위, FOMC, 미국 CPI·고용·PCE, 한국 GDP 발표일을 한국 시간으로 정리한 달력", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-calendar.css') }}">{% endblock page_head %}
+
+{% block content %}
+<h1>{{ year }} 금융 일정</h1>
+<p>{{ year }}년 한국은행 금통위 {{ bok|length }}회, 미국 FOMC {{ fomc|length }}회와 주요 경제지표 발표일을 한국 시간으로 정리했습니다.{% if next_bok %} 다음 금통위는 <strong>{{ next_bok.full }}</strong>({{ next_bok.dday }}){% endif %}{% if next_bok and next_fomc %}, {% endif %}{% if next_fomc %}{% if not next_bok %} {% endif %}다음 FOMC 결과 발표는 <strong>{{ next_fomc.full }} {{ next_fomc.time }}</strong>({{ next_fomc.dday }}){% endif %}{% if next_bok or next_fomc %}입니다.{% endif %}</p>
+
+<section class="box" aria-labelledby="fc-next">
+  <h2 id="fc-next">다가오는 일정 <span class="more">한국 시간</span></h2>
+  {% if next %}
+  <ol class="fc-next">
+    {% for e in next %}
+    <li><span class="fc-dday{% if e.days <= 7 %} fc-soon{% endif %}">{{ e.dday }}</span> <span class="fc-when"><time datetime="{{ e.date }}">{{ e.full }}</time> {{ e.time }}</span> <strong>{{ e.title }}</strong></li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="box-note" role="status">{{ year }}년 일정이 모두 끝났습니다. 다음 해 일정은 각 기관이 발표하면 추가합니다.</p>
+  {% endif %}
+</section>
+
+<div class="fc-pair">
+<section class="box" id="bok" aria-labelledby="fc-bok">
+  <h2 id="fc-bok">{{ year }}년 금통위 일정</h2>
+  <table class="data-table">
+    <caption class="sr-only">{{ year }}년 한국은행 통화정책방향 결정회의 날짜</caption>
+    <thead><tr><th scope="col">회차</th><th scope="col">날짜</th><th scope="col" class="num">남은 날</th></tr></thead>
+    <tbody>{% for e in bok %}<tr{% if e.past %} class="fc-past"{% endif %}><td>{{ loop.index }}회</td><th scope="row"><time datetime="{{ e.date }}">{{ e.day }}</time></th><td class="num">{{ e.dday }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="box-note">기준금리를 정하는 통화정책방향 결정회의입니다. 결과는 회의 당일 오전에 나옵니다.</p>
+</section>
+
+<section class="box" id="fomc" aria-labelledby="fc-fomc">
+  <h2 id="fc-fomc">{{ year }}년 FOMC 일정</h2>
+  <table class="data-table">
+    <caption class="sr-only">{{ year }}년 FOMC 회의 날짜와 한국 시간 결과 발표 시각</caption>
+    <thead><tr><th scope="col">회의(현지)</th><th scope="col">결과 발표(한국)</th><th scope="col" class="num">남은 날</th></tr></thead>
+    <tbody>{% for e in fomc %}<tr{% if e.past %} class="fc-past"{% endif %}><td>{{ e.local|replace("현지 ", "") }}{% if e.projections %}<abbr title="경제전망과 점도표 발표">*</abbr>{% endif %}</td><th scope="row"><time datetime="{{ e.date }}">{{ e.day }}</time> {{ e.time }}</th><td class="num">{{ e.dday }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="box-note">* 경제전망(점도표)을 함께 내는 회의입니다. 정례회의는 2026년 8회에서 {{ year }}년 7회로 줄었고, 10월 26~27일은 금리 결정 회의가 아닌 통화정책 전략 회의입니다. 연준은 직전 회의에서 확정하기 전까지 날짜를 잠정으로 둡니다.</p>
+</section>
+</div>
+
+<section class="box" aria-labelledby="fc-all">
+  <h2 id="fc-all">{{ year }}년 월별 금융 일정 <span class="more">모두 {{ total }}건</span></h2>
+  <div class="fc-filter" id="fc-filter" role="group" aria-label="일정 종류" hidden>
+    <button type="button" data-kind="" aria-pressed="true">전체</button>
+    {% for k in kinds %}<button type="button" data-kind="{{ k.key }}" aria-pressed="false">{{ k.label }} <small>{{ k.count }}</small></button>
+    {% endfor %}
+  </div>
+  <p class="sr-only" id="fc-status" role="status"></p>
+  <table class="data-table fc-table" id="fc-table">
+    <caption class="sr-only">{{ year }}년 금통위, FOMC, 경제지표 발표 일정</caption>
+    <thead><tr><th scope="col">날짜</th><th scope="col">한국 시간</th><th scope="col">일정</th><th scope="col" class="num">남은 날</th></tr></thead>
+    {% for m in months %}{% if m.rows %}
+    <tbody>
+      <tr class="fc-month"><th scope="rowgroup" colspan="4">{{ m.month }}월</th></tr>
+      {% for e in m.rows %}
+      <tr data-kind="{{ e.kind }}"{% if e.past %} class="fc-past"{% endif %}>
+        <td><time datetime="{{ e.date }}">{{ e.day }}</time></td>
+        <td>{{ e.time }}</td>
+        <th scope="row">{{ e.title }}{% if e.local %} <small class="muted">{{ e.local }}{% if e.projections %}, 점도표{% endif %}</small>{% endif %}</th>
+        <td class="num">{{ e.dday }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endif %}{% endfor %}
+  </table>
+  <p class="box-note">출처: 한국은행(금통위 정기회의·통계 공표 일정), <a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noopener noreferrer">미국 연방준비제도</a>, <a href="https://www.bls.gov/schedule/2027/home.htm" target="_blank" rel="noopener noreferrer">미국 노동통계국(BLS)</a>, <a href="https://www.bea.gov/news/schedule" target="_blank" rel="noopener noreferrer">미국 경제분석국(BEA)</a>. 2026년 12월 22일에 확인했고, 미국 지표 날짜는 FRED 발표 일정과 매일 맞춥니다. 각 기관 사정으로 바뀔 수 있습니다.</p>
+  <p class="box-note">한국 소비자물가와 고용동향은 국가데이터처의 {{ year }}년 공표 일정을 확인하지 못해 아직 넣지 않았습니다.</p>
+</section>
+
+<section class="tool-guide">
+  <h2>일정 보는 법</h2>
+  <ul>
+    <li><strong>금통위</strong>: 한국은행이 기준금리를 정하는 회의입니다. 지금 기준금리는 <a href="{{ url('interest_rates') }}">오늘 금리</a>에서 볼 수 있습니다.</li>
+    <li><strong>FOMC</strong>: 미국 기준금리를 정하는 회의입니다. 현지 이틀째 오후 2시에 결과가 나와 한국에서는 다음 날 새벽입니다. 지금 금리와 한미 금리차는 <a href="{{ url('us_interest_rates') }}">미국 금리</a>에 있습니다.</li>
+    <li><strong>미국 CPI·고용·PCE</strong>: 현지 오전 8시 30분에 발표합니다. 최근 수치는 <a href="{{ url('us_economy') }}">미국 경제지표</a>에서 확인하세요.</li>
+    <li><strong>한국 GDP</strong>: 속보가 먼저 나오고, 약 한 달 반 뒤 국민소득과 함께 잠정치를 발표합니다.</li>
+  </ul>
+</section>
+
+{{ faq([
+  {"q": year ~ "년 금통위는 언제 열리나요?", "a": "기준금리를 정하는 회의는 " ~ bok|map(attribute="day")|join(", ") ~ "에 모두 " ~ bok|length ~ "회 열립니다."},
+  {"q": year ~ "년 FOMC 결과는 한국 시간으로 몇 시에 나오나요?", "a": "미국 동부 시간 오후 2시에 발표하므로 한국에서는 다음 날 새벽 4시입니다. 미국이 서머타임인 3월 14일부터 11월 6일까지는 새벽 3시입니다."},
+  {"q": "미국 CPI는 한국 시간 몇 시에 발표하나요?", "a": "미국 동부 시간 오전 8시 30분, 한국 시간으로 밤 10시 30분입니다. 서머타임 기간에는 밤 9시 30분입니다."},
+  {"q": "일정이 바뀌기도 하나요?", "a": "바뀔 수 있습니다. FOMC 날짜는 직전 회의에서 확정하고, 미국 통계는 정부 사정으로 미뤄진 적이 있습니다. 중요한 거래 전에는 각 기관의 공식 일정을 확인하세요."}
+]) }}
+<p class="box-note">일정 안내를 위한 정보이며 투자 권유가 아닙니다.</p>
+<script src="{{ static('projects/js/finance-calendar.js') }}"></script>
+{% endblock content %}

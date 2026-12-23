@@ -32,7 +32,7 @@
 <dl class="ar-kv ac-kv">
   {% if m and m.last %}<div><dt>최근 매매 <small>전용 {{ m.label }}</small></dt><dd><strong>{{ m.last.price }}</strong> <small class="muted">{{ m.last.date }}{% if m.last.floor is not none %}, {{ m.last.floor }}층{% endif %}</small></dd></div>{% endif %}
   {% if m and m.med12 %}<div><dt>1년 중위 매매가</dt><dd><strong>{{ m.med12 }}</strong>{% if m.yoy %} <small class="fx-{{ m.yoy.dir }}">전년 대비 {{ m.yoy.pct }}</small>{% endif %}</dd></div>{% endif %}
-  {% if m and m.top and s.from %}<div><dt>최고가 <small>{{ s.from }} 이후</small></dt><dd><strong>{{ m.top.price }}</strong> <small class="muted">{{ m.top.date }}{% if m.top.floor is not none %}, {{ m.top.floor }}층{% endif %}{% if m.top.direct %}, 직거래{% endif %}</small>{% if m.top.change %} <small class="fx-down">최근 매매는 {{ m.top.change.pct }}</small>{% elif m.top.is_last %} <small class="fx-up">최근 매매가 최고가</small>{% endif %}</dd></div>{% endif %}
+  {% if m and m.top and s.from %}<div><dt>최고가 <small>{{ s.from }} 이후</small></dt><dd><strong>{{ m.top.price }}</strong> <small class="muted">{{ m.top.date }}{% if m.top.floor is not none %}, {{ m.top.floor }}층{% endif %}{% if m.top.direct %}, 직거래{% endif %}</small>{% if m.top.change %} <small class="fx-down">최근 중개거래는 {{ m.top.change.pct }}</small>{% elif m.top.is_last %} <small class="fx-up">최근 중개거래가 최고가</small>{% endif %}</dd></div>{% endif %}
   {% if m and m.jmed6 %}<div><dt>전세 중위 <small>최근 6개월</small></dt><dd><strong>{{ m.jmed6 }}</strong> <small class="muted">{{ m.jn6 }}건</small></dd></div>{% endif %}
   {% if m and m.ratio %}<div><dt>전세가율</dt><dd><strong{% if m.ratio_high %} class="fx-up"{% endif %}>{{ m.ratio }}%</strong>{% if m.gap %} <small class="muted">갭 {{ m.gap }}</small>{% endif %}</dd></div>{% endif %}
   {% if s.per_pyeong %}<div><dt>평당가 <small>전용 3.3㎡, 1년 중위</small></dt><dd><strong>{{ s.per_pyeong }}만원</strong>{% if s.vs_region %} <small class="fx-{{ s.vs_region.dir }}">{{ region_name }} 대비 {{ s.vs_region.pct }}</small>{% endif %}</dd></div>{% endif %}
@@ -129,7 +129,7 @@
     </div>
   </div>
   {% endfor %}
-  <p class="box-note">{{ s.from_text }} 이후 계약을 국토교통부 자료로 집계했습니다. 해제된 거래와 일괄 거래는 뺐고, 해마다 거래된 층과 동이 달라 중위가가 실제 시세보다 크게 움직일 수 있습니다. 단지 이름이 바뀐 경우 예전 이름으로 신고된 거래는 빠질 수 있습니다.</p>
+  <p class="box-note">{{ s.from_text }} 이후 계약을 국토교통부 자료로 집계했습니다. 해제된 거래와 일괄 거래는 뺐습니다. 최고·최저는 시세와 동떨어질 수 있는 직거래를 빼고 고릅니다(중개거래가 없으면 포함). 해마다 거래된 층과 동이 달라 중위가가 실제 시세보다 크게 움직일 수 있습니다. 단지 이름이 바뀐 경우 예전 이름으로 신고된 거래는 빠질 수 있습니다.</p>
 </section>
 {% endif %}
 
@@ -199,7 +199,7 @@
 
 {{ faq([
   {"q": name ~ " 실거래가는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 최근 매매가는 " ~ m.last.won ~ "(" ~ m.last.date ~ (", " ~ m.last.floor ~ "층" if m.last.floor is not none else "") ~ ")입니다." ~ (" 최근 1년 중위 매매가는 " ~ m.med12_won ~ "입니다." if m.med12 else "")) if m and m.last else "최근 2년 동안 신고된 매매 거래가 없습니다."},
-  {"q": name ~ " 최고가는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 " ~ s.from_text ~ " 이후 가장 비싸게 거래된 가격은 " ~ m.top.won ~ "(" ~ m.top.date ~ (", " ~ m.top.floor ~ "층" if m.top.floor is not none else "") ~ ")입니다." ~ (" 최근 매매가 " ~ m.last.won ~ "은 이보다 " ~ m.top.change.pct[1:] ~ " 낮습니다." if m.top.change else "")) if m and m.top and s.from else "아직 집계한 매매 거래가 없습니다."},
+  {"q": name ~ " 최고가는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 " ~ s.from_text ~ " 이후 가장 비싸게 거래된 가격은 " ~ m.top.won ~ "(" ~ m.top.date ~ (", " ~ m.top.floor ~ "층" if m.top.floor is not none else "") ~ ")입니다." ~ (" 최근 중개거래 가격 " ~ m.top.last.won ~ "은 이보다 " ~ m.top.change.pct[1:] ~ " 낮습니다." if m.top.change else "")) if m and m.top and s.from else "아직 집계한 매매 거래가 없습니다."},
   {"q": name ~ " 전세 시세는 얼마인가요?", "a": ("전용 " ~ m.label ~ " 기준 최근 6개월 전세 계약 " ~ m.jn6 ~ "건의 중위 보증금은 " ~ m.jmed6_won ~ "입니다." ~ (" 월세는 보증금/월세 중위 " ~ m.wolse ~ "만원입니다." if m.wolse else "")) if m and m.jmed6 else "최근 6개월 동안 신고된 전세 계약이 없습니다."},
   {"q": name ~ " 전세가율은 몇 %인가요?", "a": ("전용 " ~ m.label ~ " 기준 전세가율은 " ~ m.ratio ~ "%" ~ ("이고, 매매가와 전세가 차이(갭)는 " ~ m.gap_won ~ "입니다." if m.gap else "입니다.")) if m and m.ratio else "같은 면적의 매매와 전세 거래가 함께 있어야 계산할 수 있어 아직 계산하지 못했습니다."},
   {"q": name ~ "는 몇 년에 지어졌나요?", "a": (s.build_year ~ "년에 준공된 " ~ sido ~ " " ~ region_name ~ " " ~ dong ~ " 아파트입니다.") if s and s.build_year else "실거래 신고에 준공 연도가 없습니다."},
