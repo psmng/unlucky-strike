@@ -80,7 +80,8 @@ pub struct TopDeal {
     pub x: bool,
 }
 
-/// One year of 매매 of an area: count, median, highest and lowest price.
+/// One year of 매매 of an area: count, median, highest and lowest price
+/// (those two without 직거래 when there are brokered deals).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct YearPt {
     pub y: i32,
@@ -172,9 +173,13 @@ pub struct AreaStat {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ratio_12m: bool,
     pub months: Vec<MonthPt>,
-    /// Highest 매매 since [`Summary::from`].
+    /// Highest 매매 since [`Summary::from`]; a 직거래 only when the area has
+    /// no brokered deal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top: Option<TopDeal>,
+    /// Latest brokered 매매 of the last 24 months, to compare with `top`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brokered: Option<Deal>,
     /// Years since then with a 매매, oldest first; empty when every deal is
     /// within the last 24 months (`months` shows those).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -444,6 +449,7 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
             ratio_12m: ratio.is_some() && ratio_12m,
             months,
             top: None,
+            brokered: None,
             years: Vec::new(),
             quarters: Vec::new(),
         });
@@ -538,8 +544,10 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
 
 /// Add the long-term prices of each area: its highest 매매 since `from`, and
 /// yearly and quarterly medians when it has deals older than the last 24
-/// months. 해제 and bulk days are left out as everywhere else. `from` is the
-/// first month from which on the district is stored without a gap.
+/// months. 해제 and bulk days are left out as everywhere else, and 직거래 from
+/// the highest and lowest prices: between relatives they are often far off the
+/// market, which a median hides but a record does not. `from` is the first
+/// month from which on the district is stored without a gap.
 pub fn add_history(s: &mut Summary, deals: &Deals, from: NaiveDate, today: NaiveDate) {
     let recent = month_start(today, SALE_MONTHS - 1);
     if from >= recent {
@@ -554,26 +562,43 @@ pub fn add_history(s: &mut Summary, deals: &Deals, from: NaiveDate, today: Naive
     }
     for area in &mut s.areas {
         let Some(sales) = by_area.get(&area.key) else { continue };
+        let brokered = without_direct(sales);
+        area.brokered = brokered.iter().filter(|t| !t.direct && t.deal_date >= recent).max_by_key(|t| t.deal_date).map(|t| Deal {
+            d: t.deal_date,
+            p: t.price,
+            f: t.floor,
+        });
         area.top =
-            sales.iter().max_by_key(|t| (t.price, t.deal_date)).map(|t| TopDeal { d: t.deal_date, p: t.price, f: t.floor, x: t.direct });
+            brokered.iter().max_by_key(|t| (t.price, t.deal_date)).map(|t| TopDeal { d: t.deal_date, p: t.price, f: t.floor, x: t.direct });
         if sales.iter().all(|t| t.deal_date >= recent) {
             continue;
         }
-        let (mut years, mut quarters): (BTreeMap<i32, Vec<f64>>, BTreeMap<i32, Vec<f64>>) = Default::default();
+        let (mut years, mut quarters): (BTreeMap<i32, Vec<&TradeRow>>, BTreeMap<i32, Vec<f64>>) = Default::default();
         for t in sales {
-            years.entry(t.deal_date.year()).or_default().push(t.price as f64);
+            years.entry(t.deal_date.year()).or_default().push(t);
             quarters.entry(t.deal_date.year() * 4 + t.deal_date.month0() as i32 / 3).or_default().push(t.price as f64);
         }
         area.quarters = quarters.into_iter().filter_map(|(q, mut prices)| Some((q, med(&mut prices)?))).collect();
         area.years = years
             .into_iter()
-            .filter_map(|(y, mut prices)| {
-                // `med` sorts them.
-                let p = med(&mut prices)?;
-                Some(YearPt { y, n: prices.len() as u32, p, h: *prices.last()? as i32, l: *prices.first()? as i32 })
+            .filter_map(|(y, sales)| {
+                let prices = || without_direct(&sales).into_iter().map(|t| t.price);
+                Some(YearPt {
+                    y,
+                    n: sales.len() as u32,
+                    p: med(&mut sales.iter().map(|t| t.price as f64).collect::<Vec<_>>())?,
+                    h: prices().max()?,
+                    l: prices().min()?,
+                })
             })
             .collect();
     }
+}
+
+/// The brokered deals of `sales`, or all of them when every one is a 직거래.
+fn without_direct<'a>(sales: &[&'a TradeRow]) -> Vec<&'a TradeRow> {
+    let brokered: Vec<&TradeRow> = sales.iter().copied().filter(|t| !t.direct).collect();
+    if brokered.is_empty() { sales.to_vec() } else { brokered }
 }
 
 /// First month from which on every month up to the newest of `stored` (newest
@@ -945,15 +970,32 @@ mod tests {
             ]
         );
         assert_eq!(a.quarters, [(2017 * 4, 130000), (2021 * 4 + 3, 290000), (2025 * 4, 240000), (2026 * 4 + 3, 280000)]);
+        assert_eq!(a.brokered.as_ref().map(|t| t.p), Some(280000));
         // Only recent deals: the highest price, no yearly table.
         let small = s.areas.iter().find(|a| a.key == 59).unwrap();
         assert_eq!((small.top.as_ref().map(|t| t.p), small.years.len(), small.quarters.len()), (Some(170000), 0, 0));
         // The two-year figures are the same as without the history.
         s.from = None;
         for a in &mut s.areas {
-            (a.top, a.years, a.quarters) = (None, vec![], vec![]);
+            (a.top, a.brokered, a.years, a.quarters) = (None, None, vec![], vec![]);
         }
         assert_eq!(s, before);
+
+        // 직거래 count in the median, but set no record, no yearly high or
+        // low, and are not what the record is compared with.
+        for (date, price) in [("2021-12-01", 500000), ("2021-12-02", 100000), ("2026-12-10", 150000)] {
+            let direct = TradeRow { direct: true, ..trade(date, "은마", "316", 84.43, price) };
+            if date < "2025" { deals.old.push(direct) } else { deals.trades.push(direct) }
+        }
+        deals.trades[2].direct = true;
+        let mut s = summarize(&deals.trades, &deals.rents, today);
+        add_history(&mut s, &deals, d("2016-12-01"), today);
+        let a = s.areas.iter().find(|a| a.key == 84).unwrap();
+        assert_eq!((a.last.as_ref().unwrap().p, a.brokered.as_ref().unwrap().p, a.top.as_ref().unwrap().p), (150000, 280000, 290000));
+        assert_eq!(a.years[1], year(2021, 4, 290000, 290000, 290000));
+        // Nothing but a 직거래: it is shown as one, with nothing to compare.
+        let small = s.areas.iter().find(|a| a.key == 59).unwrap();
+        assert!(small.top.as_ref().unwrap().x && small.brokered.is_none());
 
         assert_eq!(without_gap(&[]), None);
         assert_eq!(without_gap(&[d("2026-12-01"), d("2026-11-01"), d("2026-09-01")]), Some(d("2026-11-01")));
