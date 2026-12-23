@@ -104,34 +104,35 @@
 
 {% if s.histories %}
 <section class="box ac-chart" aria-labelledby="ac-history">
-  <h2 id="ac-history">연도별 시세와 최고가 <span class="more">{{ s.from }} 이후 매매</span></h2>
+  <h2 id="ac-history">연도별 시세와 최고가 <span class="more">{{ s.from }} 이후</span></h2>
   {% if s.histories|length > 1 %}<div class="ac-tabs" role="group" aria-label="전용면적">{% for h in s.histories %}<button type="button" data-area="{{ h.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ h.key }}㎡</button>{% endfor %}</div>{% endif %}
   {% for h in s.histories %}
   <div data-area-panel="{{ h.key }}"{% if not loop.first %} hidden{% endif %}>
     <figure class="ac-figure">
       <div class="ac-plot">
         <span class="ac-axis" style="top:0">{{ h.hi }}</span><span class="ac-axis" style="top:50%">{{ h.mid }}</span><span class="ac-axis" style="top:100%">{{ h.lo }}</span>
-        <svg viewBox="0 0 600 240" role="img" aria-label="{{ apt_name }} 전용 {{ h.label }} 분기별 중위 매매가와 최고가, {{ h.start }}~{{ h.end }}, {{ h.lo }}~{{ h.hi }}">
+        <svg viewBox="0 0 600 240" role="img" aria-label="{{ apt_name }} 전용 {{ h.label }} 분기별 중위 매매가{% if h.has_jeonse %}, 중위 전세가{% endif %}와 최고가, {{ h.start }}~{{ h.end }}, {{ h.lo }}~{{ h.hi }}">
           <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="120" x2="600" y2="120"/><line x1="0" y1="240" x2="600" y2="240"/>
+          {% if h.has_jeonse %}<polyline class="ac-jeonse" points="{{ h.jeonse_line }}"/>{% endif %}
           {% if h.line %}<polyline class="ac-sale" points="{{ h.line }}"/>{% endif %}
           {% for d in h.dots %}<circle class="ac-quarter" cx="{{ d.x }}" cy="{{ d.y }}" r="3"/>{% endfor %}
           <circle class="ac-top" cx="{{ h.top.x }}" cy="{{ h.top.y }}" r="8"/>
         </svg>
       </div>
       <figcaption><span>{{ h.start }}</span><span>{{ h.middle }}</span><span>{{ h.end }}</span></figcaption>
-      <p class="ac-legend"><span class="ac-key-sale"></span> 분기별 매매 중위 <span class="ac-key-top"></span> 최고가 <small class="muted">전용 {{ h.label }}</small></p>
+      <p class="ac-legend"><span class="ac-key-sale"></span> 분기별 매매 중위 {% if h.has_jeonse %}<span class="ac-key-jeonse"></span> 분기별 전세 중위 {% endif %}<span class="ac-key-top"></span> 최고가 <small class="muted">전용 {{ h.label }}</small></p>
     </figure>
     {% if h.text %}<p class="ac-note">전용 {{ h.label }} {{ h.text }}</p>{% endif %}
     <div class="table-scroll">
     <table class="data-table ac-years">
-      <caption>전용 {{ h.label }} 연도별 매매</caption>
-      <thead><tr><th scope="col">연도</th><th scope="col" class="num">거래</th><th scope="col" class="num">중위 매매가</th><th scope="col" class="num">전년 대비</th><th scope="col" class="num">최고</th><th scope="col" class="num fx-hide-sm">최저</th></tr></thead>
-      <tbody>{% for y in h.years %}<tr><th scope="row">{{ y.year }}{% if y.partial %} <small class="muted">{{ y.partial }}</small>{% endif %}</th><td class="num">{{ y.n }}</td><td class="num">{{ y.median }}</td><td class="num">{% if y.yoy %}<span class="fx-{{ y.yoy.dir }}">{{ y.yoy.pct }}</span>{% else %}-{% endif %}</td><td class="num">{{ y.high }}</td><td class="num fx-hide-sm">{{ y.low }}</td></tr>{% endfor %}</tbody>
+      <caption>전용 {{ h.label }} 연도별 매매{% if s.jeonse_from_text %}와 전세{% endif %}</caption>
+      <thead><tr><th scope="col">연도</th><th scope="col" class="num">거래</th><th scope="col" class="num">중위 매매가</th><th scope="col" class="num">전년 대비</th>{% if s.jeonse_from_text %}<th scope="col" class="num">중위 전세가</th><th scope="col" class="num">전세가율</th>{% endif %}<th scope="col" class="num">최고</th><th scope="col" class="num fx-hide-sm">최저</th></tr></thead>
+      <tbody>{% for y in h.years %}<tr><th scope="row">{{ y.year }}{% if y.partial %} <small class="muted">{{ y.partial }}</small>{% endif %}</th><td class="num">{{ y.n }}</td><td class="num">{{ y.median }}</td><td class="num">{% if y.yoy %}<span class="fx-{{ y.yoy.dir }}">{{ y.yoy.pct }}</span>{% else %}-{% endif %}</td>{% if s.jeonse_from_text %}<td class="num">{{ y.jeonse or "-" }}</td><td class="num">{{ y.ratio or "-" }}</td>{% endif %}<td class="num">{{ y.high }}</td><td class="num fx-hide-sm">{{ y.low }}</td></tr>{% endfor %}</tbody>
     </table>
     </div>
   </div>
   {% endfor %}
-  <p class="box-note">{{ s.from_text }} 이후 계약을 국토교통부 자료로 집계했습니다. 해제된 거래와 일괄 거래는 뺐습니다. 최고·최저는 시세와 동떨어질 수 있는 직거래를 빼고 고릅니다(중개거래가 없으면 포함). 해마다 거래된 층과 동이 달라 중위가가 실제 시세보다 크게 움직일 수 있습니다. 단지 이름이 바뀐 경우 예전 이름으로 신고된 거래는 빠질 수 있습니다.</p>
+  <p class="box-note">{{ s.from_text }} 이후 매매 계약을 국토교통부 자료로 집계했습니다.{% if s.jeonse_from_text %} 전세는 {{ s.jeonse_from_text }} 이후 계약이며, 월세가 있는 계약은 뺐습니다.{% endif %} 해제된 거래와 일괄 거래는 뺐습니다. 최고·최저는 시세와 동떨어질 수 있는 직거래를 빼고 고릅니다(중개거래가 없으면 포함). 해마다 거래된 층과 동이 달라 중위가가 실제 시세보다 크게 움직일 수 있습니다. 단지 이름이 바뀐 경우 예전 이름으로 신고된 거래는 빠질 수 있습니다.</p>
 </section>
 {% endif %}
 

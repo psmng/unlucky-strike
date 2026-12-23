@@ -713,19 +713,23 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
     .bind(since)
     .fetch_all(&app.db)
     .await?;
+    // The months before only feed the 단지 pages.
+    let rents_from = month_start(today, crate::jobs::apt_rent::MONTHS - 1);
     let rent_months: Vec<RentMonth> = sqlx::query_as(
         "SELECT deal_month, contracts, jeonse, median_jeonse, median_jeonse_pyeong, wolse, median_wolse_deposit, median_monthly_rent,
                 renewals, rr_used, fetched_at
-         FROM projects_aptrent_month WHERE region_code = $1 ORDER BY deal_month DESC",
+         FROM projects_aptrent_month WHERE region_code = $1 AND deal_month >= $2 ORDER BY deal_month DESC",
     )
     .bind(&code)
+    .bind(rents_from)
     .fetch_all(&app.db)
     .await?;
     let recent_rents: Vec<RentRow> = sqlx::query_as(
         "SELECT deal_date, apt_name, dong, area, floor, deposit, monthly_rent, renewal, rr_used, pre_deposit, pre_monthly_rent
-         FROM projects_aptrent WHERE region_code = $1 ORDER BY deal_date DESC, id DESC LIMIT 50",
+         FROM projects_aptrent WHERE region_code = $1 AND deal_date >= $2 ORDER BY deal_date DESC, id DESC LIMIT 50",
     )
     .bind(&code)
+    .bind(rents_from)
     .fetch_all(&app.db)
     .await?;
     let ratio_sql = format!("{} ORDER BY s.n + j.n DESC, ratio DESC LIMIT 20", crate::jobs::apt_rent::COMPLEX_RATIO_SQL);

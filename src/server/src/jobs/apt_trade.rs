@@ -6,9 +6,10 @@
 //! reported up to 30 days late and can be cancelled later) and, in turn,
 //! [`RECHECK`] older ones, because a deal can still be cancelled or corrected
 //! months after it was signed. What is left of the call budget backfills
-//! older months, newest first, until ten years are stored: the last
-//! [`MONTHS`] feed every page, the ones before ([`HISTORY_MONTHS`]) only the
-//! long-term prices of the 단지 pages, and are re-read far less often.
+//! older months, newest first, back to the first one published
+//! ([`HISTORY_FROM`]): the last [`MONTHS`] feed every page, the ones before
+//! only the long-term prices of the 단지 pages, and are re-read far less
+//! often.
 //! The 시군구 list comes from the 행정안전부 법정동코드 API once a week
 //! (seeded by the migration, so pages work before that).
 //!
@@ -24,7 +25,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Utc};
 use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::{FromRow, PgPool, Row};
@@ -37,27 +38,27 @@ const REGION_URL: &str = "https://apis.data.go.kr/1741000/StanReginCd/getStanReg
 const ROWS: usize = 1000;
 /// District-months read per night, retries of a failed run included. One is
 /// one API call, or two for the few with over 1,000 deals; the portal allows
-/// 10,000 calls a day per API. About 3,000 are left for the backfill, so the
-/// ten years (24,400 district-months) take eight or nine nights.
-const CALL_BUDGET: usize = 4000;
+/// 10,000 calls a day per API. About 6,500 are left for the backfill, so all
+/// months since 2006 (some 63,000 district-months) take about nine nights.
+const CALL_BUDGET: usize = 7500;
 /// Months every page works from, the current one included.
 pub const MONTHS: u32 = 24;
-/// Months kept, the current one included: ten years back to the same month.
-pub const HISTORY_MONTHS: u32 = 121;
+/// First month kept: 실거래가 신고 began, and the ministry publishes, with it.
+pub const HISTORY_FROM: NaiveDate = NaiveDate::from_ymd_opt(2006, 1, 1).unwrap();
 /// Months re-read on every run, the current one included.
 const REFRESH_MONTHS: u32 = 3;
 /// Older months re-read per run, longest unread first: about 5,300 of them
 /// for the trades (four weeks for a round), 2,500 for the rents (two weeks).
 pub(crate) const RECHECK: usize = 200;
-/// Months before those, re-read per run once all are stored (about eight
+/// Months before those, re-read per run once all are stored (seven to ten
 /// months for a round: a deal that old hardly ever changes).
-const RECHECK_HISTORY: usize = 100;
+pub(crate) const RECHECK_HISTORY: usize = 200;
 /// Pages read per district-month at most.
 const MAX_PAGES: usize = 30;
 /// Stop after this many failed calls in a row (key not approved, outage).
 pub(crate) const MAX_FAILURES_IN_ROW: usize = 5;
 /// Pause after every trade call. The portal answers HTTP 429 when calls
-/// come back to back, so a run of 4,000 calls takes about an hour and a half.
+/// come back to back, so a run of 7,500 calls takes about 2 h 40 min.
 pub(crate) const CALL_GAP: std::time::Duration = std::time::Duration::from_millis(1200);
 /// A 429 needs a longer cool-down than the shared 2/4/8 s retry gives.
 pub(crate) const TRADE_RETRY: Retry =
@@ -146,6 +147,10 @@ pub struct Page<T> {
 /// A page read with `parse`, or the API's error code.
 pub(crate) fn parse_page_with<T>(xml: &str, source: &str, parse: fn(&str) -> Option<T>) -> Result<Page<T>, String> {
     let code = tag(xml, "resultCode").or_else(|| tag(xml, "returnReasonCode")).map(|c| c.into_owned()).unwrap_or_default();
+    // NODATA_ERROR: the portal's other way to say that there are no rows.
+    if matches!(code.as_str(), "03" | "003") {
+        return Ok(Page { rows: Vec::new(), items: 0, total: Some(0) });
+    }
     if !matches!(code.as_str(), "00" | "000") {
         let auth = tag(xml, "returnAuthMsg").map(|c| c.into_owned()).unwrap_or_default();
         let safe = |s: &str| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(60).collect::<String>();
@@ -562,8 +567,9 @@ pub async fn resume(db: &PgPool, job: &str, fetched_at: &[(String, NaiveDate, Da
 /// then, up to the budget, older months (up to `keep`) that were never
 /// fetched, newest first; the `recheck` of those that were read longest ago;
 /// and the same two steps for the months from `keep` up to `history`. Months
-/// already `done` by an unfinished run are left out and count towards the
-/// budget, so retries of a failing run do not use up the daily quota.
+/// already `done` by an unfinished run are left out. They count towards the
+/// budget, and so does everything else read today (the portal counts calls by
+/// the day), so neither retries nor a second run use up the daily quota.
 pub struct Plan<'a> {
     pub regions: &'a [String],
     pub fetched_at: &'a [(String, NaiveDate, DateTime<Utc>)],
@@ -586,7 +592,9 @@ impl Plan<'_> {
         rest.extend(self.longest_unread(self.refresh..self.keep, self.recheck));
         rest.extend(self.missing(self.keep..self.history, &fetched));
         rest.extend(self.longest_unread(self.keep..self.history, self.recheck_history));
-        rest.truncate(self.budget.saturating_sub(months.len() + self.done.len()));
+        let midnight = self.today.and_time(NaiveTime::MIN).and_utc() - Duration::hours(9);
+        let spent = self.fetched_at.iter().filter(|(_, _, at)| *at >= midnight).count().max(self.done.len());
+        rest.truncate(self.budget.saturating_sub(months.len() + spent));
         months.extend(rest);
         months
     }
@@ -614,25 +622,28 @@ impl Plan<'_> {
     }
 }
 
-/// Delete what is no longer kept: everything before the history, and the
-/// history of retired 시군구 codes (it is collected again under the new ones).
-pub async fn prune(db: &PgPool, today: NaiveDate) -> sqlx::Result<()> {
+/// Months from `first` up to `today`, both included.
+pub(crate) fn months_since(first: NaiveDate, today: NaiveDate) -> u32 {
+    ((today.year() - first.year()) * 12 + today.month() as i32 - first.month() as i32 + 1).max(0) as u32
+}
+
+/// Delete the deals (and month rows, in `{table}_month`) that are no longer
+/// kept: everything before `first`, and what is older than `recent` of retired
+/// 시군구 codes (it is collected again under the new ones).
+pub(crate) async fn prune_table(db: &PgPool, table: &'static str, first: NaiveDate, recent: NaiveDate) -> sqlx::Result<()> {
     let retired: Vec<(String,)> = sqlx::query_as("SELECT code FROM projects_region WHERE NOT active").fetch_all(db).await?;
     let retired: Vec<String> = retired.into_iter().map(|r| r.0).collect();
-    let (oldest, recent) = (month_start(today, HISTORY_MONTHS - 1), month_start(today, MONTHS - 1));
-    sqlx::query("DELETE FROM projects_apttrade WHERE deal_date < $1").bind(oldest).execute(db).await?;
-    sqlx::query("DELETE FROM projects_apttrade_month WHERE deal_month < $1").bind(oldest).execute(db).await?;
-    sqlx::query("DELETE FROM projects_apttrade WHERE region_code = ANY($1) AND deal_date < $2")
-        .bind(&retired)
-        .bind(recent)
-        .execute(db)
-        .await?;
-    sqlx::query("DELETE FROM projects_apttrade_month WHERE region_code = ANY($1) AND deal_month < $2")
-        .bind(&retired)
-        .bind(recent)
-        .execute(db)
-        .await?;
+    for (table, column) in [(table.to_string(), "deal_date"), (format!("{table}_month"), "deal_month")] {
+        let old = format!("DELETE FROM {table} WHERE {column} < $1");
+        sqlx::query(sqlx::AssertSqlSafe(old)).bind(first).execute(db).await?;
+        let moved = format!("DELETE FROM {table} WHERE region_code = ANY($1) AND {column} < $2");
+        sqlx::query(sqlx::AssertSqlSafe(moved)).bind(&retired).bind(recent).execute(db).await?;
+    }
     Ok(())
+}
+
+pub async fn prune(db: &PgPool, today: NaiveDate) -> sqlx::Result<()> {
+    prune_table(db, "projects_apttrade", HISTORY_FROM, month_start(today, MONTHS - 1)).await
 }
 
 /// sync_apt_trades.
@@ -643,13 +654,12 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
     let key = service_key(api_key);
     refresh_regions(db, http, &key).await?;
     let today = crate::util::today_kst();
-    let oldest = month_start(today, HISTORY_MONTHS - 1);
     let recent = month_start(today, MONTHS - 1);
     let regions: Vec<(String,)> = sqlx::query_as("SELECT code FROM projects_region WHERE active ORDER BY code").fetch_all(db).await?;
     let regions: Vec<String> = regions.into_iter().map(|r| r.0).collect();
     let fetched_at: Vec<(String, NaiveDate, DateTime<Utc>)> =
         sqlx::query_as("SELECT region_code, deal_month, fetched_at FROM projects_apttrade_month WHERE deal_month >= $1")
-            .bind(oldest)
+            .bind(HISTORY_FROM)
             .fetch_all(db)
             .await?;
     let done = resume(db, "sync_apt_trades", &fetched_at).await?;
@@ -662,7 +672,7 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
         refresh: REFRESH_MONTHS,
         keep: MONTHS,
         recheck: RECHECK,
-        history: HISTORY_MONTHS,
+        history: months_since(HISTORY_FROM, today),
         recheck_history: RECHECK_HISTORY,
     };
     let (mut saved_months, mut read, mut written) = (0, 0, 0);
@@ -804,12 +814,49 @@ mod tests {
         let p = Plan { done: &done, ..plan }.months();
         assert_eq!(p[6..], [key("11140", 4)]);
 
-        // Ten years: the missing months come after the recent re-reads, and
+        // The history: the missing months come after the recent re-reads, and
         // stored ones are re-read once nothing is missing.
         let plan = Plan { history: 7, recheck_history: 1, ..plan };
         let p = plan.months();
         assert_eq!(p[6..], [key("11110", 4), key("11140", 4), key("11140", 5), key("11110", 6), key("11140", 6), key("11110", 5)]);
         assert_eq!(Plan { budget: 9, ..plan }.months().last(), Some(&key("11140", 5)));
+    }
+
+    /// A second run on the same day must not spend the daily quota again.
+    #[test]
+    fn budget_counts_what_was_read_today() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+        let regions = vec!["11110".to_string()];
+        let none = Months::new();
+        // Midnight in Korea is 15:00 UTC of the day before.
+        let read_at = |minute| NaiveDate::from_ymd_opt(2026, 12, 23).unwrap().and_hms_opt(14, minute, 0).unwrap().and_utc();
+        let months = |minutes: i64| -> usize {
+            let fetched_at: Vec<_> =
+                (0..10).map(|back| ("11110".to_string(), month_start(today, back), read_at(0) + Duration::minutes(minutes))).collect();
+            let (regions, fetched_at) = (&regions[..], &fetched_at[..]);
+            Plan { regions, fetched_at, done: &none, today, budget: 20, refresh: 3, keep: 24, recheck: 0, history: 240, recheck_history: 0 }
+                .months()
+                .len()
+        };
+        assert_eq!(months(59), 20, "read yesterday");
+        assert_eq!(months(60), 10, "read today");
+    }
+
+    /// The API's own code for "no rows" is an answer, not a failure.
+    #[test]
+    fn reads_no_data_as_an_empty_page() {
+        let page = |code: &str| parse_page(&format!("<response><header><resultCode>{code}</resultCode></header></response>"));
+        let empty = page("03").unwrap();
+        assert_eq!((empty.rows.len(), empty.items, empty.total), (0, 0, Some(0)));
+        assert!(page("22").is_err());
+    }
+
+    #[test]
+    fn history_starts_with_the_first_published_month() {
+        let d = |y, m, day| NaiveDate::from_ymd_opt(y, m, day).unwrap();
+        for today in [d(2026, 12, 24), d(2027, 1, 1)] {
+            assert_eq!(month_start(today, months_since(HISTORY_FROM, today) - 1), d(2006, 1, 1));
+        }
     }
 
     fn page(items: usize, total: Option<usize>) -> Page<usize> {

@@ -172,7 +172,7 @@ mod tests {
     }
 
     fn run(trades: Vec<TradeRow>, old: Vec<TradeRow>) -> Vec<News> {
-        news(&Deals { trades, rents: Vec::new(), old }, d("2016-12-01"), d("2026-12-23"))
+        news(&Deals { trades, rents: Vec::new(), old, old_jeonse: Vec::new() }, d("2016-12-01"), d("2026-12-23"))
     }
 
     #[test]
