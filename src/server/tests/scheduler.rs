@@ -208,9 +208,10 @@ async fn scheduler_against_postgres() {
     let month = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
     let mut trades: Vec<Trade> = (1..=20).map(|d| trade("은마", d, 250_000 + d as i32)).collect();
     trades.push(trade("은마", 1, 250_001)); // two equal deals
+    let today = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
     let save = |trades: Vec<Trade>| {
         let db = db.clone();
-        async move { apt_trade::save_month(&db, "11680", month, &trades).await.unwrap() }
+        async move { apt_trade::save_month(&db, "11680", month, &trades, today).await.unwrap() }
     };
     let copy = |trades: &[Trade]| -> Vec<Trade> { trades.iter().map(|t| Trade { ..trade(&t.apt_name, day(t), t.price) }).collect() };
     let ids = async || -> Vec<(i64,)> { sqlx::query_as("SELECT id FROM projects_apttrade ORDER BY id").fetch_all(&db).await.unwrap() };
@@ -239,6 +240,7 @@ async fn scheduler_against_postgres() {
 
     stored_months_equal_the_answers(&db).await;
     old_months_are_pruned(&db).await;
+    new_deals_are_dated(&db).await;
 }
 
 /// Ten years are kept for the current districts, two for retired codes.
@@ -249,7 +251,7 @@ async fn old_months_are_pruned(db: &PgPool) {
     for region in ["11680", "46150"] {
         for back in [0, 23, 24, 120, 121] {
             let month = apt_trade::month_start(today, back);
-            apt_trade::save_month(db, region, month, &[Trade { deal_date: month, ..trade("은마", 1, 1) }]).await.unwrap();
+            apt_trade::save_month(db, region, month, &[Trade { deal_date: month, ..trade("은마", 1, 1) }], today).await.unwrap();
         }
     }
     apt_trade::prune(db, today).await.unwrap();
@@ -262,6 +264,55 @@ async fn old_months_are_pruned(db: &PgPool) {
         let kept = |region: &str, n, back| (region.to_string(), n, apt_trade::month_start(today, back));
         assert_eq!(left, [kept("11680", 4, 120), kept("46150", 2, 23)], "{table}");
     }
+}
+
+/// A deal keeps the day it was first seen; what was there when a month was
+/// first read has none, because nobody knows when it was reported.
+async fn new_deals_are_dated(db: &PgPool) {
+    sql(db, "TRUNCATE projects_apttrade, projects_apttrade_month").await;
+    let d = |m, day| NaiveDate::from_ymd_opt(2026, m, day).unwrap();
+    let save = async |month: NaiveDate, trades: &[Trade], today: NaiveDate| {
+        apt_trade::save_month(db, "11680", month, trades, today).await.unwrap().expect("believed");
+    };
+    let seen = async |price: i32| -> Vec<Option<NaiveDate>> {
+        sqlx::query_scalar("SELECT first_seen FROM projects_apttrade WHERE price = $1 ORDER BY first_seen NULLS FIRST")
+            .bind(price)
+            .fetch_all(db)
+            .await
+            .unwrap()
+    };
+    let november = d(11, 1);
+    save(november, &[trade("은마", 1, 100)], d(11, 28)).await;
+    assert_eq!(seen(100).await, [None], "first read of the month");
+
+    save(november, &[trade("은마", 1, 100), trade("은마", 2, 200), trade("은마", 2, 200)], d(11, 29)).await;
+    assert_eq!((seen(100).await, seen(200).await), (vec![None], vec![Some(d(11, 29)); 2]));
+
+    // Cancelled, renamed, or with another floor, price or day: still the
+    // same deal. One more next to them is new.
+    let changed = [
+        Trade { cancelled: true, ..trade("은마", 1, 100) },
+        Trade { floor: Some(9), ..trade("은마", 2, 200) },
+        trade("은마", 2, 250),
+        trade("래미안", 3, 300),
+    ];
+    save(november, &changed, d(11, 30)).await;
+    assert_eq!((seen(100).await, seen(200).await), (vec![None], vec![Some(d(11, 29))]));
+    assert_eq!((seen(250).await, seen(300).await), (vec![Some(d(11, 29))], vec![Some(d(11, 30))]));
+    let changed =
+        [trade("은마", 1, 100), Trade { floor: Some(9), ..trade("은마아파트", 2, 200) }, trade("은마", 4, 250), trade("래미안", 3, 300)];
+    save(november, &changed, d(12, 1)).await;
+    assert_eq!((seen(100).await, seen(200).await), (vec![None], vec![Some(d(11, 29))]));
+    assert_eq!((seen(250).await, seen(300).await), (vec![Some(d(11, 29))], vec![Some(d(11, 30))]));
+
+    // A month that has just begun was not there yesterday, so its deals are
+    // new. An older month read for the first time is history.
+    save(d(12, 1), &[Trade { deal_date: d(12, 1), ..trade("은마", 1, 400) }], d(12, 2)).await;
+    save(d(10, 1), &[Trade { deal_date: d(10, 1), ..trade("은마", 1, 500) }], d(12, 2)).await;
+    assert_eq!((seen(400).await, seen(500).await), (vec![Some(d(12, 2))], vec![None]));
+    // Nor is anything known about a district on its first day.
+    apt_trade::save_month(db, "11650", d(12, 1), &[Trade { deal_date: d(12, 1), ..trade("은마", 1, 600) }], d(12, 2)).await.unwrap();
+    assert_eq!(seen(600).await, [None]);
 }
 
 /// After every save the table holds exactly the rows of the answer, and the
@@ -278,7 +329,7 @@ async fn stored_months_equal_the_answers(db: &PgPool) {
     // A neighbouring month and district must never change.
     for (region, m) in [("11680", month - chrono::Months::new(1)), ("11650", month)] {
         let t = Trade { deal_date: m, ..trade("이웃", 1, 1) };
-        apt_trade::save_month(db, region, m, &[t]).await.unwrap();
+        apt_trade::save_month(db, region, m, &[t], month).await.unwrap();
         apt_rent::save_month(db, region, m, &[Rent { deal_date: m, ..rent("이웃", 1, 1) }]).await.unwrap();
     }
     let (mut trades, mut rents): (Vec<Trade>, Vec<Rent>) = (vec![], vec![]);
@@ -311,7 +362,7 @@ async fn stored_months_equal_the_answers(db: &PgPool) {
                 }
             }
         }
-        apt_trade::save_month(db, "11680", month, &trades).await.unwrap().expect("believed");
+        apt_trade::save_month(db, "11680", month, &trades, month).await.unwrap().expect("believed");
         apt_rent::save_month(db, "11680", month, &rents).await.unwrap().expect("believed");
 
         let count = |rows: Vec<String>| {

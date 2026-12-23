@@ -17,7 +17,8 @@
 //! retry after a failed or cut-off run continues where that run stopped.
 //!
 //! Most of what is re-read is already stored, so a month is compared with
-//! the table and only the difference is written ([`diff`]). A month is only
+//! the table and only the difference is written ([`diff`]). A deal that was
+//! not there on the run before is dated with the day (`first_seen`). A month is only
 //! saved when every row the API counted arrived ([`Answer::is_complete`]).
 
 use std::collections::{HashMap, HashSet};
@@ -292,14 +293,53 @@ pub(crate) fn plausible(stored: usize, fetched: usize) -> bool {
     fetched > 0 || stored < TRUST_EMPTY_BELOW
 }
 
-/// Bring one district-month in line with what the API returned now. Returns
-/// the rows written or deleted, or None when the answer was not believed.
-pub async fn save_month(db: &PgPool, region: &str, month: NaiveDate, trades: &[Trade]) -> anyhow::Result<Option<usize>> {
+/// `first_seen` of every `new` row: that of the row in `gone` it replaces
+/// when the same deal was cancelled or corrected, `today` for any other.
+/// Old rows are matched one to one, closest corrections first.
+fn first_seen(gone: &[(Trade, Option<NaiveDate>)], new: &[&Trade], today: Option<NaiveDate>) -> Vec<Option<NaiveDate>> {
+    let same_flat = |a: &Trade, b: &Trade| (&a.dong, &a.jibun, a.area) == (&b.dong, &b.jibun, b.area);
+    let passes: [&dyn Fn(&Trade, &Trade) -> bool; 4] = [
+        // Cancelled, renamed, or 직거래 corrected.
+        &|a, b| same_flat(a, b) && (a.deal_date, a.floor, a.price) == (b.deal_date, b.floor, b.price),
+        &|a, b| same_flat(a, b) && (&a.apt_name, a.deal_date, a.floor) == (&b.apt_name, b.deal_date, b.floor),
+        &|a, b| same_flat(a, b) && (&a.apt_name, a.deal_date, a.price) == (&b.apt_name, b.deal_date, b.price),
+        &|a, b| same_flat(a, b) && (&a.apt_name, a.floor, a.price) == (&b.apt_name, b.floor, b.price),
+    ];
+    let mut left: Vec<&(Trade, Option<NaiveDate>)> = gone.iter().collect();
+    let mut found: Vec<Option<Option<NaiveDate>>> = vec![None; new.len()];
+    for same in passes {
+        for (row, seen) in new.iter().zip(&mut found).filter(|(_, seen)| seen.is_none()) {
+            if let Some(at) = left.iter().position(|(old, _)| same(old, row)) {
+                *seen = Some(left.swap_remove(at).1);
+            }
+        }
+    }
+    found.into_iter().map(|seen| seen.unwrap_or(today)).collect()
+}
+
+/// Whether a deal that is not stored yet was reported since the last run:
+/// the month was read before, or it has just begun and the month before it
+/// was read. What a first read of any other month (the history, a new
+/// 시군구) returns may have been public for years.
+async fn is_followed(tx: &mut sqlx::PgConnection, region: &str, month: NaiveDate, today: NaiveDate) -> sqlx::Result<bool> {
+    let known = if month == month_start(today, 0) { month_start(month, 1) } else { month };
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM projects_apttrade_month WHERE region_code = $1 AND deal_month IN ($2, $3))")
+        .bind(region)
+        .bind(month)
+        .bind(known)
+        .fetch_one(tx)
+        .await
+}
+
+/// Bring one district-month in line with what the API returned `today`, the
+/// day new deals are marked with ([`first_seen`]). Returns the rows written
+/// or deleted, or None when the answer was not believed.
+pub async fn save_month(db: &PgPool, region: &str, month: NaiveDate, trades: &[Trade], today: NaiveDate) -> anyhow::Result<Option<usize>> {
     let next = month_start(month + Duration::days(40), 0);
     let trades: Vec<&Trade> = trades.iter().filter(|t| t.deal_date >= month && t.deal_date < next).collect();
     let mut tx = db.begin().await?;
     let stored = sqlx::query(
-        "SELECT id, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct
+        "SELECT id, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct, first_seen
          FROM projects_apttrade WHERE region_code = $1 AND deal_date >= $2 AND deal_date < $3",
     )
     .bind(region)
@@ -310,17 +350,25 @@ pub async fn save_month(db: &PgPool, region: &str, month: NaiveDate, trades: &[T
     if !plausible(stored.len(), trades.len()) {
         return Ok(None);
     }
-    let stored = stored.iter().map(|r| Ok((r.try_get("id")?, Trade::from_row(r)?))).collect::<sqlx::Result<Vec<_>>>()?;
-    let (gone, new) = diff(stored, &trades);
+    let rows = stored.iter().map(|r| Ok((r.try_get("id")?, Trade::from_row(r)?))).collect::<sqlx::Result<Vec<_>>>()?;
+    let (gone, new) = diff(rows, &trades);
     if !gone.is_empty() {
         sqlx::query("DELETE FROM projects_apttrade WHERE id = ANY($1)").bind(&gone).execute(&mut *tx).await?;
     }
     if !new.is_empty() {
+        let ids: HashSet<i64> = gone.iter().copied().collect();
+        let mut replaced = Vec::with_capacity(gone.len());
+        for row in &stored {
+            if ids.contains(&row.try_get("id")?) {
+                replaced.push((Trade::from_row(row)?, row.try_get("first_seen")?));
+            }
+        }
+        let today = is_followed(&mut tx, region, month, today).await?.then_some(today);
         sqlx::query(
-            "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)
-             SELECT $1, d, n, g, j, a, f, p, y, c, r
-             FROM UNNEST($2::date[], $3::text[], $4::text[], $5::text[], $6::numeric[], $7::int2[], $8::int4[], $9::int2[], $10::bool[], $11::bool[])
-               AS t(d, n, g, j, a, f, p, y, c, r)",
+            "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct, first_seen)
+             SELECT $1, d, n, g, j, a, f, p, y, c, r, s
+             FROM UNNEST($2::date[], $3::text[], $4::text[], $5::text[], $6::numeric[], $7::int2[], $8::int4[], $9::int2[], $10::bool[], $11::bool[], $12::date[])
+               AS t(d, n, g, j, a, f, p, y, c, r, s)",
         )
         .bind(region)
         .bind(new.iter().map(|t| t.deal_date).collect::<Vec<_>>())
@@ -333,6 +381,7 @@ pub async fn save_month(db: &PgPool, region: &str, month: NaiveDate, trades: &[T
         .bind(new.iter().map(|t| t.build_year).collect::<Vec<_>>())
         .bind(new.iter().map(|t| t.cancelled).collect::<Vec<_>>())
         .bind(new.iter().map(|t| t.direct).collect::<Vec<_>>())
+        .bind(first_seen(&replaced, &new, today))
         .execute(&mut *tx)
         .await?;
     }
@@ -624,7 +673,7 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
         match fetch_month(http, TRADE_URL, "실거래가 API", &key, (&region, month), parse_page).await {
             Ok(trades) => {
                 failures_in_row = 0;
-                match save_month(db, &region, month, &trades).await? {
+                match save_month(db, &region, month, &trades, today).await? {
                     Some(rows) => written += rows,
                     None => failures.push(format!("{region} {}: empty answer for a month with trades; kept them", month.format("%Y-%m"))),
                 }
