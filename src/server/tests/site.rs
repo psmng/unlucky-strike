@@ -212,6 +212,28 @@ async fn app() -> Option<axum::Router> {
     .execute(&db)
     .await
     .expect("complex seed");
+    // 내 관심 아파트: a complex (id 6) with a year of old deals, a new record,
+    // a new deal below it, a new 직거래, and a deal seen for the first time
+    // long after its contract.
+    for stmt in [
+        "INSERT INTO projects_apttrade_month (region_code, deal_month, trades, fetched_at)
+         SELECT '28275', (date_trunc('month', current_date) - make_interval(months => n))::date, 1, now() FROM generate_series(0, 36) n",
+        "INSERT INTO projects_apttrade (region_code, deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct, first_seen)
+         SELECT '28275', current_date - 40 - n * 30, '청라 <호수>', '청라동', '7', 84.9, n, 50000 + n * 100, 2015, false, false, NULL::date
+         FROM generate_series(1, 9) n
+         UNION ALL VALUES
+           ('28275', current_date - 6, '청라 <호수>', '청라동', '7', 84.9, 12, 55900, 2015, false, false, current_date),
+           ('28275', current_date - 5, '청라 <호수>', '청라동', '7', 84.7, 3, 52900, 2015, false, false, current_date),
+           ('28275', current_date - 5, '청라 <호수>', '청라동', '7', 84.7, 1, 30000, 2015, false, true, current_date),
+           ('28275', current_date - 200, '청라 <호수>', '청라동', '7', 59.8, 1, 40000, 2015, false, false, current_date)",
+        "INSERT INTO projects_aptrent (region_code, deal_date, apt_name, dong, jibun, area, floor, deposit, monthly_rent, build_year,
+           renewal, rr_used, pre_deposit, pre_monthly_rent, term)
+         VALUES ('28275', current_date - 20, '청라 <호수>', '청라동', '7', 84.9, 5, 27950, 0, 2015, false, false, NULL, NULL, '')",
+    ] {
+        let stmt = stmt.replace("current_date", "(now() AT TIME ZONE 'Asia/Seoul')::date");
+        sqlx::query(sqlx::AssertSqlSafe(stmt)).execute(&db).await.expect("my-apt seed");
+    }
+    unluckystrike::jobs::apt_complex::build_region(&db, "28275", unluckystrike::util::today_kst()).await.expect("my-apt complexes");
     Some(router(state(config, db)))
 }
 
@@ -665,6 +687,60 @@ async fn site_end_to_end() {
     let (_, body, _) = get(&app, "/search/?q=%EC%9D%80%EB%A7%88").await;
     assert!(body.contains("id=\"search-apts\"") && body.contains("<a href=\"/projects/apt-trade/11680/2/\">은마</a>"));
     assert_eq!(get(&app, "/projects/apt-trade/abc/").await.0, StatusCode::NOT_FOUND);
+
+    // 내 관심 아파트: today's new deals, the week's records, lookups by POST.
+    let (status, body, _) = get(&app, "/projects/my-apt/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>내 관심 아파트 - 오늘 올라온 아파트 실거래가") && !body.contains("noindex"));
+    assert!(body.contains("오늘 새로 올라온 실거래") && body.contains("투자 권유가 아닙니다"));
+    let rows = body[body.find("id=\"aw-rows\"").unwrap()..].split("</table>").next().unwrap();
+    assert_eq!(rows.matches("<tr data-tabs=\"0 3\">").count(), 2, "직거래 and the late correction are no news");
+    assert!(rows.contains("href=\"/projects/apt-trade/28275/6/\">청라 &lt;호수&gt;</a>") && rows.contains("인천 서해구"));
+    assert!(
+        rows.contains("84㎡ 12층") && rows.contains("<strong>5억 5,900</strong>") && rows.contains("<span class=\"fx-down\">-3,000</span>")
+    );
+    let records = body[body.find("id=\"aw-top\"").unwrap()..].split("</table>").next().unwrap();
+    assert_eq!(records.matches("data-apt=\"6\"").count(), 1);
+    assert!(records.contains("5억 900") && records.contains("<span class=\"fx-up\">+9.8%</span>") && records.contains("이후 거래 기준"));
+    assert!(body.contains("data-name=\"은마\""), "busy complex to start with");
+    let lookup = |form: &'static str| {
+        let app = app.clone();
+        async move {
+            let request = Request::post("/projects/api/my-apt/")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(form))
+                .unwrap();
+            let response = app.oneshot(request).await.unwrap();
+            assert_eq!(
+                response.headers().get("cache-control").map(|v| v.to_str().unwrap()),
+                response.status().is_success().then_some("no-store")
+            );
+            (response.status(), String::from_utf8(response.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap())
+        }
+    };
+    let (status, body) = lookup("ids=6,2,9999,x").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.find("data-saved=\"6\"").unwrap() < body.find("data-saved=\"2\"").unwrap(), "in the order asked for");
+    assert!(!body.contains("9999") && !body.contains("<html"));
+    let mine = body.split("data-saved=\"2\"").next().unwrap();
+    assert!(mine.contains("data-main=\"84\"") && mine.contains("인천 서해구 청라동") && mine.contains("<polyline points="));
+    assert!(
+        mine.contains("<span class=\"aw-v\">5억 2,900</span>") && mine.contains("<span class=\"aw-v fx-down\">-5.4%</span>"),
+        "latest against the record"
+    );
+    assert_eq!(mine.matches("<li data-seen=").count(), 3, "the 직거래 is listed, the late correction is not");
+    assert!(mine.contains("<span class=\"muted\">직거래</span>") && mine.contains("직전보다 -3,000"));
+    let (_, body) = lookup("q=%EC%B2%AD%EB%9D%BC%ED%98%B8+%EC%9D%B8%EC%B2%9C").await; // 청라호 인천
+    assert!(body.contains("이 이름의 단지가 없습니다."), "the name has a sign in between");
+    let (_, body) = lookup("q=%EC%9D%B8%EC%B2%9C+%EC%B2%AD%EB%9D%BC").await; // 인천 청라
+    assert!(body.contains("data-apt=\"6\"") && body.contains("청라 &lt;호수&gt;"));
+    for bad in ["", "q=", "q=%EC%95%84", "other=1"] {
+        assert_eq!(lookup(bad).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    assert!(lookup("ids=").await.1.trim().is_empty());
+    assert_eq!(get(&app, "/projects/api/my-apt/").await.0, StatusCode::NOT_FOUND);
+    let (_, body, _) = get(&app, "/projects/apt-trade/11680/2/").await;
+    assert!(body.contains("data-apt=\"2\" data-name=\"은마\"") && body.contains("projects/js/my-apt.js"), "save button");
 
     // IPO calendar and per-offering pages (past offerings stay).
     let (_, body, _) = get(&app, "/projects/ipo/").await;
@@ -1153,6 +1229,7 @@ async fn site_end_to_end() {
         "/projects/apt-subscription/2026000101/<",
         "/projects/apt-subscription/2026000050/<",
         "/projects/apt-trade/<",
+        "/projects/my-apt/<",
         "/projects/apt-trade/11680/<",
         "/projects/apt-trade/11680/2/<",
     ] {

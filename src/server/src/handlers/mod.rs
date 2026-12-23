@@ -18,6 +18,7 @@ pub mod lotto;
 pub mod lunar;
 pub mod markets;
 pub mod monitor;
+pub mod myapt;
 pub mod posts;
 pub mod priceindex;
 pub mod products;
@@ -108,6 +109,8 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "apt_trade" => realestate::trades_hub(app, req).await,
         "apt_trade_region" => realestate::trades_region(app, req).await,
         "apt_complex" => aptcomplex::page(app, req).await,
+        "my_apt" => myapt::page(app, req).await,
+        "my_apt_lookup" => myapt::lookup(app, req).await,
         "stock_index" => markets::stock_index(app, req).await,
         "stock_index_detail" => markets::stock_index_detail(app, req).await,
         "oil_price" => markets::oil_price(app, req).await,

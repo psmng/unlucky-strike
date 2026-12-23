@@ -1,0 +1,6 @@
+{#- Search answer of /projects/api/my-apt/ (list items). -#}
+{% for h in hits %}
+<li><span><strong>{{ h.name }}</strong> <small class="muted">{{ h.place }}</small></span><button type="button" data-apt="{{ h.id }}" data-name="{{ h.name }}" data-on="저장 해제" data-off="저장" aria-pressed="false" aria-label="{{ h.name }} 관심 단지 저장">저장</button></li>
+{% else %}
+<li><span>이 이름의 단지가 없습니다. <a href="{{ url('apt_trade') }}">지역별 실거래가</a>에서 찾아보세요.</span></li>
+{% endfor %}

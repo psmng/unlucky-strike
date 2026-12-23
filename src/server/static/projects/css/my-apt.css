@@ -1,0 +1,71 @@
+/* 내 관심 아파트 (my-apt.html). */
+.aw-find { position: relative; padding: 8px 8px 4px; }
+.aw-find label { display: block; margin-bottom: 4px; font-weight: 700; }
+.aw-find input[type="search"] { width: 100%; max-width: 460px; min-height: 36px; padding: 4px 10px; font-size: 14px; }
+.aw-hits { max-width: 460px; margin: 0; padding: 0; list-style: none; border: 1px solid #999; border-top: 0; background: var(--paper); }
+.aw-hits li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 10px; border-bottom: 1px dotted var(--dotted); }
+.aw-hits li:last-child { border-bottom: 0; }
+.aw-intro { margin: 0; padding: 8px 8px 0; font-size: 14px; }
+.aw-pop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px 8px; }
+.aw-pop button { font-weight: 400; }
+.aw-news { margin: 0; padding: 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.aw-list { margin: 0; padding: 0; list-style: none; }
+.box > ul.aw-list { padding: 0; }
+.box > ul.aw-list > li { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) 160px; gap: 2px 10px; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+.box > ul.aw-list > li:last-child { border-bottom: 0; }
+.aw-list h3 { margin: 0; font-size: 15px; }
+.aw-list h3 + p { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+.aw-id { display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 4px; align-content: start; }
+.aw-id select { grid-column: 2; justify-self: start; width: auto; min-height: 28px; }
+.aw-k { display: block; color: var(--muted); font-size: 12px; }
+.aw-v { display: block; font-size: 17px; font-weight: 700; line-height: 1.35; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.aw-s { display: block; font-size: 12px; font-variant-numeric: tabular-nums; }
+.aw-chart svg { display: block; width: 160px; height: 48px; overflow: visible; }
+.aw-chart polyline { fill: none; stroke: var(--accent-dark); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.aw-chart line { stroke: #888; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.aw-chart .aw-s { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+.aw-new { grid-column: 1 / -1; margin: 6px 0 0; padding: 0; list-style: none; background: var(--soft); }
+.aw-new li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 4px 8px; font-variant-numeric: tabular-nums; }
+.aw-new li + li { border-top: 1px dotted var(--line); }
+.aw-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-bottom: 1px dotted var(--line); }
+.aw-tabs button { min-height: 28px; padding: 2px 10px; border: 1px solid var(--line); background: var(--paper); font-weight: 400; }
+.aw-tabs button[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: #fff; }
+.aw-t td, .aw-t th { vertical-align: middle; }
+.aw-t tbody th { font-weight: 700; }
+.aw-t td, .aw-t th { padding-top: 3px; padding-bottom: 3px; }
+.aw-t .aw-c { width: 40px; padding-left: 4px; padding-right: 0; }
+.aw-sub { display: none; }
+.aw-star { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-height: 28px; padding: 0; border: 0; background: none; }
+.aw-star:hover { background: var(--head); }
+.aw-star svg { width: 18px; height: 18px; fill: none; stroke: #767676; stroke-width: 1.6; stroke-linejoin: round; }
+.aw-star[aria-pressed="true"] svg { fill: var(--accent); stroke: var(--accent); }
+.aw-more { display: block; width: calc(100% - 16px); margin: 6px 8px; min-height: 32px; }
+.aw-symbols { position: absolute; }
+.aw-area { display: contents; }
+.aw-page [hidden] { display: none !important; }
+.box > ul.aw-list > li.aw-wait, .box > ul.aw-list > li.aw-failed { display: block; min-height: 118px; color: var(--muted); }
+.aw-none { grid-column: 2 / -1; margin: 0; align-self: center; }
+.aw-empty { margin: 0; padding: 12px 8px; }
+.aw-tabs small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.aw-tabs button[aria-pressed="true"] small { color: inherit; }
+.aw-pop button[aria-pressed="true"]::before { content: "✓ "; }
+@media (max-width: 760px) {
+  .aw-page .box > h2 .more { float: none; display: block; margin-top: 1px; }
+  .aw-find input[type="search"] { max-width: none; min-height: 44px; font-size: 16px; }
+  .aw-hits { max-width: none; } .aw-hits button, .aw-pop button, .aw-id select, .aw-tabs button { min-height: 44px; }
+  .aw-id { grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; } .aw-id select { grid-column: 3; } .aw-list h3 + p { margin: 0; }
+  .box > ul.aw-list > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; }
+  .aw-id { grid-column: 1 / -1; } .aw-chart svg { width: 100%; }
+  .aw-new { margin-top: 0; }
+  .aw-wide { display: none; } .aw-sub { display: block; font-weight: 400; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .aw-t .aw-c { width: 46px; padding-left: 0; } .aw-star { width: 44px; min-height: 44px; }
+  .aw-more { min-height: 44px; }
+  .box > ul.aw-list > li.aw-wait { min-height: 214px; }
+  .aw-none { grid-column: 1 / -1; }
+}
+
+/* Message of my-apt.js after saving or removing a complex. */
+.aw-toast { position: fixed; left: 50%; bottom: 16px; z-index: 50; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; background: var(--text); color: #fff; font-size: 14px; transform: translateX(-50%); }
+.aw-toast[hidden] { display: none; }
+.aw-toast button { flex: none; min-height: 32px; padding: 2px 10px; border: 1px solid #fff; background: none; color: #fff; }
+.aw-toast button:hover { background: #fff; color: var(--text); }
