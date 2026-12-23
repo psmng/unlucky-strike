@@ -36,7 +36,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     #[allow(clippy::type_complexity)]
     let ipos: Vec<(String, String, NaiveDate, NaiveDate, Option<NaiveDate>, Option<NaiveDate>, Option<NaiveDate>, String)> = sqlx::query_as(
         "SELECT receipt_no, company_name, subscription_start, subscription_end, payment_date, announcement_date, allotment_date, corp_code
-         FROM projects_ipoevent WHERE subscription_end >= $1 AND subscription_start <= $2
+         FROM projects_ipoevent WHERE subscription_end >= $1 AND subscription_start <= $2 AND withdrawn_on IS NULL
          ORDER BY subscription_start, company_name",
     )
     .bind(today)

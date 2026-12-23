@@ -7,6 +7,7 @@ pub mod apt_rent;
 pub mod apt_trade;
 pub mod dart;
 pub mod dart_calendar;
+pub mod dart_filing;
 pub mod finlife;
 pub mod fx;
 pub mod gold;
@@ -138,19 +139,38 @@ impl Outage {
 /// body included. Any other status is returned as it is. The error is a
 /// short message for job status and alerts.
 pub async fn request(build: impl Fn() -> reqwest::RequestBuilder, source: &str, policy: Retry) -> Result<Reply, String> {
+    let (status, body) = request_as(build, source, policy, reqwest::Response::text).await?;
+    Ok(Reply { status, body })
+}
+
+/// [`request`] for a file: the bytes, with any status but success an error.
+pub async fn request_bytes(build: impl Fn() -> reqwest::RequestBuilder, source: &str, policy: Retry) -> Result<Vec<u8>, String> {
+    let read = async |response: reqwest::Response| Ok(response.bytes().await?.to_vec());
+    match request_as(build, source, policy, read).await? {
+        (200..=299, body) => Ok(body),
+        (status, _) => Err(format!("{source} returned HTTP {status}.")),
+    }
+}
+
+async fn request_as<T>(
+    build: impl Fn() -> reqwest::RequestBuilder,
+    source: &str,
+    policy: Retry,
+    read: impl AsyncFn(reqwest::Response) -> reqwest::Result<T>,
+) -> Result<(u16, T), String> {
     let mut attempt = 1;
     loop {
         let answer = async {
             let response = build().send().await?;
             let (status, wait_hint) = (response.status().as_u16(), retry_after(&response));
             if transient_status(status) {
-                return Ok((status, wait_hint, String::new()));
+                return Ok((status, wait_hint, None));
             }
-            Ok((status, wait_hint, response.text().await?))
+            Ok((status, wait_hint, Some(read(response).await?)))
         };
         let (message, wait_hint) = match answer.await {
-            Ok((status, _, body)) if !transient_status(status) => return Ok(Reply { status, body }),
-            Ok((status, wait_hint, _)) => (format!("{source} returned HTTP {status}"), wait_hint),
+            Ok((status, _, Some(body))) => return Ok((status, body)),
+            Ok((status, wait_hint, None)) => (format!("{source} returned HTTP {status}"), wait_hint),
             Err(e) => {
                 let e: reqwest::Error = e;
                 let permanent = e.is_builder() || e.is_redirect();

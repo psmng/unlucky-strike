@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 
-{% block title %}공모주 청약 일정 - 이번 주 공모주, 공모가·주관사·납입일 한눈에{% endblock title %}
+{% block title %}공모주 청약 일정 - 이번 주 공모주, 확정 공모가·경쟁률·환불일 한눈에{% endblock title %}
 {% block meta %}
-<meta name="description" content="이번 주와 다음 달 공모주 청약 일정을 공모가, 주관 증권사, 청약·납입·배정공고일과 함께 표로 정리했습니다. 금융감독원 OpenDART 증권신고서를 매일 수집합니다.">
+<meta name="description" content="이번 주와 다음 달 공모주 청약 일정을 희망 공모가와 확정 공모가, 주관 증권사, 환불일과 함께 표로 정리했습니다. 청약이 끝난 종목은 경쟁률과 상장일을 보여 줍니다. 금융감독원 OpenDART 증권신고서를 매일 수집합니다.">
 {% endblock meta %}
-{% block structured_data %}{{ webapp_jsonld("공모주 청약 일정", "공모주 청약 일정과 공모가, 주관사, 납입일을 정리한 표", "FinanceApplication") }}{% endblock structured_data %}
+{% block structured_data %}{{ webapp_jsonld("공모주 청약 일정", "공모주 청약 일정과 공모가, 주관사, 환불일, 경쟁률을 정리한 표", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">{% endblock page_head %}
 
 {% block content %}
@@ -17,16 +17,16 @@
   {% if upcoming %}
   <div class="table-scroll">
   <table class="data-table fh-calendar">
-    <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="fx-hide-sm">주관사</th><th scope="col" class="fx-hide-sm">납입일</th><th scope="col">상태</th></tr></thead>
+    <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="fx-hide-sm">주관사</th><th scope="col" class="fx-hide-sm">환불일</th><th scope="col">상태</th></tr></thead>
     <tbody>
       {% for i in upcoming %}
       <tr>
-        <td class="num">{{ i.start[5:] }}{% if i.end != i.start %}~{{ i.end[5:] }}{% endif %}</td>
+        <td class="num">{{ i.start[5:] }}{% if i.end != i.start %}<span class="fx-hide-sm">~{{ i.end[5:] }}</span>{% endif %}</td>
         <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th>
-        <td class="num">{{ i.price or "-" }}</td>
+        <td class="num">{{ i.price_text or "-" }}{% if i.price_text %} <small class="muted fx-hide-sm">{{ "확정" if i.outcome.final else "희망" if i.outcome.band else "" }}</small>{% endif %}</td>
         <td class="fx-hide-sm">{{ i.lead or "-" }}</td>
         <td class="fx-hide-sm num">{{ i.payment[5:] if i.payment else "-" }}</td>
-        <td class="ipo-{{ i.state }}">{{ i.state_label }}{% if i.days %} D-{{ i.days }}{% endif %}</td>
+        <td class="ipo-{{ i.state }}">{% if i.days %}<span class="fx-hide-sm">{{ i.state_label }} </span>D-{{ i.days }}{% else %}{{ i.state_label }}{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -35,22 +35,23 @@
   {% else %}
   <p class="box-body muted">{% if synced_at %}지금 청약 예정인 공모주가 없습니다.{% else %}공모주 일정 데이터를 준비하고 있습니다.{% endif %}</p>
   {% endif %}
-  <p class="box-note">공모가는 증권신고서 기준입니다. 수요예측 뒤 정정신고서로 확정 공모가가 바뀌면 다음 수집 때 반영됩니다.</p>
+  <p class="box-note">수요예측 전에는 희망 공모가 범위를, 확정된 뒤에는 확정 공모가를 표시합니다. 확정 공모가는 신고서가 나온 다음 날 새벽에 반영됩니다.</p>
 </section>
 
 {% if past %}
 <section class="box" aria-labelledby="ipo-past">
-  <h2 id="ipo-past">최근 청약을 마친 공모주</h2>
+  <h2 id="ipo-past">최근 공모주 청약 경쟁률과 상장일</h2>
   <div class="table-scroll">
-  <table class="data-table fh-calendar">
-    <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="fx-hide-sm">주관사</th></tr></thead>
+  <table class="data-table">
+    <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="num">경쟁률</th><th scope="col" class="num fx-hide-sm">상장일</th><th scope="col" class="fx-hide-sm">주관사</th></tr></thead>
     <tbody>
       {% for i in past %}
-      <tr><td class="num">{{ i.start }}</td><th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th><td class="num">{{ i.price or "-" }}</td><td class="fx-hide-sm">{{ i.lead or "-" }}</td></tr>
+      <tr><td class="num">{{ i.start[2:] }}</td><th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th>{% if i.state == "withdrawn" %}<td class="num ipo-withdrawn" colspan="2">공모 철회</td><td class="num fx-hide-sm">-</td>{% else %}<td class="num">{{ i.price if i.outcome.final else "-" }}</td><td class="num">{{ i.outcome.result.competition ~ ":1" if i.outcome.result else "-" }}</td><td class="num fx-hide-sm">{{ i.outcome.listing or "-" }}</td>{% endif %}<td class="fx-hide-sm">{{ i.lead or "-" }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
   </div>
+  <p class="box-note">경쟁률은 일반투자자 청약 주식 수 ÷ 처음 배정한 물량입니다. 증권발행실적보고서가 나오면 표시합니다.</p>
 </section>
 {% endif %}
 
@@ -66,8 +67,8 @@
 </section>
 
 {{ faq([
-  {"q": "공모주 일정은 어디서 가져오나요?", "a": "금융감독원 OpenDART에 제출된 지분증권 증권신고서에서 청약일, 납입일, 청약공고일, 배정공고일, 공모가와 인수인 정보를 읽어 옵니다. 매일 새벽 3시에 수집합니다."},
-  {"q": "표의 공모가가 확정 공모가인가요?", "a": "증권신고서에 적힌 모집(매출)가액입니다. 수요예측 전에는 희망 공모가 기준일 수 있고, 확정되면 정정신고서가 제출되어 다음 수집 때 바뀝니다. 청약 전에는 반드시 주관사 공지와 투자설명서를 확인하세요."},
+  {"q": "공모주 일정은 어디서 가져오나요?", "a": "금융감독원 OpenDART에 제출된 지분증권 증권신고서에서 청약일, 환불일(납입일), 배정공고일, 공모가와 인수인 정보를 읽고, 증권발행실적보고서에서 경쟁률과 상장 예정일을 읽어 옵니다. 매일 새벽 3시에 수집합니다."},
+  {"q": "표의 공모가가 확정 공모가인가요?", "a": "'확정'이라고 표시된 값이 확정 공모가입니다. 그 전에는 증권신고서의 희망 공모가 범위를 보여 주고, 확정 신고서가 나오면 다음 수집 때 바뀝니다. 청약 전에는 반드시 주관사 공지와 투자설명서를 확인하세요."},
   {"q": "공모주 청약은 투자 권유인가요?", "a": "아닙니다. 이 페이지는 공시 정보를 모아 보여 주는 참고 자료입니다. 공모주도 상장 후 공모가 아래로 떨어질 수 있으니 투자설명서의 위험 요소를 확인하세요."}
 ]) }}
 {% endblock content %}

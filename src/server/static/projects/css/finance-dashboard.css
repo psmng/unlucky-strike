@@ -366,6 +366,8 @@
 .ipo-upcoming { color: var(--down); font-weight: 700; }
 .ipo-open { color: var(--up); font-weight: 700; }
 .ipo-closed { color: var(--muted); }
+.ipo-withdrawn { color: #8a5a00; font-weight: 700; }
+.ipo-notice { padding: 8px 10px; font-size: 13px; }
 .ipo-status { margin: 0 0 10px; padding: 6px 10px; border: 1px solid var(--line); background: var(--soft); }
 .ipo-calc { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 8px; }
 .ipo-calc label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; }

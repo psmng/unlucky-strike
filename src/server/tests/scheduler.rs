@@ -102,6 +102,90 @@ async fn gold_prices_are_saved(db: &PgPool, http: &reqwest::Client) {
 }
 
 /// (ok, failures, message) of a job's status.
+/// OpenDART answers from a local server: the final price, the result and a
+/// withdrawal come from later filings, are read once, and survive a new run.
+async fn ipo_outcomes_are_saved(db: &PgPool, http: &reqwest::Client) {
+    use axum::extract::{Path, Query};
+    use std::collections::HashMap;
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+    use unluckystrike::jobs::dart_calendar;
+
+    let today = unluckystrike::util::today_kst();
+    let ago = |days: i64| today - chrono::Duration::days(days);
+    let receipt = |days: i64| format!("{}000001", ago(days).format("%Y%m%d"));
+    let filing = |days: i64, corp: &str, class: &str, name: &str| serde_json::json!({"rcept_no": receipt(days), "corp_code": corp, "corp_cls": class, "report_nm": name});
+    let list = serde_json::json!({"status": "000", "total_count": 6, "list": [
+        filing(1, "00000001", "K", "증권발행실적보고서"),
+        filing(6, "00000001", "E", "[발행조건확정]증권신고서(지분증권)"),
+        filing(20, "00000001", "E", "증권신고서(지분증권)"),
+        filing(2, "00000002", "E", "철회신고서"),
+        filing(21, "00000002", "E", "증권신고서(지분증권)"),
+        filing(3, "00000003", "K", "증권발행실적보고서"),
+    ]})
+    .to_string();
+    let terms = |count: i64, price: i64| {
+        format!(
+            "<P>희망공모가액 8,000원 ~ 11,000원</P><TABLE><TR><TH>증권수량</TH><TH>모집(매출)가액</TH><TH>모집(매출)총액</TH></TR>
+             <TR><TE>{count}</TE><TE>{price}</TE><TE>{}</TE></TR></TABLE>",
+            count * price
+        )
+    };
+    let result = "<TR><TD>일반투자자</TD><TE>500,000</TE><TE>25</TE><TE>31,646</TE><TE>20,689,110</TE><TE>1</TE><TE>93</TE><TE>31,646</TE><TE>500,000</TE><TE>3,000,000,000</TE><TE>25</TE></TR>";
+    let texts = HashMap::from([(receipt(6), terms(2000, 6000)), (receipt(21), terms(1000, 8000)), (receipt(1), result.to_string())]);
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = asked.clone();
+    let offering = move |corp: &str, days: i64, start: NaiveDate, end: NaiveDate| {
+        let no = receipt(days);
+        serde_json::json!({"status": "000", "group": [
+            {"title": "일반사항", "list": [{"rcept_no": no, "corp_code": corp, "corp_name": format!("테스트{corp}"), "corp_cls": "E",
+                "sbd": format!("{start} ~ {end}"), "pymd": "-", "sband": "-", "asand": "-"}]},
+            {"title": "증권의종류", "list": [{"rcept_no": no, "stksen": "보통주", "stkcnt": "1,000", "fv": "500", "slprc": "8,000", "slta": "8,000,000", "slmthn": "일반공모"}]}
+        ]})
+        .to_string()
+    };
+    // Company 1 is in its last subscription day, company 2 has a week to go.
+    let schedules = [offering("00000001", 20, ago(1), today), offering("00000002", 21, today, today + chrono::Duration::days(7))];
+    let answer = move |Path(operation): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
+        match operation.as_str() {
+            "list.json" => list.into_bytes(),
+            "estkRs.json" => schedules[if q["corp_code"] == "00000001" { 0 } else { 1 }].clone().into_bytes(),
+            _ => {
+                log.lock().unwrap().push(q["rcept_no"].clone());
+                let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+                zip.start_file(format!("{}.xml", q["rcept_no"]), zip::write::SimpleFileOptions::default()).unwrap();
+                zip.write_all(texts[&q["rcept_no"]].as_bytes()).unwrap();
+                zip.finish().unwrap().into_inner()
+            }
+        }
+    };
+    let app = axum::Router::new().route("/{operation}", axum::routing::get(answer));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    for round in 0..2 {
+        dart_calendar::sync_from(&base, db, http, "key").await.unwrap();
+        let rows: Vec<(String, Option<NaiveDate>, String, Option<i64>, Option<bool>, Option<f64>)> = sqlx::query_as(
+            "SELECT corp_code, withdrawn_on, terms_receipt, (terms->>'price')::bigint, (terms->>'final')::boolean, (result->>'competition')::float8
+             FROM projects_ipoevent ORDER BY corp_code",
+        )
+        .fetch_all(db)
+        .await
+        .unwrap();
+        let day = |days: i64| format!("{}000001", ago(days).format("%Y%m%d"));
+        assert_eq!(
+            rows,
+            [
+                ("00000001".into(), None, day(6), Some(6000), Some(true), Some(41.38)),
+                ("00000002".into(), Some(ago(2)), day(21), Some(8000), Some(false), None),
+            ],
+            "round {round}"
+        );
+        assert_eq!(asked.lock().unwrap().len(), 3, "each filing is read once, round {round}");
+    }
+}
+
 async fn status(db: &PgPool, job: &str) -> (Option<bool>, i32, String) {
     sqlx::query_as("SELECT ok, failures, message FROM scheduler_job_status WHERE job = $1").bind(job).fetch_one(db).await.unwrap()
 }
@@ -135,6 +219,7 @@ async fn scheduler_against_postgres() {
 
     market_funds_are_saved(&db, &http).await;
     gold_prices_are_saved(&db, &http).await;
+    ipo_outcomes_are_saved(&db, &http).await;
 
     // A lock is exclusive per job, and ends with its connection even when
     // nobody releases it (a cancelled or panicking run).

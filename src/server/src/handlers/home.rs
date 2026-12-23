@@ -119,7 +119,7 @@ async fn schedule(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Vec<Val
     let mut events: Vec<(NaiveDate, Value)> = Vec::new();
     let ipos: Vec<(String, String, NaiveDate, NaiveDate)> = sqlx::query_as(
         "SELECT company_name, corp_code, subscription_start, subscription_end FROM projects_ipoevent
-         WHERE subscription_end >= $1 ORDER BY subscription_start, company_name LIMIT 4",
+         WHERE subscription_end >= $1 AND withdrawn_on IS NULL ORDER BY subscription_start, company_name LIMIT 4",
     )
     .bind(today)
     .fetch_all(db)
