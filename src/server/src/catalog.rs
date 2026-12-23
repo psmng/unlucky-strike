@@ -240,6 +240,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "아파트 실거래가 매매 실거래가 조회 아파트 시세 거래량 신고가 국토부 실거래가 평당가 전월세 실거래가 전세 시세 월세 전세가율 깡통전세 주간 아파트 가격 동향 아파트값 변동률 한국부동산원",
             )),
             new(tool(
+                "my_apt",
+                "내 관심 아파트",
+                "오늘 올라온 실거래가, 신고가 단지, 관심 단지 저장",
+                "내 관심 아파트 관심 단지 저장 오늘 올라온 실거래가 오늘 실거래가 신고가 아파트 신고가 단지 최고가 경신 아파트 최고가 대비 전세가율 변화 가입 없이",
+            )),
+            new(tool(
                 "us_interest_rates",
                 "미국 금리",
                 "미국 기준금리, 미국채 10년물, 한미 금리차",
@@ -470,7 +476,8 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("credit_loan_rates", &["loan_calculator", "prepayment_fee_calculator", "interest_rates"]),
     ("ipo", &["stock_index", "jinx_lab", "finance_dashboard"]),
     ("apt_subscription", &["apt_trade", "mortgage_rates", "acquisition_tax_calculator", "loan_calculator"]),
-    ("apt_trade", &["apt_subscription", "jeonse_loan_rates", "acquisition_tax_calculator", "mortgage_rates"]),
+    ("my_apt", &["apt_trade", "apt_subscription", "mortgage_rates", "jeonse_loan_rates", "acquisition_tax_calculator"]),
+    ("apt_trade", &["my_apt", "apt_subscription", "jeonse_loan_rates", "acquisition_tax_calculator", "mortgage_rates"]),
     ("gold_price", &["exchange_rate", "us_interest_rates", "stock_index", "oil_price"]),
     ("oil_price", &["gold_price", "exchange_rate", "birth_economy", "stock_index"]),
     ("birth_economy", &["jinx_lab", "saju_test", "exchange_rate", "stock_index", "age_calculator"]),

@@ -519,6 +519,7 @@ mod tests {
             wrent6: None,
             ratio: None,
             ratio_12m: false,
+            ratio_prev: None,
             months: vec![
                 MonthPt { m: d("2026-01-01"), sn: 1, sp: Some(200000), jn: 1, jp: Some(80000) },
                 MonthPt { m: d("2026-11-01"), sn: 1, sp: Some(240000), jn: 0, jp: None },
@@ -529,11 +530,11 @@ mod tests {
             quarters: vec![],
         };
         let trades = vec![
-            TradePt { d: d("2026-01-10"), a: 84.43, f: None, p: 200000, c: false, x: false, b: false },
-            TradePt { d: d("2026-11-10"), a: 84.97, f: None, p: 240000, c: false, x: false, b: false },
-            TradePt { d: d("2026-11-11"), a: 84.97, f: None, p: 990000, c: true, x: false, b: false },
-            TradePt { d: d("2026-11-12"), a: 59.9, f: None, p: 150000, c: false, x: false, b: false },
-            TradePt { d: d("2026-11-13"), a: 84.0, f: None, p: 10000, c: false, x: false, b: true },
+            TradePt { d: d("2026-01-10"), a: 84.43, f: None, p: 200000, c: false, x: false, b: false, s: None },
+            TradePt { d: d("2026-11-10"), a: 84.97, f: None, p: 240000, c: false, x: false, b: false, s: None },
+            TradePt { d: d("2026-11-11"), a: 84.97, f: None, p: 990000, c: true, x: false, b: false, s: None },
+            TradePt { d: d("2026-11-12"), a: 59.9, f: None, p: 150000, c: false, x: false, b: false, s: None },
+            TradePt { d: d("2026-11-13"), a: 84.0, f: None, p: 10000, c: false, x: false, b: true, s: None },
         ];
         let c = chart(&area, &trades, d("2025-01-01"), d("2026-12-17")).unwrap();
         assert_eq!(c["sales"], 2);

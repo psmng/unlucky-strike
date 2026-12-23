@@ -1,0 +1,2 @@
+{#- Save button of one complex; my-apt.js reads the data attributes. -#}
+{% macro star(id, name) %}<button type="button" class="aw-star" data-apt="{{ id }}" data-name="{{ name }}" aria-pressed="false" aria-label="{{ name }} 관심 단지 저장"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#aw-star"/></svg></button>{% endmacro %}
