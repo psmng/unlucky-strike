@@ -9,11 +9,15 @@ use fancy_regex::Regex;
 use serde_json::{Map, Value};
 use sqlx::PgPool;
 
-use super::{Outage, get_json};
+use super::{Outage, dart_filing, get_json};
 
-const DART_LIST_API_URL: &str = "https://opendart.fss.or.kr/api/list.json";
-const DART_EQUITY_REPORT_API_URL: &str = "https://opendart.fss.or.kr/api/estkRs.json";
+const API: &str = "https://opendart.fss.or.kr/api";
 const FILING_LOOKBACK_DAYS: i64 = 90;
+/// Days a result report (증권발행실적보고서) may come after the subscription.
+const RESULT_DAYS: i64 = 30;
+/// Raise it when `dart_filing` reads more or better, so stored filings are
+/// read again.
+const PARSER: i64 = 1;
 const PAGE_SIZE: i64 = 100;
 const MAX_PAGES: i64 = 100;
 
@@ -44,6 +48,81 @@ pub struct IpoSchedule {
     pub details: Value,
 }
 
+/// Where and how OpenDART is asked.
+struct Dart<'a> {
+    base: &'a str,
+    http: &'a reqwest::Client,
+    api_key: &'a str,
+}
+
+impl Dart<'_> {
+    async fn json(&self, operation: &str, mut params: Vec<(&str, String)>) -> R<Map<String, Value>> {
+        params.push(("crtfc_key", self.api_key.to_string()));
+        get_json(self.http, &format!("{}/{operation}.json", self.base), &params, "OpenDART").await
+    }
+
+    async fn document(&self, receipt_no: &str) -> R<String> {
+        dart_filing::fetch(self.http, &format!("{}/document.xml", self.base), self.api_key, receipt_no).await
+    }
+}
+
+/// One row of the filing list.
+#[derive(Debug, Clone, PartialEq)]
+struct Filing {
+    receipt_no: String,
+    corp_code: String,
+    /// Not on a market yet, i.e. the company is going public.
+    unlisted: bool,
+    report_name: String,
+}
+
+impl Filing {
+    /// The filing day is the start of the receipt number.
+    fn filed_on(&self) -> Option<NaiveDate> {
+        NaiveDate::parse_from_str(self.receipt_no.get(..8)?, "%Y%m%d").ok()
+    }
+}
+
+/// A stored offering, as far as its later filings go.
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct Stored {
+    receipt_no: String,
+    corp_code: String,
+    company_name: String,
+    subscription_start: NaiveDate,
+    subscription_end: NaiveDate,
+    terms_receipt: String,
+    terms_parser: i64,
+    result_receipt: String,
+    result_parser: i64,
+    /// Price in the structured data: the bottom of the range.
+    low: Option<String>,
+}
+
+/// The filings that decide what a page says about an offering.
+#[derive(Debug, PartialEq, Default)]
+struct Outcome<'a> {
+    withdrawn: Option<&'a Filing>,
+    final_terms: Option<&'a Filing>,
+    result: Option<&'a Filing>,
+}
+
+fn outcome<'a>(filings: &'a [Filing], offering: &Stored) -> Outcome<'a> {
+    let latest = |kind: &str, fits: &dyn Fn(&Filing, NaiveDate) -> bool| {
+        filings
+            .iter()
+            .filter(|f| f.corp_code == offering.corp_code && f.report_name.contains(kind) && f.filed_on().is_some_and(|day| fits(f, day)))
+            .max_by(|a, b| a.receipt_no.cmp(&b.receipt_no))
+    };
+    let (start, end) = (offering.subscription_start, offering.subscription_end);
+    Outcome {
+        // A company may withdraw and file again: only a later withdrawal counts.
+        withdrawn: latest("철회신고서", &|f, _| f.receipt_no > offering.receipt_no),
+        final_terms: latest("[발행조건확정]증권신고서", &|f, day| f.receipt_no >= offering.receipt_no && day <= end),
+        result: latest("증권발행실적보고서", &|_, day| day >= start && day <= end + chrono::Duration::days(RESULT_DAYS)),
+    }
+}
+
 type R<T> = Result<T, String>;
 
 fn check_status(payload: &Map<String, Value>) -> R<()> {
@@ -55,21 +134,21 @@ fn check_status(payload: &Map<String, Value>) -> R<()> {
 
 /// Upcoming offerings, and what went wrong for single companies: one odd
 /// filing must not hold back everyone else's schedule until it ages out.
-async fn fetch_ipo_schedules(http: &reqwest::Client, api_key: &str, end_date: NaiveDate) -> R<(Vec<IpoSchedule>, Vec<String>)> {
-    if api_key.is_empty() {
-        return Err("DART_API_KEY is not configured.".into());
-    }
-    let start_date = end_date - chrono::Duration::days(FILING_LOOKBACK_DAYS - 1);
-    let filings = fetch_equity_filings(http, api_key, start_date, end_date).await?;
+async fn fetch_ipo_schedules(
+    dart: &Dart<'_>,
+    filings: &[Filing],
+    start_date: NaiveDate,
+    end_date: NaiveDate,
+) -> (Vec<IpoSchedule>, Vec<String>) {
     let mut seen = HashSet::new();
-    let corp_codes: Vec<String> = filings.into_iter().filter(|c| seen.insert(c.clone())).collect();
+    let corp_codes: Vec<&str> = filings.iter().filter(|f| f.unlisted).map(|f| f.corp_code.as_str()).filter(|c| seen.insert(*c)).collect();
 
     let mut schedules: BTreeMap<String, IpoSchedule> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
     let mut problems = Vec::new();
     let mut outage = Outage::default();
     for corp_code in corp_codes {
-        let found = company_schedules(http, api_key, &corp_code, start_date, end_date).await;
+        let found = company_schedules(dart, corp_code, start_date, end_date).await;
         outage.note(found.as_ref().err().map(String::as_str));
         match found {
             Ok(found) => {
@@ -87,24 +166,17 @@ async fn fetch_ipo_schedules(http: &reqwest::Client, api_key: &str, end_date: Na
             break;
         }
     }
-    Ok((order.into_iter().filter_map(|k| schedules.remove(&k)).collect(), problems))
+    (order.into_iter().filter_map(|k| schedules.remove(&k)).collect(), problems)
 }
 
 /// Offerings of one company still open or ahead on `end_date`.
-async fn company_schedules(
-    http: &reqwest::Client,
-    api_key: &str,
-    corp_code: &str,
-    start_date: NaiveDate,
-    end_date: NaiveDate,
-) -> R<Vec<IpoSchedule>> {
-    let params = [
-        ("crtfc_key", api_key.to_string()),
+async fn company_schedules(dart: &Dart<'_>, corp_code: &str, start_date: NaiveDate, end_date: NaiveDate) -> R<Vec<IpoSchedule>> {
+    let params = vec![
         ("corp_code", corp_code.to_string()),
         ("bgn_de", start_date.format("%Y%m%d").to_string()),
         ("end_de", end_date.format("%Y%m%d").to_string()),
     ];
-    let payload = get_json(http, DART_EQUITY_REPORT_API_URL, &params, "OpenDART").await?;
+    let payload = dart.json("estkRs", params).await?;
     if payload.get("status").and_then(|s| s.as_str()) == Some("013") {
         return Ok(Vec::new());
     }
@@ -119,10 +191,9 @@ async fn company_schedules(
     Ok(out)
 }
 
-async fn fetch_equity_filings(http: &reqwest::Client, api_key: &str, start: NaiveDate, end: NaiveDate) -> R<Vec<String>> {
+async fn fetch_equity_filings(dart: &Dart<'_>, start: NaiveDate, end: NaiveDate) -> R<Vec<Filing>> {
     let params = |page: i64| {
         vec![
-            ("crtfc_key", api_key.to_string()),
             ("bgn_de", start.format("%Y%m%d").to_string()),
             ("end_de", end.format("%Y%m%d").to_string()),
             ("pblntf_ty", "C".to_string()),
@@ -133,7 +204,7 @@ async fn fetch_equity_filings(http: &reqwest::Client, api_key: &str, start: Naiv
             ("page_no", page.to_string()),
         ]
     };
-    let first = get_json(http, DART_LIST_API_URL, &params(1), "OpenDART").await?;
+    let first = dart.json("list", params(1)).await?;
     if first.get("status").and_then(|s| s.as_str()) == Some("013") {
         return Ok(Vec::new());
     }
@@ -146,14 +217,14 @@ async fn fetch_equity_filings(http: &reqwest::Client, api_key: &str, start: Naiv
     }
     let mut filings = filing_rows(&first)?;
     for page in 2..=pages {
-        let payload = get_json(http, DART_LIST_API_URL, &params(page), "OpenDART").await?;
+        let payload = dart.json("list", params(page)).await?;
         check_status(&payload)?;
         filings.extend(filing_rows(&payload)?);
     }
     Ok(filings)
 }
 
-fn filing_rows(payload: &Map<String, Value>) -> R<Vec<String>> {
+fn filing_rows(payload: &Map<String, Value>) -> R<Vec<Filing>> {
     let rows = payload.get("list").and_then(|l| l.as_array()).ok_or("OpenDART returned an invalid filing list.")?;
     let mut out = Vec::new();
     for row in rows {
@@ -167,9 +238,17 @@ fn filing_rows(payload: &Map<String, Value>) -> R<Vec<String>> {
         if !["Y", "K", "N", "E"].contains(&class) {
             return Err("OpenDART returned an invalid company class.".into());
         }
-        if class == "E" {
-            out.push(corp_code.to_string());
-        }
+        let receipt_no = row
+            .get("rcept_no")
+            .and_then(|v| v.as_str())
+            .filter(|r| DIGITS14.is_match(r))
+            .ok_or("OpenDART returned an invalid receipt number.")?;
+        out.push(Filing {
+            receipt_no: receipt_no.to_string(),
+            corp_code: corp_code.to_string(),
+            unlisted: class == "E",
+            report_name: row.get("report_nm").and_then(|v| v.as_str()).unwrap_or("").split_whitespace().collect(),
+        });
     }
     Ok(out)
 }
@@ -297,7 +376,18 @@ pub fn parse_date_range(value: Option<&Value>, field: &str) -> R<Option<(NaiveDa
 /// filings. Offerings whose subscription has ended stay stored (each has its
 /// own page); an amended filing replaces the company's earlier one.
 pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
-    let (schedules, problems) = fetch_ipo_schedules(http, api_key, crate::util::today_kst()).await.map_err(anyhow::Error::msg)?;
+    sync_from(API, db, http, api_key).await
+}
+
+pub async fn sync_from(base: &str, db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow::Result<()> {
+    if api_key.is_empty() {
+        anyhow::bail!("DART_API_KEY is not configured.");
+    }
+    let dart = Dart { base, http, api_key };
+    let today = crate::util::today_kst();
+    let start_date = today - chrono::Duration::days(FILING_LOOKBACK_DAYS - 1);
+    let filings = fetch_equity_filings(&dart, start_date, today).await.map_err(anyhow::Error::msg)?;
+    let (schedules, mut problems) = fetch_ipo_schedules(&dart, &filings, start_date, today).await;
     let mut tx = db.begin().await?;
     for s in &schedules {
         // Amendments (정정) get a newer receipt number for the same offering.
@@ -338,9 +428,91 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, api_key: &str) -> anyhow:
     .await?;
     tx.commit().await?;
     println!("Saved {} upcoming IPO schedule(s).", schedules.len());
+    problems.extend(sync_outcomes(db, &dart, &filings, start_date).await?);
     if !problems.is_empty() {
         anyhow::bail!("IPO schedule sync failed for {}", problems.join("; "));
     }
+    Ok(())
+}
+
+/// Withdrawals, final prices and results of the stored offerings. A filing is
+/// read once, whether or not its figures can be used: one that can't fails
+/// this run, so it shows in the job history, and the page falls back to what
+/// the structured data says.
+async fn sync_outcomes(db: &PgPool, dart: &Dart<'_>, filings: &[Filing], since: NaiveDate) -> anyhow::Result<Vec<String>> {
+    let offerings: Vec<Stored> = sqlx::query_as(
+        "SELECT receipt_no, corp_code, company_name, subscription_start, subscription_end,
+                terms_receipt, coalesce((terms->>'parser')::bigint, 0) AS terms_parser,
+                result_receipt, coalesce((result->>'parser')::bigint, 0) AS result_parser,
+                details->'securities'->0->>'price' AS low
+         FROM projects_ipoevent WHERE subscription_end >= $1 ORDER BY subscription_start, receipt_no",
+    )
+    .bind(since)
+    .fetch_all(db)
+    .await?;
+    let mut problems = Vec::new();
+    let mut outage = Outage::default();
+    for offering in &offerings {
+        let found = outcome(filings, offering);
+        if let Some(day) = found.withdrawn.and_then(Filing::filed_on) {
+            sqlx::query("UPDATE projects_ipoevent SET withdrawn_on = $2, updated_at = now() WHERE receipt_no = $1 AND withdrawn_on IS DISTINCT FROM $2")
+                .bind(&offering.receipt_no)
+                .bind(day)
+                .execute(db)
+                .await?;
+        }
+
+        let source = found.final_terms.map_or(&offering.receipt_no, |f| &f.receipt_no);
+        // The final filing ages out of the list before the offering does.
+        let known = found.final_terms.is_none() && offering.terms_receipt > offering.receipt_no;
+        if !known && (*source != offering.terms_receipt || offering.terms_parser < PARSER) {
+            let low = offering.low.as_deref().and_then(|p| p.replace(',', "").parse().ok());
+            let read = dart.document(source).await;
+            outage.note(read.as_ref().err().map(String::as_str));
+            match read {
+                Ok(text) => {
+                    let terms = dart_filing::parse_terms(&text, low);
+                    if terms.is_none() {
+                        problems.push(format!("{} {source}: no price table", offering.company_name));
+                    }
+                    let mut terms = terms.unwrap_or_else(|| Value::Object(Map::new()));
+                    terms["final"] = Value::Bool(found.final_terms.is_some());
+                    store(db, "terms", &offering.receipt_no, source, terms).await?;
+                }
+                Err(e) => problems.push(format!("{} {source}: {e}", offering.company_name)),
+            }
+        }
+
+        if let Some(report) = found.result.filter(|f| f.receipt_no != offering.result_receipt || offering.result_parser < PARSER) {
+            let read = dart.document(&report.receipt_no).await;
+            outage.note(read.as_ref().err().map(String::as_str));
+            match read {
+                Ok(text) => {
+                    let result = dart_filing::parse_result(&text);
+                    if result.is_none() {
+                        problems.push(format!("{} {}: no subscription table", offering.company_name, report.receipt_no));
+                    }
+                    store(db, "result", &offering.receipt_no, &report.receipt_no, result.unwrap_or_else(|| Value::Object(Map::new())))
+                        .await?;
+                }
+                Err(e) => problems.push(format!("{} {}: {e}", offering.company_name, report.receipt_no)),
+            }
+        }
+        if outage.is_down() {
+            problems.push("OpenDART is down; the rest was not tried".into());
+            break;
+        }
+    }
+    Ok(problems)
+}
+
+async fn store(db: &PgPool, column: &str, receipt_no: &str, source: &str, mut value: Value) -> anyhow::Result<()> {
+    value["parser"] = PARSER.into();
+    let update = match column {
+        "terms" => "UPDATE projects_ipoevent SET terms_receipt = $2, terms = $3::jsonb, updated_at = now() WHERE receipt_no = $1",
+        _ => "UPDATE projects_ipoevent SET result_receipt = $2, result = $3::jsonb, updated_at = now() WHERE receipt_no = $1",
+    };
+    sqlx::query(update).bind(receipt_no).bind(source).bind(value.to_string()).execute(db).await?;
     Ok(())
 }
 
@@ -383,6 +555,42 @@ mod tests {
         assert_eq!(d["securities"][0]["price"], "15,000");
         assert_eq!(d["underwriters"][0]["name"], "한국투자증권");
         assert!(d["fund_usage"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn picks_the_filings_that_decide_an_offering() {
+        let payload = |rows: Value| filing_rows(json!({"list": rows}).as_object().unwrap());
+        let row =
+            |no: &str, class: &str, name: &str| json!({"rcept_no": no, "corp_code": "01135039", "corp_cls": class, "report_nm": name});
+        let filings = payload(json!([
+            row("20261216000247", "K", "증권발행실적보고서"),
+            row("20261210000521", "K", "[발행조건확정]증권신고서(지분증권) "),
+            row("20261201000242", "E", "[기재정정]증권신고서(지분증권)"),
+            row("20261105000001", "E", "철회신고서"),
+        ]))
+        .unwrap();
+        assert_eq!(filings.iter().filter(|f| f.unlisted).count(), 2);
+        assert!(payload(json!([{"corp_code": "01135039", "corp_cls": "E"}])).is_err());
+        let mut offering = Stored {
+            receipt_no: "20261201000242".into(),
+            corp_code: "01135039".into(),
+            company_name: "데스틴파워".into(),
+            subscription_start: d(2026, 12, 11),
+            subscription_end: d(2026, 12, 14),
+            terms_receipt: String::new(),
+            terms_parser: 0,
+            result_receipt: String::new(),
+            result_parser: 0,
+            low: Some("8000".into()),
+        };
+        let found = outcome(&filings, &offering);
+        assert_eq!(found.withdrawn, None, "withdrawn before this version was filed");
+        assert_eq!(found.final_terms.unwrap().receipt_no, "20261210000521");
+        assert_eq!(found.result.unwrap().receipt_no, "20261216000247");
+        offering.receipt_no = "20261028000434".into();
+        assert_eq!(outcome(&filings, &offering).withdrawn.unwrap().filed_on(), Some(d(2026, 11, 5)));
+        offering.corp_code = "00000001".into();
+        assert_eq!(outcome(&filings, &offering), Outcome::default());
     }
 
     #[test]

@@ -35,6 +35,19 @@ async fn app() -> Option<axum::Router> {
              \"underwriters\": [{\"role\": \"대표\", \"name\": \"한국투자증권\", \"count\": \"700000\", \"amount\": \"10500000000\", \"fee\": \"\", \"method\": \"총액인수\"}],
              \"fund_usage\": [], \"sellers\": []}'),
                 ('20250601000002', '07654321', '지난로보틱스', current_date - 200, current_date - 199, current_date - 197, NULL, NULL, now(), 'E', '{}')",
+        "INSERT INTO projects_ipoevent (receipt_no, corp_code, company_name, subscription_start, subscription_end, payment_date, updated_at, corp_cls,
+           details, withdrawn_on, terms_receipt, terms, result_receipt, result)
+         SELECT no, corp, name, current_date + days, current_date + days + 1, current_date + days + 3, now(), 'E',
+           '{\"securities\": [{\"kind\": \"보통주\", \"count\": \"2200000\", \"face_value\": \"500\", \"price\": \"8000\", \"total\": \"17600000000\", \"method\": \"일반공모\"}],
+             \"underwriters\": [{\"role\": \"대표\", \"name\": \"삼성증권\", \"count\": \"2200000\", \"amount\": \"17600000000\", \"fee\": \"\", \"method\": \"총액인수\"}]}'::jsonb,
+           current_date + gone, terms_no, terms::jsonb, result_no, result::jsonb
+         FROM (VALUES
+           ('20261201000003', '02000001', '확정전자', -9, NULL::int, '20261210000003',
+            '{\"final\": true, \"price\": 6000, \"count\": 2000000, \"total\": 12000000000, \"band\": [8000, 11000]}', '20261216000003',
+            '{\"price\": 6000, \"offered\": 500000, \"cases\": 31646, \"subscribed\": 20689110, \"allotted\": 500000, \"competition\": 41.38, \"lockup\": 42.93, \"listing\": \"2026-12-22\"}'),
+           ('20261201000004', '02000002', '철회기전', 1, -1, '20261201000004', '{\"final\": false, \"price\": 8000, \"band\": [8000, 11000]}', '', '{}'),
+           ('20261201000005', '02000003', '희망소재', 5, NULL, '20261201000005', '{\"final\": false, \"price\": 8000, \"band\": [8000, 11000]}', '', '{}')
+         ) AS t(no, corp, name, days, gone, terms_no, terms, result_no, result)",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, d::date, v + (d::date - current_date) / 1000.0, now()
          FROM (VALUES ('ir_base', 3.25), ('ir_ktb1', 2.6), ('ir_ktb2', 2.7), ('ir_ktb3', 2.8), ('ir_ktb5', 2.9), ('ir_ktb10', 3.0),
@@ -756,7 +769,7 @@ async fn site_end_to_end() {
     // IPO calendar and per-offering pages (past offerings stay).
     let (_, body, _) = get(&app, "/projects/ipo/").await;
     assert!(body.contains("href=\"/projects/ipo/01234567/\">테스트바이오</a>") && body.contains("15,000"));
-    assert!(body.contains("청약 예정 D-3") && body.contains("지난로보틱스"));
+    assert!(body.contains("청약 예정 </span>D-3") && body.contains("지난로보틱스"));
     let (status, body, _) = get(&app, "/projects/ipo/01234567/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<title>테스트바이오 공모주 청약 일정 · 공모가 15,000원 · 한국투자증권"));
@@ -765,6 +778,23 @@ async fn site_end_to_end() {
     let (status, body, _) = get(&app, "/projects/ipo/07654321/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("청약 마감") && !body.contains("id=\"ipo-calc\""));
+    // Final price and result, a price range before that, and a withdrawal.
+    let (_, body, _) = get(&app, "/projects/ipo/02000001/").await;
+    assert!(body.contains("<title>확정전자 공모주 청약 경쟁률 41.38대 1 · 확정 공모가 6,000원 · 상장일 2026-12-22"));
+    for want in ["31,646건", "42.93%", "12,000,000,000원", "8,000~11,000원", "하단보다 25.0% 낮음", "rcpNo=20261216000003"] {
+        assert!(body.contains(want), "{want}");
+    }
+    assert!(!body.contains("17,600,000,000"), "nothing from before the price was set");
+    let (_, body, _) = get(&app, "/projects/ipo/02000003/").await;
+    assert!(body.contains("희망 공모가 8,000~11,000원") && body.contains("공모가 확정 전입니다") && !body.contains("확정 공모가 8,000원"));
+    let (_, body, _) = get(&app, "/projects/ipo/02000002/").await;
+    assert!(body.contains("<title>철회기전 공모주 청약 철회") && body.contains("공모 철회") && !body.contains("id=\"ipo-calc\""));
+    let (_, body, _) = get(&app, "/projects/ipo/").await;
+    assert!(body.contains("41.38:1") && body.contains("8,000~11,000"));
+    for path in ["/", "/projects/finance/"] {
+        let (_, body, _) = get(&app, path).await;
+        assert!(body.contains("희망소재") && !body.contains("철회기전"), "{path}");
+    }
     assert_eq!(get(&app, "/projects/ipo/99999999/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/ipo/abc/").await.0, StatusCode::NOT_FOUND);
     let (_, body, _) = get(&app, "/projects/finance/").await;
