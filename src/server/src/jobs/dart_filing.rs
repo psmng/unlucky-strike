@@ -79,8 +79,10 @@ fn table_rows(text: &str) -> Vec<Vec<String>> {
     rows
 }
 
-/// "12,000,000,000" -> 12000000000. Anything but a plain whole number is None.
+/// "12,000,000,000" -> 12000000000, also with its unit ("17,500원", "2,478,000주").
+/// Anything but a whole number is None.
 fn whole(text: &str) -> Option<i64> {
+    let text = text.trim().trim_end_matches(['원', '주']);
     let digits: String = text.chars().filter(|c| *c != ',' && !c.is_whitespace()).collect();
     (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then(|| digits.parse().ok()).flatten()
 }
@@ -174,6 +176,12 @@ mod tests {
         let terms = parse_terms(FINAL, Some(8000)).unwrap();
         assert_eq!(terms, json!({"price": 6000, "count": 2000000, "total": 12000000000_i64, "band": [8000, 11000]}));
         assert_eq!(parse_terms(FINAL, None).unwrap()["band"], Value::Null, "no range starts at the final price");
+        // Some filings repeat the table with units in the cells.
+        let units = FINAL
+            .replace("6,000</TE>", "6,000원</TE>")
+            .replace("12,000,000,000<", "12,000,000,000원<")
+            .replace("2,000,000<", "2,000,000주<");
+        assert_eq!(parse_terms(&units, Some(8000)).unwrap(), terms);
         // A price that does not multiply out is not a price.
         assert_eq!(parse_terms(&FINAL.replace("12,000,000,000", "12,000,000,001"), Some(8000)), None);
         assert_eq!(parse_terms("<P>해당사항 없습니다.</P>", None), None);
