@@ -25,6 +25,9 @@
 //! highest deal. They
 //! do not make a complex: one whose deals are all older has no page.
 //!
+//! The run also refills `projects_aptnews`, the deals first seen in the last
+//! week ([`super::apt_news`]).
+//!
 //! Windows are whole months (this month included), so a summary changes
 //! only when deals change or a month turns, and unchanged rows are not
 //! rewritten.
@@ -37,7 +40,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 
 use super::apt_trade::{median, month_start};
-use super::{apt_rent, apt_trade};
+use super::{apt_news, apt_rent, apt_trade};
 
 /// Complexes indexed by trade count (the first batch; raise to widen).
 pub const INDEX_LIMIT: i64 = 500;
@@ -114,6 +117,10 @@ pub struct TradePt {
     /// 일괄 거래 (see [`bulk_dates`])
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub b: bool,
+    /// Day it was first seen (see [`apt_news::posted`]); None for deals
+    /// collected before that was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub s: Option<NaiveDate>,
 }
 
 /// One 전월세 contract.
@@ -177,6 +184,10 @@ pub struct AreaStat {
     /// True when the ratio used the 12-month 매매 median.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ratio_12m: bool,
+    /// The 전세가율 as it was six months ago: both medians over the six
+    /// months before the last six.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ratio_prev: Option<f64>,
     pub months: Vec<MonthPt>,
     /// Highest 매매 since [`Summary::from`]; a 직거래 only when the area has
     /// no brokered deal.
@@ -268,6 +279,8 @@ pub struct TradeRow {
     pub build_year: Option<i16>,
     pub cancelled: bool,
     pub direct: bool,
+    /// Day the trade job first saw it, None before that was recorded.
+    pub first_seen: Option<NaiveDate>,
 }
 
 /// A 전월세 row as read from the rent table.
@@ -312,12 +325,18 @@ fn med_f(values: &mut [f64]) -> Option<f64> {
     median(values)
 }
 
-fn area_key(area: f64) -> i32 {
+pub fn area_key(area: f64) -> i32 {
     area.floor() as i32
 }
 
 fn round1(v: f64) -> f64 {
     (v * 10.0).round() / 10.0
+}
+
+/// 전세 over 매매 price in %, left out when it cannot be right.
+fn jeonse_ratio(jeonse: Option<i32>, sale: Option<i32>) -> Option<f64> {
+    let (jeonse, sale) = (jeonse?, sale.filter(|s| *s > 0)?);
+    Some(round1(jeonse as f64 / sale as f64 * 100.0)).filter(|r| (10.0..=150.0).contains(r))
 }
 
 /// Group a district's rows by complex. A row without a 지번 joins the only
@@ -438,10 +457,15 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
             (None, Some(s)) => (Some(s), true),
             _ => (None, false),
         };
-        let ratio = match (jmed6, base) {
-            (Some(j), Some(s)) if s > 0 => Some(round1(j as f64 / s as f64 * 100.0)).filter(|r| (10.0..=150.0).contains(r)),
-            _ => None,
-        };
+        let ratio = jeonse_ratio(jmed6, base);
+        let ratio_prev = jeonse_ratio(
+            med(&mut leases
+                .iter()
+                .filter(|r| r.monthly_rent == 0 && r.deal_date >= m12 && r.deal_date < m6)
+                .map(|r| r.deposit as f64)
+                .collect::<Vec<_>>()),
+            med(&mut s12.iter().filter(|t| t.deal_date < m6).map(|t| t.price as f64).collect::<Vec<_>>()),
+        );
         let mut months = Vec::new();
         for back in (0..SALE_MONTHS).rev() {
             let start = month_start(today, back);
@@ -476,6 +500,7 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
             wrent6: med(&mut w6.iter().map(|r| r.monthly_rent as f64).collect::<Vec<_>>()),
             ratio,
             ratio_12m: ratio.is_some() && ratio_12m,
+            ratio_prev,
             months,
             top: None,
             brokered: None,
@@ -545,6 +570,7 @@ pub fn summarize(trades: &[TradeRow], rents: &[RentRow], today: NaiveDate) -> Su
                 c: t.cancelled,
                 x: t.direct,
                 b: !t.cancelled && bulk.contains(&t.deal_date),
+                s: apt_news::posted(t),
             })
             .collect(),
         rents: sorted_rents
@@ -721,14 +747,15 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
     .fetch_all(db)
     .await?;
     #[allow(clippy::type_complexity)]
-    let trades: Vec<(NaiveDate, String, String, String, Decimal, Option<i16>, i32, Option<i16>, bool, bool)> = sqlx::query_as(
-        "SELECT deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct
+    let trades: Vec<(NaiveDate, String, String, String, Decimal, Option<i16>, i32, Option<i16>, bool, bool, Option<NaiveDate>)> =
+        sqlx::query_as(
+            "SELECT deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct, first_seen
          FROM projects_apttrade WHERE region_code = $1 AND deal_date >= $2",
-    )
-    .bind(code)
-    .bind(from.min(recent))
-    .fetch_all(db)
-    .await?;
+        )
+        .bind(code)
+        .bind(from.min(recent))
+        .fetch_all(db)
+        .await?;
     #[allow(clippy::type_complexity)]
     let rents: Vec<(
         NaiveDate,
@@ -755,7 +782,7 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
     .await?;
     let trades: Vec<TradeRow> = trades
         .into_iter()
-        .map(|(deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct)| TradeRow {
+        .map(|(deal_date, apt_name, dong, jibun, area, floor, price, build_year, cancelled, direct, first_seen)| TradeRow {
             deal_date,
             apt_name,
             dong,
@@ -766,6 +793,7 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
             build_year,
             cancelled,
             direct,
+            first_seen,
         })
         .collect();
     let rents: Vec<RentRow> = rents
@@ -816,6 +844,8 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
         })
         .collect();
     rank(&mut summaries, region_per_pyeong);
+    let news: Vec<(&Key, apt_news::News)> =
+        groups.iter().flat_map(|(key, deals)| apt_news::news(deals, from, today).into_iter().map(move |n| (key, n))).collect();
     let main_ratio = |s: &Summary| -> Option<Decimal> {
         let area = s.areas.iter().find(|a| Some(a.key) == s.main)?;
         area.ratio.and_then(|r| Decimal::try_from(r).ok()).map(|d| d.round_dp(1))
@@ -862,6 +892,7 @@ pub async fn build_region(db: &PgPool, code: &str, today: NaiveDate) -> anyhow::
     .bind(keys.iter().map(|k| crate::util::truncate_chars(&k.2, 200)).collect::<Vec<_>>())
     .execute(&mut *tx)
     .await?;
+    apt_news::save(&mut tx, code, &news, from).await?;
     tx.commit().await?;
     Ok(keys.len())
 }
@@ -898,6 +929,7 @@ pub async fn build_all(db: &PgPool, today: NaiveDate) -> anyhow::Result<(usize, 
         complexes += build_region(db, code, today).await?;
     }
     update_index(db).await?;
+    apt_news::prune(db).await?;
     Ok((regions.len(), complexes))
 }
 
@@ -929,6 +961,7 @@ mod tests {
             build_year: Some(1979),
             cancelled: false,
             direct: false,
+            first_seen: None,
         }
     }
 

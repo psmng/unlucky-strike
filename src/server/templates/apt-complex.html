@@ -27,6 +27,8 @@
 {% block content %}
 <h1>{{ name }} 실거래가</h1>
 <p class="ac-addr">{{ sido }} {{ region_name }} {{ dong }}{% if jibun %} {{ jibun }}{% endif %}{% if s and s.build_year %} · {{ s.build_year }}년 준공{% if s.age is not none and s.age >= 0 %}({{ s.age }}년차){% endif %}{% endif %}{% if s %} · 최근 1년 매매 {{ s.n12 }}건, 전월세 {{ s.r12 }}건{% endif %}{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+{% if s %}
+<p class="ac-save"><button type="button" data-apt="{{ id }}" data-name="{{ apt_name }}" data-on="관심 단지 저장됨" data-off="관심 단지 저장" aria-pressed="false">관심 단지 저장</button><a href="{{ url('my_apt') }}">내 관심 아파트 ›</a></p>{% endif %}
 
 {% if s %}
 <dl class="ar-kv ac-kv">
@@ -207,4 +209,5 @@
   {"q": "실거래가 자료는 어디서 가져오나요?", "a": "국토교통부가 공공데이터포털에 공개하는 아파트 매매·전월세 실거래가를 매일 새벽 수집해 단지별로 정리합니다. 매매는 최근 2년, 전월세는 최근 13개월 계약을 보여 주고" ~ (", 연도별 시세와 최고가는 " ~ s.from_text ~ " 이후 매매로 계산합니다" if s and s.from else " 있습니다") ~ ". 참고용 정보이며 투자 권유가 아닙니다."}
 ]) }}
 {% if s and (s.charts|length > 1 or s.histories|length > 1) %}<script src="{{ static('projects/js/apt-complex.js') }}" defer></script>{% endif %}
+{% if s %}<script src="{{ static('projects/js/my-apt.js') }}" defer></script>{% endif %}
 {% endblock content %}

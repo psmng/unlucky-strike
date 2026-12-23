@@ -36,6 +36,7 @@ pub const MAX_UPLOAD_BYTES: usize = 128 * 1024 * 1024;
 /// upload page shrinks them before sending, so this only guards originals.
 pub const MAX_UPLOAD_FILE_BYTES: usize = 40 * 1024 * 1024;
 const MAX_FORM_BYTES: usize = 16 * 1024 * 1024;
+const MAX_LOOKUP_BYTES: usize = 4 * 1024;
 
 pub struct Req {
     pub method: Method,
@@ -87,6 +88,15 @@ impl Req {
         let token = form.iter().find(|(k, _)| k == "csrfmiddlewaretoken").map(|(_, v)| v.as_str());
         self.check_csrf(token)?;
         Ok(form)
+    }
+
+    /// Parse a small urlencoded body without a CSRF check: only for lookups
+    /// that change nothing and are sent by POST to keep what is looked up out
+    /// of the URL (and so out of the access log).
+    pub async fn lookup_form(&self) -> Result<Vec<(String, String)>, AppError> {
+        let body = self.body.lock().unwrap().take().unwrap_or_default();
+        let bytes = axum::body::to_bytes(body, MAX_LOOKUP_BYTES).await.map_err(|_| AppError::BadRequest("form too large".into()))?;
+        serde_urlencoded::from_bytes(&bytes).map_err(|_| AppError::BadRequest("invalid form".into()))
     }
 
     /// Multipart body (uploads). The caller checks CSRF with the form field.

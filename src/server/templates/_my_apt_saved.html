@@ -1,0 +1,20 @@
+{#- Saved complexes of /projects/api/my-apt/ (list items). my-apt.js shows the
+    chosen 전용면적 and the deals first seen since the last visit. -#}
+{% from "_my_apt_star.html" import star %}
+{% for m in saved %}
+<li data-saved="{{ m.id }}" data-main="{{ m.main if m.main is not none else '' }}">
+  <div class="aw-id">{{ star(m.id, m.name) }}<div class="aw-name"><h3><a href="{{ m.url }}">{{ m.name }}</a></h3><p>{{ m.place }}</p></div>
+    {% if m.areas %}<select aria-label="{{ m.name }} 전용면적">{% for a in m.areas %}<option value="{{ a.key }}">전용 {{ a.key }}㎡</option>{% endfor %}</select>{% endif %}</div>
+  {% for a in m.areas %}
+  <div class="aw-area" data-area="{{ a.key }}" hidden>
+    <div><span class="aw-k">최근 매매</span>{% if a.last %}<span class="aw-v">{{ a.last.price }}</span><span class="aw-s muted">{{ a.last.date }} 계약{% if a.last.floor is not none %}, {{ a.last.floor }}층{% endif %}</span>{% else %}<span class="aw-v">-</span><span class="aw-s muted">2년간 매매 없음</span>{% endif %}</div>
+    <div><span class="aw-k">최고가 대비</span>{% if a.gap %}<span class="aw-v fx-{{ a.gap.dir }}">{{ a.gap.text }}</span>{% else %}<span class="aw-v">-</span>{% endif %}{% if a.top %}<span class="aw-s muted">최고 {{ a.top.price }} ({{ a.top.date }})</span>{% endif %}</div>
+    <div><span class="aw-k">전세가율</span><span class="aw-v">{{ a.ratio or "-" }}</span><span class="aw-s muted">{% if a.ratio_prev %}6개월 전 {{ a.ratio_prev }}{% elif a.ratio %}6개월 전 거래 부족{% else %}거래 부족{% endif %}</span></div>
+    <div class="aw-chart"><span class="aw-k">2년 추이와 최고가</span>{% if a.chart %}<svg viewBox="0 0 160 48" preserveAspectRatio="none" role="img" aria-label="{{ a.chart.label }}">{% if a.chart.top %}<line x1="0" y1="4" x2="160" y2="4"/>{% endif %}<polyline points="{{ a.chart.points }}"/></svg><span class="aw-s"><span>{{ a.chart.start }}</span><span>{{ a.chart.end }}</span></span>{% else %}<span class="aw-s muted">2년간 매매 없음</span>{% endif %}</div>
+  </div>
+  {% else %}
+  <p class="aw-none muted">최근 2년 동안 신고된 매매·전월세가 없습니다.</p>
+  {% endfor %}
+  {% if m.news %}<ul class="aw-new" hidden>{% for n in m.news %}<li data-seen="{{ n.seen }}" hidden><span class="tag">새 거래</span><span>전용 {{ n.size }}</span><strong>{{ n.price }}</strong>{% if n.direct %}<span class="muted">직거래</span>{% elif n.diff %}<span class="fx-{{ n.diff.dir }}">{% if n.diff.dir == "flat" %}직전과 같음{% else %}직전보다 {{ n.diff.text }}{% endif %}</span>{% endif %}<span class="muted">{{ n.date }} 계약</span></li>{% endfor %}</ul>{% endif %}
+</li>
+{% endfor %}

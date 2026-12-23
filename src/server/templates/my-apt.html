@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_my_apt_star.html" import star %}
+
+{% block title %}내 관심 아파트 - 오늘 올라온 아파트 실거래가, 신고가 단지{% endblock title %}
+{% block meta %}
+<meta name="description" content="오늘 국토교통부에 새로 올라온 아파트 실거래가와 이번 주 신고가(최고가)를 쓴 단지를 매일 아침 정리합니다. 관심 단지를 저장하면 새 거래, 최고가 대비 가격, 전세가율 변화를 가입 없이 한 화면에서 볼 수 있습니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("내 관심 아파트", "오늘 새로 올라온 아파트 실거래가와 신고가 단지, 관심 단지의 새 거래와 최고가 대비 가격", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/my-apt.css') }}">{% endblock page_head %}
+{% block page_class %} aw-page{% endblock page_class %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('apt_trade') }}">아파트 실거래가</a> › <span aria-current="page">내 관심 아파트</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<svg class="aw-symbols" width="0" height="0" aria-hidden="true"><symbol id="aw-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1L3.2 9.6l6.1-.8z"/></symbol></svg>
+<h1>내 관심 아파트</h1>
+<p>국토교통부에 새로 올라온 아파트 실거래와 최고가를 새로 쓴 단지를 매일 아침 정리합니다.{% if asof_text %} <small class="muted">{{ asof_text }} 자료 기준</small>{% endif %}</p>
+
+<section class="box" id="aw-app" aria-labelledby="aw-mine" data-api="{{ url('my_apt_lookup') }}" data-asof="{{ asof or '' }}">
+  <h2 id="aw-mine">관심 단지 <span class="more" id="aw-count"></span></h2>
+  <p class="aw-intro" id="aw-intro">살고 있거나 눈여겨보는 단지를 저장해 두세요. 다음에 오면 그 사이 올라온 거래, 최고가와의 차이, 전세가율 변화를 여기서 바로 볼 수 있습니다.</p>
+  <p class="aw-news" id="aw-news" role="status" hidden></p>
+  <ul class="aw-list" id="aw-list" hidden></ul>
+  <div class="aw-find"><label for="aw-q" id="aw-find-label">단지 찾기</label><input id="aw-q" type="search" placeholder="단지 이름이나 지역 (예: 노원 중계무지개)" autocomplete="off" maxlength="60">
+    <ul class="aw-hits" id="aw-hits" aria-live="polite" hidden></ul></div>
+  {% if popular %}<div class="aw-pop" id="aw-pop"><span class="muted">거래가 많은 단지</span>{% for c in popular %}<button type="button" data-apt="{{ c.id }}" data-name="{{ c.name }}" aria-pressed="false" aria-label="{{ c.name }} 관심 단지 저장">{{ c.name }}</button>{% endfor %}</div>{% endif %}
+  <p class="box-note">가입이나 로그인이 없습니다. 저장한 목록은 이 브라우저에만 남으며, 브라우저 기록을 지우거나 다른 기기로 접속하면 보이지 않습니다. 최대 {{ max }}곳까지 저장할 수 있습니다.</p>
+  <noscript><p class="box-note">관심 단지를 저장하려면 브라우저의 자바스크립트를 켜야 합니다.</p></noscript>
+</section>
+
+<section class="box" aria-labelledby="aw-new">
+  <h2 id="aw-new">{% if is_today or not asof_text %}오늘{% else %}{{ asof_text }}{% endif %} 새로 올라온 실거래 <span class="more">매매 · 계약일 최신 순</span></h2>
+  {% if rows %}
+  <div class="aw-tabs" id="aw-tabs" role="group" aria-label="지역">{% for t in tabs %}{% if t.count %}<button type="button" data-tab="{{ t.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ t.name }} <small>{{ t.text }}</small></button>{% endif %}{% endfor %}</div>
+  <noscript><style>.aw-page .aw-t tr[hidden] { display: table-row !important; } .aw-tabs, .aw-more { display: none; }</style></noscript>
+  <table class="data-table aw-t" id="aw-rows"><thead><tr><th scope="col" class="aw-c"><span class="sr-only">저장</span></th><th scope="col">아파트</th><th scope="col" class="aw-wide">지역</th><th scope="col" class="num aw-wide">전용·층</th><th scope="col" class="num">거래가<span class="aw-sub">직전 대비</span></th><th scope="col" class="num aw-wide">직전 거래 대비</th><th scope="col" class="num aw-wide">계약일</th></tr></thead>
+  <tbody>{% for r in rows %}
+  {% set diff = '<span class="fx-' ~ r.diff.dir ~ '">' ~ r.diff.text ~ '</span>' if r.diff else '<span class="muted">-</span>' %}
+  <tr data-tabs="{{ r.tabs }}"{% if not r.open %} hidden{% endif %}><td class="aw-c">{{ star(r.id, r.name) }}</td><th scope="row"><a href="{{ r.url }}">{{ r.name }}</a><span class="aw-sub">{{ r.region }}</span><span class="aw-sub">{{ r.size }}, {{ r.date }} 계약</span></th><td class="aw-wide">{{ r.region }}</td><td class="num aw-wide">{{ r.size }}</td><td class="num"><strong>{{ r.price }}</strong><span class="aw-sub">{{ diff|safe }}</span></td><td class="num aw-wide">{{ diff|safe }}</td><td class="num aw-wide">{{ r.date }}</td></tr>{% endfor %}</tbody></table>
+  <button type="button" class="aw-more" id="aw-more"{% if total <= 10 %} hidden{% endif %}>거래 더 보기</button>
+  <p class="box-note">지역마다 계약일이 가장 가까운 30건까지 보여 줍니다. 모든 거래는 <a href="{{ url('apt_trade') }}">지역별 실거래가</a>에 있습니다. 직전 거래는 같은 단지, 같은 전용면적의 바로 앞 중개거래입니다. 억 아래 금액의 단위는 만원이며, 층과 동이 달라 가격 차이가 날 수 있습니다.</p>
+  {% else %}
+  <p class="aw-empty" role="status">새로 올라온 거래를 모으고 있습니다. 매일 오전 6시쯤 정리가 끝나면 여기에 표시됩니다. 그동안 <a href="{{ url('apt_trade') }}">지역별 아파트 실거래가</a>를 볼 수 있습니다.</p>
+  {% endif %}
+</section>
+
+<section class="box" aria-labelledby="aw-top">
+  <h2 id="aw-top">이번 주 최고가를 새로 쓴 단지 <span class="more">{% if record_from %}{{ record_from }} 이후 거래 기준 · {% endif %}오른 비율 순</span></h2>
+  {% if records %}
+  <table class="data-table aw-t"><thead><tr><th scope="col" class="aw-c"><span class="sr-only">저장</span></th><th scope="col">아파트</th><th scope="col" class="aw-wide">지역</th><th scope="col" class="num aw-wide">전용·층</th><th scope="col" class="num">새 최고가<span class="aw-sub">이전 대비</span></th><th scope="col" class="num aw-wide">이전 최고가</th><th scope="col" class="num aw-wide">차이</th><th scope="col" class="num aw-wide">계약일</th></tr></thead>
+  <tbody>{% for r in records %}
+  <tr><td class="aw-c">{{ star(r.id, r.name) }}</td><th scope="row"><a href="{{ r.url }}">{{ r.name }}</a><span class="aw-sub">{{ r.region }}</span><span class="aw-sub">{{ r.size }}, {{ r.date }} 계약</span></th><td class="aw-wide">{{ r.region }}</td><td class="num aw-wide">{{ r.size }}</td><td class="num"><strong>{{ r.price }}</strong><span class="aw-sub"><span class="fx-up">{{ r.raise.pct }}</span></span></td><td class="num aw-wide">{{ r.old }} <small class="muted">{{ r.old_date }}</small></td><td class="num aw-wide"><span class="fx-up">{{ r.raise.pct }}</span></td><td class="num aw-wide">{{ r.date }}</td></tr>{% endfor %}</tbody></table>
+  <p class="box-note">최근 7일 동안 새로 올라온 거래에서 찾았습니다. 같은 전용면적 기준이며 직거래, 해제된 거래, 하루에 한꺼번에 신고된 거래는 뺐습니다. 앞선 거래가 5건보다 적거나 이전 최고가보다 50% 넘게 비싼 거래도 뺐습니다.</p>
+  {% else %}
+  <p class="aw-empty" role="status">최근 7일 동안 새로 올라온 거래 가운데 최고가를 넘은 거래가 아직 없습니다.</p>
+  {% endif %}
+</section>
+
+<section class="tool-guide">
+  <h2>숫자 읽는 법</h2>
+  <ul>
+    <li><strong>새로 올라온 거래</strong>는 그날 새벽 수집에서 처음 확인한 거래입니다. 신고 기한이 계약 후 30일이라 계약일은 며칠에서 몇 주 전일 수 있습니다.</li>
+    <li><strong>최고가 대비</strong>는 같은 전용면적의 최고가와 최근 중개거래 가격의 차이입니다. 그래프의 점선이 최고가입니다.</li>
+    <li><strong>전세가율</strong>은 최근 6개월 전세 중위가를 매매 중위가로 나눈 값입니다. 6개월 전 값은 그보다 앞선 6개월의 거래로 계산합니다.</li>
+    <li><strong>지난번 방문 뒤 새 거래</strong>는 이 브라우저에 남은 마지막 방문 날짜를 기준으로 표시합니다.</li>
+  </ul>
+  <p>출처: 국토교통부 아파트 매매·전월세 실거래가(공공데이터포털). 참고용 정보이며 투자 권유가 아닙니다.</p>
+  <p>관련 도구: <a href="{{ url('apt_trade') }}">아파트 실거래가</a>, <a href="{{ url('apt_subscription') }}">아파트 청약 일정</a>, <a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>, <a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "오늘 계약한 거래가 왜 보이지 않나요?", "a": "실거래는 계약 후 30일 안에 신고하고, 신고된 거래만 국토교통부 자료에 올라옵니다. 이 페이지는 계약한 날이 아니라 자료에 처음 올라온 날을 기준으로 보여 줍니다."},
+  {"q": "신고가 단지는 어떻게 고르나요?", "a": "최근 7일 동안 새로 올라온 중개거래 가운데 같은 단지, 같은 전용면적의 이전 최고가를 넘은 거래를 오른 비율 순으로 보여 줍니다." ~ (" 이전 최고가는 " ~ record_from ~ " 이후 거래에서 찾습니다." if record_from else "")},
+  {"q": "저장한 관심 단지는 어디에 보관되나요?", "a": "지금 쓰는 브라우저 안에만 보관됩니다. 목록을 보여 줄 때 단지 번호로 가격을 조회하지만 서버에 기록하지 않습니다. 브라우저 기록을 지우면 목록도 함께 지워집니다."},
+  {"q": "휴대폰과 컴퓨터에서 같은 목록을 볼 수 있나요?", "a": "볼 수 없습니다. 로그인이 없어 기기와 브라우저마다 목록이 따로 저장됩니다. 기기마다 단지를 한 번씩 저장해 주세요."}
+]) }}
+<script src="{{ static('projects/js/my-apt.js') }}"></script>
+{% endblock content %}

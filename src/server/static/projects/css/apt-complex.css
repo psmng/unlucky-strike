@@ -46,3 +46,14 @@
   .ac-years th small { font-size: 10px; }
 }
 .ac-kv dd .fx-up, .ac-kv dd .fx-down { white-space: nowrap; }
+.ac-save { margin: 0 0 10px; }
+.ac-save button { min-height: 32px; }
+.ac-save button::before { content: "☆ "; }
+.ac-save button[aria-pressed="true"]::before { content: "★ "; color: var(--accent); }
+.ac-save a { margin-left: 8px; }
+/* Message of my-apt.js after saving or removing a complex. */
+.aw-toast { position: fixed; left: 50%; bottom: 16px; z-index: 50; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; background: var(--text); color: #fff; font-size: 14px; transform: translateX(-50%); }
+.aw-toast[hidden] { display: none; }
+.aw-toast button { flex: none; min-height: 32px; padding: 2px 10px; border: 1px solid #fff; background: none; color: #fff; }
+.aw-toast button:hover { background: #fff; color: var(--text); }
+@media (max-width: 760px) { .ac-save button { min-height: 44px; } }
