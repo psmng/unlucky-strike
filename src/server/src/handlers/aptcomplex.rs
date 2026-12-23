@@ -237,9 +237,10 @@ fn area_view(a: &AreaStat, main: Option<i32>) -> Value {
         "gap_won": gap.map(|g| won_text(g as i64)),
         "top": a.top.as_ref().map(|t| json!({
             "date": t.d.to_string(), "price": eok(t.p as i64), "won": won_text(t.p as i64), "floor": t.f, "direct": t.x,
-            // The latest deal against it; none when that deal is the record.
-            "change": a.last.as_ref().filter(|l| l.p < t.p).and_then(|l| change(t.p, l.p)),
-            "is_last": a.last.as_ref().is_some_and(|l| l.p == t.p),
+            // The latest brokered deal against it; none when that is the record.
+            "last": a.brokered.as_ref().map(deal),
+            "change": a.brokered.as_ref().filter(|l| l.p < t.p).and_then(|l| change(t.p, l.p)),
+            "is_last": a.brokered.as_ref().is_some_and(|l| l.p == t.p),
         })),
         "months": a.months.iter().rev().map(|m| json!({
             "month": m.m.format("%Y.%m").to_string(), "sn": m.sn, "sp": m.sp.map(|v| eok(v as i64)),
@@ -278,18 +279,18 @@ pub fn sentences(name: &str, s: &Summary) -> Vec<String> {
             }
         }
     }
-    if let (Some(from), Some(top), Some(last)) = (s.from, &a.top, &a.last) {
+    if let (Some(from), Some(top), Some(last)) = (s.from, &a.top, &a.brokered) {
         let since = from.format("%Y년 %-m월");
         let drop = change(top.p, last.p).map(|c| c["pct"].as_str().unwrap_or("").trim_start_matches('-').to_string());
         out.push(match drop {
             Some(pct) if last.p < top.p => format!(
-                "{since} 이후 최고가는 {} {}{}이고, 최근 거래({})는 그보다 {pct} 낮습니다.",
+                "{since} 이후 최고가는 {} {}{}이고, 최근 중개거래({})는 그보다 {pct} 낮습니다.",
                 top.d.format("%Y년 %-m월"),
                 won_text(top.p as i64),
                 top.f.map(|f| format!("({f}층)")).unwrap_or_default(),
                 won_text(last.p as i64),
             ),
-            _ => format!("최근 거래 {}은 {since} 이후 최고가입니다.", won_text(last.p as i64)),
+            _ => format!("최근 중개거래 {}은 {since} 이후 최고가입니다.", won_text(last.p as i64)),
         });
     }
     if let Some(j) = a.jmed6 {
@@ -523,6 +524,7 @@ mod tests {
                 MonthPt { m: d("2026-11-01"), sn: 1, sp: Some(240000), jn: 0, jp: None },
             ],
             top: None,
+            brokered: None,
             years: vec![],
             quarters: vec![],
         };

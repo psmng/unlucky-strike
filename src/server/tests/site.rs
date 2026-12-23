@@ -634,7 +634,7 @@ async fn site_end_to_end() {
         "id=\"ac-history\"",
         "<dt>최고가 <small>",
         "31억</strong>",
-        "최근 매매는 -8.1%",
+        "최근 중개거래는 -8.1%",
         "이후 최고가는",
         "은마 아파트 최고가는 얼마인가요?",
         "class=\"ac-top\"",
