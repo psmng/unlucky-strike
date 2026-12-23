@@ -157,6 +157,13 @@ fn view(row: &Row, today: NaiveDate) -> Value {
         Some(band) if !is_final => band.to_string(),
         _ => price.clone(),
     };
+    // The stored market is from before the listing, so it says nothing after it.
+    let listed = outcome["listing"].as_str().and_then(|d| d.parse::<NaiveDate>().ok()).is_some_and(|day| day <= today);
+    let market = match state {
+        "withdrawn" => "비상장",
+        _ if listed => "",
+        _ => market(&row.corp_cls),
+    };
     let latest = if is_final && !row.terms_receipt.is_empty() { &row.terms_receipt } else { &row.receipt_no };
     json!({
         "receipt_no": row.receipt_no,
@@ -173,7 +180,7 @@ fn view(row: &Row, today: NaiveDate) -> Value {
         "state_label": state_label,
         "days": days,
         "withdrawn_on": row.withdrawn_on.map(|d| d.to_string()),
-        "market": market(&row.corp_cls),
+        "market": market,
         "price": price,
         "price_text": price_text,
         "price_value": price_value,
@@ -184,7 +191,8 @@ fn view(row: &Row, today: NaiveDate) -> Value {
         "underwriters": pretty_rows(&details["underwriters"], &["count", "amount"]),
         "lead": details["underwriters"].as_array().and_then(|u| u.first()).and_then(|u| u["name"].as_str()).unwrap_or("").to_string(),
         "fund_usage": pretty_rows(&details["fund_usage"], &["amount"]),
-        "sellers": pretty_rows(&details["sellers"], &["before", "sold", "after"]),
+        // A filing without selling shareholders has one row of dashes.
+        "sellers": pretty_rows(&details["sellers"], &["before", "sold", "after"]).into_iter().filter(|s| s["holder"] != "-").collect::<Vec<_>>(),
         "updated": row.updated_at.with_timezone(&*crate::util::KST).format("%Y-%m-%d").to_string(),
     })
 }
@@ -301,6 +309,7 @@ mod tests {
         assert_eq!(done["securities"][0]["total"], "12,000,000,000");
         assert_eq!(done["outcome"]["band_note"], "하단보다 25.0% 낮음");
         assert_eq!(done["outcome"]["result"]["competition"], "41.38");
+        assert_eq!((&open["market"], &done["market"]), (&json!("비상장(상장 예정)"), &json!("")), "listed the day before");
         assert!(done["dart_url"].as_str().unwrap().ends_with("20261210000521"));
         // The result report alone still gives the price, but not a total.
         let late = view(&row(json!({"final": true}), result), today);

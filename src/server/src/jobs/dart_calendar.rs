@@ -17,7 +17,7 @@ const FILING_LOOKBACK_DAYS: i64 = 90;
 const RESULT_DAYS: i64 = 30;
 /// Raise it when `dart_filing` reads more or better, so stored filings are
 /// read again.
-const PARSER: i64 = 1;
+const PARSER: i64 = 2;
 const PAGE_SIZE: i64 = 100;
 const MAX_PAGES: i64 = 100;
 

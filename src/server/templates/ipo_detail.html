@@ -19,7 +19,7 @@
 {% endblock breadcrumb %}
 
 {% block content %}
-<h1>{{ i.name }} 공모주 <small class="muted">{{ i.market }}</small></h1>
+<h1>{{ i.name }} 공모주{% if i.market %} <small class="muted">{{ i.market }}</small>{% endif %}</h1>
 <p class="ipo-status ipo-{{ i.state }}"><strong>{{ i.state_label }}{% if i.days %} · D-{{ i.days }}{% endif %}</strong> · 청약 {{ i.start }}{% if i.end != i.start %} ~ {{ i.end }}{% endif %}{% if i.price_text %} · {{ price_label }} {{ i.price_text }}원{% endif %}</p>
 {% if gone %}
 <p class="box ipo-notice">{{ i.name }} 공모는 {{ i.withdrawn_on }} 금융감독원에 철회신고서가 제출되어 철회됐습니다. 아래 일정의 청약은 진행되지 않으며, 다시 공모하면 새 증권신고서 기준으로 바뀝니다.</p>
