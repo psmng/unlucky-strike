@@ -623,6 +623,14 @@ async fn site_end_to_end() {
     assert!(body.contains("전세 중위") && body.contains("21억 5,000") && body.contains("50.0%"), "전세 columns on the hub");
     assert!(body.contains("id=\"at-weekly\"") && body.contains("2026년 49주") && body.contains("이번 주 많이 오른 곳"));
     assert!(body.contains("href=\"/projects/apt-trade/11680/\">서울 강남구</a></th><td class=\"num fx-up\">+0.18%"), "top mover");
+    // The stored weekly index by period: any wider area, and one year week by week.
+    assert!(body.contains("전국 아파트 가격지수 기간별 보기") && !body.contains("년 주별 변동률"));
+    let (_, body, _) = get(&app, "/projects/apt-trade/?area=%EC%84%9C%EC%9A%B8&year=2026").await;
+    assert!(body.contains("서울 아파트 가격지수 기간별 보기") && body.contains("<option selected>서울</option>"));
+    assert!(body.contains("2026년 주별 변동률") && body.contains("<th scope=\"row\">2026년 2주</th><td class=\"num fx-up\">+0.10%</td>"));
+    assert!(body.contains("rel=\"canonical\" href=\"https://unluckystrike.com/projects/apt-trade/\""), "one address for every choice");
+    let (_, body, _) = get(&app, "/projects/apt-trade/11680/?year=2026").await;
+    assert!(body.contains("id=\"ar-period\"") && body.contains("2026년 주별 변동률") && !body.contains("name=\"area\""));
     let (status, body, _) = get(&app, "/projects/apt-trade/11680/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<title>서울 강남구 아파트 실거래가 - "), "trade title");

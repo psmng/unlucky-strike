@@ -532,7 +532,9 @@ pub async fn trades_hub(app: &Shared, req: Req) -> HandlerResult {
     static PAGE: crate::util::TtlCache<NaiveDate, Value> = crate::util::TtlCache::new(std::time::Duration::from_secs(300));
     let today = today_kst();
     let page = PAGE.get_or_load(today, || trades_hub_page(app, today)).await?;
-    render(app, &req, "apt-trade.html", &*page).await
+    let mut page = (*page).clone();
+    page["period"] = crate::handlers::priceindex::area_period(&app.db, req.get("area"), req.get("year")).await?;
+    render(app, &req, "apt-trade.html", page).await
 }
 
 async fn trades_hub_page(app: &Shared, today: NaiveDate) -> anyhow::Result<Value> {
@@ -746,7 +748,7 @@ pub async fn trades_region(app: &Shared, req: Req) -> HandlerResult {
         .and_then(|t| rent_months.iter().find(|r| r.deal_month == t.0 && r.contracts > 0))
         .or_else(|| rent_months.iter().find(|r| r.deal_month < month_start(today, 0) && r.contracts > 0));
     let short = short_sido(&sido);
-    let weekly = crate::handlers::priceindex::for_region(&app.db, &code, &index_sido(&sido, &name)).await?;
+    let weekly = crate::handlers::priceindex::for_region(&app.db, &code, &index_sido(&sido, &name), req.get("year")).await?;
     let sido_patterns: Vec<String> =
         std::iter::once(sido.as_str()).chain(sido_aliases(&sido).iter().copied()).map(|s| format!("{s}%")).collect();
     let open_subs: Vec<(String, String, Option<NaiveDate>, String)> = sqlx::query_as(

@@ -8,7 +8,12 @@
 //! the job finds the weekly tables named "(주) 매매가격지수" and
 //! "(주) 전세가격지수" in the table list on every run, so a renamed or
 //! re-issued table is picked up. New tables backfill two years; later runs
-//! re-read the last eight weeks (the board revises recent weeks).
+//! re-read the last eight weeks (the board revises recent weeks). Stored
+//! weeks are kept for good; when the board moves the index to a new base
+//! date ([`rebased`]) all of them are read again, so a series never mixes
+//! two bases.
+
+use std::collections::HashMap;
 
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -156,6 +161,21 @@ pub fn match_region(full_name: &str, regions: &[(String, String, String)]) -> Op
         .map(|r| r.0.clone())
 }
 
+/// Whether `obs` are on another base than the `stored` values of the same
+/// (area, week): half of them moved by more than 0.3%. A revision of recent
+/// weeks is far smaller or touches few areas.
+pub fn rebased(stored: &HashMap<(String, String), f64>, obs: &[Obs]) -> bool {
+    let mut moved: Vec<f64> = obs
+        .iter()
+        .filter_map(|o| {
+            let old = stored.get(&(o.cls_id.clone(), o.week.clone())).filter(|v| **v > 0.0)?;
+            Some((o.value.to_string().parse::<f64>().ok()? / old - 1.0).abs())
+        })
+        .collect();
+    moved.sort_by(f64::total_cmp);
+    moved.get(moved.len() / 2).is_some_and(|median| *median > 0.003)
+}
+
 async fn fetch(http: &reqwest::Client, key: &str, table: &str, start: &str) -> anyhow::Result<Vec<Obs>> {
     let mut out = Vec::new();
     for page in 1..=200 {
@@ -205,7 +225,20 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Res
         .fetch_optional(db)
         .await?;
         let start = start.map(|s| s.0).unwrap_or_else(|| format!("{}01", this_year - BACKFILL_YEARS));
-        let obs = fetch(http, key, table, &start).await?;
+        let mut obs = fetch(http, key, table, &start).await?;
+        let stored: Vec<(String, String, f64)> =
+            sqlx::query_as("SELECT cls_id, week, value::float8 FROM projects_priceindex WHERE kind = $1 AND week >= $2")
+                .bind(kind)
+                .bind(&start)
+                .fetch_all(db)
+                .await?;
+        let stored: HashMap<(String, String), f64> = stored.into_iter().map(|(c, w, v)| ((c, w), v)).collect();
+        let first: (Option<String>,) =
+            sqlx::query_as("SELECT min(week) FROM projects_priceindex WHERE kind = $1").bind(kind).fetch_one(db).await?;
+        if let Some(first) = first.0.filter(|_| rebased(&stored, &obs)) {
+            println!("R-ONE {kind} table {table} has a new base: reading every week from {first} again.");
+            obs = fetch(http, key, table, &first).await?;
+        }
         let mut tx = db.begin().await?;
         let mut order: Vec<&str> = Vec::new();
         for o in &obs {
@@ -243,9 +276,6 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Res
         saved += obs.len();
         println!("R-ONE {kind} table {table}: {} value(s) from week {start}.", obs.len());
     }
-    // Two years and a bit, for 52-week changes.
-    let oldest = format!("{}01", this_year - BACKFILL_YEARS - 1);
-    sqlx::query("DELETE FROM projects_priceindex WHERE week < $1").bind(&oldest).execute(db).await?;
     println!("Saved {saved} weekly apartment price index value(s).");
     Ok(())
 }
@@ -254,6 +284,30 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Res
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn spots_a_new_index_base() {
+        let obs = |values: [&str; 4]| -> Vec<Obs> {
+            values
+                .iter()
+                .enumerate()
+                .map(|(i, v)| Obs {
+                    cls_id: i.to_string(),
+                    name: String::new(),
+                    full_name: String::new(),
+                    week: "202649".into(),
+                    week_label: String::new(),
+                    value: v.parse().unwrap(),
+                })
+                .collect()
+        };
+        let stored: HashMap<(String, String), f64> =
+            [101.5, 99.2, 104.0, 100.0].iter().enumerate().map(|(i, v)| ((i.to_string(), "202649".to_string()), *v)).collect();
+        assert!(!rebased(&stored, &obs(["101.5", "99.2", "104.0", "100.0"])));
+        assert!(!rebased(&stored, &obs(["101.51", "99.21", "104.01", "103.0"])), "small revisions and one corrected area");
+        assert!(rebased(&stored, &obs(["97.6", "95.4", "100.0", "96.2"])));
+        assert!(!rebased(&HashMap::new(), &obs(["1", "2", "3", "4"])), "nothing stored yet");
+    }
 
     fn regions() -> Vec<(String, String, String)> {
         [
