@@ -1376,7 +1376,11 @@ async fn site_end_to_end() {
     };
     let cookie =
         format!("{}={}", unluckystrike::auth::SESSION_COOKIE, unluckystrike::auth::session_value(&Config::from_env().secret_key, &admin));
+    // 40 days against the 40 before, of which 20 are stored.
+    let today = unluckystrike::util::today_kst();
+    let partial = format!("/admin/analytics/?from={}&to={}", today - chrono::Duration::days(40), today - chrono::Duration::days(1));
     for (path, expect) in [
+        (partial.as_str(), vec!["12,000", "비교 주의:", "직접 지정"]),
         (
             "/admin/analytics/",
             vec!["방문·검색·광고 분석", "8,400", "대출 이자 계산기", "google / organic", "₩42,014", "PERMISSION_DENIED", "원리금균등 계산"],
@@ -1395,7 +1399,14 @@ async fn site_end_to_end() {
             ],
         ),
         ("/admin/analytics/?days=7&by=clicks", vec!["aria-current=\"page\">클릭", "<small class=\"an-delta an-up\">+7</small>"]),
-        ("/admin/analytics/?days=90", vec!["비교 주의:"]),
+        ("/admin/analytics/?days=90", vec!["비교할 기간(", "저장된 데이터가 없어"]),
+        ("/admin/analytics/?days=28&vs=year", vec!["aria-current=\"page\">작년 같은 기간과 비교", "저장된 데이터가 없어"]),
+        // All stored days are summed; a long range is listed by month.
+        ("/admin/analytics/?period=all", vec!["18,000", "일별 페이지뷰", "계속 보관합니다", "<optgroup label=\"월\">"]),
+        (
+            "/admin/analytics/?from=2020-01-01&to=2099-01-01&by=clicks",
+            vec!["18,000", "월별 페이지뷰", "월별 표", "from=2020-01-01&amp;to="],
+        ),
         (
             "/admin/",
             vec![

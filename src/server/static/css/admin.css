@@ -231,6 +231,10 @@ input[type=file] { font-size: 13px; max-width: 100%; }
 .an-periods a:first-child { margin-left: 0; }
 .an-periods a:hover { text-decoration: none; background: #f3f2ee; }
 .an-periods a[aria-current="page"] { background: var(--top); border-color: var(--top); color: #fff; position: relative; }
+.an-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 12px; }
+.an-range form { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; }
+.an-range label { font-size: 13px; color: var(--muted); }
+.an-range select, .an-range input { width: auto; height: 32px; }
 .an-status { margin: 0 0 12px; }
 .an-status > .adm-help { margin: 0; }
 .an-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 4px; }
