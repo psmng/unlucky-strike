@@ -2,7 +2,7 @@
 //! `sync_analytics` fills (GA4 Data API, Search Console API). Reads the DB
 //! only; never calls Google per request.
 
-use chrono::{Duration, NaiveDate};
+use chrono::{Datelike, Duration, Months, NaiveDate};
 use serde_json::{Value as Json, json};
 
 use crate::app::{HandlerResult, Req, Shared, render};
@@ -10,6 +10,103 @@ use crate::jobs::analytics::{SOURCE_GA4, SOURCE_GSC};
 
 const PERIODS: &[i64] = &[7, 28, 90];
 const DEFAULT_DAYS: i64 = 28;
+/// Longer ranges are charted and listed by month.
+const DAILY_MAX_DAYS: i64 = 100;
+
+/// The range a view covers, from the query string.
+#[derive(Clone, Debug, PartialEq)]
+enum Range {
+    /// `days=28`: the last days with data.
+    Days(i64),
+    /// `period=2026-12`, `period=2026`, `period=all`.
+    Month(NaiveDate),
+    Year(NaiveDate),
+    All,
+    /// `from=2026-11-01&to=2026-11-15`.
+    Custom(NaiveDate, NaiveDate),
+}
+
+fn first_of(year: i32, month: u32) -> Option<NaiveDate> {
+    NaiveDate::from_ymd_opt(year, month, 1)
+}
+
+impl Range {
+    /// Anything unknown, or starting after `last` (yesterday), is the default.
+    fn parse(get: impl Fn(&str) -> Option<String>, last: NaiveDate) -> Range {
+        let date = |key: &str| get(key).and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok());
+        let period = get("period").unwrap_or_default();
+        let named = match (period.split_once('-'), period.as_str()) {
+            (_, "all") => Some(Range::All),
+            (Some((y, m)), _) => y.parse().ok().zip(m.parse().ok()).and_then(|(y, m)| first_of(y, m)).map(Range::Month),
+            (None, y) => y.parse().ok().and_then(|y| first_of(y, 1)).map(Range::Year),
+        };
+        let custom = date("from").zip(date("to")).filter(|(from, to)| from <= to).map(|(from, to)| Range::Custom(from, to.min(last)));
+        let days = get("days").and_then(|d| d.parse().ok()).filter(|d| PERIODS.contains(d)).map(Range::Days);
+        custom
+            .or(named)
+            .filter(|r| match r {
+                Range::Month(d) | Range::Year(d) | Range::Custom(d, _) => *d <= last && d.year() >= 2000,
+                _ => true,
+            })
+            .or(days)
+            .unwrap_or(Range::Days(DEFAULT_DAYS))
+    }
+
+    /// First and last day, up to `last`; `first` is the first stored day.
+    fn dates(&self, first: Option<NaiveDate>, last: NaiveDate) -> (NaiveDate, NaiveDate) {
+        match self {
+            Range::Days(n) => (last - Duration::days(n - 1), last),
+            Range::Month(d) => (*d, (*d + Months::new(1) - Duration::days(1)).min(last)),
+            Range::Year(d) => (*d, (*d + Months::new(12) - Duration::days(1)).min(last)),
+            Range::All => (first.unwrap_or(last).min(last), last),
+            Range::Custom(from, to) => (*from, *to),
+        }
+    }
+
+    /// The range [start, end] is compared with. `last_year`: the same days a
+    /// year earlier, unless the range is longer than a year. Otherwise a
+    /// month is compared with the month before (an unfinished one with as
+    /// many days of it), a year with the year before, and the others with as
+    /// many days right before.
+    fn previous(&self, start: NaiveDate, end: NaiveDate, last_year: bool) -> (NaiveDate, NaiveDate) {
+        let back = |months: u32| (start - Months::new(months), end - Months::new(months));
+        let year = back(12);
+        if (last_year || matches!(self, Range::Year(_))) && year.1 < start {
+            return year;
+        }
+        if matches!(self, Range::Month(_)) {
+            let month_end = start + Months::new(1) - Duration::days(1);
+            let before = back(1);
+            return if end == month_end { (before.0, start - Duration::days(1)) } else { before };
+        }
+        (start - Duration::days((end - start).num_days() + 1), start - Duration::days(1))
+    }
+
+    /// Query string that selects this range.
+    fn query(&self) -> String {
+        match self {
+            Range::Days(n) => format!("days={n}"),
+            Range::Month(d) => format!("period={}", d.format("%Y-%m")),
+            Range::Year(d) => format!("period={}", d.year()),
+            Range::All => "period=all".into(),
+            Range::Custom(from, to) => format!("from={from}&to={to}"),
+        }
+    }
+}
+
+/// Months and years with stored days, newest first, for the period select.
+fn stored_periods(first: Option<NaiveDate>, last: NaiveDate) -> (Vec<Json>, Vec<Json>) {
+    let Some(first) = first.filter(|f| *f <= last) else { return (Vec::new(), Vec::new()) };
+    let start = first.with_day(1).unwrap_or(first);
+    let mut months: Vec<Json> = (0..)
+        .map(|n| start + Months::new(n))
+        .take_while(|d| *d <= last)
+        .map(|d| json!({"value": d.format("%Y-%m").to_string(), "label": format!("{}년 {}월", d.year(), d.month())}))
+        .collect();
+    months.reverse();
+    let years = (first.year()..=last.year()).rev().map(|y| json!({"value": y.to_string(), "label": format!("{y}년")})).collect();
+    (months, years)
+}
 
 /// 1234567 -> "1,234,567".
 pub fn group(n: i64) -> String {
@@ -48,9 +145,9 @@ pub fn change(now: f64, before: f64) -> Option<i64> {
     (before > 0.0).then(|| ((now - before) / before * 100.0).round() as i64)
 }
 
-/// Column chart for one daily series: bars in a 720x160 box, with a
+/// Column chart for one series of (day or month, value): bars in a 720x160 box, with a
 /// native tooltip per bar. Bars are at most 24 px wide with a 2 px gap.
-pub fn bars(points: &[(NaiveDate, f64)], label: &str, unit: &str) -> Json {
+pub fn bars(points: &[(String, f64)], label: &str, unit: &str) -> Json {
     const W: f64 = 720.0;
     const H: f64 = 140.0;
     const TOP: f64 = 12.0;
@@ -67,15 +164,15 @@ pub fn bars(points: &[(NaiveDate, f64)], label: &str, unit: &str) -> Json {
                 "y": format!("{:.1}", H - h),
                 "w": format!("{width:.1}"),
                 "h": format!("{h:.1}"),
-                "tip": format!("{} {}: {}{}", date.format("%m-%d"), label, group(v.round() as i64), unit),
+                "tip": format!("{date} {label}: {}{unit}", group(v.round() as i64)),
             })
         })
         .collect();
     json!({
         "bars": bars,
         "max": group(max.round() as i64),
-        "first": points.first().map(|p| p.0.format("%m-%d").to_string()).unwrap_or_default(),
-        "last": points.last().map(|p| p.0.format("%m-%d").to_string()).unwrap_or_default(),
+        "first": points.first().map(|p| p.0.as_str()).unwrap_or_default(),
+        "last": points.last().map(|p| p.0.as_str()).unwrap_or_default(),
         "label": label,
     })
 }
@@ -113,16 +210,18 @@ struct SearchRow {
 }
 
 impl SearchRow {
-    fn json(&self) -> Json {
+    /// `compare`: whether the period before has data to compare with.
+    fn json(&self, compare: bool) -> Json {
+        let none = || json!({"text": "", "dir": ""});
         let position = |p: Option<f64>| p.map(|p| format!("{p:.1}")).unwrap_or_else(|| "-".into());
         json!({
             "key": self.key, "clicks": group(self.clicks), "impressions": group(self.impressions),
             "ctr": format!("{:.1}%", pct(self.clicks as f64, self.impressions as f64).unwrap_or(0.0)),
             "position": position(self.position),
-            "clicks_delta": count_delta(self.clicks, self.prev_clicks),
-            "impressions_delta": count_delta(self.impressions, self.prev_impressions),
+            "clicks_delta": if compare { count_delta(self.clicks, self.prev_clicks) } else { none() },
+            "impressions_delta": if compare { count_delta(self.impressions, self.prev_impressions) } else { none() },
             "position_delta": position_delta(self.position, self.prev_position),
-            "state": if self.prev_impressions == 0 { "new" } else if self.impressions == 0 { "gone" } else { "" },
+            "state": if !compare { "" } else if self.prev_impressions == 0 { "new" } else if self.impressions == 0 { "gone" } else { "" },
         })
     }
 }
@@ -181,12 +280,24 @@ fn tile(label: &str, value: String, now: f64, before: f64, note: &str, lower_is_
     json!({"label": label, "value": value, "delta": delta, "good": good, "note": note})
 }
 
-pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
-    let days = req.get("days").and_then(|d| d.parse::<i64>().ok()).filter(|d| PERIODS.contains(d)).unwrap_or(DEFAULT_DAYS);
-    let end = crate::util::today_kst() - Duration::days(1);
-    let start = end - Duration::days(days - 1);
-    let (prev_start, prev_end) = (start - Duration::days(days), start - Duration::days(1));
+/// (day, views, users, search clicks, impressions, ad revenue).
+type DayRow = (NaiveDate, i64, i64, i64, i64, Option<f64>);
 
+/// Days summed per month, dated with its first day in the range.
+fn monthly(days: &[DayRow]) -> Vec<DayRow> {
+    days.chunk_by(|a, b| (a.0.year(), a.0.month()) == (b.0.year(), b.0.month()))
+        .map(|m| {
+            let sum = |f: fn(&DayRow) -> i64| m.iter().map(f).sum::<i64>();
+            let revenue = m.iter().filter_map(|r| r.5).reduce(|a, b| a + b);
+            (m[0].0, sum(|r| r.1), sum(|r| r.2), sum(|r| r.3), sum(|r| r.4), revenue)
+        })
+        .collect()
+}
+
+pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
+    let yesterday = crate::util::today_kst() - Duration::days(1);
+    let range = Range::parse(|key| req.get(key).map(str::to_string), yesterday);
+    let last_year = req.get("vs") == Some("year");
     let latest: (Option<NaiveDate>, Option<NaiveDate>) = sqlx::query_as(
         "SELECT (SELECT max(date) FROM analytics_ga_daily), (SELECT max(date) FROM analytics_gsc_daily WHERE impressions > 0)",
     )
@@ -197,11 +308,20 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
         sqlx::query_as("SELECT (SELECT min(date) FROM analytics_ga_daily), (SELECT min(date) FROM analytics_gsc_daily)")
             .fetch_one(&app.db)
             .await?;
+    let stored_from = first.0.into_iter().chain(first.1).min();
+    let (start, end) = range.dates(stored_from, yesterday);
+    let (prev_start, prev_end) = range.previous(start, end, last_year);
     // Search Console data arrives 2-3 days late: its period ends at its last
     // day with data, so the comparison is not skewed by the empty days.
-    let gsc_end = latest.1.map(|d| d.min(end)).unwrap_or(end);
-    let gsc_start = gsc_end - Duration::days(days - 1);
-    let (gsc_prev_start, gsc_prev_end) = (gsc_start - Duration::days(days), gsc_start - Duration::days(1));
+    let gsc_last = latest.1.filter(|d| *d >= start).map_or(end, |d| d.min(end));
+    let (gsc_start, gsc_end) = match range {
+        Range::Days(_) => range.dates(stored_from, gsc_last),
+        _ => (start, gsc_last),
+    };
+    let (gsc_prev_start, gsc_prev_end) = range.previous(gsc_start, gsc_end, last_year);
+    // Without any stored day in the period before there is nothing to compare.
+    let ga_compare = first.0.is_some_and(|d| d <= prev_end);
+    let gsc_compare = first.1.is_some_and(|d| d <= gsc_prev_end);
     let by_clicks = req.get("by") == Some("clicks");
 
     let ga = ga_totals(app, start, end).await?;
@@ -249,7 +369,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     }
 
     // Daily series, one row per day even without data.
-    let daily: Vec<(NaiveDate, i64, i64, i64, i64, Option<f64>)> = sqlx::query_as(
+    let daily: Vec<DayRow> = sqlx::query_as(
         "SELECT d::date, coalesce(g.views, 0)::int8, coalesce(g.users, 0)::int8, coalesce(s.clicks, 0)::int8,
                 coalesce(s.impressions, 0)::int8, g.ad_revenue::float8
          FROM generate_series($1::date, $2::date, interval '1 day') d
@@ -261,16 +381,23 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     .bind(end)
     .fetch_all(&app.db)
     .await?;
-    let charts = vec![
-        bars(&daily.iter().map(|r| (r.0, r.1 as f64)).collect::<Vec<_>>(), "페이지뷰", ""),
-        bars(&daily.iter().map(|r| (r.0, r.3 as f64)).collect::<Vec<_>>(), "검색 클릭", ""),
-    ];
+    let by_month = (end - start).num_days() >= DAILY_MAX_DAYS;
+    let daily = if by_month { monthly(&daily) } else { daily };
+    let tick = if by_month {
+        "%Y-%m"
+    } else if start.year() == end.year() {
+        "%m-%d"
+    } else {
+        "%Y-%m-%d"
+    };
+    let points = |value: fn(&DayRow) -> i64| daily.iter().map(|r| (r.0.format(tick).to_string(), value(r) as f64)).collect::<Vec<_>>();
+    let charts = vec![bars(&points(|r| r.1), "페이지뷰", ""), bars(&points(|r| r.3), "검색 클릭", "")];
     let daily_rows: Vec<Json> = daily
         .iter()
         .rev()
         .map(|r| {
             json!({
-                "date": r.0.format("%m-%d (%a)").to_string(),
+                "date": if by_month { r.0.format(tick).to_string() } else { format!("{} ({})", r.0.format(tick), r.0.format("%a")) },
                 "views": group(r.1), "users": group(r.2), "clicks": group(r.3), "impressions": group(r.4),
                 "revenue": r.5.map(|v| money(v, &currency)),
             })
@@ -304,7 +431,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
         .into_iter()
         .map(|(path, title, views, users, secs, revenue, clicks, impressions, prev_views)| {
             json!({
-                "path": path, "title": title, "views": group(views), "views_delta": count_delta(views, prev_views), "users": group(users),
+                "path": path, "title": title, "views": group(views), "views_delta": count_delta(views, if ga_compare { prev_views } else { views }), "users": group(users),
                 "engagement": duration(if users > 0 { secs / users as f64 } else { 0.0 }),
                 "revenue": revenue.map(|r| money(r, &currency)),
                 "rpm": revenue.filter(|_| views > 0).map(|r| money(r / views as f64 * 1000.0, &currency)),
@@ -348,7 +475,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
                       coalesce(sum(impressions) FILTER (WHERE date < $2), 0)::int8 AS prev_impressions,
                       (sum(position * impressions) FILTER (WHERE date < $2)
                          / nullif(sum(impressions) FILTER (WHERE date < $2), 0))::float8 AS prev_position
-               FROM {table} WHERE date BETWEEN $1 AND $3 GROUP BY {column})
+               FROM {table} WHERE date BETWEEN $1 AND $4 OR date BETWEEN $2 AND $3 GROUP BY {column})
              SELECT * FROM t WHERE impressions > 0 {filter} ORDER BY {order} LIMIT {limit}"
         )
     };
@@ -357,9 +484,10 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
             .bind(gsc_prev_start)
             .bind(gsc_start)
             .bind(gsc_end)
+            .bind(gsc_prev_end)
             .fetch_all(&app.db)
             .await
-            .map(|rows| rows.iter().map(SearchRow::json).collect::<Vec<Json>>())
+            .map(|rows| rows.iter().map(|r| r.json(gsc_compare)).collect::<Vec<Json>>())
     };
     let queries = fetch(grouped("analytics_gsc_query", "query", "", "clicks DESC, impressions DESC", 50)).await?;
     // Queries already shown on page 1-2 with few clicks: better titles and
@@ -379,7 +507,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     let changes: Vec<SearchRow> = sqlx::query_as(
         "WITH raw AS (
            SELECT page, date >= $2 AS now, sum(clicks) AS clicks, sum(impressions) AS impressions, sum(position * impressions) AS weighted
-           FROM analytics_gsc_page WHERE date BETWEEN $1 AND $3 GROUP BY 1, 2)
+           FROM analytics_gsc_page WHERE date BETWEEN $1 AND $4 OR date BETWEEN $2 AND $3 GROUP BY 1, 2)
          SELECT regexp_replace(page, '^https?://[^/]+|#.*$', '', 'g') AS key,
                 coalesce(sum(clicks) FILTER (WHERE now), 0)::int8 AS clicks,
                 coalesce(sum(impressions) FILTER (WHERE now), 0)::int8 AS impressions,
@@ -392,9 +520,10 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     .bind(gsc_prev_start)
     .bind(gsc_start)
     .bind(gsc_end)
+    .bind(gsc_prev_end)
     .fetch_all(&app.db)
     .await?;
-    let (up, down) = movers(&changes, by_clicks);
+    let (up, down) = if gsc_compare { movers(&changes, by_clicks) } else { (Vec::new(), Vec::new()) };
     let paths: Vec<&str> = up.iter().chain(&down).map(|r| r.key.as_str()).collect();
     let titles: Vec<(String, String)> = sqlx::query_as(
         "SELECT DISTINCT ON (page_path) page_path, title FROM analytics_ga_page
@@ -408,7 +537,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
     let mover_rows = |rows: &[SearchRow]| -> Vec<Json> {
         rows.iter()
             .map(|r| {
-                let mut row = r.json();
+                let mut row = r.json(true);
                 row["title"] = json!(titles.iter().find(|(p, _)| *p == r.key).map(|(_, t)| t.trim_end_matches(" - Unlucky Strike")));
                 row
             })
@@ -417,6 +546,7 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
 
     let status: Vec<(String, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>, bool, String)> =
         sqlx::query_as("SELECT source, last_run_at, last_success_at, ok, message FROM analytics_sync_status").fetch_all(&app.db).await?;
+    let (months, years) = stored_periods(stored_from, yesterday);
     let status: Vec<Json> = [(SOURCE_GA4, "GA4"), (SOURCE_GSC, "Search Console")]
         .iter()
         .map(|(key, name)| match status.iter().find(|s| s.0 == *key) {
@@ -432,8 +562,13 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
         &req,
         "admin/analytics.html",
         json!({
-            "days": days,
-            "periods": PERIODS,
+            "range": range.query(),
+            "vs": if last_year { "year" } else { "" },
+            "periods": PERIODS.iter().map(|d| json!({"query": format!("days={d}"), "label": format!("{d}일")})).collect::<Vec<_>>(),
+            "months": months,
+            "years": years,
+            "stored_from": stored_from.map(|d| d.to_string()),
+            "by_month": by_month,
             "start": start.to_string(),
             "end": end.to_string(),
             "prev_start": prev_start.to_string(),
@@ -453,8 +588,10 @@ pub async fn dashboard(app: &Shared, req: Req) -> HandlerResult {
             "by": if by_clicks { "clicks" } else { "impressions" },
             "gsc_prev_start": gsc_prev_start.to_string(),
             "gsc_prev_end": gsc_prev_end.to_string(),
-            "ga_first": first.0.filter(|d| *d > prev_start).map(|d| d.to_string()),
-            "gsc_first": first.1.filter(|d| *d > gsc_prev_start).map(|d| d.to_string()),
+            "ga_compare": ga_compare,
+            "gsc_compare": gsc_compare,
+            "ga_first": first.0.filter(|d| ga_compare && *d > prev_start).map(|d| d.to_string()),
+            "gsc_first": first.1.filter(|d| gsc_compare && *d > gsc_prev_start).map(|d| d.to_string()),
             "daily": daily_rows,
             "pages": pages,
             "sources": sources,
@@ -513,8 +650,10 @@ mod tests {
         assert_eq!((keys(&up), keys(&down)), (vec!["/new/".to_string()], vec!["/a/".to_string(), "/gone/".to_string()]));
         let (up, down) = movers(&rows, true);
         assert_eq!((keys(&up), keys(&down)), (vec!["/a/".to_string()], vec!["/gone/".to_string()]));
-        assert_eq!((rows[1].json()["state"].as_str(), rows[2].json()["state"].as_str()), (Some("new"), Some("gone")));
-        assert_eq!(rows[2].json()["position"], "-");
+        assert_eq!((rows[1].json(true)["state"].as_str(), rows[2].json(true)["state"].as_str()), (Some("new"), Some("gone")));
+        assert_eq!(rows[2].json(true)["position"], "-");
+        let alone = rows[1].json(false);
+        assert_eq!((alone["state"].as_str(), alone["impressions_delta"]["text"].as_str()), (Some(""), Some("")), "nothing to compare with");
     }
 
     #[test]
@@ -528,10 +667,80 @@ mod tests {
         assert_eq!(position_delta(None, Some(8.0))["text"], "");
     }
 
+    fn d(s: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    }
+
+    fn parse(query: &str) -> Range {
+        let get = |key: &str| query.split('&').find_map(|p| p.strip_prefix(&format!("{key}="))).map(str::to_string);
+        Range::parse(get, d("2026-12-23"))
+    }
+
+    #[test]
+    fn reads_the_range() {
+        assert_eq!(parse(""), Range::Days(28));
+        assert_eq!(parse("days=90"), Range::Days(90));
+        assert_eq!(parse("period=2026-11"), Range::Month(d("2026-11-01")));
+        assert_eq!(parse("period=2025"), Range::Year(d("2025-01-01")));
+        assert_eq!(parse("period=all"), Range::All);
+        assert_eq!(parse("from=2026-10-05&to=2027-01-01"), Range::Custom(d("2026-10-05"), d("2026-12-23")), "up to yesterday");
+        for bad in [
+            "days=5",
+            "period=2026-13",
+            "period=x",
+            "period=2027-01",
+            "period=1",
+            "from=2026-12-24&to=2026-12-30",
+            "from=2026-12-05&to=2026-12-01",
+        ] {
+            assert_eq!(parse(bad), Range::Days(28), "{bad}");
+        }
+        for query in ["days=7", "period=2026-11", "period=2025", "period=all", "from=2026-10-05&to=2026-10-09"] {
+            assert_eq!(parse(query).query(), query);
+        }
+    }
+
+    #[test]
+    fn compares_ranges() {
+        let last = d("2026-12-23");
+        let view = |query: &str, last_year: bool| {
+            let range = parse(query);
+            let (start, end) = range.dates(Some(d("2025-09-08")), last);
+            let (from, to) = range.previous(start, end, last_year);
+            [start, end, from, to].map(|x| x.to_string())
+        };
+        assert_eq!(view("days=7", false), ["2026-12-17", "2026-12-23", "2026-12-10", "2026-12-16"]);
+        assert_eq!(view("period=2026-11", false), ["2026-11-01", "2026-11-30", "2026-10-01", "2026-10-31"], "whole months");
+        assert_eq!(
+            view("period=2026-12", false),
+            ["2026-12-01", "2026-12-23", "2026-11-01", "2026-11-23"],
+            "the same days of the month before"
+        );
+        assert_eq!(view("period=2026-11", true), ["2026-11-01", "2026-11-30", "2025-11-01", "2025-11-30"]);
+        assert_eq!(view("period=2026", false), ["2026-01-01", "2026-12-23", "2025-01-01", "2025-12-23"]);
+        assert_eq!(view("from=2026-10-05&to=2026-10-09", false), ["2026-10-05", "2026-10-09", "2026-09-30", "2026-10-04"]);
+        assert_eq!(view("period=all", true)[2..], ["2024-05-24", "2025-09-07"], "longer than a year: right before");
+        // An unfinished March 30 is held to the end of February.
+        assert_eq!(Range::Month(d("2026-03-01")).previous(d("2026-03-01"), d("2026-03-30"), false), (d("2026-02-01"), d("2026-02-28")));
+    }
+
+    #[test]
+    fn lists_stored_periods() {
+        let (months, years) = stored_periods(Some(d("2025-11-20")), d("2026-01-02"));
+        assert_eq!(months.iter().map(|m| m["value"].as_str().unwrap()).collect::<Vec<_>>(), ["2026-01", "2025-12", "2025-11"]);
+        assert_eq!(years.iter().map(|y| y["label"].as_str().unwrap()).collect::<Vec<_>>(), ["2026년", "2025년"]);
+        assert!(stored_periods(None, d("2026-01-02")).0.is_empty());
+    }
+
+    #[test]
+    fn sums_months() {
+        let rows = [(d("2026-10-30"), 1, 2, 3, 4, None), (d("2026-10-31"), 1, 2, 3, 4, Some(0.5)), (d("2026-11-01"), 5, 5, 5, 5, None)];
+        assert_eq!(monthly(&rows), [(d("2026-10-30"), 2, 4, 6, 8, Some(0.5)), (d("2026-11-01"), 5, 5, 5, 5, None)]);
+    }
+
     #[test]
     fn draws_bars() {
-        let d = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
-        let chart = bars(&[(d, 0.0), (d + Duration::days(1), 50.0), (d + Duration::days(2), 100.0)], "페이지뷰", "");
+        let chart = bars(&[("12-01".into(), 0.0), ("12-02".into(), 50.0), ("12-03".into(), 100.0)], "페이지뷰", "");
         let bars = chart["bars"].as_array().unwrap();
         assert_eq!(bars.len(), 3);
         assert_eq!(bars[0]["h"], "0.0");

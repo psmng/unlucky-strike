@@ -3,7 +3,7 @@
 //! Changes are computed from the published indices, which R-ONE gives
 //! unrounded, so they match the board's weekly change rates.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
@@ -88,12 +88,14 @@ pub fn summary(series: &[Point]) -> Value {
     })
 }
 
-/// Weekly changes of the last `n` weeks, newest first.
-pub fn recent_weeks(sale: &[Point], jeonse: &[Point], n: usize) -> Vec<Value> {
+/// Weekly changes of the last `n` weeks whose id starts with `prefix` (a
+/// year, or "" for any), newest first.
+pub fn recent_weeks(sale: &[Point], jeonse: &[Point], n: usize, prefix: &str) -> Vec<Value> {
     let jeonse: HashMap<&str, f64> = jeonse.iter().map(|p| (p.0.as_str(), p.2)).collect();
     let prev_j = |i: usize| i.checked_sub(1).and_then(|j| jeonse.get(sale[j].0.as_str()).copied());
     (1..sale.len())
         .rev()
+        .filter(|i| sale[*i].0.starts_with(prefix))
         .take(n)
         .map(|i| {
             let (week, lbl, v) = &sale[i];
@@ -107,23 +109,128 @@ pub fn recent_weeks(sale: &[Point], jeonse: &[Point], n: usize) -> Vec<Value> {
         .collect()
 }
 
-async fn series(db: &PgPool, kind: &str, cls_id: &str, weeks: i64) -> anyhow::Result<Vec<Point>> {
-    let rows: Vec<(String, String, f64)> = sqlx::query_as(
-        "SELECT week, week_label, value::float8 FROM (
-           SELECT week, week_label, value FROM projects_priceindex WHERE kind = $1 AND cls_id = $2 ORDER BY week DESC LIMIT $3
-         ) t ORDER BY week",
-    )
-    .bind(kind)
-    .bind(cls_id)
-    .bind(weeks)
-    .fetch_all(db)
-    .await?;
-    Ok(rows)
+/// Chart spans in weeks; everything stored follows as "전체".
+const SPANS: &[(usize, &str, &str)] = &[(52, "1y", "1년"), (156, "3y", "3년"), (260, "5y", "5년")];
+/// Most points per chart line; longer series are thinned.
+const CHART_POINTS: usize = 260;
+
+/// Cumulative change since the first of `weeks` (ascending week ids) for
+/// each named series, on one scale in a 600x200 box. None without two weeks.
+fn chart(key: &str, name: &str, weeks: &[(&str, String)], series: &[(&str, HashMap<&str, f64>)]) -> Option<Value> {
+    let last = weeks.len().checked_sub(1).filter(|n| *n > 0)?;
+    let step = weeks.len().div_ceil(CHART_POINTS);
+    // (line number, name, [(week number, change)]) of the series with data.
+    let lines: Vec<(usize, &str, Vec<(usize, f64)>)> = series
+        .iter()
+        .enumerate()
+        .filter_map(|(n, (name, values))| {
+            let base = weeks.iter().find_map(|w| values.get(w.0)).copied().filter(|b| *b > 0.0)?;
+            let points = (0..=last)
+                .filter(|i| (last - i) % step == 0)
+                .filter_map(|i| values.get(weeks[i].0).map(|v| (i, (v / base - 1.0) * 100.0)))
+                .collect::<Vec<_>>();
+            (!points.is_empty()).then_some((n, *name, points))
+        })
+        .collect();
+    let all = || lines.iter().flat_map(|l| l.2.iter().map(|p| p.1));
+    let (lo, hi) = (all().fold(f64::MAX, f64::min), all().fold(f64::MIN, f64::max));
+    if lines.is_empty() {
+        return None;
+    }
+    let (lo, hi) = if hi > lo { (lo, hi) } else { (lo - 0.5, hi + 0.5) };
+    let view = |v: f64| change_view(Some((v * 100.0).round() / 100.0));
+    Some(json!({
+        "key": key, "label": name, "start": weeks[0].1, "end": weeks[last].1,
+        "high": view(hi)["text"], "low": view(lo)["text"],
+        "lines": lines.iter().map(|(n, name, points)| json!({
+            "name": name, "class": format!("ir-s{n}"), "change": points.last().map(|p| view(p.1)),
+            "points": points.iter()
+                .map(|(i, v)| format!("{:.1},{:.1}", *i as f64 / last as f64 * 600.0, 200.0 - (v - lo) / (hi - lo) * 200.0))
+                .collect::<Vec<_>>().join(" "),
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+/// Change over each calendar year of an ascending series: from the last week
+/// of the year before, or for the first year from the first stored week,
+/// whose label comes with it.
+fn yearly(series: &[Point]) -> BTreeMap<&str, (Option<f64>, Option<String>)> {
+    let mut out = BTreeMap::new();
+    let mut before: Option<&Point> = None;
+    for weeks in series.chunk_by(|a, b| a.0.get(..4) == b.0.get(..4)) {
+        let (first, last) = (&weeks[0], &weeks[weeks.len() - 1]);
+        let since = before.is_none().then(|| label(&first.0, &first.1));
+        out.insert(first.0.get(..4).unwrap_or(""), (change(before.unwrap_or(first).2, last.2), since));
+        before = Some(last);
+    }
+    out
+}
+
+/// Everything stored for one area by period: charts of the cumulative
+/// change, the change over each year (newest first) and, when `year` is one
+/// of them, its weekly changes. Series are ascending. Null without data.
+pub fn by_period(sale: &[Point], jeonse: &[Point], year: Option<&str>) -> Value {
+    let weeks: BTreeMap<&str, String> = jeonse.iter().chain(sale).map(|p| (p.0.as_str(), label(&p.0, &p.1))).collect();
+    let weeks: Vec<(&str, String)> = weeks.into_iter().collect();
+    let lines: [(&str, HashMap<&str, f64>); 2] =
+        [("매매", sale.iter().map(|p| (p.0.as_str(), p.2)).collect()), ("전세", jeonse.iter().map(|p| (p.0.as_str(), p.2)).collect())];
+    let mut charts: Vec<Value> = SPANS
+        .iter()
+        .filter(|(n, _, _)| weeks.len() > n + 1)
+        .filter_map(|(n, key, name)| chart(key, name, &weeks[weeks.len() - n - 1..], &lines))
+        .collect();
+    charts.extend(chart("all", "전체", &weeks, &lines));
+    if charts.is_empty() {
+        return Value::Null;
+    }
+    let (sale_years, jeonse_years) = (yearly(sale), yearly(jeonse));
+    let mut years: Vec<&str> = sale_years.keys().chain(jeonse_years.keys()).copied().collect();
+    years.sort_unstable_by(|a, b| b.cmp(a));
+    years.dedup();
+    let year = year.filter(|y| years.contains(y));
+    let of = |m: &BTreeMap<&str, (Option<f64>, Option<String>)>, y: &str| change_view(m.get(y).and_then(|c| c.0));
+    json!({
+        "charts": charts,
+        "years": years.iter().map(|y| json!({
+            "year": y, "sale": of(&sale_years, y), "jeonse": of(&jeonse_years, y),
+            "since": sale_years.get(y).or_else(|| jeonse_years.get(y)).and_then(|c| c.1.clone()),
+        })).collect::<Vec<_>>(),
+        "year": year,
+        "weeks": year.map(|y| recent_weeks(sale, jeonse, usize::MAX, y)),
+    })
+}
+
+/// [`by_period`] of a 시도 or wider area ([`SUMMARY`]) by name, 전국 when it
+/// is not one, with the names to choose from. Null without data.
+pub async fn area_period(db: &PgPool, name: Option<&str>, year: Option<&str>) -> anyhow::Result<Value> {
+    let areas: Vec<(String, String)> =
+        sqlx::query_as("SELECT cls_id, name FROM projects_priceindex_area WHERE name = ANY($1) ORDER BY depth, sort_order")
+            .bind(SUMMARY)
+            .fetch_all(db)
+            .await?;
+    let areas: Vec<&(String, String)> = SUMMARY.iter().filter_map(|n| areas.iter().find(|a| a.1 == *n)).collect();
+    let Some((cls_id, name)) = name.and_then(|n| areas.iter().find(|a| a.1 == n)).or(areas.first()) else { return Ok(Value::Null) };
+    let mut period = by_period(&series(db, "sale", cls_id).await?, &series(db, "jeonse", cls_id).await?, year);
+    if !period.is_null() {
+        period["name"] = json!(name);
+        period["areas"] = json!(areas.iter().map(|a| &a.1).collect::<Vec<_>>());
+    }
+    Ok(period)
+}
+
+/// Every stored week of an area, ascending.
+async fn series(db: &PgPool, kind: &str, cls_id: &str) -> anyhow::Result<Vec<Point>> {
+    Ok(sqlx::query_as("SELECT week, week_label, value::float8 FROM projects_priceindex WHERE kind = $1 AND cls_id = $2 ORDER BY week")
+        .bind(kind)
+        .bind(cls_id)
+        .fetch_all(db)
+        .await?)
 }
 
 /// The weekly index box for one 시군구: its own area, or its 시도 when the
-/// weekly survey does not cover the district. Null without data.
-pub async fn for_region(db: &PgPool, code: &str, short_sido: &str) -> anyhow::Result<Value> {
+/// weekly survey does not cover the district, with `period` as in
+/// [`by_period`]. Null without data.
+pub async fn for_region(db: &PgPool, code: &str, short_sido: &str, year: Option<&str>) -> anyhow::Result<Value> {
     let own: Option<(String, String)> =
         sqlx::query_as("SELECT cls_id, name FROM projects_priceindex_area WHERE region_code = $1 ORDER BY depth LIMIT 1")
             .bind(code)
@@ -140,8 +247,8 @@ pub async fn for_region(db: &PgPool, code: &str, short_sido: &str) -> anyhow::Re
         ),
     };
     let Some((cls_id, name)) = area else { return Ok(Value::Null) };
-    let sale = series(db, "sale", &cls_id, 60).await?;
-    let jeonse = series(db, "jeonse", &cls_id, 60).await?;
+    let sale = series(db, "sale", &cls_id).await?;
+    let jeonse = series(db, "jeonse", &cls_id).await?;
     if sale.is_empty() && jeonse.is_empty() {
         return Ok(Value::Null);
     }
@@ -150,7 +257,8 @@ pub async fn for_region(db: &PgPool, code: &str, short_sido: &str) -> anyhow::Re
         "fallback": fallback,
         "sale": summary(&sale),
         "jeonse": summary(&jeonse),
-        "weeks": recent_weeks(&sale, &jeonse, 8),
+        "weeks": recent_weeks(&sale, &jeonse, 8, ""),
+        "period": by_period(&sale, &jeonse, year),
     }))
 }
 
@@ -257,11 +365,54 @@ mod tests {
         assert!(v["y1"].is_null());
         assert!(summary(&[]).is_null());
         let j: Vec<Point> = vec![p("202602", 100.0), p("202603", 100.3)];
-        let weeks = recent_weeks(&s, &j, 2);
+        let weeks = recent_weeks(&s, &j, 2, "");
         assert_eq!(weeks.len(), 2);
         assert_eq!(weeks[0]["jeonse"]["text"], "+0.30%");
         assert_eq!(weeks[1]["sale"]["text"], "+0.50%");
         assert!(weeks[1]["jeonse"].is_null());
         assert_eq!(label("202649", "2026년 12월 2주"), "2026년 12월 2주");
+    }
+
+    /// `n` weeks from 2024 week 1, 52 a year, each `step` above the last.
+    fn weeks(n: usize, step: f64) -> Vec<Point> {
+        (0..n).map(|i| p(&format!("{}{:02}", 2024 + i / 52, i % 52 + 1), 100.0 + step * i as f64)).collect()
+    }
+
+    #[test]
+    fn splits_history_by_period() {
+        let (sale, jeonse) = (weeks(120, 0.1), weeks(120, -0.05));
+        let v = by_period(&sale, &jeonse, Some("2025"));
+        let keys = |v: &Value| v["charts"].as_array().unwrap().iter().map(|c| c["key"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(keys(&v), ["1y", "all"], "no three-year chart from 120 weeks");
+        let all = &v["charts"][1];
+        assert_eq!((all["start"].as_str(), all["end"].as_str()), (Some("2024년 1주"), Some("2026년 16주")));
+        assert_eq!((all["high"].as_str(), all["low"].as_str()), (Some("+11.90%"), Some("-5.95%")));
+        assert_eq!(all["lines"][1]["change"]["text"], "-5.95%");
+        // The one-year chart starts from the week 52 weeks ago.
+        assert_eq!(v["charts"][0]["start"], "2025년 16주");
+        // Years: the first from its first week, the others from the last week of the year before.
+        let years = v["years"].as_array().unwrap();
+        assert_eq!(years.iter().map(|y| y["year"].as_str().unwrap()).collect::<Vec<_>>(), ["2026", "2025", "2024"]);
+        assert_eq!((years[2]["sale"]["text"].as_str(), years[2]["since"].as_str()), (Some("+5.10%"), Some("2024년 1주")));
+        assert_eq!(years[1]["sale"]["text"], "+4.95%", "110.3 / 105.1");
+        assert!(years[1]["since"].is_null());
+        // The chosen year, week by week; its first week against the year before.
+        let chosen = v["weeks"].as_array().unwrap();
+        assert_eq!((chosen.len(), chosen[51]["week"].as_str()), (52, Some("2025년 1주")));
+        assert_eq!(chosen[51]["sale"]["text"], "+0.10%");
+        assert!(by_period(&sale, &jeonse, Some("1999"))["weeks"].is_null());
+        assert!(by_period(&[], &[], None).is_null());
+    }
+
+    #[test]
+    fn long_and_one_sided_history() {
+        let sale = weeks(700, 0.01);
+        let v = by_period(&sale, &[], None);
+        let charts = v["charts"].as_array().unwrap();
+        assert_eq!(charts.len(), 4);
+        let points = |c: &Value| c["lines"][0]["points"].as_str().unwrap().split(' ').map(str::to_string).collect::<Vec<_>>();
+        assert!(charts.iter().all(|c| points(c).len() <= CHART_POINTS && c["lines"].as_array().unwrap().len() == 1));
+        assert!(points(&charts[3]).last().unwrap().starts_with("600.0,"), "the latest week is always drawn");
+        assert!(v["years"][0]["jeonse"].is_null());
     }
 }

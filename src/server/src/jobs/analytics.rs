@@ -22,8 +22,6 @@ pub const DAILY_DAYS: i64 = 5;
 /// Default and maximum for `backfill-analytics` (Search Console keeps 16 months).
 pub const BACKFILL_DAYS: i64 = 90;
 pub const MAX_DAYS: i64 = 480;
-/// Rows older than this many days are deleted.
-const KEEP_DAYS: i64 = 490;
 /// Days per API request, to keep each response small for the Pi.
 const CHUNK_DAYS: i64 = 7;
 
@@ -696,17 +694,8 @@ pub async fn sync(db: &PgPool, config: &Config, days: i64) -> anyhow::Result<()>
     }
     record(db, SOURCE_GSC, &gsc).await;
 
-    let cutoff = end - Duration::days(KEEP_DAYS);
-    for table in [
-        "analytics_ga_daily",
-        "analytics_ga_page",
-        "analytics_ga_source",
-        "analytics_gsc_daily",
-        "analytics_gsc_query",
-        "analytics_gsc_page",
-    ] {
-        sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE date < $1"))).bind(cutoff).execute(db).await?;
-    }
+    // Nothing is pruned: Search Console itself only goes back 16 months, so
+    // these tables are the only longer record.
     anyhow::ensure!(failed.is_empty(), "{}", failed.join(" / "));
     Ok(())
 }

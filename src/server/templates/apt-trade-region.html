@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
+{% from "_price_index_period.html" import price_index_period %}
 
 {% block title %}{{ short_sido }} {{ name }} 아파트 실거래가{% if latest %} - {{ latest.month }} 매매 {{ latest.trades }}건, 중위 {{ latest.median }}{% if rent_latest and rent_latest.median_jeonse %} · 전세 중위 {{ rent_latest.median_jeonse }}{% endif %}{% elif rent_latest %} - 전월세 시세, 전세 중위 {{ rent_latest.median_jeonse }}{% endif %}{% endblock title %}
 {% block meta %}
 <meta name="description" content="{{ sido }} {{ name }} 아파트 매매·전월세 실거래가와 최근 거래 내역, 월별 거래량, 중위 거래가, 전세 시세, 단지별 전세가율{% if weekly %}, 주간 아파트 가격 변동률{% endif %}을 국토교통부 실거래가{% if weekly %}·한국부동산원{% endif %} 자료로 정리했습니다.">
 {% if not has_data %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">
@@ -94,6 +96,8 @@
   <p class="box-note">출처: 한국부동산원 전국주택가격동향조사 주간 아파트 가격지수(R-ONE). 매주 목요일 발표되는 표본 조사 지수로, 실거래가와 다를 수 있습니다.</p>
 </section>
 {% endif %}
+
+{% if weekly and weekly.period %}{{ price_index_period(weekly.period, weekly.name, "ar-period") }}{% endif %}
 
 {% if complex_ratios %}
 <section class="box" aria-labelledby="ar-ratio">
@@ -190,4 +194,5 @@
   {"q": name ~ " 아파트 거래량은 얼마나 되나요?", "a": (latest.month ~ " 매매 거래는 " ~ latest.trades ~ "건입니다(해제 거래 제외).") if latest else "아직 집계된 거래가 없습니다."},
   {"q": "해제 거래는 무엇인가요?", "a": "계약 후 취소된 거래입니다. 목록에는 줄을 그어 표시하고 거래량과 중위가 계산에서는 뺍니다. 이 정보는 참고용이며 투자 권유가 아닙니다."}
 ]) }}
+<script src="{{ static('projects/js/exchange-rate.js') }}"></script>
 {% endblock content %}

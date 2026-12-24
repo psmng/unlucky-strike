@@ -1,0 +1,43 @@
+{#- Weekly 아파트 가격지수 by period (priceindex::by_period): charts with
+    period tabs (exchange-rate.js), the change over each year, and the weekly
+    changes of a chosen year. A GET form, so it works without JS and adds no
+    crawlable links. p.areas (hub only) lets the area be chosen. -#}
+{% macro price_index_period(p, name, id) %}
+<section class="box fx-chart" aria-labelledby="{{ id }}">
+  <h2 id="{{ id }}">{{ name }} 아파트 가격지수 기간별 보기 <span class="fx-tabs" role="group" aria-label="기간">{% for ch in p.charts %}<button type="button" data-chart="{{ ch.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ ch.label }}</button>{% endfor %}</span></h2>
+  {% for ch in p.charts %}
+  <figure class="fx-figure" data-chart-panel="{{ ch.key }}"{% if not loop.first %} hidden{% endif %}>
+    <div class="fx-plot">
+      <span class="fx-axis fx-axis-hi">{{ ch.high }}</span>
+      <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="{{ name }} 아파트 가격지수 {{ ch.label }} 누적 변동률: {{ ch.start }} ~ {{ ch.end }}{% for l in ch.lines %}, {{ l.name }} {{ l.change.text }}{% endfor %}">
+        <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
+        {% for l in ch.lines %}<polyline class="{{ l.class }}" points="{{ l.points }}"/>{% endfor %}
+      </svg>
+      <span class="fx-axis fx-axis-lo">{{ ch.low }}</span>
+    </div>
+    <figcaption><span>{{ ch.start }}</span> <span class="ir-legend">{% for l in ch.lines %}<span class="{{ l.class }}">━ {{ l.name }} {{ l.change.text }}</span> {% endfor %}</span> <span>{{ ch.end }}</span></figcaption>
+  </figure>
+  {% endfor %}
+  <form class="ipo-calc" method="get" action="#{{ id }}">
+    {% if p.areas %}<label for="{{ id }}-area">지역<select id="{{ id }}-area" name="area">{% for a in p.areas %}<option{% if a == name %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>{% endif %}
+    <label for="{{ id }}-year">주별 변동률을 볼 연도<select id="{{ id }}-year" name="year"><option value="">선택 안 함</option>{% for y in p.years %}<option value="{{ y.year }}"{% if y.year == p.year %} selected{% endif %}>{{ y.year }}년</option>{% endfor %}</select></label>
+    <button type="submit">보기</button>
+  </form>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">연도별 변동률</th><th scope="col" class="num">매매</th><th scope="col" class="num">전세</th></tr></thead>
+    <tbody>{% for y in p.years %}<tr><th scope="row">{{ y.year }}년{% if y.since %} <small class="muted">{{ y.since }}부터</small>{% elif loop.first %} <small class="muted">최근 조사까지</small>{% endif %}</th>{% for c in [y.sale, y.jeonse] %}<td class="num{% if c %} fx-{{ c.dir }}{% endif %}">{{ c.text if c else "-" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% if p.weeks %}
+  <div class="table-scroll">
+  <table class="data-table">
+    <caption>{{ p.year }}년 주별 변동률 <small class="muted">전주 대비</small></caption>
+    <thead><tr><th scope="col">조사 주</th><th scope="col" class="num">매매</th><th scope="col" class="num">전세</th></tr></thead>
+    <tbody>{% for w in p.weeks %}<tr><th scope="row">{{ w.week }}</th>{% for c in [w.sale, w.jeonse] %}<td class="num{% if c %} fx-{{ c.dir }}{% endif %}">{{ c.text if c else "-" }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  </div>
+  {% endif %}
+  <p class="box-note">출처: 한국부동산원 주간 아파트 가격지수(R-ONE). 그래프는 기간 첫 주와 비교한 누적 변동률, 연도별 값은 전년도 마지막 주와 비교한 변동률입니다. 참고용 정보이며 투자 권유가 아닙니다.</p>
+</section>
+{% endmacro %}

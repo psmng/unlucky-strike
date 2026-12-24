@@ -623,6 +623,14 @@ async fn site_end_to_end() {
     assert!(body.contains("전세 중위") && body.contains("21억 5,000") && body.contains("50.0%"), "전세 columns on the hub");
     assert!(body.contains("id=\"at-weekly\"") && body.contains("2026년 49주") && body.contains("이번 주 많이 오른 곳"));
     assert!(body.contains("href=\"/projects/apt-trade/11680/\">서울 강남구</a></th><td class=\"num fx-up\">+0.18%"), "top mover");
+    // The stored weekly index by period: any wider area, and one year week by week.
+    assert!(body.contains("전국 아파트 가격지수 기간별 보기") && !body.contains("년 주별 변동률"));
+    let (_, body, _) = get(&app, "/projects/apt-trade/?area=%EC%84%9C%EC%9A%B8&year=2026").await;
+    assert!(body.contains("서울 아파트 가격지수 기간별 보기") && body.contains("<option selected>서울</option>"));
+    assert!(body.contains("2026년 주별 변동률") && body.contains("<th scope=\"row\">2026년 2주</th><td class=\"num fx-up\">+0.10%</td>"));
+    assert!(body.contains("rel=\"canonical\" href=\"https://unluckystrike.com/projects/apt-trade/\""), "one address for every choice");
+    let (_, body, _) = get(&app, "/projects/apt-trade/11680/?year=2026").await;
+    assert!(body.contains("id=\"ar-period\"") && body.contains("2026년 주별 변동률") && !body.contains("name=\"area\""));
     let (status, body, _) = get(&app, "/projects/apt-trade/11680/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<title>서울 강남구 아파트 실거래가 - "), "trade title");
@@ -1368,7 +1376,11 @@ async fn site_end_to_end() {
     };
     let cookie =
         format!("{}={}", unluckystrike::auth::SESSION_COOKIE, unluckystrike::auth::session_value(&Config::from_env().secret_key, &admin));
+    // 40 days against the 40 before, of which 20 are stored.
+    let today = unluckystrike::util::today_kst();
+    let partial = format!("/admin/analytics/?from={}&to={}", today - chrono::Duration::days(40), today - chrono::Duration::days(1));
     for (path, expect) in [
+        (partial.as_str(), vec!["12,000", "비교 주의:", "직접 지정"]),
         (
             "/admin/analytics/",
             vec!["방문·검색·광고 분석", "8,400", "대출 이자 계산기", "google / organic", "₩42,014", "PERMISSION_DENIED", "원리금균등 계산"],
@@ -1387,7 +1399,14 @@ async fn site_end_to_end() {
             ],
         ),
         ("/admin/analytics/?days=7&by=clicks", vec!["aria-current=\"page\">클릭", "<small class=\"an-delta an-up\">+7</small>"]),
-        ("/admin/analytics/?days=90", vec!["비교 주의:"]),
+        ("/admin/analytics/?days=90", vec!["비교할 기간(", "저장된 데이터가 없어"]),
+        ("/admin/analytics/?days=28&vs=year", vec!["aria-current=\"page\">작년 같은 기간과 비교", "저장된 데이터가 없어"]),
+        // All stored days are summed; a long range is listed by month.
+        ("/admin/analytics/?period=all", vec!["18,000", "일별 페이지뷰", "계속 보관합니다", "<optgroup label=\"월\">"]),
+        (
+            "/admin/analytics/?from=2020-01-01&to=2099-01-01&by=clicks",
+            vec!["18,000", "월별 페이지뷰", "월별 표", "from=2020-01-01&amp;to="],
+        ),
         (
             "/admin/",
             vec![

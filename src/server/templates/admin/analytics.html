@@ -3,10 +3,35 @@
 {% block crumbs %}<span>현황</span><span aria-current="page">방문·검색·광고 분석</span>{% endblock crumbs %}
 {% macro delta(d) %}{% if d.text %}<small class="an-delta{% if d.dir == 'up' %} an-up{% elif d.dir == 'down' %} an-down{% endif %}">{{ d.text }}</small>{% endif %}{% endmacro %}
 {% block content %}
+{% set keep %}{% if vs %}&amp;vs=year{% endif %}{% if by == 'clicks' %}&amp;by=clicks{% endif %}{% endset %}
+{% macro hidden() %}{% if vs %}<input type="hidden" name="vs" value="year">{% endif %}{% if by == 'clicks' %}<input type="hidden" name="by" value="clicks">{% endif %}{% endmacro %}
 <div class="adm-head">
   <h1>방문·검색·광고 분석 <small>{{ start }} ~ {{ end }} (KST)</small></h1>
   <nav class="an-periods" aria-label="기간">
-    {% for p in periods %}<a href="?days={{ p }}{% if by == 'clicks' %}&amp;by=clicks{% endif %}"{% if p == days %} aria-current="page"{% endif %}>{{ p }}일</a>{% endfor %}
+    {% for p in periods %}<a href="?{{ p.query }}{{ keep }}"{% if p.query == range %} aria-current="page"{% endif %}>{{ p.label }}</a>{% endfor %}
+    <a href="?period=all{{ keep }}"{% if range == "period=all" %} aria-current="page"{% endif %}>전체</a>
+  </nav>
+</div>
+<div class="an-range">
+  {% if months %}
+  <form method="get">
+    <label for="an-period">월·연도</label>
+    <select id="an-period" name="period">
+      <optgroup label="연도">{% for y in years %}<option value="{{ y.value }}"{% if range == "period=" ~ y.value %} selected{% endif %}>{{ y.label }}</option>{% endfor %}</optgroup>
+      <optgroup label="월">{% for m in months %}<option value="{{ m.value }}"{% if range == "period=" ~ m.value or (loop.first and range[:7] != "period=") %} selected{% endif %}>{{ m.label }}</option>{% endfor %}</optgroup>
+    </select>
+    {{ hidden() }}<button type="submit">보기</button>
+  </form>
+  {% endif %}
+  <form method="get">
+    <label for="an-from">직접 지정</label>
+    <input id="an-from" type="date" name="from" value="{{ start }}" required> ~
+    <input type="date" name="to" value="{{ end }}" aria-label="끝 날짜" required>
+    {{ hidden() }}<button type="submit">보기</button>
+  </form>
+  <nav class="an-periods" aria-label="비교 기준">
+    <a href="?{{ range }}{% if by == 'clicks' %}&amp;by=clicks{% endif %}"{% if not vs %} aria-current="page"{% endif %}>직전 기간과 비교</a>
+    <a href="?{{ range }}&amp;vs=year{% if by == 'clicks' %}&amp;by=clicks{% endif %}"{% if vs %} aria-current="page"{% endif %}>작년 같은 기간과 비교</a>
   </nav>
 </div>
 
@@ -22,7 +47,7 @@
   {% endfor %}
   </ul>
   <p class="adm-help">매일 03:00(KST)에 최근 5일을 다시 받아 갱신합니다. 데이터는 하루 늦게 들어오고, Search Console은 2~3일 뒤에 확정됩니다.
-    최근 데이터: GA4 {{ latest_ga or "없음" }}, Search Console {{ latest_gsc or "없음" }}.</p>
+    최근 데이터: GA4 {{ latest_ga or "없음" }}, Search Console {{ latest_gsc or "없음" }}.{% if stored_from %} 모은 데이터는 지우지 않고 계속 보관합니다({{ stored_from }}부터).{% endif %}</p>
 </section>
 
 {% if not has_data %}
@@ -41,14 +66,15 @@
   </div>
   {% endfor %}
 </section>
-<p class="adm-help">▲▼는 바로 앞 {{ days }}일({{ prev_start }} ~ {{ prev_end }})과 비교한 변화입니다.{% if gsc_shifted %} 검색 지표와 검색어·검색 클릭 열은 Search Console 데이터가 있는 {{ gsc_start }} ~ {{ gsc_end }} 기준입니다.{% endif %}{% if not has_ads %} 광고 수익은 GA4에 AdSense가 연결되면 표시됩니다.{% endif %}</p>
+<p class="adm-help">{% if ga_compare or gsc_compare %}▲▼는 {{ prev_start }} ~ {{ prev_end }}와 비교한 변화입니다.{% else %}비교할 기간({{ prev_start }} ~ {{ prev_end }})에 저장된 데이터가 없어 변화는 표시하지 않습니다.{% endif %}{% if gsc_shifted %} 검색 지표와 검색어·검색 클릭 열은 Search Console 데이터가 있는 {{ gsc_start }} ~ {{ gsc_end }} 기준입니다.{% endif %}{% if not has_ads %} 광고 수익은 GA4에 AdSense가 연결되면 표시됩니다.{% endif %}</p>
 {% if ga_first or gsc_first %}<p class="adm-help"><strong>비교 주의:</strong> 앞 기간의 데이터가 일부만 있어 증가가 실제보다 크게 보입니다. 저장된 첫날:{% if ga_first %} GA4 {{ ga_first }}{% endif %}{% if gsc_first %}{% if ga_first %},{% endif %} Search Console {{ gsc_first }}{% endif %}.</p>{% endif %}
 
+{% set unit = "월별" if by_month else "일별" %}
 <div class="an-charts">
   {% for c in charts %}
   <figure class="an-chart">
-    <figcaption>일별 {{ c.label }} <span class="adm-help">최대 {{ c.max }}</span></figcaption>
-    <svg viewBox="0 0 720 160" role="img" aria-label="일별 {{ c.label }} 막대 그래프, 표는 아래 '일별 표'에 있습니다">
+    <figcaption>{{ unit }} {{ c.label }} <span class="adm-help">최대 {{ c.max }}</span></figcaption>
+    <svg viewBox="0 0 720 160" role="img" aria-label="{{ unit }} {{ c.label }} 막대 그래프, 표는 아래 '{{ unit }} 표'에 있습니다">
       <line class="an-grid" x1="0" y1="12" x2="720" y2="12"></line>
       <line class="an-base" x1="0" y1="140" x2="720" y2="140"></line>
       {% for b in c.bars %}<rect class="an-bar" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="2"><title>{{ b.tip }}</title></rect>{% endfor %}
@@ -59,10 +85,10 @@
   {% endfor %}
 </div>
 <details class="an-details">
-  <summary>일별 표</summary>
+  <summary>{{ unit }} 표</summary>
   <div class="table-scroll">
   <table class="adm-table an-num">
-    <thead><tr><th scope="col">날짜</th><th scope="col">페이지뷰</th><th scope="col">사용자</th><th scope="col">검색 클릭</th><th scope="col">검색 노출</th>{% if has_ads %}<th scope="col">광고 수익</th>{% endif %}</tr></thead>
+    <thead><tr><th scope="col">{{ "월" if by_month else "날짜" }}</th><th scope="col">페이지뷰</th><th scope="col">사용자</th><th scope="col">검색 클릭</th><th scope="col">검색 노출</th>{% if has_ads %}<th scope="col">광고 수익</th>{% endif %}</tr></thead>
     <tbody>
       {% for r in daily %}<tr><td>{{ r.date }}</td><td>{{ r.views }}</td><td>{{ r.users }}</td><td>{{ r.clicks }}</td><td>{{ r.impressions }}</td>{% if has_ads %}<td>{{ r.revenue or "-" }}</td>{% endif %}</tr>{% endfor %}
     </tbody>
@@ -71,9 +97,9 @@
 </details>
 
 <div class="adm-head sm-h">
-  <h2 class="an-h" id="movers">오르고 내린 페이지 <small class="adm-help">Google 검색, 앞 {{ days }}일({{ gsc_prev_start }} ~ {{ gsc_prev_end }}) 대비</small></h2>
+  <h2 class="an-h" id="movers">오르고 내린 페이지 <small class="adm-help">Google 검색, {{ gsc_prev_start }} ~ {{ gsc_prev_end }} 대비</small></h2>
   <nav class="an-periods" aria-label="정렬 기준">
-    {% for m in moves %}<a href="?days={{ days }}&amp;by={{ m.key }}#movers"{% if m.key == by %} aria-current="page"{% endif %}>{{ m.label }}</a>{% endfor %}
+    {% for m in moves %}<a href="?{{ range }}{% if vs %}&amp;vs=year{% endif %}&amp;by={{ m.key }}#movers"{% if m.key == by %} aria-current="page"{% endif %}>{{ m.label }}</a>{% endfor %}
   </nav>
 </div>
 <div class="an-two">
@@ -86,7 +112,7 @@
       <tbody>
         {% for r in g.rows %}<tr><td class="an-page"><a href="{{ r.key }}" target="_blank" rel="noopener">{{ r.title or r.key }}</a>{% if r.state == 'new' %} <span class="adm-badge b-ok">새로 노출</span>{% elif r.state == 'gone' %} <span class="adm-badge b-warn">노출 끊김</span>{% endif %}{% if r.title %}<small>{{ r.key }}</small>{% endif %}</td>
           <td>{{ r.impressions }}{{ delta(r.impressions_delta) }}</td><td>{{ r.clicks }}{{ delta(r.clicks_delta) }}</td><td>{{ r.position }}{{ delta(r.position_delta) }}</td></tr>
-        {% else %}<tr><td colspan="4" class="adm-help">해당 없음</td></tr>{% endfor %}
+        {% else %}<tr><td colspan="4" class="adm-help">{% if gsc_compare %}해당 없음{% else %}비교할 기간의 데이터 없음{% endif %}</td></tr>{% endfor %}
       </tbody>
     </table>
     </div>
