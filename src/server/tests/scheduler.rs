@@ -67,6 +67,100 @@ async fn market_funds_are_saved(db: &PgPool, http: &reqwest::Client) {
     assert!(market_funds::sync_from(&base, db, http, "").await.is_err(), "no key");
 }
 
+/// The weekly price index from a local R-ONE: a first run collects everything
+/// back to the first published week, later runs ask for older weeks once, a
+/// broken backfill goes on where it stopped, and a new base replaces it all.
+async fn price_index_goes_back(db: &PgPool, http: &reqwest::Client) {
+    use axum::extract::{Path, Query, State};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    use unluckystrike::jobs::price_index;
+
+    #[derive(Default)]
+    struct Board {
+        base: f64,
+        fail_before: String,
+        asked: Vec<(String, String)>,
+    }
+    let board = Arc::new(Mutex::new(Board { base: 100.0, ..Default::default() }));
+    // 2012 week 19 up to this year's week 10, 52 weeks a year. The area
+    // "9" was dropped after 2015.
+    let this_year = unluckystrike::util::today_kst().format("%Y").to_string().parse::<i32>().unwrap();
+    let weeks: Vec<String> = (2012..=this_year)
+        .flat_map(|y| (1..=52).map(move |w| format!("{y}{w:02}")))
+        .filter(|w| *w >= "201219".to_string() && *w <= format!("{this_year}10"))
+        .collect();
+    let all = weeks.len() as i64;
+    let answer = async move |State(board): State<Arc<Mutex<Board>>>, Path(op): Path<String>, Query(q): Query<HashMap<String, String>>| {
+        if op == "SttsApiTbl.do" {
+            return serde_json::json!({"SttsApiTbl": [{"head": []}, {"row": [
+                {"STATBL_ID": "S", "STATBL_NM": "(주) 매매가격지수", "DTACYCLE_CD": "WK"},
+                {"STATBL_ID": "J", "STATBL_NM": "(주) 전세가격지수", "DTACYCLE_CD": "WK"}]}]})
+            .to_string();
+        }
+        let mut board = board.lock().unwrap();
+        let end = q.get("END_WRTTIME").cloned().unwrap_or("999999".into());
+        if q["pIndex"] == "1" {
+            board.asked.push((q["STATBL_ID"].clone(), format!("{}-{end}", q["START_WRTTIME"])));
+        }
+        if q["START_WRTTIME"] < board.fail_before {
+            return r#"{"RESULT": {"CODE": "ERROR-500"}}"#.into();
+        }
+        let rows: Vec<serde_json::Value> = weeks
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| **w >= q["START_WRTTIME"] && **w <= end)
+            .flat_map(|(i, w)| {
+                let row = |id: &str, name: &str| {
+                    serde_json::json!({"WRTTIME_IDTFR_ID": w, "WRTTIME_DESC": "", "CLS_ID": id, "CLS_NM": name, "CLS_FULLNM": name,
+                                       "ITM_NM": "지수", "DTA_VAL": board.base * (1.0 + i as f64 / 1000.0)})
+                };
+                let dropped = (w.as_str() < "201601").then(|| row("9", "옛 지역"));
+                [Some(row("1", "전국")), Some(row("2", "서울")), dropped].into_iter().flatten()
+            })
+            .collect();
+        let page: usize = q["pIndex"].parse().unwrap();
+        let rows: Vec<_> = rows.into_iter().skip((page - 1) * 1000).take(1000).collect();
+        if rows.is_empty() {
+            return r#"{"RESULT": {"CODE": "INFO-200"}}"#.into();
+        }
+        serde_json::json!({"SttsApiTblData": [{"head": []}, {"row": rows}]}).to_string()
+    };
+    let app = axum::Router::new().route("/{operation}", axum::routing::get(answer)).with_state(board.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    let stored = async || -> (i64, String, i64, f64) {
+        sqlx::query_as(
+            "SELECT count(*), min(week)::text, count(DISTINCT cls_id), min(value)::float8 FROM projects_priceindex WHERE kind = 'sale'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap()
+    };
+    sqlx::query("DELETE FROM projects_priceindex").execute(db).await.unwrap();
+
+    // The API breaks down on the way back: what arrived stays, without a gap.
+    board.lock().unwrap().fail_before = "201801".into();
+    assert!(price_index::sync_from(&base, db, http, "key").await.is_err());
+    let (count, first, ..) = stored().await;
+    assert_eq!((count, first.as_str()), ((all - (6 * 52 - 18)) * 2, "201801"));
+    // The next run goes on, down to the first week, without the dropped area.
+    board.lock().unwrap().fail_before.clear();
+    price_index::sync_from(&base, db, http, "key").await.unwrap();
+    assert_eq!(stored().await, (all * 2, "201219".to_string(), 2, 100.0));
+    // From then on one question per table finds nothing older.
+    board.lock().unwrap().asked.clear();
+    price_index::sync_from(&base, db, http, "key").await.unwrap();
+    let asked = std::mem::take(&mut board.lock().unwrap().asked);
+    let older: Vec<&str> = asked.iter().filter(|a| a.1.ends_with("-201218")).map(|a| a.0.as_str()).collect();
+    assert_eq!((asked.len(), older), (4, vec!["S", "J"]), "{asked:?}");
+    // A new base: every stored week is read again.
+    board.lock().unwrap().base = 80.0;
+    price_index::sync_from(&base, db, http, "key").await.unwrap();
+    assert_eq!(stored().await, (all * 2, "201219".to_string(), 2, 80.0));
+}
+
 /// KRX gold answers from a local server: the 1kg bar is asked for and saved,
 /// and an answer without the 활용신청 fails.
 async fn gold_prices_are_saved(db: &PgPool, http: &reqwest::Client) {
@@ -219,6 +313,7 @@ async fn scheduler_against_postgres() {
 
     market_funds_are_saved(&db, &http).await;
     gold_prices_are_saved(&db, &http).await;
+    price_index_goes_back(&db, &http).await;
     ipo_outcomes_are_saved(&db, &http).await;
 
     // A lock is exclusive per job, and ends with its connection even when

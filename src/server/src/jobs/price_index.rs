@@ -7,13 +7,15 @@
 //! R-ONE gives tables ids such as "T2441...". Instead of hard-coding them,
 //! the job finds the weekly tables named "(주) 매매가격지수" and
 //! "(주) 전세가격지수" in the table list on every run, so a renamed or
-//! re-issued table is picked up. New tables backfill two years; later runs
-//! re-read the last eight weeks (the board revises recent weeks). Stored
-//! weeks are kept for good; when the board moves the index to a new base
+//! re-issued table is picked up. A run re-reads the last eight weeks (the board
+//! revises recent weeks) and then goes back in time, a year at a time and
+//! newest first, until the board has nothing older ([`backfill`]): the first
+//! run after this was added collects everything since 2012, later ones ask
+//! once and get no rows. Stored weeks are kept for good; when the board moves the index to a new base
 //! date ([`rebased`]) all of them are read again, so a series never mixes
 //! two bases.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -22,13 +24,14 @@ use sqlx::PgPool;
 use super::get_json;
 use crate::handlers::realestate::{short_sido, sido_aliases};
 
-const LIST_URL: &str = "https://www.reb.or.kr/r-one/openapi/SttsApiTbl.do";
-const DATA_URL: &str = "https://www.reb.or.kr/r-one/openapi/SttsApiTblData.do";
+const API: &str = "https://www.reb.or.kr/r-one/openapi";
 const PAGE: usize = 1000;
+/// Pages of one answer at most: far more than all weeks of all areas.
+const MAX_PAGES: usize = 1000;
 /// Weeks re-read on every run.
 const REFRESH_WEEKS: i64 = 8;
-/// Years backfilled for a table seen for the first time.
-const BACKFILL_YEARS: i32 = 2;
+/// A table seen for the first time starts with this many years.
+const FIRST_YEARS: i32 = 2;
 
 /// (kind, table name without spaces).
 pub const TABLES: &[(&str, &str)] = &[("sale", "(주)매매가격지수"), ("jeonse", "(주)전세가격지수")];
@@ -176,10 +179,11 @@ pub fn rebased(stored: &HashMap<(String, String), f64>, obs: &[Obs]) -> bool {
     moved.get(moved.len() / 2).is_some_and(|median| *median > 0.003)
 }
 
-async fn fetch(http: &reqwest::Client, key: &str, table: &str, start: &str) -> anyhow::Result<Vec<Obs>> {
+/// Values of `table` from week `start` on, up to and including week `end`.
+async fn fetch(base: &str, http: &reqwest::Client, key: &str, table: &str, start: &str, end: Option<&str>) -> anyhow::Result<Vec<Obs>> {
     let mut out = Vec::new();
-    for page in 1..=200 {
-        let params = [
+    for page in 1..=MAX_PAGES {
+        let mut params = vec![
             ("KEY", key.to_string()),
             ("Type", "json".to_string()),
             ("pIndex", page.to_string()),
@@ -188,24 +192,93 @@ async fn fetch(http: &reqwest::Client, key: &str, table: &str, start: &str) -> a
             ("DTACYCLE_CD", "WK".to_string()),
             ("START_WRTTIME", start.to_string()),
         ];
-        let payload = get_json(http, DATA_URL, &params, "R-ONE").await.map_err(anyhow::Error::msg)?;
+        params.extend(end.map(|e| ("END_WRTTIME", e.to_string())));
+        let payload = get_json(http, &format!("{base}/SttsApiTblData.do"), &params, "R-ONE").await.map_err(anyhow::Error::msg)?;
         let rows = answer_rows(&payload, "SttsApiTblData").map_err(anyhow::Error::msg)?;
         let n = rows.len();
-        out.extend(parse_obs(&rows));
-        if n < PAGE {
-            break;
+        let mut obs = parse_obs(&rows);
+        let read = obs.len();
+        // Were `end` ever ignored, the newer weeks are not taken for old
+        // ones, and a page of nothing else ends the reading.
+        obs.retain(|o| end.is_none_or(|e| o.week.as_str() <= e));
+        let past_end = read > 0 && obs.is_empty();
+        out.extend(obs);
+        if n < PAGE || past_end {
+            return Ok(out);
         }
     }
-    Ok(out)
+    // Saving a part would leave a gap no later run fills.
+    anyhow::bail!("R-ONE table {table} has more than {MAX_PAGES} pages from week {start}")
+}
+
+/// Upsert values, in one statement.
+async fn save(db: impl sqlx::PgExecutor<'_>, kind: &str, obs: &[Obs]) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO projects_priceindex (kind, cls_id, week, week_label, value, fetched_at)
+         SELECT $1, c, w, l, v, now() FROM UNNEST($2::text[], $3::text[], $4::text[], $5::numeric[]) AS t(c, w, l, v)
+         ON CONFLICT (kind, cls_id, week) DO UPDATE SET week_label = EXCLUDED.week_label, value = EXCLUDED.value, fetched_at = now()",
+    )
+    .bind(kind)
+    .bind(obs.iter().map(|o| o.cls_id.clone()).collect::<Vec<_>>())
+    .bind(obs.iter().map(|o| o.week.clone()).collect::<Vec<_>>())
+    .bind(obs.iter().map(|o| o.week_label.clone()).collect::<Vec<_>>())
+    .bind(obs.iter().map(|o| o.value).collect::<Vec<_>>())
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The weeks before `first` in one request: from the first week of its year,
+/// or the whole year before when it is that week. (start, end) ids.
+fn year_before(first: &str) -> Option<(String, String)> {
+    let (year, week): (i32, u32) = (first.get(..4)?.parse().ok()?, first.get(4..)?.parse().ok()?);
+    Some(if week > 1 {
+        (format!("{year}01"), format!("{year}{:02}", week - 1))
+    } else {
+        (format!("{}01", year - 1), format!("{}53", year - 1))
+    })
+}
+
+/// Collect what the board has from before the first stored week, a year per
+/// transaction and newest first, so a run cut off anywhere leaves no gap and
+/// the next one goes on from there. Only `areas` that are still published:
+/// a dropped district has no page and must not take over a current one.
+async fn backfill(
+    base: &str,
+    db: &PgPool,
+    http: &reqwest::Client,
+    key: &str,
+    kind: &str,
+    table: &str,
+    areas: &HashSet<String>,
+) -> anyhow::Result<usize> {
+    let mut saved = 0;
+    loop {
+        let first: (Option<String>,) =
+            sqlx::query_as("SELECT min(week) FROM projects_priceindex WHERE kind = $1").bind(kind).fetch_one(db).await?;
+        let Some((start, end)) = first.0.as_deref().and_then(year_before) else { return Ok(saved) };
+        let mut obs = fetch(base, http, key, table, &start, Some(&end)).await?;
+        obs.retain(|o| areas.contains(&o.cls_id));
+        if obs.is_empty() {
+            return Ok(saved);
+        }
+        save(db, kind, &obs).await?;
+        saved += obs.len();
+        println!("R-ONE {kind} table {table}: {} older value(s) from {start} to {end}.", obs.len());
+    }
 }
 
 /// sync_price_index.
 pub async fn sync(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Result<()> {
+    sync_from(API, db, http, key).await
+}
+
+pub async fn sync_from(base: &str, db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Result<()> {
     if key.is_empty() {
         anyhow::bail!("Missing required environment variable: REB_API_KEY");
     }
     let params = [("KEY", key.to_string()), ("Type", "json".to_string()), ("pIndex", "1".to_string()), ("pSize", PAGE.to_string())];
-    let list = get_json(http, LIST_URL, &params, "R-ONE").await.map_err(anyhow::Error::msg)?;
+    let list = get_json(http, &format!("{base}/SttsApiTbl.do"), &params, "R-ONE").await.map_err(anyhow::Error::msg)?;
     let list = answer_rows(&list, "SttsApiTbl").map_err(anyhow::Error::msg)?;
     let tables = find_tables(&list);
     if tables.len() < TABLES.len() {
@@ -224,8 +297,9 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Res
         .bind(REFRESH_WEEKS)
         .fetch_optional(db)
         .await?;
-        let start = start.map(|s| s.0).unwrap_or_else(|| format!("{}01", this_year - BACKFILL_YEARS));
-        let mut obs = fetch(http, key, table, &start).await?;
+        let start = start.map(|s| s.0).unwrap_or_else(|| format!("{}01", this_year - FIRST_YEARS));
+        let mut obs = fetch(base, http, key, table, &start, None).await?;
+        let areas: HashSet<String> = obs.iter().map(|o| o.cls_id.clone()).collect();
         let stored: Vec<(String, String, f64)> =
             sqlx::query_as("SELECT cls_id, week, value::float8 FROM projects_priceindex WHERE kind = $1 AND week >= $2")
                 .bind(kind)
@@ -237,7 +311,8 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Res
             sqlx::query_as("SELECT min(week) FROM projects_priceindex WHERE kind = $1").bind(kind).fetch_one(db).await?;
         if let Some(first) = first.0.filter(|_| rebased(&stored, &obs)) {
             println!("R-ONE {kind} table {table} has a new base: reading every week from {first} again.");
-            obs = fetch(http, key, table, &first).await?;
+            obs = fetch(base, http, key, table, &first, None).await?;
+            obs.retain(|o| areas.contains(&o.cls_id));
         }
         let mut tx = db.begin().await?;
         let mut order: Vec<&str> = Vec::new();
@@ -260,21 +335,11 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Res
                 .await?;
             }
         }
-        sqlx::query(
-            "INSERT INTO projects_priceindex (kind, cls_id, week, week_label, value, fetched_at)
-             SELECT $1, c, w, l, v, now() FROM UNNEST($2::text[], $3::text[], $4::text[], $5::numeric[]) AS t(c, w, l, v)
-             ON CONFLICT (kind, cls_id, week) DO UPDATE SET week_label = EXCLUDED.week_label, value = EXCLUDED.value, fetched_at = now()",
-        )
-        .bind(kind)
-        .bind(obs.iter().map(|o| o.cls_id.clone()).collect::<Vec<_>>())
-        .bind(obs.iter().map(|o| o.week.clone()).collect::<Vec<_>>())
-        .bind(obs.iter().map(|o| o.week_label.clone()).collect::<Vec<_>>())
-        .bind(obs.iter().map(|o| o.value).collect::<Vec<_>>())
-        .execute(&mut *tx)
-        .await?;
+        save(&mut *tx, kind, &obs).await?;
         tx.commit().await?;
         saved += obs.len();
         println!("R-ONE {kind} table {table}: {} value(s) from week {start}.", obs.len());
+        saved += backfill(base, db, http, key, kind, table, &areas).await?;
     }
     println!("Saved {saved} weekly apartment price index value(s).");
     Ok(())
@@ -284,6 +349,14 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, key: &str) -> anyhow::Res
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn steps_back_a_year() {
+        let step = |w| year_before(w).unwrap();
+        assert_eq!(step("202401"), ("202301".to_string(), "202353".to_string()));
+        assert_eq!(step("201219"), ("201201".to_string(), "201218".to_string()));
+        assert_eq!(year_before(""), None);
+    }
 
     #[test]
     fn spots_a_new_index_base() {
