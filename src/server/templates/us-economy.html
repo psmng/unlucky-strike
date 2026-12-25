@@ -33,7 +33,7 @@
 
 {% block content %}
 <h1>미국 경제지표</h1>
-<p>미국 금리와 환율을 움직이는 물가·고용 지표입니다. 월간 지표는 발표 기준 최신 달, 달러지수는 일별 값입니다.{% if fetched_at %} <small class="muted">수집 {{ fetched_at }}</small>{% endif %}</p>
+<p>미국 금리와 환율을 움직이는 물가·고용 지표입니다. 월간 지표는 발표 기준 최신 달, 달러지수는 일별 값입니다.{% if fetched_at %} <small class="muted nowrap">수집 {{ fetched_at }}</small>{% endif %}</p>
 
 {% if has_data %}
 <dl class="ar-kv">

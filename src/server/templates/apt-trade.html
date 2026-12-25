@@ -13,7 +13,7 @@
 
 {% block content %}
 <h1>아파트 실거래가</h1>
-<p>시군구를 고르면 최근 아파트 매매·전월세 실거래 내역과 월별 거래량, 중위 가격, 단지별 전세가율을 볼 수 있습니다. 가격은 만원 단위, 평당가는 전용면적 3.3㎡ 기준입니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+<p>시군구를 고르면 최근 아파트 매매·전월세 실거래 내역과 월별 거래량, 중위 가격, 단지별 전세가율을 볼 수 있습니다. 가격은 만원 단위, 평당가는 전용면적 3.3㎡ 기준입니다.{% if synced_at %} <small class="muted nowrap">수집 {{ synced_at }}</small>{% endif %}</p>
 <p><a href="{{ url('my_apt') }}">내 관심 아파트</a>에서 오늘 새로 올라온 실거래와 이번 주 최고가를 새로 쓴 단지를 보고, 관심 단지를 저장할 수 있습니다.</p>
 
 {% if weekly %}
@@ -55,7 +55,7 @@
 <section class="box" aria-labelledby="at-top">
   <h2 id="at-top">최근 30일 최고가 거래</h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fh-calendar">
     <thead><tr><th scope="col">계약일</th><th scope="col">지역</th><th scope="col">아파트</th><th scope="col" class="num fx-hide-sm">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th></tr></thead>
     <tbody>
       {% for t in top %}
@@ -71,7 +71,7 @@
 <section class="box" aria-labelledby="at-busy">
   <h2 id="at-busy">거래 많은 아파트 단지 <span class="more">최근 3개월 매매 건수 순</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fh-calendar">
     <thead><tr><th scope="col">아파트</th><th scope="col">지역</th><th scope="col" class="num">3개월 매매</th><th scope="col" class="num fx-hide-sm">1년 매매</th><th scope="col" class="num">평당가</th><th scope="col" class="num fx-hide-sm">전세가율</th></tr></thead>
     <tbody>
       {% for c in busy %}

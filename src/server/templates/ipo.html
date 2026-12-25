@@ -10,7 +10,7 @@
 
 {% block content %}
 <h1>공모주 청약 일정</h1>
-<p>청약 예정·진행 중인 공모주와 최근 청약을 마친 종목입니다. 종목 이름을 누르면 공모가, 주관사, 자금 사용 목적과 청약 증거금 계산기를 볼 수 있습니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+<p>청약 예정·진행 중인 공모주와 최근 청약을 마친 종목입니다. 종목 이름을 누르면 공모가, 주관사, 자금 사용 목적과 청약 증거금 계산기를 볼 수 있습니다.{% if synced_at %} <small class="muted nowrap">수집 {{ synced_at }}</small>{% endif %}</p>
 
 <section class="box" aria-labelledby="ipo-upcoming">
   <h2 id="ipo-upcoming">청약 예정 · 진행 중 <span class="more">{{ upcoming|length }}건</span></h2>

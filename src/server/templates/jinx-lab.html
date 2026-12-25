@@ -23,7 +23,7 @@
     <h2 class="jx-card-title"><a href="{{ r.url }}">{{ r.title }}</a></h2>
     <p class="jx-claim">“{{ r.claim }}”</p>
     <p class="jx-card-stat"><span>{{ r.group_label }}</span> <strong class="jx-{{ 'up' if r.group.mean > 0 else 'down' }}">{{ r.group.mean_text }}</strong> <span class="muted">vs {{ r.rest_label }} {{ r.rest.mean_text }}</span></p>
-    <p class="jx-card-n muted">{{ r.unit }} 평균 · 표본 {{ r.group.n }}번</p>
+    <p class="jx-card-n muted">{{ r.unit }} 평균 · 표본 {{ r.group.n|comma }}번</p>
   </article>
   {% endfor %}
 </div>

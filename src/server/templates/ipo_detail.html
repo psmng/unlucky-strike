@@ -125,7 +125,7 @@
   <section class="box" aria-labelledby="ipo-fund">
     <h2 id="ipo-fund">자금 사용 목적</h2>
     <div class="table-scroll">
-    <table class="data-table"><tbody>{% for f in i.fund_usage %}<tr><th scope="row">{{ f.purpose }}</th><td class="num">{{ f.amount }}원</td></tr>{% endfor %}</tbody></table>
+    <table class="data-table"><tbody>{% for f in i.fund_usage %}<tr><th scope="row">{{ f.purpose }}</th><td class="num">{{ f.amount }}{% if f.amount != "-" %}원{% endif %}</td></tr>{% endfor %}</tbody></table>
     </div>
     {% if o.band %}<p class="box-note">공모가 확정 전, 희망 범위 하단을 기준으로 신고한 금액입니다.</p>{% endif %}
   </section>

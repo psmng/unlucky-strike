@@ -61,6 +61,7 @@
 .jx-verdict-summary { font-variant-numeric: tabular-nums; }
 .jx-mark th, .jx-mark td { background: #fbf3e0; font-weight: 700; }
 .jx-scroll { overflow-x: auto; }
+.jx-scroll tbody th { white-space: nowrap; }
 .jx-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
 .jx-share output { color: var(--muted); font-size: 13px; }
 

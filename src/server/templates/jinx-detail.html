@@ -32,8 +32,8 @@
   <table class="data-table">
     <thead><tr><th scope="col">구분</th><th scope="col" class="num">표본</th><th scope="col" class="num">평균</th><th scope="col" class="num">오른 비율</th></tr></thead>
     <tbody>
-      <tr class="jx-mark"><th scope="row">{{ r.group_label }}</th><td class="num">{{ r.group.n }}</td><td class="num">{{ r.group.mean_text }}</td><td class="num">{{ r.group.up_text }}</td></tr>
-      <tr><th scope="row">{{ r.rest_label }}</th><td class="num">{{ r.rest.n }}</td><td class="num">{{ r.rest.mean_text }}</td><td class="num">{{ r.rest.up_text }}</td></tr>
+      <tr class="jx-mark"><th scope="row">{{ r.group_label }}</th><td class="num">{{ r.group.n|comma }}</td><td class="num">{{ r.group.mean_text }}</td><td class="num">{{ r.group.up_text }}</td></tr>
+      <tr><th scope="row">{{ r.rest_label }}</th><td class="num">{{ r.rest.n|comma }}</td><td class="num">{{ r.rest.mean_text }}</td><td class="num">{{ r.rest.up_text }}</td></tr>
     </tbody>
   </table>
   </div>
