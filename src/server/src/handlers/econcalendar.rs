@@ -66,7 +66,7 @@ fn latest_results(events: &[Event], today: NaiveDate, results: &Results) -> Vec<
 /// For the finance hub: the next `n` events, soonest first, and the latest
 /// `m` outcomes, newest first.
 pub async fn hub(db: &PgPool, today: NaiveDate, n: usize, m: usize) -> anyhow::Result<(Vec<Value>, Vec<Value>)> {
-    let events = econ_calendar::events(&econ_calendar::fred_dates(db).await?, today);
+    let events = econ_calendar::events(&econ_calendar::listed_dates(db).await?, today);
     let results = econ_results::load(db).await?;
     let next = events.iter().filter(|e| e.date >= today && econ_results::of(&results, e).is_none());
     let next = next.take(n).map(|e| view(e, today, &results)).collect();
@@ -77,7 +77,7 @@ pub async fn hub(db: &PgPool, today: NaiveDate, n: usize, m: usize) -> anyhow::R
 
 pub async fn page(app: &Shared, req: Req) -> HandlerResult {
     let today = today_kst();
-    let events = econ_calendar::events(&econ_calendar::fred_dates(&app.db).await?, today);
+    let events = econ_calendar::events(&econ_calendar::listed_dates(&app.db).await?, today);
     let results = econ_results::load(&app.db).await?;
     let view = |e: &Event| view(e, today, &results);
     // An event whose outcome is in has moved on to the results.

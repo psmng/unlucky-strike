@@ -2,8 +2,8 @@
 //! each institution's published calendar, with Korean times.
 //!
 //! The dates are fixed tables, checked against the sources below on
-//! 2026-12-22. US releases that FRED reports on another day than the table
-//! (`projects_econ_release`, updated daily) follow FRED. Add the next year's
+//! 2026-12-22. PCE reports that BEA lists on another day than the table
+//! (`projects_econ_release`, updated daily) follow BEA. Add the next year's
 //! dates each December.
 //!
 //! - 금통위: 한국은행, 2027년 금융통화위원회 정기회의 일정 (2026-12)
@@ -25,7 +25,7 @@ use serde::Serialize;
 
 pub const YEAR: i32 = 2027;
 
-/// A FRED date this close to a table date is the same release, moved.
+/// A listed date this close to a table date is the same release, moved.
 const SAME_RELEASE_DAYS: i64 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -66,8 +66,8 @@ impl Kind {
         }
     }
 
-    /// Release key in `projects_econ_release`, for reports FRED schedules.
-    fn release(self) -> Option<&'static str> {
+    /// Release key in `projects_econ_release`, for reports with listed dates.
+    pub fn release(self) -> Option<&'static str> {
         matches!(self, Kind::Cpi | Kind::Jobs | Kind::Pce).then(|| self.key())
     }
 }
@@ -234,39 +234,34 @@ fn us_days(kind: Kind) -> &'static Days {
     }
 }
 
-/// Next date of a US report ("cpi", "jobs", "pce") in the table.
-pub fn next_us_release(release: &str, today: NaiveDate) -> Option<NaiveDate> {
-    let kind = Kind::ALL.into_iter().find(|k| k.release() == Some(release))?;
-    us_days(kind).iter().map(|(m, d)| on(*m, *d)).find(|d| *d >= today)
-}
-
 /// Order of the time texts within a day.
 fn time_order(time: &str) -> usize {
     ["새벽", "오전", "밤"].iter().position(|t| time.starts_with(t)).unwrap_or(usize::MAX)
 }
 
-/// Every event in order: the table, with US reports on FRED's days (`fred`:
-/// release key -> dates), and FRED's own dates outside the table's year.
-pub fn events(fred: &HashMap<String, Vec<NaiveDate>>, today: NaiveDate) -> Vec<Event> {
+/// Every event in order: the table, with US reports on the days the agency
+/// lists now (`listed`: release key -> dates), and its dates outside the
+/// table's year.
+pub fn events(listed: &HashMap<String, Vec<NaiveDate>>, today: NaiveDate) -> Vec<Event> {
     let ymd = |(y, m, d): (i32, u32, u32)| NaiveDate::from_ymd_opt(y, m, d).expect("valid calendar date");
     let mut out: Vec<Event> = vec![bok(ymd(LAST_BOK)), fomc(ymd(LAST_FOMC), true), gdp(ymd(LAST_GDP), (YEAR - 1, 3), true)];
     out.extend(BOK.iter().map(|(m, d)| bok(on(*m, *d))));
     out.extend(FOMC.iter().map(|(m, d, projections)| fomc(on(*m, *d), *projections)));
     out.extend(GDP.iter().map(|(m, d, quarter, second)| gdp(on(*m, *d), *quarter, *second)));
     for kind in [Kind::Cpi, Kind::Jobs, Kind::Pce] {
-        let known = kind.release().and_then(|r| fred.get(r)).map(Vec::as_slice).unwrap_or_default();
+        let known = kind.release().and_then(|r| listed.get(r)).map(Vec::as_slice).unwrap_or_default();
         let last_year = LAST_US.iter().filter(|(k, _)| *k == kind).map(|(_, day)| ymd(*day));
         let table: Vec<NaiveDate> = last_year.chain(us_days(kind).iter().map(|(m, d)| on(*m, *d))).collect();
         for planned in &table {
-            // FRED also lists revision days: one that has passed says nothing
-            // about a release still ahead.
+            // A listed day that has passed says nothing about a release still
+            // ahead.
             let moved = known
                 .iter()
                 .filter(|f| (**f - *planned).num_days().abs() <= SAME_RELEASE_DAYS && (**f >= today || *planned < today))
                 .min_by_key(|f| (**f - *planned).num_days().abs());
             out.push(us_release(kind, *planned, *moved.unwrap_or(planned)));
         }
-        // Before and after the table, FRED is the only list.
+        // Before and after the table, the list is all there is.
         let (Some(first), Some(last)) = (table.first(), table.last()) else { continue };
         let margin = Duration::days(SAME_RELEASE_DAYS);
         out.extend(known.iter().filter(|f| **f < *first - margin || **f > *last + margin).map(|f| us_release(kind, *f, *f)));
@@ -275,8 +270,9 @@ pub fn events(fred: &HashMap<String, Vec<NaiveDate>>, today: NaiveDate) -> Vec<E
     out
 }
 
-/// Past year's and scheduled US release dates, as stored from FRED.
-pub async fn fred_dates(db: &sqlx::PgPool) -> anyhow::Result<HashMap<String, Vec<NaiveDate>>> {
+/// Recent and scheduled US release dates (`projects_econ_release`). BEA alone
+/// has a list to fetch, so only PCE has rows.
+pub async fn listed_dates(db: &sqlx::PgPool) -> anyhow::Result<HashMap<String, Vec<NaiveDate>>> {
     let rows: Vec<(String, NaiveDate)> =
         sqlx::query_as("SELECT release, release_date FROM projects_econ_release ORDER BY release_date").fetch_all(db).await?;
     let mut out: HashMap<String, Vec<NaiveDate>> = HashMap::new();
@@ -353,10 +349,10 @@ mod tests {
     }
 
     #[test]
-    fn fred_moves_and_adds_us_releases() {
-        let fred: HashMap<String, Vec<NaiveDate>> =
+    fn listed_dates_move_and_add_us_releases() {
+        let listed: HashMap<String, Vec<NaiveDate>> =
             [("pce".to_string(), vec![d(2026, 12, 23), d(2027, 1, 29)]), ("cpi".to_string(), vec![d(2027, 1, 13)])].into();
-        let all = events(&fred, d(2026, 12, 22));
+        let all = events(&listed, d(2026, 12, 22));
         let pce: Vec<NaiveDate> = of(&all, Kind::Pce).iter().map(|e| e.date).collect();
         assert_eq!(pce[..3], [d(2026, 12, 23), d(2027, 1, 29), d(2027, 2, 25)], "known, moved, kept");
         assert_eq!(pce.len(), 13);
@@ -364,19 +360,10 @@ mod tests {
         let moved = of(&all, Kind::Pce)[1];
         assert_eq!((moved.period.as_str(), moved.title.contains(" 12월 ")), ("2026-12", true), "still the same report");
 
-        // A revision day in FRED neither moves nor adds a release.
-        let fred: HashMap<String, Vec<NaiveDate>> = [("cpi".to_string(), vec![d(2027, 1, 13), d(2027, 1, 26), d(2027, 2, 8)])].into();
-        let cpi: Vec<NaiveDate> = of(&events(&fred, d(2027, 2, 9)), Kind::Cpi).iter().map(|e| e.date).collect();
+        // A listed revision day neither moves nor adds a release.
+        let listed: HashMap<String, Vec<NaiveDate>> = [("cpi".to_string(), vec![d(2027, 1, 13), d(2027, 1, 26), d(2027, 2, 8)])].into();
+        let cpi: Vec<NaiveDate> = of(&events(&listed, d(2027, 2, 9)), Kind::Cpi).iter().map(|e| e.date).collect();
         assert_eq!((cpi.len(), cpi[1], cpi[2]), (13, d(2027, 1, 13), d(2027, 2, 11)));
-    }
-
-    #[test]
-    fn next_release_from_the_table() {
-        assert_eq!(next_us_release("cpi", d(2026, 12, 11)), Some(d(2027, 1, 13)));
-        assert_eq!(next_us_release("jobs", d(2027, 1, 9)), Some(d(2027, 2, 5)));
-        assert_eq!(next_us_release("pce", d(2026, 12, 24)), Some(d(2027, 1, 28)));
-        assert_eq!(next_us_release("cpi", d(2027, 12, 11)), None);
-        assert_eq!(next_us_release("gdp", d(2027, 1, 1)), None);
     }
 
     #[test]

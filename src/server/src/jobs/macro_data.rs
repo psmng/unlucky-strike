@@ -1,5 +1,5 @@
-//! Daily job: ECOS/FRED macro observations and Discord threshold alerts
-//! (port of projects/macro_*.py and sync_macro_data).
+//! Daily job: won/dollar and base rate (ECOS), oil and gas (EIA) and Discord
+//! threshold alerts on them (port of projects/macro_*.py and sync_macro_data).
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
@@ -7,10 +7,17 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 use super::get_json;
+use super::us_feeds::{self, Feed};
 
 const ECOS_API_URL: &str = "https://ecos.bok.or.kr/api/StatisticSearch";
-const FRED_API_URL: &str = "https://api.stlouisfed.org/fred/series/observations";
 const OBSERVATION_LOOKBACK_DAYS: i64 = 30;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Origin {
+    /// ECOS (stat_code, cycle, item_code)
+    Ecos(&'static str, &'static str, &'static str),
+    Us(Feed),
+}
 
 pub struct MacroMetric {
     pub code: &'static str,
@@ -18,10 +25,7 @@ pub struct MacroMetric {
     pub unit: &'static str,
     pub provider: &'static str,
     pub source_url: &'static str,
-    /// ECOS (stat_code, cycle, item_code)
-    pub ecos: Option<(&'static str, &'static str, &'static str)>,
-    /// FRED series id
-    pub fred: Option<&'static str>,
+    pub origin: Origin,
 }
 
 pub static MACRO_METRICS: &[MacroMetric] = &[
@@ -31,8 +35,7 @@ pub static MACRO_METRICS: &[MacroMetric] = &[
         unit: "원/USD",
         provider: "ECOS",
         source_url: "https://ecos.bok.or.kr/",
-        ecos: Some(("731Y001", "D", "0000001")),
-        fred: None,
+        origin: Origin::Ecos("731Y001", "D", "0000001"),
     },
     MacroMetric {
         code: "bok_base_rate",
@@ -40,35 +43,31 @@ pub static MACRO_METRICS: &[MacroMetric] = &[
         unit: "연 %",
         provider: "ECOS",
         source_url: "https://ecos.bok.or.kr/",
-        ecos: Some(("722Y001", "D", "0101000")),
-        fred: None,
+        origin: Origin::Ecos("722Y001", "D", "0101000"),
     },
     MacroMetric {
         code: "wti_oil",
         name: "WTI 원유",
         unit: "USD/배럴",
-        provider: "FRED · EIA",
-        source_url: "https://fred.stlouisfed.org/series/DCOILWTICO",
-        ecos: None,
-        fred: Some("DCOILWTICO"),
+        provider: "EIA",
+        source_url: "https://www.eia.gov/dnav/pet/pet_pri_spt_s1_d.htm",
+        origin: Origin::Us(Feed::Oil),
     },
     MacroMetric {
         code: "brent_oil",
         name: "Brent 원유",
         unit: "USD/배럴",
-        provider: "FRED · EIA",
-        source_url: "https://fred.stlouisfed.org/series/DCOILBRENTEU",
-        ecos: None,
-        fred: Some("DCOILBRENTEU"),
+        provider: "EIA",
+        source_url: "https://www.eia.gov/dnav/pet/pet_pri_spt_s1_d.htm",
+        origin: Origin::Us(Feed::Oil),
     },
     MacroMetric {
         code: "henry_hub_gas",
         name: "Henry Hub 천연가스",
         unit: "USD/MMBtu",
-        provider: "FRED · EIA",
-        source_url: "https://fred.stlouisfed.org/series/DHHNGSP",
-        ecos: None,
-        fred: Some("DHHNGSP"),
+        provider: "EIA",
+        source_url: "https://www.eia.gov/dnav/ng/hist/rngwhhdD.htm",
+        origin: Origin::Us(Feed::Gas),
     },
 ];
 
@@ -117,60 +116,21 @@ pub fn parse_ecos(payload: &serde_json::Map<String, Value>) -> R<Vec<Point>> {
         .collect()
 }
 
-pub fn parse_fred(payload: &serde_json::Map<String, Value>) -> R<Vec<Point>> {
-    let Some(rows) = payload.get("observations").and_then(|o| o.as_array()) else {
-        let code = payload
-            .get("error_code")
-            .map(|c| match c {
-                Value::String(s) => s.clone(),
-                other => other.to_string(),
-            })
-            .filter(|c| c.chars().all(|ch| ch.is_ascii_digit()))
-            .unwrap_or_else(|| "unknown".into());
-        return Err(format!("FRED returned status {code}."));
-    };
-    let mut out = Vec::new();
-    for row in rows {
-        if !row.is_object() {
-            return Err("FRED returned an invalid observation.".into());
-        }
-        if row.get("value").and_then(|v| v.as_str()) == Some(".") {
-            continue;
-        }
-        out.push(Point { observed_on: parse_date(row.get("date"), "%Y-%m-%d", "FRED")?, value: parse_decimal(row.get("value"), "FRED")? });
-    }
-    Ok(out)
-}
-
 pub struct Keys<'a> {
     pub ecos: &'a str,
-    pub fred: &'a str,
+    pub us: us_feeds::Keys<'a>,
     pub discord: &'a str,
 }
 
-pub async fn fetch_metric(http: &reqwest::Client, keys: &Keys<'_>, m: &MacroMetric, end: NaiveDate) -> R<Vec<Point>> {
+async fn fetch_ecos(http: &reqwest::Client, key: &str, item: (&str, &str, &str), end: NaiveDate) -> R<Vec<Point>> {
     let start = end - chrono::Duration::days(OBSERVATION_LOOKBACK_DAYS);
-    if let Some((stat, cycle, item)) = m.ecos {
-        if keys.ecos.is_empty() {
-            return Err("ECOS_API_KEY is not configured.".into());
-        }
-        let url =
-            format!("{ECOS_API_URL}/{}/json/kr/1/100/{stat}/{cycle}/{}/{}/{item}", keys.ecos, start.format("%Y%m%d"), end.format("%Y%m%d"));
-        return parse_ecos(&get_json(http, &url, &[], "ECOS").await?);
+    if key.is_empty() {
+        return Err("ECOS_API_KEY is not configured.".into());
     }
-    if keys.fred.is_empty() {
-        return Err("FRED_API_KEY is not configured.".into());
-    }
-    let params = [
-        ("series_id", m.fred.unwrap_or_default().to_string()),
-        ("api_key", keys.fred.to_string()),
-        ("file_type", "json".to_string()),
-        ("observation_start", start.to_string()),
-        ("observation_end", end.to_string()),
-        ("sort_order", "asc".to_string()),
-        ("limit", "1000".to_string()),
-    ];
-    parse_fred(&get_json(http, FRED_API_URL, &params, "FRED").await?)
+    let (stat, cycle, item) = item;
+    let url = format!("{ECOS_API_URL}/{key}/json/kr/1/100/{stat}/{cycle}/{}/{}/{item}", start.format("%Y%m%d"), end.format("%Y%m%d"));
+    let points = parse_ecos(&get_json(http, &url, &[], "ECOS").await?)?;
+    if points.is_empty() { Err("No observations were returned.".into()) } else { Ok(points) }
 }
 
 pub fn crossed(operator: &str, threshold: Decimal, previous: Decimal, current: Decimal) -> bool {
@@ -262,36 +222,28 @@ pub async fn notify_crossed_thresholds(
 /// sync_macro_data. Returns Err when any metric or alert failed, after
 /// saving everything that did succeed (same as the Django command).
 pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyhow::Result<()> {
-    let missing: Vec<&str> =
-        [("ECOS_API_KEY", keys.ecos), ("FRED_API_KEY", keys.fred)].iter().filter(|(_, v)| v.is_empty()).map(|(n, _)| *n).collect();
-    if !missing.is_empty() {
-        anyhow::bail!("Missing required environment variable(s): {}", missing.join(", "));
-    }
     let today = crate::util::today_kst();
     let mut failures = Vec::new();
     let mut saved = 0;
     let mut ok_metrics = Vec::new();
     for m in MACRO_METRICS {
-        match fetch_metric(http, keys, m, today).await {
-            Ok(points) if points.is_empty() => failures.push(format!("{}: No observations were returned.", m.name)),
+        let Origin::Ecos(stat, cycle, item) = m.origin else { continue };
+        match fetch_ecos(http, keys.ecos, (stat, cycle, item), today).await {
             Ok(points) => {
-                // One statement, so one commit (an SD card sync) per metric.
-                let dates: Vec<NaiveDate> = points.iter().map(|p| p.observed_on).collect();
-                let values: Vec<Decimal> = points.iter().map(|p| p.value).collect();
-                sqlx::query(
-                    "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
-                     SELECT $1, d, v, now() FROM UNNEST($2::date[], $3::numeric[]) AS t(d, v)
-                     ON CONFLICT (metric, observed_on) DO UPDATE SET value = EXCLUDED.value, fetched_at = EXCLUDED.fetched_at",
-                )
-                .bind(m.code)
-                .bind(&dates)
-                .bind(&values)
-                .execute(db)
-                .await?;
+                us_feeds::store(db, m.code, "", &points, false).await?;
                 saved += points.len();
                 ok_metrics.push(m);
             }
             Err(e) => failures.push(format!("{}: {e}", m.name)),
+        }
+    }
+    for feed in [Feed::Oil, Feed::Gas] {
+        match us_feeds::sync_feed(db, http, &keys.us, feed, today).await {
+            Ok(n) => {
+                saved += n;
+                ok_metrics.extend(MACRO_METRICS.iter().filter(|m| m.origin == Origin::Us(feed)));
+            }
+            Err(e) => failures.push(format!("{}: {e}", feed.name())),
         }
     }
     let mut delivered = 0;
@@ -314,7 +266,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn parses_ecos_and_fred() {
+    fn parses_ecos() {
         let ecos = json!({"StatisticSearch": {"row": [{"TIME": "20261204", "DATA_VALUE": "1380.5"}]}});
         let p = parse_ecos(ecos.as_object().unwrap()).unwrap();
         assert_eq!(p[0].value.to_string(), "1380.5");
@@ -322,10 +274,6 @@ mod tests {
         assert!(parse_ecos(none.as_object().unwrap()).unwrap().is_empty());
         let err = json!({"RESULT": {"CODE": "ERROR-100"}});
         assert_eq!(parse_ecos(err.as_object().unwrap()).unwrap_err(), "ECOS returned status unknown.");
-        let fred = json!({"observations": [{"date": "2026-12-01", "value": "."}, {"date": "2026-12-02", "value": "70.12"}]});
-        let p = parse_fred(fred.as_object().unwrap()).unwrap();
-        assert_eq!(p.len(), 1);
-        assert_eq!(p[0].observed_on, NaiveDate::from_ymd_opt(2026, 12, 2).unwrap());
     }
 
     #[test]

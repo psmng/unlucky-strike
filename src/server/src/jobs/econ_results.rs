@@ -11,7 +11,7 @@ use rust_decimal::prelude::ToPrimitive;
 use serde_json::{Map, Value};
 use sqlx::PgPool;
 
-use super::agencies::{self, Monthly};
+use super::agencies::{self, SeriesPoints};
 use super::get_json;
 use super::macro_data::{Point, parse_ecos};
 use crate::econ_calendar::{self, Event, Kind};
@@ -64,13 +64,13 @@ fn change(points: &[Point], month: NaiveDate, months: u32) -> Option<f64> {
     (base > 0.0).then(|| round1((now / base - 1.0) * 100.0))
 }
 
-fn series<'a>(data: &'a Monthly, id: &str) -> &'a [Point] {
+fn series<'a>(data: &'a SeriesPoints, id: &str) -> &'a [Point] {
     data.get(id).map(Vec::as_slice).unwrap_or_default()
 }
 
 /// Year over year from `[index, core]` in `yearly`, month over month from
 /// `monthly`. None while any index lacks `month`.
-fn prices(data: &Monthly, yearly: [&str; 2], monthly: [&str; 2], month: NaiveDate) -> Option<Outcome> {
+fn prices(data: &SeriesPoints, yearly: [&str; 2], monthly: [&str; 2], month: NaiveDate) -> Option<Outcome> {
     let ([all, core], [all_sa, core_sa]) = (yearly.map(|id| series(data, id)), monthly.map(|id| series(data, id)));
     if [all, core, all_sa, core_sa].iter().any(|s| value_at(s, month).is_none()) {
         return None;
@@ -88,15 +88,15 @@ fn prices(data: &Monthly, yearly: [&str; 2], monthly: [&str; 2], month: NaiveDat
 
 /// BLS publishes the CPI's yearly change from the unadjusted index and the
 /// monthly one from the adjusted index.
-pub fn cpi(data: &Monthly, month: NaiveDate) -> Option<Outcome> {
+pub fn cpi(data: &SeriesPoints, month: NaiveDate) -> Option<Outcome> {
     prices(data, [agencies::CPI_NSA, agencies::CORE_CPI_NSA], [agencies::CPI, agencies::CORE_CPI], month)
 }
 
-pub fn pce(data: &Monthly, month: NaiveDate) -> Option<Outcome> {
+pub fn pce(data: &SeriesPoints, month: NaiveDate) -> Option<Outcome> {
     prices(data, [agencies::PCE, agencies::CORE_PCE], [agencies::PCE, agencies::CORE_PCE], month)
 }
 
-pub fn jobs(data: &Monthly, month: NaiveDate) -> Option<Outcome> {
+pub fn jobs(data: &SeriesPoints, month: NaiveDate) -> Option<Outcome> {
     let (unrate, payrolls) = (series(data, agencies::UNRATE), series(data, agencies::PAYROLLS));
     let before = month - Months::new(1);
     let added = |m: NaiveDate| Some(value_at(payrolls, m)? - value_at(payrolls, m - Months::new(1))?);
@@ -151,12 +151,12 @@ async fn ecos(http: &reqwest::Client, key: &str, path: &str) -> Result<Map<Strin
     }
 }
 
-/// Monthly series are fetched once per kind; `cache` keeps them for the run.
+/// SeriesPoints series are fetched once per kind; `cache` keeps them for the run.
 async fn us_outcome(
     http: &reqwest::Client,
     keys: &Keys<'_>,
     event: &Event,
-    cache: &mut std::collections::HashMap<Kind, Monthly>,
+    cache: &mut std::collections::HashMap<Kind, SeriesPoints>,
 ) -> Result<Option<Outcome>, String> {
     let month = NaiveDate::parse_from_str(&format!("{}-01", event.period), "%Y-%m-%d").map_err(|_| "Invalid period.")?;
     let (from, to) = (month.year() - 2, month.year());
@@ -207,6 +207,26 @@ async fn save(db: &PgPool, event: &Event, outcome: &Outcome) -> anyhow::Result<(
     .bind(serde_json::to_string(outcome)?)
     .execute(db)
     .await?;
+    if let (Outcome::Fomc { lower, upper, .. }, Ok(day)) = (outcome, event.period.parse::<NaiveDate>()) {
+        save_target_range(db, day + Duration::days(1), *lower, *upper).await?;
+    }
+    Ok(())
+}
+
+/// The new target range from its first day (the day after the meeting), for
+/// the US rates page: the New York Fed publishes that day's row a business day
+/// later, and then replaces this one.
+async fn save_target_range(db: &PgPool, day: NaiveDate, lower: f64, upper: f64) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
+         SELECT m, $1, v::numeric, now(), 'frb' FROM UNNEST($2::text[], $3::float8[]) AS t(m, v)
+         ON CONFLICT (metric, observed_on) DO NOTHING",
+    )
+    .bind(day)
+    .bind(["us_fed_lower", "us_fed_upper"].as_slice())
+    .bind([lower, upper].as_slice())
+    .execute(db)
+    .await?;
     Ok(())
 }
 
@@ -214,7 +234,7 @@ async fn save(db: &PgPool, event: &Event, outcome: &Outcome) -> anyhow::Result<(
 pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>, now: DateTime<Utc>) -> anyhow::Result<()> {
     let today = now.with_timezone(&chrono_tz::Asia::Seoul).date_naive();
     let mut stored = econ_results::load(db).await?;
-    let events = econ_calendar::events(&econ_calendar::fred_dates(db).await?, today);
+    let events = econ_calendar::events(&econ_calendar::listed_dates(db).await?, today);
     let (mut saved, mut waiting, mut failures) = (0, Vec::new(), Vec::<String>::new());
     let mut cache = std::collections::HashMap::new();
     let due: Vec<&Event> = events.iter().filter(|e| is_due(e, econ_results::of(&stored, e).is_some(), now)).collect();
@@ -292,7 +312,7 @@ mod tests {
         let nsa = points(&[(d(2025, 11, 1), "324.122"), (d(2026, 10, 1), "337.511"), (month, "336.040")]);
         let sa = points(&[(d(2026, 10, 1), "337.476"), (month, "337.196")]);
         let core_nsa = points(&[(d(2025, 11, 1), "330.5"), (month, "339.968")]);
-        let mut data: Monthly =
+        let mut data: SeriesPoints =
             [(agencies::CPI_NSA.to_string(), nsa), (agencies::CPI.to_string(), sa), (agencies::CORE_CPI_NSA.to_string(), core_nsa)].into();
         assert_eq!(cpi(&data, month), None, "one index is still missing");
         data.insert(agencies::CORE_CPI.into(), points(&[(d(2026, 10, 1), "339.900"), (month, "340.732")]));
@@ -312,7 +332,7 @@ mod tests {
     fn jobs_with_the_month_before_as_revised() {
         let payrolls = points(&[(d(2026, 9, 1), "159071"), (d(2026, 10, 1), "159215"), (d(2026, 11, 1), "159209")]);
         let unrate = points(&[(d(2026, 10, 1), "4.1"), (d(2026, 11, 1), "4.0")]);
-        let data: Monthly = [(agencies::PAYROLLS.to_string(), payrolls), (agencies::UNRATE.to_string(), unrate)].into();
+        let data: SeriesPoints = [(agencies::PAYROLLS.to_string(), payrolls), (agencies::UNRATE.to_string(), unrate)].into();
         let want = Outcome::Jobs { unrate: 4.0, unrate_prev: Some(4.1), payrolls: Some(-6.0), payrolls_prev: Some(144.0) };
         assert_eq!(jobs(&data, d(2026, 11, 1)), Some(want));
         assert_eq!(jobs(&data, d(2026, 12, 1)), None);

@@ -141,7 +141,6 @@ async fn app() -> Option<axum::Router> {
          SELECT 'us_unrate', (date_trunc('month', current_date) - make_interval(months => n))::date, 4.0 + n / 100.0, now() FROM generate_series(1, 30) n",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'us_dollar_broad', d::date, 120 + (d::date - current_date) / 100.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
-        "INSERT INTO projects_econ_release (release, release_date) VALUES ('cpi', current_date - 20), ('cpi', current_date + 12), ('jobs', current_date + 5)",
         r#"INSERT INTO projects_econ_result (kind, period, event_date, outcome) VALUES
          ('bok', '2026-11-26', '2026-11-26', '{"type": "bok", "rate": 3.25, "prev": 3.0}'),
          ('fomc', '2026-12-09', '2026-12-10', '{"type": "fomc", "lower": 4.0, "upper": 4.25, "change": 0.25}'),
@@ -545,15 +544,15 @@ async fn site_end_to_end() {
     assert!(!body.contains("noindex"));
     assert!(body.contains("id=\"us-macro\"") && body.contains("href=\"/projects/us-economy/\">CPI·고용 상세 ›</a>"));
 
-    // US indicators: CPI/PCE/jobs key figures, release schedule in KST, dollar index, FRED and BLS notices.
+    // US indicators: CPI/PCE/jobs key figures, release schedule in KST, dollar index, BLS and BEA notices.
     let (status, body, _) = get(&app, "/projects/us-economy/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<title>미국 경제지표 - 미국 CPI 2."), "us economy title");
     assert!(body.contains("소비자물가(CPI) 상승률") && body.contains("근원 PCE 상승률") && body.contains("비농업 고용 증감"));
     assert!(body.contains("실업률") && body.contains(">4.0%</strong>"), "latest unemployment rate");
-    assert!(body.contains("D-12") && body.contains("밤 ") && !body.contains("일정 미정"), "release schedule");
+    assert!(body.contains("밤 ") && !body.contains("일정 미정"), "release schedule");
     assert!(body.contains("달러지수 (광의, 26개 통화)") && body.contains("<strong>120.00</strong>"));
-    assert!(body.contains("not endorsed or certified by the Federal Reserve Bank of St. Louis") && body.contains("BLS.gov cannot vouch"));
+    assert!(body.contains("not endorsed or certified by the U.S. Department of Commerce") && body.contains("BLS.gov cannot vouch"));
     assert!(!body.contains("noindex"));
 
     // Year calendar: every meeting and release, times in Korea, the hub's next events.
@@ -598,7 +597,13 @@ async fn site_end_to_end() {
     assert!(body.contains("class=\"mm-c0\"") && body.contains("━ 미국 국채"));
     assert!(body.contains("id=\"mm-seoul\"") && body.contains("테스트 자이"));
     assert!(body.contains("WTI") && body.contains("리터당 약") && body.contains("id=\"calendar\""));
-    assert!(body.contains("id=\"mm-usmacro\"") && body.contains("다음 발표: <strong>고용보고서"), "US indicators on the hub");
+    let today = unluckystrike::util::today_kst();
+    let next_report = unluckystrike::econ_calendar::events(&Default::default(), today)
+        .into_iter()
+        .filter(|e| e.date >= today)
+        .find_map(|e| unluckystrike::handlers::useconomy::RELEASES.iter().find(|r| Some(r.0) == e.kind.release()).map(|r| r.1))
+        .expect("a US report ahead");
+    assert!(body.contains("id=\"mm-usmacro\"") && body.contains(&format!("다음 발표: <strong>{next_report}")), "US indicators on the hub");
     assert!(body.contains("전세 중위가") && body.contains("21억 5,000"), "Seoul 전세 on the hub");
     let kv = &body[body.find("class=\"mm-kv\"").unwrap()..];
     let kv = &kv[..kv.find("</dl>").unwrap()];
@@ -612,14 +617,14 @@ async fn site_end_to_end() {
     let events = &events[..events.find("</section>").unwrap()];
     let next = &events[..events.find("id=\"fin-results\"").unwrap()];
     assert_eq!(next.matches("<tr>").count(), 4, "next events on the hub");
-    assert!(events.contains("href=\"/projects/finance-calendar/\"") && events.contains("고용보고서"));
+    assert!(events.contains("href=\"/projects/finance-calendar/\""));
     assert_eq!(events[events.find("id=\"fin-results\"").unwrap()..].matches("<tr>").count(), 3, "latest results on the hub");
     // Only the series that stopped updating is marked, and its last value stays.
     assert_eq!(body.matches("class=\"mm-late\"").count(), 1, "one late row");
     let row = &body[body.find(">신용거래대주 ").unwrap()..];
     let row = &row[..row.find("</tr>").unwrap()];
     assert!(row.contains("class=\"mm-late\">갱신 지연 ") && row.contains(">50억</td>"), "late row: {row}");
-    assert!(body.contains("not endorsed or certified"));
+    assert!(body.contains("The New York Fed is not responsible for publication of the EFFR"), "notice the New York Fed asks for");
     let (status, _, location) = get(&app, "/projects/finance/monitor/").await;
     assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/projects/finance/")));
     // Area pages (Seoul only here), area links, and the Seoul block on the finance hub.
@@ -1212,10 +1217,17 @@ async fn site_end_to_end() {
             && body.contains("1월 15일(금)"),
         "year-end tax law changes"
     );
-    // The FRED API terms ask for this notice wherever FRED data is shown.
-    for path in ["/", "/projects/oil-price/", "/projects/birth-economy/", "/projects/birth-economy/1997/"] {
+    // FRED's terms allow neither commercial use nor storing its data.
+    for path in [
+        "/",
+        "/projects/finance/",
+        "/projects/oil-price/",
+        "/projects/us-economy/",
+        "/projects/us-interest-rates/",
+        "/projects/birth-economy/",
+    ] {
         let (_, body, _) = get(&app, path).await;
-        assert!(body.contains("not endorsed or certified by the Federal Reserve Bank of St. Louis"), "FRED notice on {path}");
+        assert!(!body.contains("FRED"), "no FRED data on {path}");
     }
     let (_, body, _) = get(&app, "/projects/car-tax-calculator/").await;
     assert!(

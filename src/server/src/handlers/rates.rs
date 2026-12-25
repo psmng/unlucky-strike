@@ -1,7 +1,7 @@
 //! /projects/interest-rates/: base and market rates (daily), the government
 //! bond yield curve, and bank deposit/loan rates (monthly), from ECOS series
 //! stored by `jobs::rates`; /projects/us-interest-rates/: US policy and
-//! Treasury rates from FRED (`jobs::markets`).
+//! Treasury rates from the New York Fed and the Treasury (`jobs::us_feeds`).
 
 use std::collections::HashMap;
 
@@ -224,8 +224,8 @@ fn spread_carried(a: &Series, b: &Series) -> Series {
 }
 
 /// /projects/us-interest-rates/: Fed target range, Treasury yields and
-/// curve, the 10y-2y spread and the Korea-US base rate gap, from FRED series
-/// stored by `jobs::markets`.
+/// curve, the 10y-2y spread and the Korea-US base rate gap, stored by
+/// `jobs::us_feeds`.
 pub async fn us_page(app: &Shared, req: Req) -> HandlerResult {
     let today = today_kst();
     let mut metrics: Vec<String> = US_SERIES.iter().map(|s| s.0.to_string()).collect();
@@ -302,7 +302,6 @@ pub async fn us_page(app: &Shared, req: Req) -> HandlerResult {
             "korea_gap": korea_gap.last().map(|p| fmt_num(p.1, 2)),
             "korea_base": value("ir_base"),
             "has_data": latest.is_some(),
-            "has_key": !app.config.fred_api_key.is_empty(),
             "us_macro": crate::handlers::useconomy::compact(&app.db, today).await?,
         }),
     )

@@ -50,7 +50,7 @@
 
 {% block title %}금융 정보 허브 - 오늘 환율·코스피·한미 금리·수익률 곡선·서울 아파트 한눈에{% endblock title %}
 {% block meta %}
-<meta name="description" content="원/달러 환율, 코스피·코스닥, 한국 국고채·미국 국채 금리와 한미 금리차, 미국 CPI·고용, WTI 유가, 예금·대출 금리, 서울 아파트 실거래가·전세·주간 시세, 공모주 일정과 최신 공시를 금융 전문가 화면처럼 한 페이지에 모았습니다. 한국은행 ECOS, FRED, 금융감독원, 국토교통부 자료이며 투자 권유가 아닙니다.">
+<meta name="description" content="원/달러 환율, 코스피·코스닥, 한국 국고채·미국 국채 금리와 한미 금리차, 미국 CPI·고용, WTI 유가, 예금·대출 금리, 서울 아파트 실거래가·전세·주간 시세, 공모주 일정과 최신 공시를 금융 전문가 화면처럼 한 페이지에 모았습니다. 한국은행 ECOS, 미국 재무부·연준, 금융감독원, 국토교통부 자료이며 투자 권유가 아닙니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("금융 정보 허브", "환율, 증시, 한미 금리, 수익률 곡선, 유가, 은행 금리, 서울 아파트, 공모주 일정과 공시를 한 화면에 모은 금융 정보 허브", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_class %} page-wide mm-page{% endblock page_class %}
@@ -102,7 +102,7 @@
   </div>
 
   <section class="mm-panel mm-w6" aria-labelledby="mm-eq">
-    <h2 id="mm-eq">증시 · 원자재 <span class="mm-src">ECOS · FRED(EIA){% if gold_rows %} · KRX 금시장{% endif %}</span> <a class="more" href="{{ url('stock_index') }}">지수 ›</a></h2>
+    <h2 id="mm-eq">증시 · 원자재 <span class="mm-src">ECOS · EIA{% if gold_rows %} · KRX 금시장{% endif %}</span> <a class="more" href="{{ url('stock_index') }}">지수 ›</a></h2>
     <div class="table-scroll">{{ quote_table(equity_rows + oil_rows + gold_rows, "증시와 유가, 금", "지수") }}</div>
     <div class="table-scroll">
     <table class="mm-table mm-sub">
@@ -156,7 +156,7 @@
   </section>
 
   <section class="mm-panel mm-w4" aria-labelledby="mm-us">
-    <h2 id="mm-us">미국 금리 <span class="mm-src">FRED</span> <a class="more" href="{{ url('us_interest_rates') }}">상세 ›</a></h2>
+    <h2 id="mm-us">미국 금리 <span class="mm-src">재무부 · 뉴욕 연준</span> <a class="more" href="{{ url('us_interest_rates') }}">상세 ›</a></h2>
     <div class="table-scroll">{{ rate_table(us_rows, "미국 금리") }}</div>
   </section>
 
@@ -383,14 +383,14 @@
     <li><strong>환율·코스피·코스닥·한국 금리</strong>: 한국은행 ECOS, 매일 10시·16시·03시 수집(환율은 매매기준율).</li>
     <li><strong>증시 자금 동향</strong>: 금융위원회·금융투자협회 통계(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
     <li><strong>금 시세</strong>: 금융위원회·한국거래소 KRX 금시장 종가(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
-    <li><strong>미국 금리</strong>: 미국 FRED(연준) 일별 관측값, 다음 미국 영업일에 공개됩니다.</li>
-    <li><strong>국제유가</strong>: 미국 에너지정보청(EIA) 일별 현물 가격(FRED 경유). EIA가 보통 주 1회(수요일) 모아서 공개하므로 최대 1주일 정도 늦습니다.</li>
+    <li><strong>미국 금리</strong>: 국채는 미국 재무부 수익률 곡선, 기준금리 목표와 실효 연방기금금리는 뉴욕 연준 자료입니다. 당일 저녁이나 다음 미국 영업일에 공개됩니다.</li>
+    <li><strong>국제유가</strong>: 미국 에너지정보청(EIA) 일별 현물 가격. EIA가 보통 주 1회(수요일) 모아서 공개하므로 최대 1주일 정도 늦습니다.</li>
     <li><strong>예금·적금·대출 금리</strong>: 평균 금리는 한국은행 ECOS 월별 신규취급액 기준, 상품 금리는 금융감독원 금융상품 한눈에(매일 03시).</li>
-    <li><strong>미국 경제지표</strong>: 미국 노동통계국(CPI·고용), 경제분석국(PCE), 연준(달러지수) 자료를 FRED로 매일 수집합니다.</li>
+    <li><strong>미국 경제지표</strong>: 미국 노동통계국(CPI·고용), 경제분석국(PCE), 연준 이사회(달러지수) 자료를 매일 수집합니다.</li>
     <li><strong>서울 아파트</strong>: 국토교통부 아파트 매매·전월세 실거래가(매일 00시·02시), 한국부동산원 주간 아파트 가격지수(목요일 발표, 매일 15시 수집)와 청약홈 분양정보.</li>
     <li><strong>공모주 일정·공시</strong>: OpenDART 증권신고서(매일 03시), 공시는 최근 7일 접수분을 7시~20시 매시 정각에 수집.</li>
   </ul>
-  <p class="mm-note">This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+  <p class="mm-note">BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. This product uses the U.S. Department of Commerce API but is not endorsed or certified by the U.S. Department of Commerce. The EFFR is subject to the Terms of Use posted at newyorkfed.org. The New York Fed is not responsible for publication of the EFFR by Unlucky Strike, does not sanction or endorse any particular republication, and has no liability for your use.</p>
 </section>
 
 {{ faq([

@@ -62,7 +62,7 @@
     </tbody>
   </table>
   </div>
-  <p class="box-note">코스피 월말 종가는 2000년 2월, 정기예금 금리는 1996년, 기준금리는 1999년 5월, WTI는 1986년부터 집계됩니다. 출처: 한국은행 ECOS, 미국 에너지정보청(EIA, FRED 경유).{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 투자 권유가 아닙니다. This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+  <p class="box-note">코스피 월말 종가는 2000년 2월, 정기예금 금리는 1996년, 기준금리는 1999년 5월, WTI는 1986년부터 집계됩니다. 출처: 한국은행 ECOS, 미국 에너지정보청(EIA).{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 투자 권유가 아닙니다.</p>
 </section>
 {% else %}
 <p class="fx-empty" role="status">{% if has_key %}{{ y.year }}년 통계가 아직 수집되지 않았습니다. 다음 수집(매일 03시) 뒤에 표시됩니다.{% else %}통계를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>

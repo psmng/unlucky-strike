@@ -2,7 +2,7 @@
 # (aarch64-unknown-linux-musl, statically linked) and copied to
 # server/bin/unluckystrike before `docker compose build`, so the Raspberry Pi
 # never compiles Rust. ca-certificates is needed for outbound HTTPS
-# (OpenDART, ECOS, FRED, Discord).
+# (OpenDART, ECOS, US agencies, Discord).
 FROM debian:bookworm-slim
 
 RUN apt-get update \

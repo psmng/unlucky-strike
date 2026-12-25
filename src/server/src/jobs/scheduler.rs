@@ -116,14 +116,14 @@ pub const JOBS: &[JobInfo] = &[
     JobInfo { name: "sync_exchange_rates", label: "환율 (ECOS)", group: "금융 시장" },
     JobInfo { name: "sync_interest_rates", label: "금리 (ECOS)", group: "금융 시장" },
     JobInfo {
-        name: "sync_market_data", label: "코스피·코스닥·유가·미국 금리·경제지표 (ECOS, FRED)", group: "금융 시장"
+        name: "sync_market_data", label: "코스피·코스닥·유가·미국 금리·경제지표 (ECOS, 미국 기관)", group: "금융 시장"
     },
     JobInfo {
         name: "sync_market_funds", label: "투자자예탁금·신용융자 (금융투자협회, 공공데이터포털)", group: "금융 시장"
     },
     JobInfo { name: "sync_gold_price", label: "금 시세 (KRX 금시장, 공공데이터포털)", group: "금융 시장" },
-    JobInfo { name: "sync_macro_data", label: "거시지표·알림 (ECOS, FRED)", group: "금융 시장" },
-    JobInfo { name: "sync_history_data", label: "장기 시계열 (ECOS, FRED)", group: "금융 시장" },
+    JobInfo { name: "sync_macro_data", label: "거시지표·알림 (ECOS, EIA)", group: "금융 시장" },
+    JobInfo { name: "sync_history_data", label: "장기 시계열 (ECOS, EIA)", group: "금융 시장" },
     JobInfo { name: "sync_econ_results", label: "금융 일정 발표 결과 (한국은행, BLS, BEA, 연준)", group: "금융 시장" },
     JobInfo { name: "sync_disclosures", label: "공시 (OpenDART)", group: "공시·금융상품" },
     JobInfo { name: "sync_finance_calendar", label: "공모주 청약 일정 (OpenDART)", group: "공시·금융상품" },
@@ -373,15 +373,14 @@ fn jobs_at(hour: u32) -> &'static [&'static str] {
 }
 
 pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, config: &Config) -> anyhow::Result<()> {
+    let us_keys = || super::us_feeds::Keys { bea: &config.bea_api_key, eia: &config.eia_api_key };
     match name {
         "sync_finance_calendar" => super::dart_calendar::sync(db, http, &config.dart_api_key).await,
         "sync_exchange_rates" => super::fx::sync(db, http, &config.ecos_api_key).await,
         "sync_interest_rates" => super::rates::sync(db, http, &config.ecos_api_key).await,
-        "sync_market_data" => {
-            super::markets::sync(db, http, &super::markets::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key }).await
-        }
+        "sync_market_data" => super::markets::sync(db, http, &super::markets::Keys { ecos: &config.ecos_api_key, us: us_keys() }).await,
         "sync_financial_products" => super::finlife::sync(db, http, &config.finlife_api_key).await,
-        "sync_history_data" => super::history::sync(db, http, &config.ecos_api_key, &config.fred_api_key).await,
+        "sync_history_data" => super::history::sync(db, http, &config.ecos_api_key, &config.eia_api_key).await,
         "sync_disclosures" => super::dart::sync(db, http, &config.dart_api_key).await,
         "sync_analytics" => super::analytics::sync(db, config, super::analytics::DAILY_DAYS).await,
         "sync_indexnow" => super::indexnow::sync(db, http, config).await,
@@ -398,8 +397,7 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
             super::econ_results::sync(db, http, &keys, Utc::now()).await
         }
         "sync_macro_data" => {
-            let keys =
-                super::macro_data::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key, discord: &config.discord_webhook_url };
+            let keys = super::macro_data::Keys { ecos: &config.ecos_api_key, us: us_keys(), discord: &config.discord_webhook_url };
             super::macro_data::sync(db, http, &keys).await
         }
         other => anyhow::bail!("unknown job {other}"),

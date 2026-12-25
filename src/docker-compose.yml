@@ -62,7 +62,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Daily OpenDART/ECOS/FRED sync at 18:00 UTC (03:00 KST), same binary.
+  # Daily OpenDART/ECOS/US agency sync at 18:00 UTC (03:00 KST), same binary.
   scheduler:
     image: unlucky-strike-web
     command: ["scheduler"]
