@@ -421,6 +421,11 @@
 .pr-details dl { margin: 4px 0 2px; font-size: 12px; }
 .pr-details dt { margin-top: 4px; font-weight: 700; }
 .pr-details dd { margin: 0; white-space: pre-line; color: #333; }
+.pr-cond { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+/* Ten rows of each ranking until "전체 보기" (SHORT_ROWS in products.rs). */
+.pr-short tbody tr:nth-child(n + 11) { display: none; }
+.pr-all { display: block; width: calc(100% - 16px); min-height: 36px; margin: 8px; border: 1px solid var(--line); background: var(--soft); color: var(--text); font-size: 13px; cursor: pointer; }
+.pr-list { scroll-margin-top: 8px; }
 .pr-tabs { margin: 0 0 8px; }
 .ln-credit th, .ln-credit td.num { white-space: nowrap; font-size: 12px; padding-left: 4px; padding-right: 4px; }
 .ln-credit td:first-child { min-width: 10em; }

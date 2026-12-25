@@ -1,27 +1,60 @@
 (function () {
   "use strict";
 
-  // Deposit/savings comparison: re-rank rows for the chosen term and group and
-  // recompute after-tax interest for the entered amount. Rows carry
-  // data-rates = [[term, maxRate, compound, baseRate], ...].
+  // Deposit/savings comparison: re-rank the bank and savings bank tables for
+  // the chosen term and basis (base or preferential rate) and recompute
+  // after-tax interest for the entered amount. Rows carry
+  // data-rates = [[term, maxRate, compound, baseRate], ...]; a term has a
+  // second entry when another option has a higher preferential rate.
   var box = document.getElementById("pr-calc");
-  var table = document.getElementById("pr-table");
-  if (!box || !table) return;
+  if (!box) return;
   var installment = box.getAttribute("data-installment") === "true";
   var tax = Number(box.getAttribute("data-tax")) || 0.154;
   var amount = document.getElementById("pr-amount");
   var term = document.getElementById("pr-term");
-  var group = document.getElementById("pr-group");
-  var termLabel = document.getElementById("pr-term-label");
-  var count = document.getElementById("pr-count");
-  var body = table.tBodies[0];
-  var rows = Array.prototype.slice.call(body.rows).map(function (tr) {
-    var rates = {};
-    JSON.parse(tr.getAttribute("data-rates") || "[]").forEach(function (r) {
-      rates[r[0]] = { max: r[1], compound: r[2], base: r[3] };
+  var sort = document.getElementById("pr-sort");
+  var SHORT_ROWS = 10; // .pr-short in finance-dashboard.css
+
+  function value(rate, key) {
+    return rate[key] == null ? 0 : rate[key];
+  }
+
+  // Order for a basis: that rate first, the other one breaks ties.
+  function compare(a, b, basis) {
+    var other = basis === "base" ? "max" : "base";
+    return value(b, basis) - value(a, basis) || value(b, other) - value(a, other);
+  }
+
+  var lists = Array.prototype.map.call(document.querySelectorAll(".pr-list"), function (section) {
+    var table = section.querySelector(".pr-table");
+    var list = {
+      section: section,
+      table: table,
+      body: table.tBodies[0],
+      button: section.querySelector(".pr-all"),
+      label: section.querySelector(".pr-all").textContent.trim().split(" ")[0],
+      shown: 0,
+      rows: Array.prototype.map.call(table.tBodies[0].rows, function (tr) {
+        var rates = JSON.parse(tr.getAttribute("data-rates") || "[]").map(function (r) {
+          return { term: r[0], max: r[1], compound: r[2], base: r[3] };
+        });
+        return { tr: tr, rates: rates };
+      })
+    };
+    list.button.addEventListener("click", function () {
+      table.classList.toggle("pr-short");
+      renderButton(list);
+      if (table.classList.contains("pr-short")) section.scrollIntoView();
     });
-    return { tr: tr, rates: rates, group: tr.getAttribute("data-group") };
+    return list;
   });
+
+  function renderButton(list) {
+    var short = list.table.classList.contains("pr-short");
+    list.button.hidden = list.shown <= SHORT_ROWS;
+    list.button.setAttribute("aria-expanded", String(!short));
+    list.button.textContent = short ? list.label + " 전체 " + list.shown + "개 보기" : list.label + " " + SHORT_ROWS + "위까지만 보기";
+  }
 
   function pct(v) {
     return v == null ? "-" : v.toFixed(2) + "%";
@@ -39,37 +72,50 @@
     return total;
   }
 
+  function cell(tr, name, text, strong) {
+    var td = tr.querySelector(name);
+    var el = strong ? document.createElement("strong") : null;
+    if (el) el.textContent = text;
+    td.replaceChildren(el || text);
+  }
+
+  function renderList(list, months, money, basis) {
+    var shown = [];
+    list.rows.forEach(function (row) {
+      row.rate = row.rates.filter(function (r) { return r.term === months; }).sort(function (a, b) {
+        return compare(a, b, basis);
+      })[0];
+      row.tr.hidden = !row.rate;
+      if (row.rate) shown.push(row);
+    });
+    shown.sort(function (a, b) { return compare(a.rate, b.rate, basis); });
+    shown.forEach(function (row, i) {
+      var r = row.rate;
+      var net = money > 0 && r[basis] != null ? Math.floor(interest(money, r[basis], months, r.compound) * (1 - tax)) : null;
+      cell(row.tr, ".pr-rank", String(i + 1));
+      cell(row.tr, ".pr-base", pct(r.base), basis === "base");
+      cell(row.tr, ".pr-max", pct(r.max), basis === "max");
+      cell(row.tr, ".pr-interest", net == null ? "-" : net.toLocaleString("ko-KR") + "원");
+      list.body.appendChild(row.tr);
+    });
+    list.rows.forEach(function (row) {
+      if (!row.rate) list.body.appendChild(row.tr);
+    });
+    list.shown = shown.length;
+    list.section.querySelector(".pr-term-label").textContent = months + "개월";
+    list.section.querySelector(".pr-basis").textContent = basis === "base" ? "기본금리" : "최고금리";
+    list.section.querySelector(".pr-count").textContent = shown.length + "개 상품";
+    renderButton(list);
+  }
+
   function render() {
     var months = Number(term.value);
     var money = Number(amount.value) || 0;
-    var g = group.value;
-    var shown = rows.filter(function (row) {
-      var visible = !!row.rates[months] && (!g || row.group === g);
-      row.tr.hidden = !visible;
-      return visible;
-    });
-    shown.sort(function (a, b) {
-      return b.rates[months].max - a.rates[months].max || (b.rates[months].base || 0) - (a.rates[months].base || 0);
-    });
-    shown.forEach(function (row, i) {
-      var r = row.rates[months];
-      var net = Math.floor(interest(money, r.max, months, r.compound) * (1 - tax));
-      row.tr.querySelector(".pr-rank").textContent = String(i + 1);
-      row.tr.querySelector(".pr-base").textContent = pct(r.base);
-      row.tr.querySelector(".pr-max").innerHTML = "<strong>" + pct(r.max) + "</strong>";
-      row.tr.querySelector(".pr-interest").textContent = money > 0 ? net.toLocaleString("ko-KR") + "원" : "-";
-      body.appendChild(row.tr);
-    });
-    rows.forEach(function (row) {
-      if (row.tr.hidden) body.appendChild(row.tr);
-    });
-    termLabel.textContent = months + "개월";
-    count.textContent = shown.length + "개 상품";
+    lists.forEach(function (list) { renderList(list, months, money, sort.value); });
   }
 
-  [amount, term, group].forEach(function (el) {
+  [amount, term, sort].forEach(function (el) {
     el.addEventListener("input", render);
-    el.addEventListener("change", render);
   });
   render();
 })();
