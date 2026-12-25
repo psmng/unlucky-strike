@@ -186,6 +186,12 @@ async fn app() -> Option<axum::Router> {
                  '[{\"save_trm\": \"12\", \"intr_rate\": 3.3, \"intr_rate2\": 3.5, \"intr_rate_type\": \"M\", \"intr_rate_type_nm\": \"복리\"}]', now()),
                 ('saving', '020000', '0010001', 'S1', '우리은행', '우리 적금', '202611', '{}',
                  '[{\"save_trm\": \"12\", \"intr_rate\": 3.0, \"intr_rate2\": 3.0, \"intr_rate_type\": \"S\", \"intr_rate_type_nm\": \"단리\", \"rsrv_type_nm\": \"정액적립식\"}]', now()),
+                ('saving', '020000', '0010002', 'S2', '우대은행', '조건부 적금', '202611', '{\"join_member\": \"반려동물 양육중인 개인고객\", \"max_limit\": 300000}',
+                 '[{\"save_trm\": \"12\", \"intr_rate\": 2.0, \"intr_rate2\": 7.0, \"intr_rate_type\": \"S\", \"intr_rate_type_nm\": \"단리\"}]', now()),
+                ('saving', '030300', '0030001', 'S3', '테스트저축은행', '저축 적금', '202611', '{\"join_member\": \"제한없음\"}',
+                 '[{\"save_trm\": \"12\", \"intr_rate\": 4.5, \"intr_rate2\": 4.5, \"intr_rate_type\": \"S\", \"intr_rate_type_nm\": \"단리\"}]', now()),
+                ('saving', '030300', '0030001', 'S4', '테스트저축은행', '2년 적금', '202611', '{}',
+                 '[{\"save_trm\": \"24\", \"intr_rate\": 5.0, \"intr_rate2\": 5.0, \"intr_rate_type\": \"S\", \"intr_rate_type_nm\": \"단리\"}]', now()),
                 ('mortgage', '020000', '0010001', 'M1', '우리은행', '우리아파트론', '202611', '{\"erly_rpay_fee\": \"1.2%\"}',
                  '[{\"mrtg_type_nm\": \"아파트\", \"rpay_type_nm\": \"분할상환방식\", \"lend_rate_type_nm\": \"고정금리\", \"lend_rate_min\": 3.71, \"lend_rate_max\": 5.11, \"lend_rate_avg\": 4.2}]', now()),
                 ('credit', '020000', '0010001', 'C1', '우리은행', '우리 신용대출', '202611', '{\"crdt_prdt_type_nm\": \"일반신용대출\", \"cb_name\": \"KCB\"}',
@@ -844,11 +850,19 @@ async fn site_end_to_end() {
     // Deposit and loan comparisons.
     let (status, body, _) = get(&app, "/projects/deposit-rates/").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("최고 연 3.50%") && body.contains("테스트저축은행") && body.contains("WON플러스예금"));
-    // 1,000만원 12개월: 3.1% 단리 세후 262,260원, 3.5% 월복리 세후 300,896원.
-    assert!(body.contains("262,260원") && body.contains("300,896원") && body.contains("id=\"pr-calc\""));
-    assert!(body.find("테스트저축은행").unwrap() < body.find("WON플러스예금").unwrap(), "sorted by 12-month rate");
+    assert!(body.contains("은행 2.80%·저축은행 3.30% 기본금리 순위</title>"));
+    // 1,000만원 12개월 at the base rate: 2.8% 단리 세후 236,880원, 3.3% 월복리 세후 283,441원.
+    assert!(body.contains("236,880원") && body.contains("283,441원") && body.contains("id=\"pr-calc\""));
+    // Banks and savings banks are ranked apart, by base rate: the 7% preferential rate comes second.
     let (_, body, _) = get(&app, "/projects/savings-rates/").await;
+    let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle} missing"));
+    let (bank, savings_bank) = (at("id=\"pr-bank-table\""), at("id=\"pr-savings-bank-table\""));
+    assert!(bank < at("<summary>우리 적금") && at("<summary>우리 적금") < at("<summary>조건부 적금"));
+    assert!(at("<summary>조건부 적금") < savings_bank && savings_bank < at("<summary>저축 적금"));
+    assert!(at("<summary>저축 적금") < at("<summary>2년 적금"), "no 12-month rate goes last");
+    assert_eq!(body.matches("' hidden>").count(), 1, "only the product without a 12-month rate is hidden");
+    assert!(body.contains("대상 반려동물 양육중인 개인고객 · <span class=\"nowrap\">한도 30만원") && !body.contains("대상 제한없음"));
+    assert!(body.contains("최고금리로는 우대은행 조건부 적금 연 7.00%"), "FAQ still names the highest preferential rate");
     // 월 50만원 12개월 3% 단리: 97,500원, 세후 82,485원.
     assert!(body.contains("82,485원") && body.contains("정액적립식"));
     let (_, body, _) = get(&app, "/projects/mortgage-rates/").await;
@@ -862,6 +876,7 @@ async fn site_end_to_end() {
     let (_, body, _) = get(&app, "/projects/finance/").await;
     assert!(body.contains("href=\"/projects/stock-index/kospi/\">코스피</a>") && body.contains("주요사항보고서"));
     assert!(body.contains("href=\"/projects/deposit-rates/\"") && body.contains("href=\"/projects/oil-price/\">WTI</a>"));
+    assert!(body.contains("적금 12개월 기본") && body.contains("우리은행 우리 적금"), "hub names the same product as the ranking");
     // Home portal: market strip, schedule, rates, apartments, directory.
     let (_, body, _) = get(&app, "/").await;
     assert!(body.contains("<title>Unlucky Strike</title>"), "home title is the site name only");
@@ -874,7 +889,7 @@ async fn site_end_to_end() {
     assert!(body.contains("href=\"/projects/stock-index/kospi/\"") && body.contains("2,500.00"));
     assert!(body.contains(">테스트바이오</a>") && body.contains(">[서울] 테스트 자이</a>") && !body.contains("잔여 힐스"));
     assert!(body.contains(">신정(1월 1일)</a>") || body.contains("공휴일</span>"));
-    assert!(body.contains("3.25%") && body.contains("3.10%") && body.contains("우리은행 WON플러스예금"));
+    assert!(body.contains("3.25%") && body.contains("2.80%") && body.contains("우리은행 WON플러스예금"));
     assert!(body.contains("2026년 49주") && body.contains("+0.10%"));
     assert!(
         body.contains("action=\"/projects/birth-economy/\" method=\"get\"")

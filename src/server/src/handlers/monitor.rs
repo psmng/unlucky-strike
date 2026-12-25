@@ -332,15 +332,15 @@ async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Val
     }))
 }
 
-/// Best 12-month bank deposit/savings rate and lowest apartment mortgage rate (FSS).
+/// Best 12-month bank deposit/savings base rate (the order of the comparison pages) and lowest apartment mortgage rate (FSS).
 pub async fn best_products(db: &sqlx::PgPool) -> anyhow::Result<Vec<Value>> {
     let mut out = Vec::new();
-    for (kind, label, route) in [("deposit", "정기예금 12개월 최고", "deposit_rates"), ("saving", "적금 12개월 최고", "savings_rates")]
+    for (kind, label, route) in [("deposit", "정기예금 12개월 기본", "deposit_rates"), ("saving", "적금 12개월 기본", "savings_rates")]
     {
         let row: Option<(String, String, f64)> = sqlx::query_as(
-            "SELECT p.company, p.name, (o->>'intr_rate2')::float8 AS r FROM projects_finproduct p, jsonb_array_elements(p.options) o
-             WHERE p.kind = $1 AND p.group_code = '020000' AND o->>'save_trm' = '12' AND jsonb_typeof(o->'intr_rate2') = 'number'
-             ORDER BY r DESC, p.company LIMIT 1",
+            "SELECT p.company, p.name, (o->>'intr_rate')::float8 AS r FROM projects_finproduct p, jsonb_array_elements(p.options) o
+             WHERE p.kind = $1 AND p.group_code = '020000' AND o->>'save_trm' = '12' AND jsonb_typeof(o->'intr_rate') = 'number'
+             ORDER BY r DESC, (o->>'intr_rate2')::float8 DESC NULLS LAST, p.company, p.name LIMIT 1",
         )
         .bind(kind)
         .fetch_optional(db)

@@ -4,6 +4,8 @@
 //! /projects/mortgage-rates/, /projects/jeonse-loan-rates/,
 //! /projects/credit-loan-rates/.
 
+use std::cmp::Ordering;
+
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -19,6 +21,8 @@ pub const TERMS: &[u32] = &[6, 12, 24, 36];
 /// Defaults of the calculators: 1,000만원 lump sum, 월 50만원.
 pub const DEPOSIT_AMOUNT: f64 = 10_000_000.0;
 pub const MONTHLY_AMOUNT: f64 = 500_000.0;
+/// Rows of each ranking shown before "전체 보기" (`.pr-short` in finance-dashboard.css).
+const SHORT_ROWS: usize = 10;
 
 pub fn number(v: Option<&Value>) -> Option<f64> {
     match v? {
@@ -70,9 +74,18 @@ pub struct TermRate {
     pub kind: String,
 }
 
-/// Best option for each term: highest preferential rate, then base rate.
+impl TermRate {
+    /// Ranking order: base rate, then preferential rate.
+    fn by_base(&self, other: &Self) -> Ordering {
+        self.base.unwrap_or(0.0).total_cmp(&other.base.unwrap_or(0.0)).then(self.max.total_cmp(&other.max))
+    }
+}
+
+/// Options worth showing for each term, in term order: the highest base rate
+/// first, then the option with the highest preferential rate when that is a
+/// different one with a better maximum.
 pub fn term_rates(options: &[Value]) -> Vec<TermRate> {
-    let mut out: Vec<TermRate> = Vec::new();
+    let mut all: Vec<TermRate> = Vec::new();
     for o in options {
         let Ok(term) = text(o, "save_trm").parse::<u32>() else { continue };
         let base = number(o.get("intr_rate"));
@@ -82,15 +95,46 @@ pub fn term_rates(options: &[Value]) -> Vec<TermRate> {
         if !rsrv.is_empty() {
             kind = format!("{rsrv} · {kind}");
         }
-        let rate = TermRate { term, base, max, compound: text(o, "intr_rate_type") == "M", kind };
-        match out.iter_mut().find(|r| r.term == term) {
-            Some(r) if (rate.max, rate.base.unwrap_or(0.0)) > (r.max, r.base.unwrap_or(0.0)) => *r = rate,
-            Some(_) => {}
-            None => out.push(rate),
+        all.push(TermRate { term, base, max, compound: text(o, "intr_rate_type") == "M", kind });
+    }
+    all.sort_by(|a, b| a.term.cmp(&b.term).then_with(|| b.by_base(a)));
+    let mut out: Vec<TermRate> = Vec::new();
+    for same_term in all.chunk_by(|a, b| a.term == b.term) {
+        let first = &same_term[0];
+        out.push(first.clone());
+        // `>` keeps the earlier option on a tie, which has the higher base rate.
+        let top = same_term.iter().fold(first, |best, r| if r.max > best.max { r } else { best });
+        if top.max > first.max {
+            out.push(top.clone());
         }
     }
-    out.sort_by_key(|r| r.term);
     out
+}
+
+/// Limit in the short form of a table row: 300000 -> "30만원".
+fn short_won(v: f64) -> String {
+    if v % 10_000.0 == 0.0 { format!("{}만원", fmt_num(v / 10_000.0, 0)) } else { format!("{}원", fmt_num(v, 0)) }
+}
+
+/// 가입 대상 for the table row, cut short. None when anyone can join, so that
+/// only products with a real condition carry the line. The disclosure's own
+/// `join_deny` code is not reliable for this: products for pet owners or first
+/// customers are often filed as "제한 없음".
+fn join_note(member: &str) -> Option<String> {
+    const CHARS: usize = 40;
+    const ANYONE: &[&str] = &["개인", "실명의개인", "개인및개인사업자", "실명의개인및개인사업자"];
+    const ANYONE_PREFIX: &[&str] = &["제한없음", "없음", "누구나", "모든고객"];
+    let line = member.split_whitespace().collect::<Vec<_>>().join(" ");
+    let line = line.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let key: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    if key.is_empty() || ANYONE.contains(&key.as_str()) || ANYONE_PREFIX.iter().any(|p| key.starts_with(p)) {
+        return None;
+    }
+    let mut short: String = line.chars().take(CHARS).collect();
+    if line.chars().count() > CHARS {
+        short.push('…');
+    }
+    Some(short)
 }
 
 fn join_deny(code: &str) -> &'static str {
@@ -138,12 +182,14 @@ pub struct SavingsPage {
 pub static DEPOSIT: SavingsPage = SavingsPage { kind: "deposit", route: "deposit_rates", title: "정기예금", installment: false };
 pub static SAVING: SavingsPage = SavingsPage { kind: "saving", route: "savings_rates", title: "적금", installment: true };
 
-/// /projects/deposit-rates/ and /projects/savings-rates/.
+/// /projects/deposit-rates/ and /projects/savings-rates/: one ranking for banks
+/// and one for savings banks, both by the 12-month base rate. Preferential
+/// rates depend on conditions few people meet, so they are only a sort option.
 pub async fn savings(app: &Shared, req: Req, page: &SavingsPage) -> HandlerResult {
     let (rows, fetched_at) = load(&app.db, page.kind).await?;
     let amount = if page.installment { MONTHLY_AMOUNT } else { DEPOSIT_AMOUNT };
     let mut month = String::new();
-    let mut products: Vec<(f64, Value)> = rows
+    let mut products: Vec<(Option<TermRate>, Value)> = rows
         .into_iter()
         .filter_map(|(group, company_code, company, name, disclosed, base, options)| {
             let base: Value = serde_json::from_str(&base).ok()?;
@@ -153,21 +199,20 @@ pub async fn savings(app: &Shared, req: Req, page: &SavingsPage) -> HandlerResul
                 return None;
             }
             month = month.clone().max(disclosed);
-            let twelve = rates.iter().find(|r| r.term == 12);
-            let interest = twelve.map(|r| {
+            let twelve = rates.iter().find(|r| r.term == 12).cloned();
+            let interest = twelve.as_ref().and_then(|r| {
                 let gross = if page.installment {
-                    installment_interest(amount, r.max, 12, r.compound)
+                    installment_interest(amount, r.base?, 12, r.compound)
                 } else {
-                    lump_interest(amount, r.max, 12, r.compound)
+                    lump_interest(amount, r.base?, 12, r.compound)
                 };
-                fmt_num((gross * (1.0 - TAX_RATE)).floor(), 0)
+                Some(fmt_num((gross * (1.0 - TAX_RATE)).floor(), 0))
             });
-            let sort = twelve.or(rates.last()).map(|r| r.max).unwrap_or(0.0);
-            let limit = number(base.get("max_limit")).filter(|v| *v > 0.0).map(|v| format!("{}원", fmt_num(v, 0)));
+            let limit = number(base.get("max_limit")).filter(|v| *v > 0.0);
+            let twelve_view = twelve.as_ref().map(|r| json!({"max": pct(r.max), "base": r.base.map(pct), "kind": r.kind}));
             Some((
-                sort,
+                twelve,
                 json!({
-                    "group": group_label(&group),
                     "group_code": group,
                     "company_code": company_code,
                     "company": company,
@@ -178,32 +223,54 @@ pub async fn savings(app: &Shared, req: Req, page: &SavingsPage) -> HandlerResul
                     "special": text(&base, "spcl_cnd"),
                     "maturity": text(&base, "mtrt_int"),
                     "note": text(&base, "etc_note"),
-                    "limit": limit,
+                    "limit": limit.map(|v| format!("{}원", fmt_num(v, 0))),
+                    // Limits of 1억원 and up do not matter to most readers.
+                    "short_limit": limit.filter(|v| *v < 100_000_000.0).map(short_won),
+                    "join_note": join_note(&text(&base, "join_member")),
                     "rates": rates.iter().map(|r| json!({
                         "term": r.term, "max": pct(r.max), "base": r.base.map(pct), "kind": r.kind,
                     })).collect::<Vec<_>>(),
                     "data": rates.iter().map(|r| json!([r.term, r.max, r.compound, r.base])).collect::<Vec<_>>(),
-                    "twelve": twelve.map(|r| json!({"max": pct(r.max), "base": r.base.map(pct), "kind": r.kind})),
+                    "twelve": twelve_view,
                     "interest": interest,
                 }),
             ))
         })
         .collect();
-    products.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let best_bank = products.iter().find(|p| p.1["group_code"] == BANK).map(|p| p.1.clone());
-    let best_savings_bank = products.iter().find(|p| p.1["group_code"] == SAVINGS_BANK).map(|p| p.1.clone());
+    // Products without a 12-month rate go last; the page hides them until another term is chosen.
+    products.sort_by(|(a, _), (b, _)| match (a, b) {
+        (Some(a), Some(b)) => b.by_base(a),
+        _ => b.is_some().cmp(&a.is_some()),
+    });
     let count = products.len();
-    let products: Vec<Value> = products.into_iter().map(|p| p.1).collect();
+    let top_max = products
+        .iter()
+        .filter_map(|(r, p)| Some((r.as_ref()?.max, p)))
+        .reduce(|best, p| if p.0 > best.0 { p } else { best })
+        .map(|(max, p)| json!({"company": p["company"], "name": p["name"], "max": pct(max)}));
+    let groups: Vec<Value> = [(BANK, "bank"), (SAVINGS_BANK, "savings-bank")]
+        .iter()
+        .map(|(code, id)| {
+            let (ranked, rest): (Vec<_>, Vec<_>) = products.iter().filter(|p| p.1["group_code"] == *code).partition(|p| p.0.is_some());
+            json!({
+                "id": id,
+                "label": group_label(code),
+                "best": ranked.first().map(|p| &p.1),
+                "ranked": ranked.len(),
+                "products": ranked.iter().chain(&rest).map(|p| &p.1).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
     render(
         app,
         &req,
         "product-rates.html",
         json!({
             "page": {"kind": page.kind, "title": page.title, "installment": page.installment, "route": page.route},
-            "products": products,
+            "groups": groups,
             "count": count,
-            "best_bank": best_bank,
-            "best_savings_bank": best_savings_bank,
+            "top_max": top_max,
+            "short_rows": SHORT_ROWS,
             "month": month_text(&month),
             "fetched_at": fetched_at,
             "amount": amount,
@@ -352,19 +419,33 @@ mod tests {
     }
 
     #[test]
-    fn picks_best_rate_per_term() {
+    fn puts_best_base_rate_first_per_term() {
         let options = vec![
-            json!({"save_trm": "12", "intr_rate": 2.8, "intr_rate2": 3.1, "intr_rate_type": "S", "intr_rate_type_nm": "단리"}),
+            json!({"save_trm": "12", "intr_rate": 2.8, "intr_rate2": 3.9, "intr_rate_type": "S", "intr_rate_type_nm": "단리"}),
             json!({"save_trm": "12", "intr_rate": 2.9, "intr_rate2": 3.3, "intr_rate_type": "M", "intr_rate_type_nm": "복리"}),
+            json!({"save_trm": "12", "intr_rate": 2.9, "intr_rate2": 3.0, "intr_rate_type": "S", "intr_rate_type_nm": "단리"}),
             json!({"save_trm": "6", "intr_rate": 2.5, "intr_rate2": null, "intr_rate_type": "S", "intr_rate_type_nm": "단리"}),
             json!({"save_trm": "x", "intr_rate": 9.0}),
         ];
         let rates = term_rates(&options);
-        assert_eq!(rates.len(), 2);
-        assert_eq!(rates[0].term, 6);
-        assert_eq!(rates[0].max, 2.5);
-        assert_eq!(rates[1].max, 3.3);
+        let got: Vec<_> = rates.iter().map(|r| (r.term, r.base, r.max)).collect();
+        assert_eq!(got, [(6, Some(2.5), 2.5), (12, Some(2.9), 3.3), (12, Some(2.8), 3.9)]);
         assert!(rates[1].compound);
+        // One option that is best on both counts is listed once.
+        assert_eq!(term_rates(&options[1..3]).len(), 1);
+    }
+
+    #[test]
+    fn shortens_limits_and_join_conditions() {
+        assert_eq!(short_won(300_000.0), "30만원");
+        assert_eq!(short_won(5_000.0), "5,000원");
+        for anyone in ["", "제한없음", "-제한없음", "제한없음 (단,비거주 외국인 제외)", "실명의 개인", "누구나 가입가능"]
+        {
+            assert_eq!(join_note(anyone), None, "{anyone}");
+        }
+        assert_eq!(join_note("반려동물 양육중인\n개인고객").as_deref(), Some("반려동물 양육중인 개인고객"));
+        assert_eq!(join_note("개인 (만 7세 이하 미성년자)").as_deref(), Some("개인 (만 7세 이하 미성년자)"));
+        assert_eq!(join_note(&"가".repeat(60)).unwrap().chars().count(), 41);
     }
 
     #[test]

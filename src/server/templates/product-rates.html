@@ -1,32 +1,37 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 {% set t = page.title %}
-{% set top = products[0] if products else none %}
+{% set bank = groups[0].best %}
+{% set savings_bank = groups[1].best %}
+{% macro conditions(p) %}{% if p.join_note or p.short_limit %}<p class="pr-cond">{% if p.join_note %}대상 {{ p.join_note }}{% endif %}{% if p.join_note and p.short_limit %} · {% endif %}{% if p.short_limit %}<span class="nowrap">한도 {{ p.short_limit }}</span>{% endif %}</p>{% endif %}{% endmacro %}
+{% macro best(g) %}{{ g.label }} {{ g.best.company }} {{ g.best.name }}(연 {{ g.best.twelve.base or "-" }}){% endmacro %}
 
-{% block title %}{{ t }} 금리 비교{% if month %} {{ month }}{% endif %} - 금리 높은 순위{% if top and top.twelve %} 최고 연 {{ top.twelve.max }}{% endif %}, 은행·저축은행 세후 이자{% endblock title %}
+{% block title %}{{ t }} 금리 비교{% if month %} {{ month }}{% endif %} - 은행{% if bank %} {{ bank.twelve.base }}{% endif %}·저축은행{% if savings_bank %} {{ savings_bank.twelve.base }}{% endif %} 기본금리 순위{% endblock title %}
 {% block meta %}
-<meta name="description" content="{% if top and top.twelve %}12개월 {{ t }} 최고 금리는 {{ top.company }} {{ top.name }} 연 {{ top.twelve.max }}입니다. {% endif %}은행·저축은행 {{ count }}개 {{ t }} 상품의 기본·우대 금리를 기간별(6·12·24·36개월)로 비교하고 {% if page.installment %}월 납입액{% else %}예치 금액{% endif %}에 따른 세후 이자를 계산합니다. 금융감독원 금융상품 한눈에 공시 기준.">
-{% if not products %}<meta name="robots" content="noindex">{% endif %}
+<meta name="description" content="{% if bank and savings_bank %}12개월 {{ t }} 기본금리 1위는 은행 {{ bank.company }} 연 {{ bank.twelve.base }}, 저축은행 {{ savings_bank.company }} 연 {{ savings_bank.twelve.base }}입니다. {% endif %}{{ t }} 상품 {{ count }}개를 은행과 저축은행으로 나누어 기간별로 비교하고 {% if page.installment %}월 납입액{% else %}예치 금액{% endif %}에 따른 세후 이자를 계산합니다. 금융감독원 금융상품 한눈에 공시 기준.">
+{% if not count %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
-{% block structured_data %}{{ webapp_jsonld(t ~ " 금리 비교", "은행·저축은행 " ~ t ~ " 금리 순위와 세후 이자 계산", "FinanceApplication") }}{% endblock structured_data %}
+{% block structured_data %}{{ webapp_jsonld(t ~ " 금리 비교", "은행·저축은행 " ~ t ~ " 기본금리 순위와 세후 이자 계산", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}
 <link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
 <link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
+<noscript><style>.pr-short tbody tr:nth-child(n) { display: table-row; } .pr-all { display: none; }</style></noscript>
 {% endblock page_head %}
 
 {% block content %}
 {% from "_won_hint.html" import won_hint, won_hint_js %}
 <h1>{{ t }} 금리 비교 <small class="muted">은행·저축은행</small></h1>
-<p>금융감독원 '금융상품 한눈에'에 공시된 {{ t }} 상품 {{ count }}개를 금리 높은 순으로 정리했습니다.{% if month %} <strong>{{ month }} 공시</strong>{% endif %}{% if fetched_at %} · 마지막 수집 {{ fetched_at }}{% endif %}</p>
+<p>금융감독원 '금융상품 한눈에'에 공시된 {{ t }} 상품 {{ count }}개를 은행과 저축은행으로 나누어 기본금리가 높은 순으로 정리했습니다.{% if month %} <strong>{{ month }} 공시</strong>{% endif %}{% if fetched_at %} · 마지막 수집 {{ fetched_at }}{% endif %}</p>
 
-{% if products %}
+{% if count %}
 <div class="mk-cards">
-  {% for label, p in [["은행 최고", best_bank], ["저축은행 최고", best_savings_bank]] %}{% if p and p.twelve %}
-  <section class="box mk-card" aria-label="{{ label }} 12개월 금리">
-    <h2>{{ label }} <small class="muted">12개월</small></h2>
-    <p class="fx-now"><strong>{{ p.twelve.max }}</strong> <span class="muted">기본 {{ p.twelve.base or "-" }}</span></p>
-    <p>{{ p.company }} · {{ p.name }}</p>
-    {% if p.interest %}<p class="box-note">{% if page.installment %}월 {{ amount_text }}원 12개월{% else %}{{ amount_text }}원 12개월{% endif %} 세후 이자 약 <strong>{{ p.interest }}원</strong></p>{% endif %}
+  {% for g in groups %}{% if g.best %}
+  <section class="box mk-card" aria-label="{{ g.label }} 12개월 기본금리 1위">
+    <h2>{{ g.label }} 1위 <small class="muted">12개월 기본금리</small> <a class="more" href="#pr-{{ g.id }}">순위 보기 ›</a></h2>
+    <p class="fx-now"><strong>{{ g.best.twelve.base or "-" }}</strong> <span class="muted">최고 {{ g.best.twelve.max }}</span></p>
+    <p>{{ g.best.company }} · {{ g.best.name }}</p>
+    {{ conditions(g.best) }}
+    {% if g.best.interest %}<p class="box-note">{% if page.installment %}월 {% endif %}{{ amount_text }}원 12개월 세후 이자 약 <strong>{{ g.best.interest }}원</strong></p>{% endif %}
   </section>
   {% endif %}{% endfor %}
 </div>
@@ -41,23 +46,24 @@
     <label for="pr-term">기간
       <select id="pr-term">{% for term in terms %}<option value="{{ term }}"{% if term == 12 %} selected{% endif %}>{{ term }}개월</option>{% endfor %}</select>
     </label>
-    <label for="pr-group">금융회사
-      <select id="pr-group"><option value="">전체</option><option value="020000">은행</option><option value="030300">저축은행</option></select>
+    <label for="pr-sort">순위 기준
+      <select id="pr-sort"><option value="base" selected>기본금리</option><option value="max">최고금리(우대 포함)</option></select>
     </label>
   </div>
-  <p class="box-note">세후 이자 = 최고(우대) 금리로 계산한 이자에서 이자소득세 15.4%를 뺀 금액입니다. {% if page.installment %}매달 1일 같은 금액을 넣는다고 가정합니다.{% endif %} 우대 조건을 못 채우면 기본 금리가 적용됩니다.</p>
+  <p class="box-note">기본금리는 우대 조건 없이 받는 금리이고, 최고금리는 우대 조건을 모두 채웠을 때의 금리입니다. 세후 이자는 선택한 순위 기준의 금리로 계산한 이자에서 이자소득세 15.4%를 뺀 금액이며, 상품별 가입 한도는 반영하지 않습니다.{% if page.installment %} 매달 같은 금액을 넣는다고 가정합니다.{% endif %}</p>
 </section>
 
-<section class="box" aria-labelledby="pr-list-title">
-  <h2 id="pr-list-title"><span id="pr-term-label">12개월</span> {{ t }} 금리 순위 <span class="more" id="pr-count" aria-live="polite"></span></h2>
+{% for g in groups %}{% if g.products %}
+<section class="box pr-list" id="pr-{{ g.id }}" aria-labelledby="pr-{{ g.id }}-title">
+  <h2 id="pr-{{ g.id }}-title">{{ g.label }} {{ t }} <span class="pr-basis">기본금리</span> 순위 <small class="muted pr-term-label">12개월</small> <span class="more pr-count" aria-live="polite">{{ g.ranked }}개 상품</span></h2>
   <div class="mk-scroll">
-  <table class="data-table pr-table" id="pr-table">
+  <table class="data-table fit-sm pr-table pr-short" id="pr-{{ g.id }}-table">
     <thead><tr><th scope="col" class="num">순위</th><th scope="col">금융회사 · 상품</th><th scope="col" class="num">기본</th><th scope="col" class="num">최고</th><th scope="col" class="num">세후 이자</th><th scope="col" class="fx-hide-sm">가입 방법</th></tr></thead>
     <tbody>
-      {% for p in products %}
-      <tr data-group="{{ p.group_code }}" data-rates='{{ p.data|tojson }}'>
+      {% for p in g.products %}
+      <tr data-rates='{{ p.data|tojson }}'{% if not p.twelve %} hidden{% endif %}>
         <td class="num pr-rank">{{ loop.index }}</td>
-        <td><strong>{{ p.company }}</strong> <small class="muted">{{ p.group }}</small><br>
+        <td><strong>{{ p.company }}</strong>
           <details class="pr-details"><summary>{{ p.name }}</summary>
             <dl>
               {% if p.special %}<dt>우대 조건</dt><dd>{{ p.special }}</dd>{% endif %}
@@ -68,9 +74,10 @@
               <dt>기간별 금리</dt><dd>{% for r in p.rates %}{{ r.term }}개월 {{ r.base or "-" }} / {{ r.max }} <small class="muted">{{ r.kind }}</small>{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>
             </dl>
           </details>
+          {{ conditions(p) }}
         </td>
-        <td class="num pr-base">{{ p.twelve.base if p.twelve and p.twelve.base else "-" }}</td>
-        <td class="num pr-max"><strong>{{ p.twelve.max if p.twelve else "-" }}</strong></td>
+        <td class="num pr-base"><strong>{{ p.twelve.base if p.twelve and p.twelve.base else "-" }}</strong></td>
+        <td class="num pr-max">{{ p.twelve.max if p.twelve else "-" }}</td>
         <td class="num pr-interest">{{ (p.interest ~ "원") if p.interest else "-" }}</td>
         <td class="fx-hide-sm pr-way">{{ p.join_way }}</td>
       </tr>
@@ -78,8 +85,10 @@
     </tbody>
   </table>
   </div>
-  <p class="box-note">출처: <a href="https://finlife.fss.or.kr/" target="_blank" rel="noopener noreferrer">금융감독원 금융상품 한눈에</a>. 금융회사가 제출한 공시를 매일 새벽 모으며, 실제 금리와 우대 조건은 가입 전 해당 금융회사에서 확인하세요. 특정 상품 가입 권유가 아닙니다.</p>
+  <button type="button" class="pr-all" aria-controls="pr-{{ g.id }}-table" aria-expanded="false"{% if g.ranked <= short_rows %} hidden{% endif %}>{{ g.label }} 전체 {{ g.ranked }}개 보기</button>
 </section>
+{% endif %}{% endfor %}
+<p class="box-note">출처: <a href="https://finlife.fss.or.kr/" target="_blank" rel="noopener noreferrer">금융감독원 금융상품 한눈에</a>. 금융회사가 제출한 공시를 매일 새벽 모으며, 실제 금리와 우대 조건은 가입 전 해당 금융회사에서 확인하세요. 특정 상품 가입 권유가 아닙니다.</p>
 {% else %}
 <p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ t }} 상품이 없습니다. 다음 수집(매일 새벽 3시) 뒤에 표시됩니다.{% else %}상품 금리를 가져오려면 금융감독원 금융상품 한눈에 인증키(<code>FINLIFE_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
 {% endif %}
@@ -88,7 +97,7 @@
   <h2>{{ t }} 금리 고르는 법</h2>
   {% if page.installment %}
   <p>적금 금리는 매달 넣는 돈마다 맡긴 기간이 달라서, 연 4% 적금이라도 실제 이자는 같은 금액을 예금에 1년 맡긴 이자의 절반 정도입니다. 월 50만원을 12개월 단리 연 3%로 넣으면 이자는 세전 97,500원입니다.</p>
-  <p><strong>정액적립식</strong>은 매달 같은 금액을, <strong>자유적립식</strong>은 원할 때 원하는 금액을 넣습니다. 최고 금리는 급여 이체·카드 실적 같은 우대 조건을 모두 채웠을 때의 금리라 조건을 꼭 확인하세요.</p>
+  <p><strong>정액적립식</strong>은 매달 같은 금액을, <strong>자유적립식</strong>은 원할 때 원하는 금액을 넣습니다. 최고금리는 급여 이체·카드 실적 같은 우대 조건을 모두 채웠을 때의 금리입니다. 연 10%가 넘는 상품도 기본금리는 2~4%인 경우가 많아, 이 페이지는 조건 없이 받는 기본금리로 순위를 매깁니다.</p>
   {% else %}
   <p>정기예금 이자는 원금 × 연 금리 × 기간(년)이고, 복리 상품은 매달 붙은 이자에도 이자가 붙어 조금 더 많습니다. 1,000만원을 연 3% 단리로 12개월 맡기면 세전 30만원, 세후 253,800원입니다.</p>
   <p>저축은행은 은행보다 금리가 높은 경우가 많고, 금융회사별로 1인당 원금과 이자를 합쳐 1억원까지 예금자보호를 받습니다. 금리가 비슷하면 우대 조건이 적고 비대면으로 가입할 수 있는 상품이 편합니다.</p>
@@ -97,7 +106,7 @@
 </section>
 
 {{ faq([
-  {"q": "지금 " ~ t ~ " 금리가 가장 높은 곳은 어디인가요?", "a": (month ~ " 공시 기준 12개월 최고 금리는 " ~ top.company ~ " " ~ top.name ~ " 연 " ~ top.twelve.max ~ "(기본 " ~ (top.twelve.base or "-") ~ ")입니다. 최고 금리는 우대 조건을 모두 채운 경우입니다.") if top and top.twelve else "아직 수집된 상품이 없습니다."},
+  {"q": "지금 " ~ t ~ " 금리가 가장 높은 곳은 어디인가요?", "a": (month ~ " 공시의 12개월 기본금리가 가장 높은 상품은 " ~ best(groups[0]) ~ ", " ~ best(groups[1]) ~ "입니다. 우대 조건을 모두 채운 최고금리로는 " ~ top_max.company ~ " " ~ top_max.name ~ " 연 " ~ top_max.max ~ "입니다.") if bank and savings_bank else "아직 수집된 상품이 없습니다."},
   {"q": "이자에 세금이 붙나요?", "a": "일반 과세 기준 이자소득세 14%와 지방소득세 1.4%를 합쳐 15.4%를 떼고 받습니다. 비과세 종합저축 등 세금 혜택 상품은 따로 확인하세요."},
   {"q": "금리 정보는 언제 갱신되나요?", "a": "금융감독원 금융상품 한눈에 공시를 매일 새벽 3시에 가져옵니다. 금융회사가 공시를 고치기 전까지 실제 판매 금리와 차이가 날 수 있습니다."}
 ]) }}
