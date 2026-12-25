@@ -35,7 +35,7 @@
 <section class="box" aria-labelledby="ar-recent">
   <h2 id="ar-recent">최근 매매 실거래 <span class="more">최근 100건, 계약일 순</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡<span class="fx-hide-sm">(평)</span></th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th><th scope="col" class="num fx-hide-sm">건축</th></tr></thead>
     <tbody>
       {% for t in recent %}
@@ -51,7 +51,7 @@
   <section class="box" aria-labelledby="ar-months">
     <h2 id="ar-months">월별 거래량 · 중위가 <span class="more">매매{% if has_rent %}·전세{% endif %}</span></h2>
     <div class="table-scroll">
-    <table class="data-table">
+    <table class="data-table fit-sm">
       <thead><tr><th scope="col">월</th><th scope="col" class="num">매매</th><th scope="col" class="num">매매 중위</th>{% if has_rent %}<th scope="col" class="num">전세</th><th scope="col" class="num">전세 중위</th><th scope="col" class="num fx-hide-sm">월세</th>{% else %}<th scope="col" class="num fx-hide-sm">평당 중위가</th>{% endif %}</tr></thead>
       <tbody>{% for m in months %}<tr><th scope="row">{{ m.month }}{% if m.partial %} <small class="muted">진행 중</small>{% endif %}</th><td class="num">{{ m.trades }}</td><td class="num">{{ m.median or "-" }}</td>{% if has_rent %}<td class="num">{{ m.jeonse or "-" }}</td><td class="num">{{ m.median_jeonse or "-" }}</td><td class="num fx-hide-sm">{{ m.wolse or "-" }}</td>{% else %}<td class="num fx-hide-sm">{{ m.per_pyeong or "-" }}</td>{% endif %}</tr>{% endfor %}</tbody>
     </table>
@@ -62,7 +62,7 @@
     <h2 id="ar-complex">거래 많은 단지 <span class="more">최근 3개월</span></h2>
     {% if complexes %}
     <div class="table-scroll">
-    <table class="data-table">
+    <table class="data-table fit-sm">
       <thead><tr><th scope="col">아파트</th><th scope="col" class="num">거래</th><th scope="col" class="num">중위가</th><th scope="col" class="num fx-hide-sm">최고가</th></tr></thead>
       <tbody>{% for c in complexes %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url }}">{{ c.apt }}</a>{% else %}{{ c.apt }}{% endif %} <small class="muted">{{ c.dong }}</small></th><td class="num">{{ c.count }}</td><td class="num">{{ c.median }}</td><td class="num fx-hide-sm">{{ c.max }}</td></tr>{% endfor %}</tbody>
     </table>
@@ -103,7 +103,7 @@
 <section class="box" aria-labelledby="ar-ratio">
   <h2 id="ar-ratio">단지별 전세가율 <span class="more">최근 {{ jeonse_ratio.months if jeonse_ratio else 6 }}개월, 같은 단지·전용면적의 매매와 전세 중위가</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">아파트</th><th scope="col" class="num">전용㎡<span class="fx-hide-sm">(평)</span></th><th scope="col" class="num">매매 중위</th><th scope="col" class="num">전세 중위</th><th scope="col" class="num">전세가율</th></tr></thead>
     <tbody>{% for c in complex_ratios %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url }}">{{ c.apt }}</a>{% else %}{{ c.apt }}{% endif %} <small class="muted">{{ c.dong }}</small></th><td class="num">{{ c.area }}<span class="fx-hide-sm"> ({{ c.pyeong }})</span></td><td class="num">{{ c.price }} <small class="muted fx-hide-sm">{{ c.trades }}건</small></td><td class="num">{{ c.jeonse }} <small class="muted fx-hide-sm">{{ c.rents }}건</small></td><td class="num">{% if c.high %}<strong class="fx-up">{{ c.ratio }}%</strong>{% else %}{{ c.ratio }}%{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
@@ -116,7 +116,7 @@
 <section class="box" aria-labelledby="ar-rents">
   <h2 id="ar-rents">최근 전월세 계약 <span class="more">최근 50건, 계약일 순</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡<span class="fx-hide-sm">(평)</span></th><th scope="col" class="num fx-hide-sm">층</th><th scope="col">구분</th><th scope="col" class="num">보증금/월세</th><th scope="col" class="num fx-hide-sm">종전</th></tr></thead>
     <tbody>
       {% for r in recent_rents %}
@@ -133,7 +133,7 @@
 <section class="box" aria-labelledby="ar-top">
   <h2 id="ar-top">최고가 거래 <span class="more">최근 3개월</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡<span class="fx-hide-sm">(평)</span></th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th></tr></thead>
     <tbody>{% for t in top_price %}<tr><td class="num">{{ t.date[2:] }}</td><th scope="row">{% if t.url %}<a href="{{ t.url }}">{{ t.apt }}</a>{% else %}{{ t.apt }}{% endif %} <small class="muted">{{ t.dong }}</small></th><td class="num">{{ t.area }}<span class="fx-hide-sm"> ({{ t.pyeong }})</span></td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num"><strong>{{ t.price }}</strong></td></tr>{% endfor %}</tbody>
   </table>

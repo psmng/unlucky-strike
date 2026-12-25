@@ -47,7 +47,7 @@
 <section class="box" aria-labelledby="ac-areas">
   <h2 id="ac-areas">평형별 시세 <span class="more">매매 1년 · 전월세 6개월</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col" class="ac-nowrap">전용면적</th><th scope="col" class="num">최근 매매</th><th scope="col" class="num">1년 중위</th><th scope="col" class="num fx-hide-sm">1년 최고·최저</th><th scope="col" class="num">전세 중위</th><th scope="col" class="num">전세가율</th><th scope="col" class="num fx-hide-sm">월세 중위</th><th scope="col" class="num fx-hide-sm">거래</th></tr></thead>
     <tbody>
       {% for a in s.areas %}
@@ -91,7 +91,7 @@
     <summary>월별 표로 보기</summary>
     {% for a in s.areas %}{% if a.months %}
     <div class="table-scroll">
-    <table class="data-table">
+    <table class="data-table fit-sm">
       <caption>전용 {{ a.label }} ({{ a.pyeong }}평)</caption>
       <thead><tr><th scope="col">월</th><th scope="col" class="num">매매</th><th scope="col" class="num">매매 중위</th><th scope="col" class="num">전세</th><th scope="col" class="num">전세 중위</th></tr></thead>
       <tbody>{% for mo in a.months %}<tr><th scope="row">{{ mo.month }}</th><td class="num">{{ mo.sn }}</td><td class="num">{{ mo.sp or "-" }}</td><td class="num">{{ mo.jn }}</td><td class="num">{{ mo.jp or "-" }}</td></tr>{% endfor %}</tbody>
@@ -124,10 +124,10 @@
     </figure>
     {% if h.text %}<p class="ac-note">전용 {{ h.label }} {{ h.text }}</p>{% endif %}
     <div class="table-scroll">
-    <table class="data-table ac-years">
+    <table class="data-table fit-sm ac-years">
       <caption>전용 {{ h.label }} 연도별 매매{% if s.jeonse_from_text %}와 전세{% endif %}</caption>
-      <thead><tr><th scope="col">연도</th><th scope="col" class="num">거래</th><th scope="col" class="num">중위 매매가</th><th scope="col" class="num">전년 대비</th>{% if s.jeonse_from_text %}<th scope="col" class="num">중위 전세가</th><th scope="col" class="num">전세가율</th>{% endif %}<th scope="col" class="num">최고</th><th scope="col" class="num fx-hide-sm">최저</th></tr></thead>
-      <tbody>{% for y in h.years %}<tr><th scope="row">{{ y.year }}{% if y.partial %} <small class="muted">{{ y.partial }}</small>{% endif %}</th><td class="num">{{ y.n }}</td><td class="num">{{ y.median }}</td><td class="num">{% if y.yoy %}<span class="fx-{{ y.yoy.dir }}">{{ y.yoy.pct }}</span>{% else %}-{% endif %}</td>{% if s.jeonse_from_text %}<td class="num">{{ y.jeonse or "-" }}</td><td class="num">{{ y.ratio or "-" }}</td>{% endif %}<td class="num">{{ y.high }}</td><td class="num fx-hide-sm">{{ y.low }}</td></tr>{% endfor %}</tbody>
+      <thead><tr><th scope="col">연도</th><th scope="col" class="num fx-hide-sm">거래</th><th scope="col" class="num">중위 매매가</th><th scope="col" class="num">전년 대비</th>{% if s.jeonse_from_text %}<th scope="col" class="num fx-hide-sm">중위 전세가</th><th scope="col" class="num">전세가율</th>{% endif %}<th scope="col" class="num">최고</th><th scope="col" class="num fx-hide-sm">최저</th></tr></thead>
+      <tbody>{% for y in h.years %}<tr><th scope="row">{{ y.year }}{% if y.partial %} <small class="muted">{{ y.partial }}</small>{% endif %}</th><td class="num fx-hide-sm">{{ y.n }}</td><td class="num">{{ y.median }}</td><td class="num">{% if y.yoy %}<span class="fx-{{ y.yoy.dir }}">{{ y.yoy.pct }}</span>{% else %}-{% endif %}</td>{% if s.jeonse_from_text %}<td class="num fx-hide-sm">{{ y.jeonse or "-" }}</td><td class="num">{{ y.ratio or "-" }}</td>{% endif %}<td class="num">{{ y.high }}</td><td class="num fx-hide-sm">{{ y.low }}</td></tr>{% endfor %}</tbody>
     </table>
     </div>
   </div>
@@ -140,7 +140,7 @@
 <section class="box" aria-labelledby="ac-trades">
   <h2 id="ac-trades">매매 실거래 <span class="more">최근 {{ s.trades|length }}건{% if s.trades_total > s.trades|length %} (2년 {{ s.trades_total }}건 중){% endif %}</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">계약일</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num">층</th><th scope="col" class="num">거래가</th></tr></thead>
     <tbody>{% for t in s.trades %}<tr{% if t.cancelled or t.bulk %} class="muted"{% endif %}><td class="num">{{ t.date[2:] }}</td><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num">{{ t.floor if t.floor is not none else "-" }}</td><td class="num">{% if t.cancelled %}<s>{{ t.price }}</s> <small>해제</small>{% else %}<strong>{{ t.price }}</strong>{% endif %}{% if t.direct %} <small class="muted">직거래</small>{% endif %}{% if t.bulk %} <small class="muted">일괄</small>{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
@@ -153,7 +153,7 @@
 <section class="box" aria-labelledby="ac-rents">
   <h2 id="ac-rents">전월세 실거래 <span class="more">최근 {{ s.rents|length }}건 · 1년 전세 {{ s.j12 }}건, 월세 {{ s.w12 }}건</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">계약일</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col">구분</th><th scope="col" class="num">보증금/월세</th><th scope="col" class="num fx-hide-sm">종전</th></tr></thead>
     <tbody>{% for r in s.rents %}<tr><td class="num">{{ r.date[2:] }}</td><td class="num">{{ r.area }} ({{ r.pyeong }})</td><td class="num fx-hide-sm">{{ r.floor if r.floor is not none else "-" }}</td><td>{{ r.kind }}{% if r.renewal %} <small class="muted">갱신{% if r.rr_used %}·갱신권{% endif %}</small>{% endif %}</td><td class="num"><strong>{{ r.price }}</strong></td><td class="num fx-hide-sm">{{ r.previous or "-" }}</td></tr>{% endfor %}</tbody>
   </table>
@@ -169,7 +169,7 @@
 <section class="box" aria-labelledby="ac-dong">
   <h2 id="ac-dong">{{ dong }} 다른 아파트 <span class="more">평당가는 전용 3.3㎡당 1년 중위</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">아파트</th><th scope="col" class="num fx-hide-sm">준공</th><th scope="col" class="num">평당가</th><th scope="col" class="num">전세가율</th><th scope="col" class="num">1년 매매·전월세</th></tr></thead>
     <tbody>{% for o in siblings %}<tr><th scope="row"><a href="{{ o.url }}">{{ o.name }}</a></th><td class="num fx-hide-sm">{{ o.built or "-" }}</td><td class="num">{{ o.per_pyeong ~ "만" if o.per_pyeong else "-" }}</td><td class="num">{{ o.ratio ~ "%" if o.ratio else "-" }}</td><td class="num">{{ o.trades }} · {{ o.rents }}</td></tr>{% endfor %}</tbody>
   </table>

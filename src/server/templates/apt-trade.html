@@ -55,7 +55,7 @@
 <section class="box" aria-labelledby="at-top">
   <h2 id="at-top">최근 30일 최고가 거래</h2>
   <div class="table-scroll">
-  <table class="data-table fh-calendar">
+  <table class="data-table fh-calendar fit-sm">
     <thead><tr><th scope="col">계약일</th><th scope="col">지역</th><th scope="col">아파트</th><th scope="col" class="num fx-hide-sm">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th></tr></thead>
     <tbody>
       {% for t in top %}
@@ -71,7 +71,7 @@
 <section class="box" aria-labelledby="at-busy">
   <h2 id="at-busy">거래 많은 아파트 단지 <span class="more">최근 3개월 매매 건수 순</span></h2>
   <div class="table-scroll">
-  <table class="data-table fh-calendar">
+  <table class="data-table fh-calendar fit-sm">
     <thead><tr><th scope="col">아파트</th><th scope="col">지역</th><th scope="col" class="num">3개월 매매</th><th scope="col" class="num fx-hide-sm">1년 매매</th><th scope="col" class="num">평당가</th><th scope="col" class="num fx-hide-sm">전세가율</th></tr></thead>
     <tbody>
       {% for c in busy %}
