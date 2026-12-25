@@ -107,6 +107,7 @@ h1, h2, h3 {
 /* Shown on phones only: a column's value moved under the name (see .fx-hide-sm). */
 .fx-only-sm {
   display: none;
+  white-space: nowrap;
 }
 
 @media (max-width: 720px) {
