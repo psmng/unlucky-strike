@@ -377,3 +377,14 @@ caption.lotto-section-title {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+@media (max-width: 480px) {
+  .lotto-table .lotto-balls .lotto-ball { width: 21px; height: 21px; font-size: 11px; }
+  .data-table.lotto-table .lotto-balls { min-width: 90px; gap: 2px; }
+  .lotto-table thead th,
+  .lotto-prize-table thead th { white-space: normal; }
+  .data-table.lotto-table tbody th[scope="row"],
+  .data-table.lotto-prize-table tbody th[scope="row"] { min-width: 0; white-space: nowrap; overflow-wrap: normal; }
+  .lotto-table tbody time,
+  .lotto-table tbody td.num { font-size: 11px; }
+}
