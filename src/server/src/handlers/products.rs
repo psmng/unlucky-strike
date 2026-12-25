@@ -13,6 +13,7 @@ use sqlx::PgPool;
 
 use crate::app::{HandlerResult, Req, Shared, render};
 use crate::fx::fmt_num;
+use crate::handlers::realestate::won_text;
 use crate::jobs::finlife::{BANK, SAVINGS_BANK};
 
 /// Interest income tax (소득세 14% + 지방소득세 1.4%).
@@ -113,7 +114,22 @@ pub fn term_rates(options: &[Value]) -> Vec<TermRate> {
 
 /// Limit in the short form of a table row: 300000 -> "30만원".
 fn short_won(v: f64) -> String {
-    if v % 10_000.0 == 0.0 { format!("{}만원", fmt_num(v / 10_000.0, 0)) } else { format!("{}원", fmt_num(v, 0)) }
+    if v % 10_000.0 == 0.0 { won_text((v / 10_000.0) as i64) } else { format!("{}원", fmt_num(v, 0)) }
+}
+
+/// Whether the product's notes state its limit per day ("일 1천원 이상
+/// 10만원 이하", "매일 …"): `max_limit` itself carries no period.
+fn daily_limit(notes: &str) -> bool {
+    let words: Vec<&str> = notes.split_whitespace().collect();
+    let amount = |w: &str| w.starts_with(|c: char| c.is_ascii_digit()) || w.starts_with("최대");
+    words.iter().any(|w| w.contains("매일")) || words.windows(2).any(|w| w[0].trim_start_matches(['-', '·', '*']) == "일" && amount(w[1]))
+}
+
+/// The most a product takes of the compared amount: a month's payment of a
+/// savings product, the lump sum of a deposit. None when it has no limit, or
+/// a daily one, which says nothing about a month's payment.
+fn payable_limit(limit: Option<f64>, notes: &str, installment: bool) -> Option<f64> {
+    limit.filter(|_| !(installment && daily_limit(notes)))
 }
 
 /// 가입 대상 for the table row, cut short. None when anyone can join, so that
@@ -200,15 +216,19 @@ pub async fn savings(app: &Shared, req: Req, page: &SavingsPage) -> HandlerResul
             }
             month = month.clone().max(disclosed);
             let twelve = rates.iter().find(|r| r.term == 12).cloned();
+            let limit = number(base.get("max_limit")).filter(|v| *v > 0.0);
+            let notes = format!("{} {}", text(&base, "spcl_cnd"), text(&base, "etc_note"));
+            let payable = payable_limit(limit, &notes, page.installment);
+            // Interest on more than the product takes cannot be earned.
+            let paid = payable.map_or(amount, |l| l.min(amount));
             let interest = twelve.as_ref().and_then(|r| {
                 let gross = if page.installment {
-                    installment_interest(amount, r.base?, 12, r.compound)
+                    installment_interest(paid, r.base?, 12, r.compound)
                 } else {
-                    lump_interest(amount, r.base?, 12, r.compound)
+                    lump_interest(paid, r.base?, 12, r.compound)
                 };
                 Some(fmt_num((gross * (1.0 - TAX_RATE)).floor(), 0))
             });
-            let limit = number(base.get("max_limit")).filter(|v| *v > 0.0);
             let twelve_view = twelve.as_ref().map(|r| json!({"max": pct(r.max), "base": r.base.map(pct), "kind": r.kind}));
             Some((
                 twelve,
@@ -233,6 +253,9 @@ pub async fn savings(app: &Shared, req: Req, page: &SavingsPage) -> HandlerResul
                     "data": rates.iter().map(|r| json!([r.term, r.max, r.compound, r.base])).collect::<Vec<_>>(),
                     "twelve": twelve_view,
                     "interest": interest,
+                    "payable": payable,
+                    "payable_text": payable.map(short_won),
+                    "capped": paid < amount,
                 }),
             ))
         })
@@ -439,6 +462,7 @@ mod tests {
     fn shortens_limits_and_join_conditions() {
         assert_eq!(short_won(300_000.0), "30만원");
         assert_eq!(short_won(5_000.0), "5,000원");
+        assert_eq!(short_won(100_000_000.0), "1억원");
         for anyone in ["", "제한없음", "-제한없음", "제한없음 (단,비거주 외국인 제외)", "실명의 개인", "누구나 가입가능"]
         {
             assert_eq!(join_note(anyone), None, "{anyone}");
@@ -446,6 +470,15 @@ mod tests {
         assert_eq!(join_note("반려동물 양육중인\n개인고객").as_deref(), Some("반려동물 양육중인 개인고객"));
         assert_eq!(join_note("개인 (만 7세 이하 미성년자)").as_deref(), Some("개인 (만 7세 이하 미성년자)"));
         assert_eq!(join_note(&"가".repeat(60)).unwrap().chars().count(), 41);
+    }
+
+    #[test]
+    fn leaves_daily_limits_out_of_monthly_payments() {
+        let daily = "초입금 일 1천원 이상 10만원 이하 자유롭게 저축";
+        assert_eq!(payable_limit(Some(100_000.0), daily, true), None);
+        assert_eq!(payable_limit(Some(200_000.0), "월 가입한도 : 20만원, 가입일 1년 이내", true), Some(200_000.0));
+        assert_eq!(payable_limit(Some(5_000_000.0), daily, false), Some(5_000_000.0));
+        assert_eq!(payable_limit(None, "", true), None);
     }
 
     #[test]

@@ -31,7 +31,7 @@
     <p class="fx-now"><strong>{{ g.best.twelve.base or "-" }}</strong> <span class="muted">최고 {{ g.best.twelve.max }}</span></p>
     <p>{{ g.best.company }} · {{ g.best.name }}</p>
     {{ conditions(g.best) }}
-    {% if g.best.interest %}<p class="box-note">{% if page.installment %}월 {% endif %}{{ amount_text }}원 12개월 세후 이자 약 <strong>{{ g.best.interest }}원</strong></p>{% endif %}
+    {% if g.best.interest %}<p class="box-note">{% if page.installment %}월 {% endif %}{{ g.best.payable_text if g.best.capped else amount_text ~ "원" }}{% if g.best.capped %}(한도){% endif %} 12개월 세후 이자 약 <strong>{{ g.best.interest }}원</strong></p>{% endif %}
   </section>
   {% endif %}{% endfor %}
 </div>
@@ -50,7 +50,7 @@
       <select id="pr-sort"><option value="base" selected>기본금리</option><option value="max">최고금리(우대 포함)</option></select>
     </label>
   </div>
-  <p class="box-note">기본금리는 우대 조건 없이 받는 금리이고, 최고금리는 우대 조건을 모두 채웠을 때의 금리입니다. 세후 이자는 선택한 순위 기준의 금리로 계산한 이자에서 이자소득세 15.4%를 뺀 금액이며, 상품별 가입 한도는 반영하지 않습니다.{% if page.installment %} 매달 같은 금액을 넣는다고 가정합니다.{% endif %}</p>
+  <p class="box-note">기본금리는 우대 조건 없이 받는 금리이고, 최고금리는 우대 조건을 모두 채웠을 때의 금리입니다. 세후 이자는 선택한 순위 기준의 금리로 계산한 이자에서 이자소득세 15.4%를 뺀 금액입니다.{% if page.installment %} 매달 같은 금액을 넣는다고 가정합니다.{% endif %} 상품 한도가 입력한 금액보다 적으면 한도까지만 넣은 것으로 계산하고 금액을 함께 표시합니다.</p>
 </section>
 
 {% for g in groups %}{% if g.products %}
@@ -61,7 +61,7 @@
     <thead><tr><th scope="col" class="num">순위</th><th scope="col">금융회사 · 상품</th><th scope="col" class="num">기본</th><th scope="col" class="num">최고</th><th scope="col" class="num">세후 이자</th><th scope="col" class="fx-hide-sm">가입 방법</th></tr></thead>
     <tbody>
       {% for p in g.products %}
-      <tr data-rates='{{ p.data|tojson }}'{% if not p.twelve %} hidden{% endif %}>
+      <tr data-rates='{{ p.data|tojson }}'{% if p.payable %} data-limit="{{ p.payable|int }}" data-limit-text="{{ p.payable_text }}"{% endif %}{% if not p.twelve %} hidden{% endif %}>
         <td class="num pr-rank">{{ loop.index }}</td>
         <td><strong>{{ p.company }}</strong>
           <details class="pr-details"><summary>{{ p.name }}</summary>
@@ -78,7 +78,7 @@
         </td>
         <td class="num pr-base"><strong>{{ p.twelve.base if p.twelve and p.twelve.base else "-" }}</strong></td>
         <td class="num pr-max">{{ p.twelve.max if p.twelve else "-" }}</td>
-        <td class="num pr-interest">{{ (p.interest ~ "원") if p.interest else "-" }}</td>
+        <td class="num pr-interest">{{ (p.interest ~ "원") if p.interest else "-" }}{% if p.interest and p.capped %}<small class="pr-capped">{% if page.installment %}월 {% endif %}{{ p.payable_text }} 기준</small>{% endif %}</td>
         <td class="fx-hide-sm pr-way">{{ p.join_way }}</td>
       </tr>
       {% endfor %}

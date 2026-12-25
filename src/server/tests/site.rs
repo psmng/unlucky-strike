@@ -84,7 +84,7 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_apttrade_month (region_code, deal_month, trades, median_price, median_pyeong_price, fetched_at)
          VALUES ('11680', date_trunc('month', current_date)::date, 1, 285000, 11166, now()),
                 ('11680', (date_trunc('month', current_date) - interval '1 month')::date, 1, 420000, 16337, now()),
-                ('11680', (date_trunc('month', current_date) - interval '2 month')::date, 0, NULL, NULL, now())",
+                ('11680', (date_trunc('month', current_date) - interval '2 month')::date, 4, NULL, NULL, now())",
         "INSERT INTO projects_aptrent (region_code, deal_date, apt_name, dong, jibun, area, floor, deposit, monthly_rent, build_year,
            renewal, rr_used, pre_deposit, pre_monthly_rent, term)
          VALUES ('11680', current_date - 2, '래미안대치팰리스', '대치동', '1', 84.97, 12, 210000, 0, 2015, true, true, 200000, 0, '26.12~28.12'),
@@ -588,6 +588,13 @@ async fn site_end_to_end() {
     assert!(body.contains("WTI") && body.contains("리터당 약") && body.contains("id=\"calendar\""));
     assert!(body.contains("id=\"mm-usmacro\"") && body.contains("다음 발표: <strong>고용보고서"), "US indicators on the hub");
     assert!(body.contains("전세 중위가") && body.contains("21억 5,000"), "Seoul 전세 on the hub");
+    let kv = &body[body.find("class=\"mm-kv\"").unwrap()..];
+    let kv = &kv[..kv.find("</dl>").unwrap()];
+    assert!(
+        kv.contains("신고 진행 중") && kv.contains(" 4건</span>") && kv.contains(">전년 동월 +300.00%</span>"),
+        "year on year uses the fully filed month: {kv}"
+    );
+    assert!(body.contains("예금·적금은 기본금리") && !body.contains("최고 우대금리 기준"));
     assert!(body.contains("주간 2026년 49주") && body.contains("+0.10%"), "weekly index on the hub");
     let events = &body[body.find("id=\"fin-events\"").unwrap()..];
     let events = &events[..events.find("</section>").unwrap()];
@@ -865,6 +872,9 @@ async fn site_end_to_end() {
     assert!(body.contains("최고금리로는 우대은행 조건부 적금 연 7.00%"), "FAQ still names the highest preferential rate");
     // 월 50만원 12개월 3% 단리: 97,500원, 세후 82,485원.
     assert!(body.contains("82,485원") && body.contains("정액적립식"));
+    // A 30만원 limit stops the interest there: 월 30만원 2% is 32,994원 after tax, not 54,990원.
+    assert!(body.contains("32,994원<small class=\"pr-capped\">월 30만원 기준</small>") && !body.contains("54,990원"));
+    assert!(body.contains("data-limit=\"300000\" data-limit-text=\"30만원\""));
     let (_, body, _) = get(&app, "/projects/mortgage-rates/").await;
     assert!(body.contains("최저 연 3.71%") && body.contains("아파트 · 분할상환방식 · 고정금리") && body.contains("1.2%"));
     let (_, body, _) = get(&app, "/projects/credit-loan-rates/").await;
