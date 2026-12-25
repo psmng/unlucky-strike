@@ -146,6 +146,7 @@ docker compose up -d --build
 | `DART_API_KEY` | OpenDART disclosures and IPO calendar |
 | `ECOS_API_KEY` | Bank of Korea ECOS (USD/KRW, base rate) |
 | `FRED_API_KEY` | FRED (WTI, Brent, Henry Hub) |
+| `BEA_API_KEY` | US Bureau of Economic Analysis (PCE prices on the finance calendar) |
 | `DISCORD_WEBHOOK_URL` | Private webhook for macro threshold alerts |
 
 Old Django-only variables (`SQL_ENGINE`, `DJANGO_ALLOWED_HOSTS`) are ignored.

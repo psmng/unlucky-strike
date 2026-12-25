@@ -27,11 +27,21 @@
 .fc-month th { padding-top: 8px; background: var(--soft); font-weight: bold; text-align: left; }
 .fc-past, .fc-past th[scope="row"] { color: var(--muted); }
 
+.fc-result { display: block; color: var(--text); }
+.fc-result small { color: var(--muted); }
+.fc-latest th[scope="row"] { font-weight: normal; text-align: left; }
+.fc-latest td:first-child { white-space: nowrap; }
+.fc-pair td small { white-space: nowrap; }
+
 @media (max-width: 640px) {
   .fc-pair { grid-template-columns: minmax(0, 1fr); }
   .fc-next li { grid-template-columns: 4em minmax(0, 1fr); }
   .fc-next li strong { grid-column: 2; }
   .fc-filter button { min-height: 40px; }
+  .fc-latest thead { display: none; }
+  .fc-latest tr { display: grid; grid-template-columns: minmax(0, 1fr); padding: 5px 0; border-bottom: 1px dotted var(--dotted); }
+  .fc-latest tr > * { padding-top: 1px; padding-bottom: 1px; border-bottom: 0; }
+  .fc-latest td:first-child { color: var(--muted); }
   /* Date and time share a column so the event name keeps its room. */
   .fc-table thead { display: none; }
   .fc-table tr[data-kind]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px dotted var(--dotted); padding: 4px 0; }

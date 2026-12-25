@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod cdcode;
 pub mod config;
 pub mod econ_calendar;
+pub mod econ_results;
 pub mod freshness;
 pub mod fx;
 pub mod handlers;

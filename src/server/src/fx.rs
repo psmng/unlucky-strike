@@ -160,7 +160,7 @@ pub fn fmt_num(value: f64, decimals: usize) -> String {
 }
 
 /// "+1.23" / "-0.50" / "0.00"
-fn signed(value: f64, decimals: usize) -> String {
+pub fn signed(value: f64, decimals: usize) -> String {
     let s = fmt_num(value, decimals);
     if value > 0.0 && s.chars().any(|c| c.is_ascii_digit() && c != '0') { format!("+{s}") } else { s }
 }

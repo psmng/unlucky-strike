@@ -195,7 +195,7 @@ pub fn scrub(message: &str, secrets: &[&str]) -> String {
     crate::util::truncate_chars(&text, 500)
 }
 
-fn secrets(config: &Config) -> [&str; 11] {
+fn secrets(config: &Config) -> [&str; 12] {
     [
         &config.dart_api_key,
         &config.data_go_kr_api_key,
@@ -203,6 +203,7 @@ fn secrets(config: &Config) -> [&str; 11] {
         &config.indexnow_key,
         &config.ecos_api_key,
         &config.fred_api_key,
+        &config.bea_api_key,
         &config.finlife_api_key,
         &config.discord_webhook_url,
         &config.server_alert_webhook_url,
