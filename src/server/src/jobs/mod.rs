@@ -26,6 +26,7 @@ pub mod notices;
 pub mod price_index;
 pub mod rates;
 pub mod scheduler;
+pub mod us_feeds;
 
 use std::time::Duration;
 
@@ -283,7 +284,7 @@ mod tests {
     #[tokio::test]
     async fn retries_transient_errors_until_success() {
         let (url, hits) = serve(vec!["502 Bad Gateway|", "503 Service Unavailable|", r#"200 OK|{"observations":[]}"#]).await;
-        let map = get_json_with(&http_client(), &url, &[], "FRED", FAST).await.unwrap();
+        let map = get_json_with(&http_client(), &url, &[], "ECOS", FAST).await.unwrap();
         assert!(map.contains_key("observations"));
         assert_eq!(hits.load(Ordering::SeqCst), 3);
     }
@@ -334,8 +335,8 @@ mod tests {
     #[tokio::test]
     async fn gives_up_after_the_last_attempt() {
         let (url, hits) = serve(vec!["502 Bad Gateway|"]).await;
-        let err = get_json_with(&http_client(), &url, &[], "FRED", FAST).await.unwrap_err();
-        assert_eq!(err, "FRED returned HTTP 502 after 4 attempts.");
+        let err = get_json_with(&http_client(), &url, &[], "ECOS", FAST).await.unwrap_err();
+        assert_eq!(err, "ECOS returned HTTP 502 after 4 attempts.");
         assert!(is_outage(&err));
         assert_eq!(hits.load(Ordering::SeqCst), 4);
     }
@@ -343,8 +344,8 @@ mod tests {
     #[tokio::test]
     async fn client_errors_are_not_retried() {
         let (url, hits) = serve(vec![r#"400 Bad Request|{"error_code":400}"#]).await;
-        let err = get_json_with(&http_client(), &url, &[], "FRED", FAST).await.unwrap_err();
-        assert_eq!(err, "FRED returned HTTP 400.");
+        let err = get_json_with(&http_client(), &url, &[], "ECOS", FAST).await.unwrap_err();
+        assert_eq!(err, "ECOS returned HTTP 400.");
         assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 

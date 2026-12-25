@@ -82,7 +82,8 @@ pub static GROUPS: &[Group] = &[
         metrics: &["mf_deposit", "mf_margin_loan", "mf_securities_loan", "mf_stock_loan"],
     },
     Group { key: "gold", name: "금 시세", job: "sync_gold_price", limit: Limit::Korea(5), metrics: &["gk_close"] },
-    // H.15, on the next US business day.
+    // Treasury yields the same evening, the federal funds rate on the next US
+    // business day.
     Group {
         key: "us_rates",
         name: "미국 금리",
@@ -196,7 +197,7 @@ pub async fn latest(db: &sqlx::PgPool) -> anyhow::Result<Vec<(String, NaiveDate)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jobs::{markets::MARKET_SERIES, rates::RATE_SERIES, scheduler};
+    use crate::jobs::{markets::MARKET_SERIES, rates::RATE_SERIES, scheduler, us_feeds::MARKET_FEEDS};
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
@@ -246,6 +247,7 @@ mod tests {
             for m in g.metrics {
                 assert!(seen.insert(*m), "{m} is in two groups");
                 let known = MARKET_SERIES.iter().any(|s| s.metric == *m)
+                    || MARKET_FEEDS.iter().any(|f| f.series().iter().any(|s| s.0 == *m))
                     || RATE_SERIES.iter().any(|s| s.metric() == *m)
                     || m.strip_prefix("fx_").is_some_and(|slug| crate::fx::currency(slug).is_some())
                     || ["mf_deposit", "mf_margin_loan", "mf_securities_loan", "mf_stock_loan", "gk_close"].contains(m);

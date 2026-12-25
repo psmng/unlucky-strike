@@ -1,5 +1,5 @@
 //! /projects/us-economy/ 미국 경제지표: CPI, PCE, unemployment, payrolls
-//! and the Fed's dollar indices, from FRED series stored by `jobs::markets`
+//! and the Fed's dollar indices, stored by `jobs::us_feeds`
 //! (BLS, BEA and Board data, public domain), with the next release dates
 //! in Korean time. Also the compact rows shown on the finance hub and the
 //! US rates page.
@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::app::{HandlerResult, Req, Shared, render};
-use crate::econ_calendar::{day_text, next_us_release, us_release_time};
+use crate::econ_calendar::{self, day_text, us_release_time};
 use crate::freshness;
 use crate::fx::{fmt_num, signed};
 use crate::handlers::markets::{self, Series};
@@ -78,16 +78,26 @@ fn dir(v: f64) -> &'static str {
     }
 }
 
-/// Upcoming and latest release dates per release key.
-async fn releases(db: &PgPool, today: NaiveDate) -> anyhow::Result<HashMap<String, (Option<NaiveDate>, Option<NaiveDate>)>> {
-    let rows: Vec<(String, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
-        "SELECT release, min(release_date) FILTER (WHERE release_date >= $1), max(release_date) FILTER (WHERE release_date < $1)
-         FROM projects_econ_release GROUP BY release",
-    )
-    .bind(today)
-    .fetch_all(db)
-    .await?;
-    Ok(rows.into_iter().map(|(r, next, last)| (r, (next, last))).collect())
+/// Release key -> (next, last) release date.
+type Releases = HashMap<String, (Option<NaiveDate>, Option<NaiveDate>)>;
+
+async fn releases(db: &PgPool, today: NaiveDate) -> anyhow::Result<Releases> {
+    Ok(around(&econ_calendar::listed_dates(db).await?, today))
+}
+
+fn around(listed: &HashMap<String, Vec<NaiveDate>>, today: NaiveDate) -> Releases {
+    let mut out = Releases::new();
+    // In date order: the first one ahead stays, the last one behind wins.
+    for event in econ_calendar::events(listed, today) {
+        let Some(key) = event.kind.release() else { continue };
+        let (next, last) = out.entry(key.to_string()).or_default();
+        if event.date < today {
+            *last = Some(event.date);
+        } else {
+            next.get_or_insert(event.date);
+        }
+    }
+    out
 }
 
 async fn load(db: &PgPool, today: NaiveDate) -> anyhow::Result<HashMap<String, Series>> {
@@ -164,12 +174,11 @@ fn dollar_rows(data: &HashMap<String, Series>) -> Vec<Value> {
         .collect()
 }
 
-fn schedule(rel: &HashMap<String, (Option<NaiveDate>, Option<NaiveDate>)>, today: NaiveDate) -> Vec<Value> {
+fn schedule(rel: &Releases, today: NaiveDate) -> Vec<Value> {
     RELEASES
         .iter()
         .map(|(key, name)| {
             let (next, last) = rel.get(*key).copied().unwrap_or((None, None));
-            let next = next.or_else(|| next_us_release(key, today));
             json!({
                 "name": name,
                 "next": next.map(kst_release),
@@ -276,7 +285,6 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
             "cpi_month": cpi_month,
             "next_cpi": next_cpi,
             "has_data": has_data,
-            "has_key": !app.config.fred_api_key.is_empty(),
             "fetched_at": fetched.map(|(t,)| t.with_timezone(&*crate::util::KST).format("%Y-%m-%d %H:%M").to_string()),
         }),
     )
@@ -312,10 +320,14 @@ mod tests {
     }
 
     #[test]
-    fn falls_back_to_bls_calendar() {
+    fn next_and_last_release() {
         let day = |y, m, dd| NaiveDate::from_ymd_opt(y, m, dd).unwrap();
-        let rows = schedule(&HashMap::new(), day(2026, 12, 11));
-        assert_eq!(rows[0]["next"], "1월 13일(수) 밤 10시 30분");
+        let rows = schedule(&around(&HashMap::new(), day(2026, 12, 11)), day(2026, 12, 11));
+        assert_eq!((rows[0]["next"].as_str(), rows[0]["last"].as_str()), (Some("1월 13일(수) 밤 10시 30분"), Some("2026-12-10")));
         assert_eq!(rows[0]["days"], 33);
+        // BEA moved the PCE report by a day.
+        let listed = HashMap::from([("pce".to_string(), vec![day(2026, 12, 23), day(2027, 1, 29)])]);
+        let rows = schedule(&around(&listed, day(2026, 12, 25)), day(2026, 12, 25));
+        assert_eq!((rows[2]["next_date"].as_str(), rows[2]["last"].as_str()), (Some("2027-01-29"), Some("2026-12-23")));
     }
 }

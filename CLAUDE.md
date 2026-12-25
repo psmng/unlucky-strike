@@ -20,7 +20,7 @@ Unlucky Strike(https://unluckystrike.com)는 블로그, 갤러리, 그리고 무
   스케줄 작업 화면 `/admin/system/jobs/`(`handlers/jobs.rs`)는 `jobs/scheduler.rs`의 `JOBS` 등록부를 따라 자동으로 늘어남. 작업별 화면의 "지금 실행"은 `scheduler_job_request`에 요청만 남기고 스케줄러가 10초마다 가져가 실행(웹은 작업을 직접 돌리지 않음). 공개 서버 상태 페이지는 없음(호스트 정보 비공개)
   서버 문제 Discord 알림은 `jobs/alerts.rs`(스케줄러가 5분마다 점검, 열린 알림은 `server_alert`, 웹훅 `DISCORD_SERVER_WEBHOOK_URL` 또는 `DISCORD_WEBHOOK_URL`)
   새 댓글·관리자 로그인 알림은 웹이 `admin_notice`에 행만 남기고 스케줄러가 모아서 같은 웹훅으로 보냄(`jobs/notices.rs`). 로그인 이력은 `admin_login_event`, 화면 `/admin/logins/`(`handlers/logins.rs`)
-- 외부 연동: OpenDART, 한국은행 ECOS, FRED, 미국 노동통계국 BLS·경제분석국 BEA·연준 성명(금융 일정 발표 결과, `jobs/agencies.rs`), 금융감독원 금융상품 한눈에(finlife), 공공데이터포털(청약홈·국토부 실거래가·법정동코드·금융투자협회 예탁금/신용잔고·KRX 금 시세, `DATA_GO_KR_API_KEY`), 동행복권(로또 당첨번호, 공개 API가 없어 결과 페이지가 쓰는 JSON을 `jobs/lotto.rs`가 주 3회 조회), Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM,
+- 외부 연동: OpenDART, 한국은행 ECOS, 미국 원 기관(BLS 물가·고용, BEA PCE `BEA_API_KEY`, 재무부 국채 금리, 뉴욕 연준 정책금리, 연준 FOMC 성명·H.10 달러지수, EIA 유가·가스 `EIA_API_KEY`; `jobs/agencies.rs`, `jobs/us_feeds.rs`. FRED는 약관이 상업적 이용과 DB 저장을 막아 쓰지 않음), 금융감독원 금융상품 한눈에(finlife), 공공데이터포털(청약홈·국토부 실거래가·법정동코드·금융투자협회 예탁금/신용잔고·KRX 금 시세, `DATA_GO_KR_API_KEY`), 동행복권(로또 당첨번호, 공개 API가 없어 결과 페이지가 쓰는 JSON을 `jobs/lotto.rs`가 주 3회 조회), Discord 웹훅, Google AdSense, GA4(`G-Q1ZMP076V4`), GTM,
   GA4 Data API·Search Console API(서비스 계정, 관리자 `/admin/analytics/` 대시보드용, 설정은 `docs/analytics-setup.md`)
 
 ## 구조
@@ -36,7 +36,7 @@ src/
     src/app.rs                 # 요청 처리, 공통 컨텍스트(canonical 등), CSRF, 응답 헬퍼
     src/templates.rs           # 템플릿 환경, url()/static()/JSON-LD 함수, date 등 필터
     src/handlers/              # home, blog, gallery, projects, finance, sitemap, admin
-    src/jobs/                  # OpenDART/ECOS/FRED/finlife 동기화, Discord 알림, 스케줄러(scheduler.rs의 SCHEDULE)
+    src/jobs/                  # OpenDART/ECOS/미국 기관/finlife 동기화, Discord 알림, 스케줄러(scheduler.rs의 SCHEDULE)
     migrations/                # sqlx 마이그레이션 (배포 때 자동 실행)
     templates/                 # 모든 템플릿 (한 폴더, admin/ 하위만 예외)
     static/                    # css, images, projects/{css,js}/<slug>.*, vendor/tinymce

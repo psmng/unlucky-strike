@@ -50,7 +50,7 @@
     <tbody>{% for r in schedule %}<tr><th scope="row">{{ r.name }}</th><td>{% if r.next %}<time datetime="{{ r.next_date }}">{{ r.next }}</time>{% else %}<span class="muted">일정 미정</span>{% endif %}</td><td class="num">{% if r.days is not none %}{% if r.days == 0 %}오늘{% else %}D-{{ r.days }}{% endif %}{% else %}-{% endif %}</td><td class="num fx-hide-sm">{{ r.last or "-" }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
-  <p class="box-note">한국 시간이며 미국 동부 오전 8시 30분에 발표합니다. 발표일은 FRED와 미국 노동통계국(BLS), 경제분석국(BEA)이 공개한 공식 일정입니다. 정부 사정으로 바뀔 수 있습니다.</p>
+  <p class="box-note">한국 시간이며 미국 동부 오전 8시 30분에 발표합니다. 발표일은 미국 노동통계국(BLS)과 경제분석국(BEA)이 공개한 공식 일정입니다. 정부 사정으로 바뀔 수 있습니다.</p>
 </section>
 
 <section class="box" aria-labelledby="ue-table">
@@ -79,9 +79,9 @@
   </div>
   <p class="box-note">뉴스에서 흔히 말하는 "달러인덱스(DXY)"는 ICE가 6개 통화로 만드는 민간 지수라 여기 값과 수준이 다릅니다. 연준 달러지수는 교역 비중으로 가중한 공식 지수로, 오르면 달러 강세(원/달러 환율 상승 압력)를 뜻합니다. <a href="{{ url('exchange_rate_currency', 'usd') }}">원/달러 환율</a>과 함께 보세요.</p>
 </section>
-<p class="box-note">출처: <a href="https://fred.stlouisfed.org/" target="_blank" rel="noopener noreferrer">FRED</a>(미국 노동통계국 BLS 소비자물가·고용, 경제분석국 BEA 개인소비지출, 연준 이사회 H.10 달러지수). BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+<p class="box-note">출처: 미국 <a href="https://www.bls.gov/" target="_blank" rel="noopener noreferrer">노동통계국(BLS)</a> 소비자물가·고용, <a href="https://www.bea.gov/" target="_blank" rel="noopener noreferrer">경제분석국(BEA)</a> 개인소비지출, <a href="https://www.federalreserve.gov/releases/h10/" target="_blank" rel="noopener noreferrer">연준 이사회 H.10</a> 달러지수. BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. This product uses the U.S. Department of Commerce API but is not endorsed or certified by the U.S. Department of Commerce.</p>
 {% else %}
-<p class="fx-empty" role="status">{% if has_key %}아직 수집된 미국 경제지표가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}미국 경제지표를 가져오려면 FRED 인증키(<code>FRED_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+<p class="fx-empty" role="status">아직 수집된 미국 경제지표가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.</p>
 {% endif %}
 
 <section class="tool-guide">

@@ -22,7 +22,8 @@ pub struct Config {
     pub serve_files: bool,
     pub dart_api_key: String,
     pub ecos_api_key: String,
-    pub fred_api_key: String,
+    /// US Energy Information Administration API key (oil and gas prices).
+    pub eia_api_key: String,
     /// US Bureau of Economic Analysis API key (PCE prices).
     pub bea_api_key: String,
     /// 금융감독원 '금융상품 한눈에' open API key.
@@ -140,7 +141,7 @@ impl Config {
             serve_files: matches!(var_or("SERVE_FILES", if debug { "1" } else { "0" }).as_str(), "1" | "true"),
             dart_api_key: var("DART_API_KEY"),
             ecos_api_key: var("ECOS_API_KEY"),
-            fred_api_key: var("FRED_API_KEY"),
+            eia_api_key: var("EIA_API_KEY"),
             bea_api_key: var("BEA_API_KEY"),
             finlife_api_key: var("FINLIFE_API_KEY"),
             data_go_kr_api_key: var("DATA_GO_KR_API_KEY"),

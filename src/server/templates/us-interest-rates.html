@@ -22,7 +22,7 @@
 
 {% block title %}미국 금리 - 미국 기준금리{% if fed_range %} {{ fed_range }}%{% endif %}, 미국채 10년물 금리, 한미 금리차{% endblock title %}
 {% block meta %}
-<meta name="description" content="미국 연방준비제도(Fed) 기준금리{% if fed_range %}({{ fed_range }}%){% endif %}와 미국 국채 3개월·2년·10년·30년 금리의 전일 대비 변동, 수익률 곡선, 장단기 금리차, 한미 기준금리 차이를 FRED 자료로 매일 정리합니다.">
+<meta name="description" content="미국 연방준비제도(Fed) 기준금리{% if fed_range %}({{ fed_range }}%){% endif %}와 미국 국채 3개월·2년·10년·30년 금리의 전일 대비 변동, 수익률 곡선, 장단기 금리차, 한미 기준금리 차이를 미국 재무부·연준 자료로 매일 정리합니다.">
 {% if not has_data %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("미국 금리", "미국 기준금리, 미국 국채 금리, 한미 금리차 추이", "FinanceApplication") }}{% endblock structured_data %}
@@ -62,7 +62,7 @@
     {% endfor %}
   </table>
   </div>
-  <p class="box-note">출처: <a href="https://fred.stlouisfed.org/" target="_blank" rel="noopener noreferrer">FRED</a>(미국 연방준비제도 이사회 H.15 통계), 한국 기준금리는 한국은행 ECOS. 국채 금리는 만기 고정(constant maturity) 수익률입니다. This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+  <p class="box-note">출처: 국채 금리는 <a href="https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics" target="_blank" rel="noopener noreferrer">미국 재무부</a> 수익률 곡선, 기준금리 목표와 실효 연방기금금리는 <a href="https://www.newyorkfed.org/markets/reference-rates/effr" target="_blank" rel="noopener noreferrer">뉴욕 연방준비은행</a>, 한국 기준금리는 한국은행 ECOS. 국채 금리는 만기 고정(constant maturity) 수익률입니다. The EFFR is subject to the Terms of Use posted at newyorkfed.org. The New York Fed is not responsible for publication of the EFFR by Unlucky Strike, does not sanction or endorse any particular republication, and has no liability for your use.</p>
 </section>
 
 {% if us_macro %}
@@ -71,7 +71,7 @@
   <dl class="ar-kv">
     {% for f in us_macro.figures %}{% if f.value %}<div><dt>{{ f.name }} <small>{{ f.month }}</small></dt><dd><strong class="fx-{{ f.dir }}">{{ f.value }}</strong> <small class="muted">{{ f.sub }}</small></dd></div>{% endif %}{% endfor %}
   </dl>
-  {% if us_macro.next %}<p class="box-note">다음 발표: {{ us_macro.next.name }}, 한국 시간 {{ us_macro.next.next }}. 출처: BLS·BEA(FRED).</p>{% endif %}
+  {% if us_macro.next %}<p class="box-note">다음 발표: {{ us_macro.next.name }}, 한국 시간 {{ us_macro.next.next }}. 출처: BLS, BEA. BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. This product uses the U.S. Department of Commerce API but is not endorsed or certified by the U.S. Department of Commerce.</p>{% endif %}
 </section>
 {% endif %}
 
@@ -98,7 +98,7 @@
 </div>
 {% if gap_chart %}{{ linechart(gap_chart, "한국·미국 기준금리 비교", "us-gap") }}{% endif %}
 {% else %}
-<p class="fx-empty" role="status">{% if has_key %}아직 수집된 미국 금리 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}미국 금리 데이터를 가져오려면 FRED 인증키(<code>FRED_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+<p class="fx-empty" role="status">아직 수집된 미국 금리 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.</p>
 {% endif %}
 
 <section class="tool-guide">
@@ -112,7 +112,7 @@
 </section>
 
 {{ faq([
-  {"q": "지금 미국 기준금리는 몇 %인가요?", "a": ("FRED 기준 현재 미국 연방기금금리 목표 범위는 연 " ~ fed_range ~ "%입니다. FOMC 회의(연 8회)에서 바뀔 수 있습니다.") if fed_range else "아직 수집된 데이터가 없습니다."},
+  {"q": "지금 미국 기준금리는 몇 %인가요?", "a": ("뉴욕 연준 자료 기준 현재 미국 연방기금금리 목표 범위는 연 " ~ fed_range ~ "%입니다. FOMC 회의(연 8회)에서 바뀔 수 있습니다.") if fed_range else "아직 수집된 데이터가 없습니다."},
   {"q": "한미 금리차는 어떻게 계산하나요?", "a": ("한국은행 기준금리에서 미국 기준금리 목표 범위 상단을 뺀 값입니다. 현재 " ~ korea_gap ~ "%p입니다.") if korea_gap else "한국은행 기준금리에서 미국 기준금리 목표 범위 상단을 뺀 값입니다."},
   {"q": "장단기 금리차가 마이너스면 무슨 뜻인가요?", "a": "미국채 10년물 금리가 2년물보다 낮은 상태(수익률 곡선 역전)로, 시장이 앞으로 금리 인하나 경기 둔화를 예상한다는 신호로 해석되곤 합니다. 이 정보는 참고용이며 투자 권유가 아닙니다."}
 ]) }}

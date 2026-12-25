@@ -195,7 +195,38 @@ async fn gold_prices_are_saved(db: &PgPool, http: &reqwest::Client) {
     }
 }
 
-/// (ok, failures, message) of a job's status.
+/// Agency rows take the place of rows copied from FRED: the same days are
+/// overwritten, the rest deleted, except one that an alert points at.
+async fn agency_rows_replace_old_ones(db: &PgPool) {
+    use unluckystrike::jobs::{agencies, us_feeds};
+    sql(
+        db,
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at) VALUES
+           ('wti_oil', '2026-12-19', 57, now()), ('wti_oil', '2026-12-20', 58, now()), ('wti_oil', '2026-12-21', 59, now()),
+           ('usd_krw', '2026-12-20', 1400, now());
+         INSERT INTO projects_macroalertrule (metric, operator, threshold, is_active, created_at) VALUES ('wti_oil', 'above', 50, true, now());
+         INSERT INTO projects_macroalertdelivery (rule_id, observation_id, delivered_at)
+           SELECT r.id, o.id, now() FROM projects_macroalertrule r, projects_macroobservation o
+           WHERE r.metric = 'wti_oil' AND o.metric = 'wti_oil' AND o.observed_on = '2026-12-19'",
+    )
+    .await;
+    let answer = serde_json::json!({"response": {"total": "2", "data": [
+        {"period": "2026-12-21", "series": "RWTC", "value": "59.5"}, {"period": "2026-12-22", "series": "RWTC", "value": "60"}]}});
+    let points = agencies::parse_eia(answer.as_object().unwrap()).unwrap().remove(agencies::WTI).unwrap();
+    us_feeds::store(db, "wti_oil", "eia", &points, true).await.unwrap();
+    let rows: Vec<(String, f64, String)> = sqlx::query_as(
+        "SELECT observed_on::text, value::float8, source::text FROM projects_macroobservation WHERE metric = 'wti_oil' ORDER BY observed_on",
+    )
+    .fetch_all(db)
+    .await
+    .unwrap();
+    let want = [("2026-12-19", 57.0, ""), ("2026-12-21", 59.5, "eia"), ("2026-12-22", 60.0, "eia")];
+    assert_eq!(rows, want.map(|(d, v, s)| (d.to_string(), v, s.to_string())));
+    let (others,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM projects_macroobservation WHERE metric = 'usd_krw'").fetch_one(db).await.unwrap();
+    assert_eq!(others, 1, "other metrics are left alone");
+}
+
 /// OpenDART answers from a local server: the final price, the result and a
 /// withdrawal come from later filings, are read once, and survive a new run.
 async fn ipo_outcomes_are_saved(db: &PgPool, http: &reqwest::Client) {
@@ -313,6 +344,7 @@ async fn scheduler_against_postgres() {
 
     market_funds_are_saved(&db, &http).await;
     gold_prices_are_saved(&db, &http).await;
+    agency_rows_replace_old_ones(&db).await;
     price_index_goes_back(&db, &http).await;
     ipo_outcomes_are_saved(&db, &http).await;
 

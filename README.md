@@ -27,7 +27,7 @@ December 2026 with the same URLs, pages and database tables.
 - **Projects**: client-side tools (date, loan, character counter, games,
   webcam test, ...), ETF/dividend pages, system monitoring.
 - **Finance dashboard**: OpenDART disclosures and IPO calendar, ETF dividend
-  dates, Bank of Korea ECOS and FRED macro series with Discord threshold alerts.
+  dates, Bank of Korea ECOS and US agency (BLS, BEA, Treasury, Fed, EIA) series with Discord threshold alerts.
 - **Administration**: `/admin/` for posts, categories, comments, galleries,
   photos, tags, ETFs, dividends, currencies and macro alert rules, with a
   TinyMCE editor (served locally from `static/vendor/tinymce`). Existing
@@ -42,7 +42,7 @@ Browser ──HTTPS──> Nginx ──/static, /media──> files on disk
                      │
                      └──proxy──> unluckystrike serve (axum) ──> PostgreSQL
                                                               
-unluckystrike scheduler ──daily 18:00 UTC──> OpenDART / ECOS / FRED ──> PostgreSQL, Discord
+unluckystrike scheduler ──daily 18:00 UTC──> OpenDART / ECOS / US agencies ──> PostgreSQL, Discord
 ```
 
 - Rust 2024, axum 0.8, minijinja templates (Jinja syntax), sqlx (PostgreSQL),
@@ -145,8 +145,8 @@ docker compose up -d --build
 | `BIND` | Listen address, default `0.0.0.0:8000` |
 | `DART_API_KEY` | OpenDART disclosures and IPO calendar |
 | `ECOS_API_KEY` | Bank of Korea ECOS (USD/KRW, base rate) |
-| `FRED_API_KEY` | FRED (WTI, Brent, Henry Hub) |
-| `BEA_API_KEY` | US Bureau of Economic Analysis (PCE prices on the finance calendar) |
+| `EIA_API_KEY` | US Energy Information Administration (WTI, Brent, Henry Hub) |
+| `BEA_API_KEY` | US Bureau of Economic Analysis (PCE prices) |
 | `DISCORD_WEBHOOK_URL` | Private webhook for macro threshold alerts |
 
 Old Django-only variables (`SQL_ENGINE`, `DJANGO_ALLOWED_HOSTS`) are ignored.

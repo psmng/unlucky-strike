@@ -307,7 +307,7 @@ pub async fn oil_price(app: &Shared, req: Req) -> HandlerResult {
             "oils": oils,
             "days": days,
             "fetched_at": fetched_at(&app.db, &["wti_oil", "brent_oil"]).await?,
-            "has_key": !app.config.fred_api_key.is_empty(),
+            "has_key": !app.config.eia_api_key.is_empty(),
             "liters": LITERS_PER_BARREL,
         }),
     )

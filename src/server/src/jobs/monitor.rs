@@ -202,7 +202,7 @@ fn secrets(config: &Config) -> [&str; 12] {
         &config.reb_api_key,
         &config.indexnow_key,
         &config.ecos_api_key,
-        &config.fred_api_key,
+        &config.eia_api_key,
         &config.bea_api_key,
         &config.finlife_api_key,
         &config.discord_webhook_url,
