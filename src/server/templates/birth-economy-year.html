@@ -55,7 +55,7 @@
 <section class="box" aria-labelledby="be-y-months">
   <h2 id="be-y-months">{{ y.year }}년 달별 경제 지표</h2>
   <div class="be-scroll">
-  <table class="data-table be-table">
+  <table class="data-table fit-sm be-table">
     <thead><tr><th scope="col">월</th><th scope="col" class="num">원/달러<br><small>월평균</small></th><th scope="col" class="num">코스피<br><small>월말</small></th><th scope="col" class="num">기준금리</th><th scope="col" class="num">예금금리</th><th scope="col" class="num">WTI<br><small>달러</small></th><th scope="col" class="num">물가지수<br><small>2020=100</small></th></tr></thead>
     <tbody>
       {% for m in y.months %}<tr><th scope="row">{{ m.month }}월</th><td class="num">{{ m.usd }}</td><td class="num">{{ m.kospi }}</td><td class="num">{{ m.base }}</td><td class="num">{{ m.deposit }}</td><td class="num">{{ m.wti }}</td><td class="num">{{ m.cpi }}</td></tr>{% endfor %}

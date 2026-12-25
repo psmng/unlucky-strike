@@ -16,7 +16,7 @@
   <h2 id="ipo-upcoming">청약 예정 · 진행 중 <span class="more">{{ upcoming|length }}건</span></h2>
   {% if upcoming %}
   <div class="table-scroll">
-  <table class="data-table fh-calendar">
+  <table class="data-table fit-sm fh-calendar">
     <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="fx-hide-sm">주관사</th><th scope="col" class="fx-hide-sm">환불일</th><th scope="col">상태</th></tr></thead>
     <tbody>
       {% for i in upcoming %}
@@ -42,7 +42,7 @@
 <section class="box" aria-labelledby="ipo-past">
   <h2 id="ipo-past">최근 공모주 청약 경쟁률과 상장일</h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">청약일</th><th scope="col">종목</th><th scope="col" class="num">공모가(원)</th><th scope="col" class="num">경쟁률</th><th scope="col" class="num fx-hide-sm">상장일</th><th scope="col" class="fx-hide-sm">주관사</th></tr></thead>
     <tbody>
       {% for i in past %}

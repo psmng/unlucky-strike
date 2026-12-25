@@ -52,7 +52,7 @@
 <section class="box" aria-labelledby="mk-recent">
   <h2 id="mk-recent">최근 {{ recent|length }}거래일 {{ ix.name }}</h2>
   <div class="mk-scroll">
-  <table class="data-table fx-recent">
+  <table class="data-table fit-sm fx-recent">
     <thead><tr><th scope="col">날짜</th><th scope="col" class="num">종가</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num">등락률</th><th scope="col" class="num fx-hide-sm">거래대금</th><th scope="col" class="num">외국인 순매수</th></tr></thead>
     <tbody>
       {% for r in recent %}<tr><td>{{ r.date }}</td><td class="num">{{ r.close }}</td>{% if r.change %}<td class="num fx-{{ r.change.dir }}">{{ r.change.diff }}</td><td class="num fx-{{ r.change.dir }}">{{ r.change.pct }}</td>{% else %}<td class="num">-</td><td class="num">-</td>{% endif %}<td class="num fx-hide-sm">{{ r.value or "-" }}</td><td class="num fx-{{ r.foreign_dir }}">{{ r.foreign or "-" }}</td></tr>{% endfor %}
