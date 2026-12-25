@@ -213,7 +213,7 @@ fn sub_view(s: &Sub, today: NaiveDate) -> Value {
         "move_in": year_month(&s.move_in),
         "builder": s.builder,
         "developer": s.developer,
-        "phone": s.phone,
+        "phone": phone_text(&s.phone),
         "homepage": s.homepage,
         "notice_url": if s.notice_url.is_empty() { "https://www.applyhome.co.kr/".to_string() } else { s.notice_url.clone() },
         "flags": flags,
@@ -909,9 +909,39 @@ fn rent_view(r: &RentRow) -> Value {
     })
 }
 
+/// 청약홈 sends numbers as bare digits: 15550074 -> 1555-0074, 0326110105 -> 032-611-0105.
+/// Anything else (already dashed, two numbers in one field) is shown as it came.
+fn phone_text(raw: &str) -> String {
+    let raw = raw.trim();
+    if !raw.bytes().all(|b| b.is_ascii_digit()) {
+        return raw.to_string();
+    }
+    let area = if raw.starts_with("02") { 2 } else { 3 };
+    match raw.len() {
+        8 if raw.starts_with('1') => format!("{}-{}", &raw[..4], &raw[4..]),
+        9..=11 if raw.starts_with('0') && raw.len() - area >= 7 => {
+            let last = raw.len() - 4;
+            format!("{}-{}-{}", &raw[..area], &raw[area..last], &raw[last..])
+        }
+        _ => raw.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phone_numbers() {
+        assert_eq!(phone_text("15550074"), "1555-0074");
+        assert_eq!(phone_text("0326110105"), "032-611-0105");
+        assert_eq!(phone_text("025551234"), "02-555-1234");
+        assert_eq!(phone_text("0212345678"), "02-1234-5678");
+        assert_eq!(phone_text("01012345678"), "010-1234-5678");
+        assert_eq!(phone_text("02-555-1234"), "02-555-1234");
+        assert_eq!(phone_text("032611"), "032611");
+        assert_eq!(phone_text(""), "");
+    }
 
     #[test]
     fn area_slugs() {

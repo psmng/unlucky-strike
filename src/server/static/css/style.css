@@ -63,6 +63,11 @@ a:focus {
   outline-offset: 2px;
 }
 
+/* A page rule such as "label { display: block }" must not bring hidden parts back. */
+[hidden] {
+  display: none !important;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -86,8 +91,29 @@ a:focus {
   top: 8px;
 }
 
+/* No single word left alone on the last line of a heading. */
+h1, h2, h3 {
+  text-wrap: pretty;
+}
+
 .muted {
   color: var(--muted);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Shown on phones only: a column's value moved under the name (see .fx-hide-sm). */
+.fx-only-sm {
+  display: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .fx-only-sm {
+    display: inline;
+  }
 }
 
 .wrap {
@@ -243,7 +269,7 @@ a:focus {
 
 .breadcrumb {
   grid-area: crumb;
-  padding: 2px 0 0;
+  padding: 2px 0 4px;
   color: var(--muted);
   font-size: 12px;
 }
@@ -396,6 +422,9 @@ hr {
   background: var(--head);
   font-size: 13px;
   line-height: 1.4;
+  /* Contains .more and .fx-tabs when they wrap to a second line. Left out of the
+     heading they covered the table below or squeezed it to a narrow strip. */
+  display: flow-root;
 }
 
 .box > h2 a:not(.more) {
@@ -404,6 +433,7 @@ hr {
 
 .box .more {
   float: right;
+  margin-left: 8px;
   font-size: 12px;
   font-weight: 400;
 }
@@ -433,6 +463,25 @@ hr {
 .box-note {
   color: var(--muted);
   font-size: 11px;
+}
+
+/* Text written straight into a box lines up with its heading. */
+.box > p:not([class]),
+.box > h3,
+.box > .next-form,
+.box > .next-list {
+  margin: 0;
+  padding: 6px 8px;
+}
+
+.box > h3 + p:not([class]) {
+  padding-top: 0;
+}
+
+.box-body > .box-note,
+.box-body > .box-body {
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .inline-list {
@@ -583,6 +632,18 @@ th {
   white-space: nowrap;
 }
 
+/* A date or month opening the row lines up with its left-aligned heading. */
+.data-table td.num:first-child:not(.pr-rank) {
+  text-align: left;
+}
+
+.data-table caption:not(.sr-only) {
+  padding: 8px 8px 3px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+}
+
 /* Wide tables scroll inside their box instead of widening the page. */
 .table-scroll {
   max-width: 100%;
@@ -597,6 +658,22 @@ th {
 
 .table-scroll > table {
   max-width: none;
+}
+
+/* A shadow on the side that still has columns out of view. */
+.table-scroll,
+.mk-scroll {
+  background:
+    linear-gradient(to right, var(--paper) 30%, rgba(255, 255, 255, 0)) left / 32px 100% no-repeat local,
+    linear-gradient(to left, var(--paper) 30%, rgba(255, 255, 255, 0)) right / 32px 100% no-repeat local,
+    linear-gradient(to right, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0)) left / 10px 100% no-repeat scroll,
+    linear-gradient(to left, rgba(0, 0, 0, 0.16), rgba(0, 0, 0, 0)) right / 10px 100% no-repeat scroll,
+    var(--paper);
+}
+
+.table-scroll > .data-table,
+.mk-scroll > .data-table {
+  background: none;
 }
 
 .table-scroll th,
@@ -821,7 +898,7 @@ blockquote {
   min-height: 250px;
 }
 
-@media (min-width: 761px) {
+@media (min-width: 961px) {
   .ad-mobile-mid {
     display: none;
   }
@@ -865,6 +942,17 @@ blockquote {
   padding: 0;
   list-style: none;
   line-height: 1.7;
+}
+
+/* The seventh group: its own row of links under the six tool columns. */
+.footer-site {
+  grid-column: 1 / -1;
+}
+
+.footer-cols .footer-site ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 
 .footer-copy {
@@ -923,6 +1011,47 @@ blockquote {
   .footer-cols {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  /* Portrait tablets: beside a 300px sidebar the content was only 430px wide and
+     cut the last columns of most tables. The sidebar goes below, lists side by side. */
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "crumb"
+      "main"
+      "side";
+  }
+
+  .page .site-side {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 0 12px;
+  }
+
+  .site-side .ad-slot {
+    grid-column: 1 / -1;
+  }
+
+  .page .ad-side-tall {
+    display: none;
+  }
+
+  /* Some twenty short names: rows of links instead of one tall column. */
+  .side-cats {
+    grid-column: 1 / -1;
+  }
+
+  .side-cats > ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 6px 8px;
+  }
+
+  .side-cats > ul > li {
+    border-bottom: 0;
+  }
 }
 
 @media (max-width: 760px) {
@@ -961,12 +1090,8 @@ blockquote {
     max-width: none;
   }
 
-  .page {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "crumb"
-      "main"
-      "side";
+  .page .site-side {
+    display: block;
   }
 
   .portal {
@@ -975,6 +1100,18 @@ blockquote {
 
   .portal-dir {
     order: 3;
+  }
+
+  /* The line under an amount field appears with its text: fields are stacked here,
+     and an empty line looked like a gap in the form. */
+  .won-hint:empty {
+    display: none;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding-left: 6px;
+    padding-right: 6px;
   }
 
   .ad-side-tall {
@@ -1028,6 +1165,14 @@ blockquote {
   border: 1px solid #ecd08a;
   border-left: 4px solid #9a6700;
   background: #fff8e5;
+}
+
+/* Phones: a wide table scrolls sideways rather than squeeze a column to two letters. */
+@media (max-width: 480px) {
+  .post-body th,
+  .post-body td {
+    min-width: 4.6em;
+  }
 }
 
 .post-meta {
@@ -1090,6 +1235,20 @@ blockquote {
 
 .comment-form button {
   margin-top: 10px;
+}
+
+/* Phones: category and date on one line, the title under them at full width. */
+@media (max-width: 480px) {
+  .post-list li {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    padding: 6px 0;
+  }
+
+  .post-list li > a:not(.tag) {
+    flex: 1 0 100%;
+    order: 1;
+  }
 }
 
 .pager {

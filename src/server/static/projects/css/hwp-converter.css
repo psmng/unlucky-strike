@@ -1,6 +1,6 @@
 .hwp-layout {
   display: grid;
-  grid-template-columns: 300px minmax(320px, 720px);
+  grid-template-columns: 300px minmax(0, 720px);
   gap: 10px;
   max-width: 1040px;
 }

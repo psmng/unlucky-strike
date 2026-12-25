@@ -136,5 +136,11 @@
   .mm-tile-value { font-size: 16px; }
 }
 
+@media (max-width: 360px) {
+  .mm-table th, .mm-table td { padding-left: 2px; padding-right: 2px; }
+  .mm-who { max-width: 110px; }
+  .mm-sub tbody th { white-space: normal; }
+}
+
 /* Long ETF names in the schedule wrap instead of being cut off by the scroll box. */
 #calendar .mm-table tbody th, .mm-events tbody th { white-space: normal; }

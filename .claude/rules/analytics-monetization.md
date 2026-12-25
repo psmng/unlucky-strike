@@ -7,9 +7,9 @@ paths:
 ## 현재 상태 (base.html 기준)
 - Google AdSense: `ca-pub-9643916358036281`, 슬롯 `9805113227` 하나. `ads.txt` 있음.
 - 광고 단위 마크업은 `main/templates/ad_unit.html` 하나뿐이고 `base.html`/홈이 include 합니다(2026-12 개편).
-  자리: 본문 아래(`ad-content`), 사이드바 상단(`ad-side`, 300×250), 사이드바 고정(`ad-side-tall`, 300×600, 모바일 숨김),
+  자리: 본문 아래(`ad-content`), 사이드바 상단(`ad-side`, 300×250), 사이드바 고정(`ad-side-tall`, 300×600, 960px 이하 숨김),
   홈은 사이드바 상단 + 최신 글 아래, 블로그 글은 본문 바로 아래(`blog`).
-  휴대폰(760px 이하)에서 사용법(`.tool-guide`)이 있는 도구 페이지는 사이드바 상단 광고 대신 사용법 바로 앞(`ad-mobile-mid`, `mobile_mid`)에 광고를 둡니다(`ad_unit.html`의 `ad_mode`, 2026-12-17). 숨긴 광고는 요청하지 않습니다.
+  휴대폰과 세로 태블릿(960px 이하, 사이드바가 본문 아래로 내려가는 폭)에서 사용법(`.tool-guide`)이 있는 도구 페이지는 사이드바 상단 광고 대신 사용법 바로 앞(`ad-mobile-mid`, `mobile_mid`)에 광고를 둡니다(`ad_unit.html`의 `ad_mode`, 2026-12-17). 숨긴 광고는 요청하지 않습니다.
 - 광고 단위 ID는 자리(`ad_place`)마다 환경변수로 바꿉니다(`config.rs`의 `AD_PLACEMENTS`): `ADSENSE_SLOT_CONTENT`, `ADSENSE_SLOT_SIDE`,
   `ADSENSE_SLOT_SIDE_TALL`, `ADSENSE_SLOT_BLOG`, `ADSENSE_SLOT_HOME_CONTENT`, `ADSENSE_SLOT_HOME_SIDE`, `ADSENSE_SLOT_MOBILE_MID`. 없으면 `ADSENSE_SLOT_DEFAULT`,
   그것도 없으면 `9805113227`. 새 광고 자리는 `AD_PLACEMENTS`에 추가하고 `{% with ad_class=..., ad_place=... %}`로 include 합니다.

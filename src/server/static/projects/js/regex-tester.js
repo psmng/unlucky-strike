@@ -188,9 +188,9 @@
       }).join("");
 
       return '<article class="regex-match-card">' +
-        '<div class="regex-match-card-header"><span>Match ' + (index + 1) +
+        '<div class="regex-match-card-header"><span>매칭 ' + (index + 1) +
         '</span><span>' + location.line + ':' + location.column + '</span></div>' +
-        '<div class="regex-match-card-value">' + escapeHtml(match.value || "(empty)") + '</div>' +
+        '<div class="regex-match-card-value">' + escapeHtml(match.value || "(빈 문자열)") + '</div>' +
         (captureRows || namedRows ? "<dl>" + captureRows + namedRows + "</dl>" : "") +
         "</article>";
     }).join("");
@@ -208,13 +208,13 @@
 
     if (flagsInput.value !== flags) flagsInput.value = flags;
     document.getElementById("regex-summary-length").textContent =
-      text.length.toLocaleString("ko-KR") + " chars";
+      text.length.toLocaleString("ko-KR") + "자";
 
     if (!pattern) {
-      setStatus("READY");
+      setStatus("대기");
       highlight.textContent = text;
       replaced.textContent = text;
-      document.getElementById("regex-match-count").textContent = "0 matches";
+      document.getElementById("regex-match-count").textContent = "0개";
       document.getElementById("regex-summary-matches").textContent = "0";
       document.getElementById("regex-summary-groups").textContent = "0";
       document.getElementById("regex-summary-time").textContent = "0 ms";
@@ -224,13 +224,13 @@
     }
 
     if (text.length > MAX_TEXT_LENGTH) {
-      setStatus("TEXT TOO LARGE", true);
+      setStatus("너무 긴 문자열", true);
       notice.textContent = "성능 보호를 위해 테스트 문자열은 " +
         MAX_TEXT_LENGTH.toLocaleString("ko-KR") + "자까지 지원합니다.";
       return;
     }
 
-    setStatus("RUNNING");
+    setStatus("검사 중");
     notice.textContent = "";
 
     const blob = new Blob([workerSource], { type: "text/javascript" });
@@ -242,7 +242,7 @@
       if (runId !== currentRun) return;
       worker.terminate();
       activeWorker = null;
-      setStatus("TIMEOUT", true);
+      setStatus("시간 초과", true);
       notice.textContent =
         "실행 시간 제한(" + WORKER_TIMEOUT_MS + "ms)을 초과했습니다. 패턴을 단순화하거나 입력 범위를 줄이세요.";
       URL.revokeObjectURL(workerUrl);
@@ -257,10 +257,10 @@
       const payload = event.data;
 
       if (!payload.ok) {
-        setStatus("INVALID", true);
+        setStatus("문법 오류", true);
         highlight.textContent = text;
         replaced.textContent = text;
-        document.getElementById("regex-match-count").textContent = "0 matches";
+        document.getElementById("regex-match-count").textContent = "0개";
         document.getElementById("regex-summary-matches").textContent = "0";
         document.getElementById("regex-summary-groups").textContent = "0";
         document.getElementById("regex-summary-time").textContent = "0 ms";
@@ -273,7 +273,7 @@
         return;
       }
 
-      setStatus(payload.matches.length >= MAX_MATCHES ? "LIMITED" : "VALID");
+      setStatus(payload.matches.length >= MAX_MATCHES ? "일부만 표시" : "정상");
       renderHighlight(text, payload.matches);
       replaced.textContent = payload.replacement;
       renderMatchDetail(text, payload.matches);
@@ -282,7 +282,7 @@
       const groupCount = payload.matches.reduce((count, match) =>
         count + Math.max(match.captures.length - 1, Object.keys(match.named).length), 0);
       document.getElementById("regex-match-count").textContent =
-        matchCount.toLocaleString("ko-KR") + " matches";
+        matchCount.toLocaleString("ko-KR") + "개";
       document.getElementById("regex-summary-matches").textContent =
         matchCount.toLocaleString("ko-KR");
       document.getElementById("regex-summary-groups").textContent =
@@ -301,7 +301,7 @@
       URL.revokeObjectURL(workerUrl);
       worker.terminate();
       activeWorker = null;
-      setStatus("ERROR", true);
+      setStatus("실행 오류", true);
       notice.textContent = "워커 실행 중 오류가 발생했습니다." +
         (event.message ? " " + event.message : "");
     };

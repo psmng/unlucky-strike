@@ -44,7 +44,7 @@
   border: 1px solid #808080;
 }
 
-.image-controls label {
+.image-controls label:not(.drop-zone) {
   display: block;
   margin: 8px 0;
 }
@@ -61,13 +61,19 @@
   gap: 8px;
 }
 
-.control-grid input[type="range"] {
-  width: calc(100% - 44px);
-  vertical-align: middle;
+.image-controls label.quality-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quality-field input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
 }
 
 #quality-output {
-  display: inline-block;
   width: 38px;
   text-align: right;
 }

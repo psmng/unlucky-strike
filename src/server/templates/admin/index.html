@@ -46,12 +46,12 @@
         <h2>최근 댓글</h2>
         <span class="adm-help"><a href="{{ url('admin:list', 'comments') }}">블로그 댓글</a> · <a href="{{ url('admin:list', 'gallery-comments') }}">갤러리 댓글</a></span>
       </div>
-      <table class="adm-table adm-table-flush">
+      <table class="adm-table adm-table-flush adm-comments">
         <tbody>
           {% for c in recent_comments %}
           <tr>
             <td class="c-who">{{ c.author|default('-') }}</td>
-            <td><a href="{{ url('admin:change', c.kind, c.id) }}">{{ c.body|default('(내용 없음)') }}</a></td>
+            <td><a class="adm-clamp" href="{{ url('admin:change', c.kind, c.id) }}">{{ c.body|default('(내용 없음)') }}</a></td>
             <td class="c-date">{{ c.at }}</td>
           </tr>
           {% else %}<tr><td class="adm-help">댓글이 없습니다.</td></tr>{% endfor %}

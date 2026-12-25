@@ -348,6 +348,10 @@
 .fh-calendar td,
 .fh-dart td.num { white-space: nowrap; }
 .fh-calendar td:nth-child(4) { white-space: normal; font-size: 12px; color: var(--muted); }
+/* Long complex and company names break anywhere rather than push the last column out. */
+.fh-calendar tbody th[scope="row"] { min-width: 7em; word-break: normal; }
+/* 구 names ("경기 수원시 영통구") break once at most. */
+@media (max-width: 480px) { .fh-calendar td > a[href^="/projects/apt-trade/"] { display: inline-block; min-width: 5.5em; } }
 .fh-tools li { white-space: nowrap; }
 
 /* 실거래가 district summary and US indicator key figures. */
@@ -412,6 +416,7 @@
 .pr-table td.num { white-space: nowrap; }
 .pr-rank { color: var(--muted); }
 .pr-way { font-size: 12px; color: var(--muted); }
+.pr-table td:has(.pr-details) { word-break: normal; }
 .pr-details summary { cursor: pointer; color: var(--link, #1a0dab); }
 .pr-details dl { margin: 4px 0 2px; font-size: 12px; }
 .pr-details dt { margin-top: 4px; font-weight: 700; }

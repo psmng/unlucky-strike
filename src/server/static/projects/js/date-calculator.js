@@ -33,7 +33,7 @@
     const value = document.getElementById("dday-date").value;
     const result = document.getElementById("dday-result");
     if (!value) {
-      showResult(result, "날짜를 선택하세요");
+      showResult(result, "날짜를 선택하세요", "", true);
       return;
     }
 
@@ -50,7 +50,7 @@
     const value = document.getElementById("start-date").value;
     const result = document.getElementById("tenure-result");
     if (!value) {
-      showResult(result, "입사일을 선택하세요");
+      showResult(result, "입사일을 선택하세요", "", true);
       return;
     }
     const startOrdinal = dateOrdinal(value);
@@ -71,7 +71,7 @@
     const value = document.getElementById("birth-date").value;
     const result = document.getElementById("age-result");
     if (!value) {
-      showResult(result, "생년월일을 선택하세요");
+      showResult(result, "생년월일을 선택하세요", "", true);
       return;
     }
     if (dateOrdinal(value) > todayOrdinal) {

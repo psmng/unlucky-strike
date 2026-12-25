@@ -18,7 +18,7 @@
 
 {% block content %}
 <h1>{{ short_sido }} {{ name }} 아파트 실거래가</h1>
-<p>{{ sido }} {{ name }}의 아파트 매매·전월세 실거래 내역입니다. 가격은 만원 단위, 면적은 전용면적입니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+<p>{{ sido }} {{ name }}의 아파트 매매·전월세 실거래 내역입니다. 가격은 만원 단위, 면적은 전용면적입니다.{% if synced_at %} <small class="muted nowrap">수집 {{ synced_at }}</small>{% endif %}</p>
 {% if not active %}<p class="muted" role="status">{% if successors %}행정구역 개편으로 이 지역은 {% for s in successors %}<a href="{{ s.url }}">{{ s.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %} 지역으로 바뀌었습니다. 개편 전 거래도 새 지역 페이지에서 볼 수 있습니다.{% else %}행정구역이 바뀌어 더 이상 새 거래를 수집하지 않는 지역입니다.{% endif %}</p>{% endif %}
 
 {% if latest or rent_latest or jeonse_ratio or weekly %}
@@ -36,10 +36,10 @@
   <h2 id="ar-recent">최근 매매 실거래 <span class="more">최근 100건, 계약일 순</span></h2>
   <div class="table-scroll">
   <table class="data-table">
-    <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th><th scope="col" class="num fx-hide-sm">건축</th></tr></thead>
+    <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡<span class="fx-hide-sm">(평)</span></th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th><th scope="col" class="num fx-hide-sm">건축</th></tr></thead>
     <tbody>
       {% for t in recent %}
-      <tr{% if t.cancelled %} class="muted"{% endif %}><td class="num">{{ t.date[2:] }}</td><th scope="row">{% if t.url %}<a href="{{ t.url }}">{{ t.apt }}</a>{% else %}{{ t.apt }}{% endif %} <small class="muted">{{ t.dong }}</small></th><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num">{% if t.cancelled %}<s>{{ t.price }}</s> <small>해제</small>{% else %}<strong>{{ t.price }}</strong>{% endif %}{% if t.direct %} <small class="muted">직거래</small>{% endif %}</td><td class="num fx-hide-sm">{{ t.built or "-" }}</td></tr>
+      <tr{% if t.cancelled %} class="muted"{% endif %}><td class="num">{{ t.date[2:] }}</td><th scope="row">{% if t.url %}<a href="{{ t.url }}">{{ t.apt }}</a>{% else %}{{ t.apt }}{% endif %} <small class="muted">{{ t.dong }}</small></th><td class="num">{{ t.area }}<span class="fx-hide-sm"> ({{ t.pyeong }})</span></td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num">{% if t.cancelled %}<s>{{ t.price }}</s> <small>해제</small>{% else %}<strong>{{ t.price }}</strong>{% endif %}{% if t.direct %} <small class="muted">직거래</small>{% endif %}</td><td class="num fx-hide-sm">{{ t.built or "-" }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -104,8 +104,8 @@
   <h2 id="ar-ratio">단지별 전세가율 <span class="more">최근 {{ jeonse_ratio.months if jeonse_ratio else 6 }}개월, 같은 단지·전용면적의 매매와 전세 중위가</span></h2>
   <div class="table-scroll">
   <table class="data-table">
-    <thead><tr><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num">매매 중위</th><th scope="col" class="num">전세 중위</th><th scope="col" class="num">전세가율</th></tr></thead>
-    <tbody>{% for c in complex_ratios %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url }}">{{ c.apt }}</a>{% else %}{{ c.apt }}{% endif %} <small class="muted">{{ c.dong }}</small></th><td class="num">{{ c.area }} ({{ c.pyeong }})</td><td class="num">{{ c.price }} <small class="muted">{{ c.trades }}건</small></td><td class="num">{{ c.jeonse }} <small class="muted">{{ c.rents }}건</small></td><td class="num">{% if c.high %}<strong class="fx-up">{{ c.ratio }}%</strong>{% else %}{{ c.ratio }}%{% endif %}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th scope="col">아파트</th><th scope="col" class="num">전용㎡<span class="fx-hide-sm">(평)</span></th><th scope="col" class="num">매매 중위</th><th scope="col" class="num">전세 중위</th><th scope="col" class="num">전세가율</th></tr></thead>
+    <tbody>{% for c in complex_ratios %}<tr><th scope="row">{% if c.url %}<a href="{{ c.url }}">{{ c.apt }}</a>{% else %}{{ c.apt }}{% endif %} <small class="muted">{{ c.dong }}</small></th><td class="num">{{ c.area }}<span class="fx-hide-sm"> ({{ c.pyeong }})</span></td><td class="num">{{ c.price }} <small class="muted fx-hide-sm">{{ c.trades }}건</small></td><td class="num">{{ c.jeonse }} <small class="muted fx-hide-sm">{{ c.rents }}건</small></td><td class="num">{% if c.high %}<strong class="fx-up">{{ c.ratio }}%</strong>{% else %}{{ c.ratio }}%{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
   <p class="box-note">전세가율이 80% 이상이면 붉게 표시했습니다. 매매가가 내리면 보증금을 돌려받기 어려운 이른바 깡통전세 위험이 커지므로, 계약 전 등기부등본과 선순위 채권, 전세보증보험 가입 가능 여부를 꼭 확인하세요.</p>
@@ -117,10 +117,10 @@
   <h2 id="ar-rents">최근 전월세 계약 <span class="more">최근 50건, 계약일 순</span></h2>
   <div class="table-scroll">
   <table class="data-table">
-    <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col">구분</th><th scope="col" class="num">보증금/월세</th><th scope="col" class="num fx-hide-sm">종전</th></tr></thead>
+    <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡<span class="fx-hide-sm">(평)</span></th><th scope="col" class="num fx-hide-sm">층</th><th scope="col">구분</th><th scope="col" class="num">보증금/월세</th><th scope="col" class="num fx-hide-sm">종전</th></tr></thead>
     <tbody>
       {% for r in recent_rents %}
-      <tr><td class="num">{{ r.date[2:] }}</td><th scope="row">{% if r.url %}<a href="{{ r.url }}">{{ r.apt }}</a>{% else %}{{ r.apt }}{% endif %} <small class="muted">{{ r.dong }}</small></th><td class="num">{{ r.area }} ({{ r.pyeong }})</td><td class="num fx-hide-sm">{{ r.floor if r.floor is not none else "-" }}</td><td>{{ r.kind }}{% if r.renewal %} <small class="muted">갱신{% if r.rr_used %}·갱신권{% endif %}</small>{% endif %}</td><td class="num"><strong>{{ r.price }}</strong></td><td class="num fx-hide-sm">{{ r.previous or "-" }}</td></tr>
+      <tr><td class="num">{{ r.date[2:] }}</td><th scope="row">{% if r.url %}<a href="{{ r.url }}">{{ r.apt }}</a>{% else %}{{ r.apt }}{% endif %} <small class="muted">{{ r.dong }}</small></th><td class="num">{{ r.area }}<span class="fx-hide-sm"> ({{ r.pyeong }})</span></td><td class="num fx-hide-sm">{{ r.floor if r.floor is not none else "-" }}</td><td>{{ r.kind }}{% if r.renewal %} <small class="muted">갱신{% if r.rr_used %}·갱신권{% endif %}</small>{% endif %}</td><td class="num"><strong>{{ r.price }}</strong></td><td class="num fx-hide-sm">{{ r.previous or "-" }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -134,8 +134,8 @@
   <h2 id="ar-top">최고가 거래 <span class="more">최근 3개월</span></h2>
   <div class="table-scroll">
   <table class="data-table">
-    <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡(평)</th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th></tr></thead>
-    <tbody>{% for t in top_price %}<tr><td class="num">{{ t.date[2:] }}</td><th scope="row">{% if t.url %}<a href="{{ t.url }}">{{ t.apt }}</a>{% else %}{{ t.apt }}{% endif %} <small class="muted">{{ t.dong }}</small></th><td class="num">{{ t.area }} ({{ t.pyeong }})</td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num"><strong>{{ t.price }}</strong></td></tr>{% endfor %}</tbody>
+    <thead><tr><th scope="col">계약일</th><th scope="col">아파트</th><th scope="col" class="num">전용㎡<span class="fx-hide-sm">(평)</span></th><th scope="col" class="num fx-hide-sm">층</th><th scope="col" class="num">거래가</th></tr></thead>
+    <tbody>{% for t in top_price %}<tr><td class="num">{{ t.date[2:] }}</td><th scope="row">{% if t.url %}<a href="{{ t.url }}">{{ t.apt }}</a>{% else %}{{ t.apt }}{% endif %} <small class="muted">{{ t.dong }}</small></th><td class="num">{{ t.area }}<span class="fx-hide-sm"> ({{ t.pyeong }})</span></td><td class="num fx-hide-sm">{{ t.floor if t.floor is not none else "-" }}</td><td class="num"><strong>{{ t.price }}</strong></td></tr>{% endfor %}</tbody>
   </table>
   </div>
 </section>

@@ -45,10 +45,10 @@
       <tbody>
         <tr><th scope="row">공급 지역</th><td>{{ s.area or "-" }}</td></tr>
         {% if s.house_kind %}<tr><th scope="row">주택 구분</th><td>{{ s.house_kind }}{% if s.supply_kind %} · {{ s.supply_kind }}{% endif %}</td></tr>{% endif %}
-        {% if s.total_supply %}<tr><th scope="row">공급 규모</th><td class="num">{{ s.total_supply }}세대</td></tr>{% endif %}
+        {% if s.total_supply %}<tr><th scope="row">공급 규모</th><td>{{ s.total_supply }}세대</td></tr>{% endif %}
         {% if s.builder %}<tr><th scope="row">시공사</th><td>{{ s.builder }}</td></tr>{% endif %}
         {% if s.developer %}<tr><th scope="row">사업 주체</th><td>{{ s.developer }}</td></tr>{% endif %}
-        {% if s.phone %}<tr><th scope="row">문의</th><td class="num">{{ s.phone }}</td></tr>{% endif %}
+        {% if s.phone %}<tr><th scope="row">문의</th><td>{{ s.phone }}</td></tr>{% endif %}
         {% if s.flags %}<tr><th scope="row">규제</th><td>{{ s.flags|join(", ") }}</td></tr>{% endif %}
       </tbody>
     </table>

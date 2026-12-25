@@ -8,8 +8,11 @@
 {% block twitter_card %}{% if og_image %}summary_large_image{% else %}summary{% endif %}{% endblock twitter_card %}
 {% block page_head %}<link rel="stylesheet" href="{{ static('css/gallery.css') }}">{% endblock page_head %}
 
-{% block content %}
+{% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('gallery:gallery_index') }}">갤러리</a>{% if post.album %} › <a href="{{ url('gallery:gallery_detail', post.album.slug) }}">{{ post.album.title }}</a>{% endif %} › <span aria-current="page">#{{ post.pk }}</span></nav>
+{% endblock breadcrumb %}
+
+{% block content %}
 <section class="gp-page" aria-label="사진 게시물">
   <h1 class="sr-only">{{ post.caption|default("사진 게시물 #" ~ post.pk) }}</h1>
   <article class="gp-post">

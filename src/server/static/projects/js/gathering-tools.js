@@ -209,7 +209,7 @@
         const card = document.createElement("article");
         card.className = "team-card";
         const title = document.createElement("h4");
-        title.textContent = "TEAM " + (index + 1);
+        title.textContent = (index + 1) + "팀";
         const list = document.createElement("ol");
         team.forEach(person => {
           const item = document.createElement("li");
@@ -382,7 +382,7 @@
         option.textContent = person;
         select.appendChild(option);
       });
-      if (participants[Number(previous)]) select.value = previous;
+      if (previous !== "" && participants[Number(previous)]) select.value = previous;
     });
   }
 

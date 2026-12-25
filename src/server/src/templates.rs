@@ -52,6 +52,7 @@ pub fn build_env(config: &Config) -> Environment<'static> {
     env.add_filter("date", date_filter);
     env.add_filter("default", default_filter);
     env.add_filter("floatformat", floatformat_filter);
+    env.add_filter("comma", comma_filter);
     env.add_filter("truncatewords", truncatewords_filter);
     env
 }
@@ -344,6 +345,12 @@ fn floatformat_filter(value: Value, places: Option<i64>) -> String {
     }
 }
 
+/// 8028 -> "8,028". Anything that is not a whole number passes through unchanged.
+fn comma_filter(value: Value) -> String {
+    let text = value.to_string();
+    text.parse::<i64>().map(crate::lotto::comma).unwrap_or(text)
+}
+
 fn truncatewords_filter(value: Value, count: usize) -> String {
     let text = value.to_string();
     let words: Vec<&str> = text.split_whitespace().collect();
@@ -363,6 +370,9 @@ mod tests {
         assert_eq!(floatformat_filter(Value::from("1380.500000"), Some(2)), "1380.50");
         assert_eq!(floatformat_filter(Value::from("3.250000"), Some(2)), "3.25");
         assert_eq!(floatformat_filter(Value::from("2.00"), None), "2");
+        assert_eq!(comma_filter(Value::from(8028)), "8,028");
+        assert_eq!(comma_filter(Value::from(-1562000)), "-1,562,000");
+        assert_eq!(comma_filter(Value::from("-")), "-");
         assert_eq!(truncatewords_filter(Value::from("a b  c d"), 2), "a b …");
         let dt = parse_when("2026-12-06T09:05:00+09:00").unwrap();
         assert_eq!(format_date(&dt, "Y.m.d H:i"), "2026.12.06 09:05");

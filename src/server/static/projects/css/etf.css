@@ -19,6 +19,7 @@
 
 .etf-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 10px; }
 
+.etf-headline .fx-now > span { white-space: nowrap; }
 .etf-headline .etf-k { margin-right: 4px; font-size: 12px; color: var(--muted); }
 .etf-won { color: var(--text); }
 .etf-next { margin: -4px 0 10px; padding: 4px 8px; border: 1px solid var(--line); border-left: 3px solid var(--accent); font-size: 13px; }

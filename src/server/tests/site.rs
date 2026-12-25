@@ -411,6 +411,9 @@ async fn site_end_to_end() {
     assert!(body.contains("<h1 id=\"contact\">문의</h1>"));
     assert!(!body.contains("disabled"));
     let (_, body, _) = get(&app, "/blog/1").await;
+    // Every page opens with the breadcrumb, then the season strip.
+    let at = |needle: &str| body.find(needle).unwrap_or_else(|| panic!("{needle} missing"));
+    assert!(at("class=\"breadcrumb\"") < at("class=\"season-strip\""), "breadcrumb above the season strip on posts");
     for id in ["id_author", "id_body", "id_verification"] {
         assert!(body.contains(&format!("<label for=\"{id}\">")), "{id}");
     }

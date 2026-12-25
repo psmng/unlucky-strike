@@ -78,7 +78,7 @@
       <a class="masthead-all" href="{{ url('tools_index') }}">전체 도구</a>
       <form class="site-search" role="search" action="{{ url('site_search') }}" method="get">
         <label for="site-search-q" class="sr-only">도구나 글 검색</label>
-        <input id="site-search-q" type="search" name="q" value="{{ search_query|default('') }}" placeholder="도구나 글 검색 (예: 대출 이자, 글자수)" autocomplete="off">
+        <input id="site-search-q" type="search" name="q" value="{{ search_query|default('') }}" placeholder="도구나 글 검색 (예: 대출 이자)" autocomplete="off">
         <button type="submit">검색</button>
       </form>
     </div>
@@ -166,7 +166,7 @@
       {% endif %}
       {% block sidebar_extra %}
       {% if blog_categories %}
-      <section class="box">
+      <section class="box side-cats">
         <h2>블로그 분류</h2>
         <ul>
           {% for category in blog_categories %}<li><a href="{{ url('blog_category', category.name) }}">{{ category.label }}</a></li>{% endfor %}
@@ -194,7 +194,7 @@
         </ul>
       </section>
       {% endfor %}
-      <section>
+      <section class="footer-site">
         <h2>사이트</h2>
         <ul>
           <li><a href="{{ url('blog_index') }}">블로그</a></li>

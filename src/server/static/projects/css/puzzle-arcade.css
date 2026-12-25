@@ -188,6 +188,7 @@
 
 .board-mines {
   --mine-size: 34px;
+  margin: 0 auto;
   width: calc(var(--mine-size) * var(--columns, 9) + 2px);
   border: 1px solid #777;
   touch-action: manipulation;

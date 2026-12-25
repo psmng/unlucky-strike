@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 
-{% macro subrow(i) %}
+{% macro subrow(i, area) %}
 <tr>
   <td class="num">{{ i.first[5:] if i.first else "-" }}{% if i.last and i.last != i.first %}~{{ i.last[5:] }}{% endif %}</td>
-  <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th>
-  <td>{{ i.area or "-" }}</td>
+  <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a>{% if not area and i.area %} <small class="muted fx-only-sm">{{ i.area }}</small>{% endif %}</th>
+  <td class="fx-hide-sm">{{ i.area or "-" }}</td>
   <td class="num fx-hide-sm">{{ i.total_supply or "-" }}</td>
   <td class="num fx-hide-sm">{{ i.price_range or "-" }}</td>
   <td class="num fx-hide-sm">{{ i.winner[5:] if i.winner else "-" }}</td>
@@ -35,7 +35,7 @@
 
 {% block content %}
 <h1>{{ prefix }}아파트 청약 일정</h1>
-<p>{% if area %}공급 지역이 {{ area }}인 아파트 분양 공고만 모았습니다. 접수 중이거나 접수 예정인 공고와 최근 1년 사이 마감한 청약의 경쟁률·당첨 가점입니다.{% else %}접수 중이거나 접수 예정인 아파트 분양 공고와 최근 마감한 청약의 경쟁률·당첨 가점입니다.{% endif %} 단지 이름을 누르면 주택형별 분양가와 상세 일정을 볼 수 있습니다.{% if synced_at %} <small class="muted">수집 {{ synced_at }}</small>{% endif %}</p>
+<p>{% if area %}공급 지역이 {{ area }}인 아파트 분양 공고만 모았습니다. 접수 중이거나 접수 예정인 공고와 최근 1년 사이 마감한 청약의 경쟁률·당첨 가점입니다.{% else %}접수 중이거나 접수 예정인 아파트 분양 공고와 최근 마감한 청약의 경쟁률·당첨 가점입니다.{% endif %} 단지 이름을 누르면 주택형별 분양가와 상세 일정을 볼 수 있습니다.{% if synced_at %} <small class="muted nowrap">수집 {{ synced_at }}</small>{% endif %}</p>
 
 <nav class="box" aria-labelledby="as-areas">
   <h2 id="as-areas">지역별 청약 일정 <span class="more">괄호는 접수 예정·접수 중 공고 수</span></h2>
@@ -50,8 +50,8 @@
   {% if open %}
   <div class="table-scroll">
   <table class="data-table fh-calendar">
-    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col">지역</th><th scope="col" class="num fx-hide-sm">공급 세대</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th><th scope="col" class="num fx-hide-sm">발표</th><th scope="col">상태</th></tr></thead>
-    <tbody>{% for i in open %}{{ subrow(i) }}{% endfor %}</tbody>
+    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col" class="fx-hide-sm">지역</th><th scope="col" class="num fx-hide-sm">공급 세대</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th><th scope="col" class="num fx-hide-sm">발표</th><th scope="col">상태</th></tr></thead>
+    <tbody>{% for i in open %}{{ subrow(i, area) }}{% endfor %}</tbody>
   </table>
   </div>
   {% else %}
@@ -65,8 +65,8 @@
   <h2 id="as-remndr">무순위 · 잔여세대 <span class="more">{{ remndr|length }}건</span></h2>
   <div class="table-scroll">
   <table class="data-table fh-calendar">
-    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col">지역</th><th scope="col" class="num fx-hide-sm">공급 세대</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th><th scope="col" class="num fx-hide-sm">발표</th><th scope="col">상태</th></tr></thead>
-    <tbody>{% for i in remndr %}{{ subrow(i) }}{% endfor %}</tbody>
+    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col" class="fx-hide-sm">지역</th><th scope="col" class="num fx-hide-sm">공급 세대</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th><th scope="col" class="num fx-hide-sm">발표</th><th scope="col">상태</th></tr></thead>
+    <tbody>{% for i in remndr %}{{ subrow(i, area) }}{% endfor %}</tbody>
   </table>
   </div>
   <p class="box-note">무순위(줍줍)·잔여세대·계약취소 주택은 청약통장 없이 신청할 수 있는 경우가 많지만 거주지·무주택 조건은 공고마다 다릅니다.</p>
@@ -78,13 +78,13 @@
   <h2 id="as-recent">{{ "최근 1년" if area else "최근" }} 마감한 {{ prefix }}청약 <span class="more">경쟁률은 1순위 접수 건수 ÷ 일반공급 세대</span></h2>
   <div class="table-scroll">
   <table class="data-table fh-calendar">
-    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col">지역</th><th scope="col" class="num">1순위 경쟁률</th><th scope="col" class="num">최저 가점</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th></tr></thead>
+    <thead><tr><th scope="col">접수일</th><th scope="col">단지</th><th scope="col" class="fx-hide-sm">지역</th><th scope="col" class="num">1순위 경쟁률</th><th scope="col" class="num">최저 가점</th><th scope="col" class="num fx-hide-sm">분양가(최고)</th></tr></thead>
     <tbody>
       {% for i in recent %}
       <tr>
-        <td class="num">{{ i.first or "-" }}</td>
-        <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a></th>
-        <td>{{ i.area or "-" }}</td>
+        <td class="num">{{ i.first[2:] if i.first else "-" }}</td>
+        <th scope="row"><a href="{{ i.url }}">{{ i.name }}</a>{% if not area and i.area %} <small class="muted fx-only-sm">{{ i.area }}</small>{% endif %}</th>
+        <td class="fx-hide-sm">{{ i.area or "-" }}</td>
         <td class="num">{% if i.rate %}{{ i.rate }} : 1{% else %}-{% endif %}</td>
         <td class="num">{{ i.low_score ~ "점" if i.low_score else "-" }}</td>
         <td class="num fx-hide-sm">{{ i.price_range or "-" }}</td>
