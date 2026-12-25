@@ -29,8 +29,8 @@
   <div class="mk-scroll">
   {% if credit %}
   <div class="table-scroll">
-  <table class="data-table pr-table ln-credit">
-    <thead><tr><th scope="col">은행 · 상품</th>{% for b in bands %}<th scope="col" class="num{% if not loop.last and loop.index > 3 %} fx-hide-sm{% endif %}">{{ b }}</th>{% endfor %}</tr></thead>
+  <table class="data-table fit-sm pr-table ln-credit">
+    <thead><tr><th scope="col">은행 · 상품</th>{% for b in bands %}<th scope="col" class="num{% if not loop.last and loop.index > 3 %} fx-hide-sm{% endif %}">{{ b | replace("~", "~<wbr>") | safe }}</th>{% endfor %}</tr></thead>
     <tbody>
       {% for p in products %}
       <tr><td><strong>{{ p.company }}</strong><br><small>{{ p.name }}{% if p.product_type %} · {{ p.product_type }}{% endif %}</small></td>

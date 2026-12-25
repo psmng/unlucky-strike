@@ -686,7 +686,7 @@ async fn site_end_to_end() {
     // Long-term prices: the record, the yearly table and the latest deal against it.
     for part in [
         "분기별 전세 중위",
-        "<td class=\"num\">7억 7,770</td>",
+        "<td class=\"num fx-hide-sm\">7억 7,770</td>",
         "전세는 20",
         "id=\"ac-history\"",
         "<dt>최고가 <small>",

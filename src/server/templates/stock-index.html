@@ -44,7 +44,7 @@
 <section class="box" aria-labelledby="mk-days">
   <h2 id="mk-days">최근 {{ days|length }}거래일 지수 <span class="more">외국인 순매수, 원</span></h2>
   <div class="mk-scroll">
-  <table class="data-table mk-days">
+  <table class="data-table fit-sm mk-days">
     <thead><tr><th scope="col">날짜</th><th scope="col" class="num">코스피</th><th scope="col" class="num">등락률</th><th scope="col" class="num fx-hide-sm">외국인</th><th scope="col" class="num">코스닥</th><th scope="col" class="num">등락률</th><th scope="col" class="num fx-hide-sm">외국인</th></tr></thead>
     <tbody>
       {% for d in days %}<tr><td>{{ d.date[5:] }}</td>

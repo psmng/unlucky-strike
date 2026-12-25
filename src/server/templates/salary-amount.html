@@ -23,7 +23,7 @@
 <section aria-labelledby="salary-breakdown">
   <h2 id="salary-breakdown">연봉 {{ label }}원 공제 내역</h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th>항목</th>{% for y in years %}<th class="num">{{ y.year }}년</th>{% endfor %}</tr></thead>
     <tbody>
       <tr><th scope="row">월 급여 (세전)</th>{% for y in years %}<td class="num">{{ y.pay.gross }}원</td>{% endfor %}</tr>
@@ -45,7 +45,7 @@
   <h2 id="salary-family">부양가족 수에 따른 실수령액 ({{ year }}년)</h2>
   <p>부양가족이 많을수록 매달 떼는 소득세가 줄어 실수령액이 늘어납니다. 자녀는 8~20세 기준입니다.</p>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th>공제대상 가족</th><th class="num">소득세+지방세</th><th class="num">월 실수령액</th></tr></thead>
     <tbody>
     {% for f in families %}
@@ -59,7 +59,7 @@
 <section aria-labelledby="salary-cases">
   <h2 id="salary-cases">조건이 다를 때</h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <tbody>
       <tr><th scope="row">퇴직금 포함 연봉 (÷13)</th><td class="num">월 세전 {{ severance.gross }}원 → 실수령액 {{ severance.net }}원</td></tr>
       <tr><th scope="row">비과세 식대가 없을 때</th><td class="num">실수령액 {{ no_meal.net }}원</td></tr>
@@ -73,7 +73,7 @@
 <section aria-labelledby="salary-nearby">
   <h2 id="salary-nearby">비슷한 연봉의 실수령액</h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th>연봉</th><th class="num">월 세전</th><th class="num">월 실수령액</th></tr></thead>
     <tbody>
     {% for r in nearby %}

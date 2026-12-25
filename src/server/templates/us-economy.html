@@ -45,7 +45,7 @@
 <section class="box" aria-labelledby="ue-schedule">
   <h2 id="ue-schedule">다음 발표 일정 <a class="more" href="{{ url('finance_calendar') }}">2027년 전체 일정 ›</a></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">지표</th><th scope="col">다음 발표</th><th scope="col" class="num">남은 날</th><th scope="col" class="num fx-hide-sm">지난 발표</th></tr></thead>
     <tbody>{% for r in schedule %}<tr><th scope="row">{{ r.name }}</th><td>{% if r.next %}<time datetime="{{ r.next_date }}">{{ r.next }}</time>{% else %}<span class="muted">일정 미정</span>{% endif %}</td><td class="num">{% if r.days is not none %}{% if r.days == 0 %}오늘{% else %}D-{{ r.days }}{% endif %}{% else %}-{% endif %}</td><td class="num fx-hide-sm">{{ r.last or "-" }}</td></tr>{% endfor %}</tbody>
   </table>
@@ -56,7 +56,7 @@
 <section class="box" aria-labelledby="ue-table">
   <h2 id="ue-table">월별 물가·고용 <span class="more">물가는 전년 동월 대비 %, 고용은 전월 대비 천 명</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">월</th><th scope="col" class="num">CPI</th><th scope="col" class="num">근원 CPI</th><th scope="col" class="num">근원 PCE</th><th scope="col" class="num">실업률</th><th scope="col" class="num">비농업 고용</th></tr></thead>
     <tbody>{% for r in table %}<tr><th scope="row">{{ r.month }}</th><td class="num">{{ r.cpi or "-" }}</td><td class="num">{{ r.core or "-" }}</td><td class="num">{{ r.pce or "-" }}</td><td class="num">{{ r.unrate or "-" }}</td><td class="num">{{ r.jobs or "-" }}</td></tr>{% endfor %}</tbody>
   </table>
@@ -72,7 +72,7 @@
 <section class="box" aria-labelledby="ue-dollar-table">
   <h2 id="ue-dollar-table">달러지수 <span class="more">연준 H.10, 2006년 1월 = 100</span></h2>
   <div class="table-scroll">
-  <table class="data-table">
+  <table class="data-table fit-sm">
     <thead><tr><th scope="col">지수</th><th scope="col" class="num">현재</th><th scope="col" class="num">전일</th><th scope="col" class="num">1개월</th><th scope="col" class="num">1년</th><th scope="col" class="num fx-hide-sm">기준일</th></tr></thead>
     <tbody>{% for r in dollar %}<tr><th scope="row">{{ r.name }}</th>{% if r.value %}<td class="num"><strong>{{ r.value }}</strong></td>{{ chg(r.d1) }}{{ chg(r.m1) }}{{ chg(r.y1) }}<td class="num fx-hide-sm">{{ r.date }}</td>{% else %}<td class="num muted" colspan="5">수집된 데이터 없음</td>{% endif %}</tr>{% endfor %}</tbody>
   </table>

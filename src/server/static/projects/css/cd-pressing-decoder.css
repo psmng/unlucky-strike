@@ -54,4 +54,5 @@
 @media (max-width: 640px) {
   .cdp-fields { grid-template-columns: 1fr; }
   .cdp-verdict-title { font-size: 15px; }
+  .cdp-table th code, .cdp-table td:last-child { white-space: normal; }
 }

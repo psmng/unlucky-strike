@@ -100,6 +100,35 @@ h1, h2, h3 {
   color: var(--muted);
 }
 
+/* Tables of five or so columns on phones: smaller text, names that may break anywhere,
+   and the small tags (직거래, 해제, 갱신) under the value, so the last column stays in view. */
+@media (max-width: 480px) {
+  .data-table.fit-sm {
+    font-size: 12px;
+  }
+
+  .data-table.fit-sm th,
+  .data-table.fit-sm td {
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+
+  .data-table.fit-sm tbody th[scope="row"] {
+    min-width: 5em;
+    word-break: normal;
+  }
+
+  .data-table.fit-sm td > small:not(.fx-hide-sm) {
+    display: block;
+  }
+}
+
+@media (max-width: 374px) {
+  .data-table.fit-sm {
+    font-size: 11.5px;
+  }
+}
+
 .nowrap {
   white-space: nowrap;
 }

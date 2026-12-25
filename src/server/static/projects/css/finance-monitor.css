@@ -144,3 +144,8 @@
 
 /* Long ETF names in the schedule wrap instead of being cut off by the scroll box. */
 #calendar .mm-table tbody th, .mm-events tbody th { white-space: normal; }
+
+/* DART report names are one long word: let them break instead of widening the table. */
+@media (max-width: 480px) {
+  .mm-table td.mm-report { white-space: normal; word-break: normal; overflow-wrap: anywhere; }
+}
