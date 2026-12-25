@@ -865,6 +865,9 @@ async fn site_end_to_end() {
     assert!(body.contains("최고금리로는 우대은행 조건부 적금 연 7.00%"), "FAQ still names the highest preferential rate");
     // 월 50만원 12개월 3% 단리: 97,500원, 세후 82,485원.
     assert!(body.contains("82,485원") && body.contains("정액적립식"));
+    // A 30만원 limit stops the interest there: 월 30만원 2% is 32,994원 after tax, not 54,990원.
+    assert!(body.contains("32,994원<small class=\"pr-capped\">월 30만원 기준</small>") && !body.contains("54,990원"));
+    assert!(body.contains("data-limit=\"300000\" data-limit-text=\"30만원\""));
     let (_, body, _) = get(&app, "/projects/mortgage-rates/").await;
     assert!(body.contains("최저 연 3.71%") && body.contains("아파트 · 분할상환방식 · 고정금리") && body.contains("1.2%"));
     let (_, body, _) = get(&app, "/projects/credit-loan-rates/").await;

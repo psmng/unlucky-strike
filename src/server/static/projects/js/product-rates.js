@@ -5,7 +5,8 @@
   // the chosen term and basis (base or preferential rate) and recompute
   // after-tax interest for the entered amount. Rows carry
   // data-rates = [[term, maxRate, compound, baseRate], ...]; a term has a
-  // second entry when another option has a higher preferential rate.
+  // second entry when another option has a higher preferential rate. Rows with
+  // data-limit take no more than that, so the interest stops there too.
   var box = document.getElementById("pr-calc");
   if (!box) return;
   var installment = box.getAttribute("data-installment") === "true";
@@ -38,7 +39,12 @@
         var rates = JSON.parse(tr.getAttribute("data-rates") || "[]").map(function (r) {
           return { term: r[0], max: r[1], compound: r[2], base: r[3] };
         });
-        return { tr: tr, rates: rates };
+        return {
+          tr: tr,
+          rates: rates,
+          limit: Number(tr.getAttribute("data-limit")) || Infinity,
+          limitText: tr.getAttribute("data-limit-text")
+        };
       })
     };
     list.button.addEventListener("click", function () {
@@ -91,11 +97,18 @@
     shown.sort(function (a, b) { return compare(a.rate, b.rate, basis); });
     shown.forEach(function (row, i) {
       var r = row.rate;
-      var net = money > 0 && r[basis] != null ? Math.floor(interest(money, r[basis], months, r.compound) * (1 - tax)) : null;
+      var paid = Math.min(money, row.limit);
+      var net = paid > 0 && r[basis] != null ? Math.floor(interest(paid, r[basis], months, r.compound) * (1 - tax)) : null;
       cell(row.tr, ".pr-rank", String(i + 1));
       cell(row.tr, ".pr-base", pct(r.base), basis === "base");
       cell(row.tr, ".pr-max", pct(r.max), basis === "max");
       cell(row.tr, ".pr-interest", net == null ? "-" : net.toLocaleString("ko-KR") + "원");
+      if (net != null && paid < money) {
+        var note = document.createElement("small");
+        note.className = "pr-capped";
+        note.textContent = (installment ? "월 " : "") + row.limitText + " 기준";
+        row.tr.querySelector(".pr-interest").appendChild(note);
+      }
       list.body.appendChild(row.tr);
     });
     list.rows.forEach(function (row) {
