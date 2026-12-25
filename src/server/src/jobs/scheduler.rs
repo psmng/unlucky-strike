@@ -124,6 +124,7 @@ pub const JOBS: &[JobInfo] = &[
     JobInfo { name: "sync_gold_price", label: "금 시세 (KRX 금시장, 공공데이터포털)", group: "금융 시장" },
     JobInfo { name: "sync_macro_data", label: "거시지표·알림 (ECOS, FRED)", group: "금융 시장" },
     JobInfo { name: "sync_history_data", label: "장기 시계열 (ECOS, FRED)", group: "금융 시장" },
+    JobInfo { name: "sync_econ_results", label: "금융 일정 발표 결과 (한국은행, BLS, BEA, 연준)", group: "금융 시장" },
     JobInfo { name: "sync_disclosures", label: "공시 (OpenDART)", group: "공시·금융상품" },
     JobInfo { name: "sync_finance_calendar", label: "공모주 청약 일정 (OpenDART)", group: "공시·금융상품" },
     JobInfo { name: "sync_financial_products", label: "예금·적금·대출 상품 (금감원)", group: "공시·금융상품" },
@@ -191,8 +192,17 @@ const DAILY: &[&str] = &[
     "sync_lotto",
     "sync_market_funds",
     "sync_gold_price",
+    "sync_econ_results",
 ];
-const INTRADAY: &[&str] = &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"];
+const INTRADAY: &[&str] =
+    &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions", "sync_econ_results"];
+/// Outcomes of the finance calendar soon after they are out: Korean GDP
+/// (08:00 KST) at 09:00, US reports (21:30 KST in the US summer, else 22:30)
+/// at 22:00 and 23:00, the FOMC (03:00 or 04:00 KST) at 05:00. Without a new
+/// event these runs only read the DB.
+const ECON_RESULTS: &[&str] = &["sync_econ_results"];
+const DISCLOSURES_AND_RESULTS: &[&str] = &["sync_disclosures", "sync_econ_results"];
+const LOTTO_AND_RESULTS: &[&str] = &["sync_lotto", "sync_econ_results"];
 /// Apartment trades alone at 02:00 KST: thousands of calls, done before the
 /// 03:00 KST daily jobs and the 04:30 KST backup.
 const APT_TRADES: &[&str] = &["sync_apt_trades"];
@@ -216,7 +226,7 @@ const LOTTO: &[&str] = &["sync_lotto"];
 /// An hour after the daily data jobs, so sitemap lastmod values are fresh.
 const INDEXNOW: &[&str] = &["sync_indexnow"];
 const SCHEDULE: &[(u32, &[&str])] = &[
-    (0, DISCLOSURES),
+    (0, DISCLOSURES_AND_RESULTS),
     (1, INTRADAY),
     (2, DISCLOSURES),
     (3, DISCLOSURES),
@@ -229,11 +239,13 @@ const SCHEDULE: &[(u32, &[&str])] = &[
     (10, DISCLOSURES),
     (11, DISCLOSURES),
     (12, LOTTO),
-    (14, LOTTO),
+    (13, ECON_RESULTS),
+    (14, LOTTO_AND_RESULTS),
     (15, APT_RENTS),
     (17, APT_TRADES),
     (18, DAILY),
     (19, INDEXNOW),
+    (20, ECON_RESULTS),
     (21, APT_COMPLEXES),
     (22, DISCLOSURES),
     (23, DISCLOSURES),
@@ -381,6 +393,10 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
         "sync_gold_price" => super::gold::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_price_index" => super::price_index::sync(db, http, &config.reb_api_key).await,
         "sync_lotto" => super::lotto::sync(db, http).await,
+        "sync_econ_results" => {
+            let keys = super::econ_results::Keys { ecos: &config.ecos_api_key, bea: &config.bea_api_key };
+            super::econ_results::sync(db, http, &keys, Utc::now()).await
+        }
         "sync_macro_data" => {
             let keys =
                 super::macro_data::Keys { ecos: &config.ecos_api_key, fred: &config.fred_api_key, discord: &config.discord_webhook_url };
@@ -734,14 +750,15 @@ mod tests {
         let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
         assert_eq!(next_run_after(t("2026-12-06T06:30:00Z")), t("2026-12-06T07:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T11:00:00Z")), t("2026-12-06T12:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T12:00:00Z")), t("2026-12-06T14:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T12:00:00Z")), t("2026-12-06T13:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T14:00:00Z")), t("2026-12-06T15:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T15:00:00Z")), t("2026-12-06T17:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T17:00:00Z")), t("2026-12-06T18:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T19:00:00Z"));
-        assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T21:00:00Z"));
+        assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T20:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 12);
+        assert_eq!(jobs_at(18).len(), 13);
+        assert_eq!(hours_of("sync_econ_results"), [0, 1, 7, 13, 14, 18, 20]);
         assert_eq!(hours_of("sync_market_funds"), [5, 18]);
         assert_eq!(hours_of("sync_gold_price"), [5, 18]);
         assert_eq!(jobs_at(12), ["sync_lotto"]);
@@ -750,13 +767,20 @@ mod tests {
         assert_eq!(jobs_at(17), ["sync_apt_trades"]);
         assert_eq!(
             jobs_at(1),
-            ["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions"]
+            [
+                "sync_exchange_rates",
+                "sync_interest_rates",
+                "sync_market_data",
+                "sync_disclosures",
+                "sync_apt_subscriptions",
+                "sync_econ_results"
+            ]
         );
         assert_eq!(jobs_at(5), ["sync_disclosures", "sync_market_funds", "sync_gold_price"]);
         assert_eq!(jobs_at(15), ["sync_apt_rents"]);
         assert_eq!(jobs_at(6), ["sync_disclosures", "sync_price_index"]);
-        assert!(jobs_at(13).is_empty());
-        assert_eq!(all_jobs().len(), 18);
+        assert!(jobs_at(16).is_empty());
+        assert_eq!(all_jobs().len(), 19);
         assert_eq!(hours_of("sync_analytics"), [18]);
         assert_eq!(longest_gap_hours("sync_analytics"), 24);
         assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);
@@ -814,8 +838,8 @@ mod tests {
         assert!(due_between(t("2026-12-07T17:00:30Z"), t("2026-12-07T17:00:00Z")).is_empty(), "clock moved back a little");
         // The clock jumped from 13:30 to 17:10 (NTP after a power cut).
         let late = due_between(t("2026-12-07T13:30:00Z"), t("2026-12-07T17:10:00Z"));
-        assert_eq!(late, ["sync_lotto", "sync_apt_rents", "sync_apt_trades"]);
-        assert_eq!(due_between(t("2026-12-06T23:59:50Z"), t("2026-12-07T00:00:01Z")), ["sync_disclosures"]);
+        assert_eq!(late, ["sync_lotto", "sync_econ_results", "sync_apt_rents", "sync_apt_trades"]);
+        assert_eq!(due_between(t("2026-12-06T23:59:50Z"), t("2026-12-07T00:00:01Z")), ["sync_disclosures", "sync_econ_results"]);
         // Months behind: each job once.
         assert_eq!(due_between(t("2026-09-01T00:00:00Z"), t("2026-12-07T17:10:00Z")).len(), all_jobs().len());
     }

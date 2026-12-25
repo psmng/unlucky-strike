@@ -13,7 +13,7 @@ use sqlx::PgPool;
 use crate::app::{HandlerResult, Req, Shared, render};
 use crate::econ_calendar::{day_text, next_us_release, us_release_time};
 use crate::freshness;
-use crate::fx::fmt_num;
+use crate::fx::{fmt_num, signed};
 use crate::handlers::markets::{self, Series};
 use crate::handlers::monitor::{on_or_before, pct_change};
 use crate::util::today_kst;
@@ -66,18 +66,6 @@ fn month_text(d: NaiveDate) -> String {
 /// Korean time of an 8:30 a.m. Eastern release: "12월 10일(수) 밤 10시 30분".
 pub fn kst_release(date: NaiveDate) -> String {
     format!("{} {}", day_text(date), us_release_time(date))
-}
-
-/// Signed number text: "+1.2", "-0.3", "0.0".
-fn signed(v: f64, decimals: usize) -> String {
-    let sign = if v > 0.0 {
-        "+"
-    } else if v < 0.0 {
-        "-"
-    } else {
-        ""
-    };
-    format!("{sign}{}", fmt_num(v.abs(), decimals))
 }
 
 fn dir(v: f64) -> &'static str {

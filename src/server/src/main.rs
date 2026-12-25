@@ -22,6 +22,7 @@ commands:
   sync-market-data          fetch KOSPI/KOSDAQ (ECOS), oil, US rates and US indicators (FRED) now (backfills 2-10 years)
   sync-market-funds         fetch investor deposits and credit balances (금융투자협회, data.go.kr) now (backfills 2 years)
   sync-gold-price           fetch KRX gold prices (금융위원회, data.go.kr) now (backfills 2 years)
+  sync-econ-results         fetch the outcomes of past finance calendar events (한국은행, BLS, BEA, Fed) now
   sync-financial-products   fetch deposit/savings/loan products (FSS finlife) now
   sync-disclosures          fetch the latest OpenDART disclosures now
   sync-history-data         fetch long-run FX/CPI/KOSPI/rate history (ECOS, FRED) now (backfills from 1964)

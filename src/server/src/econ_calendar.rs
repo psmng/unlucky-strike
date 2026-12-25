@@ -14,10 +14,13 @@
 //!
 //! Korean CPI and jobs are left out: 국가데이터처 had not published its 2027
 //! schedule when this was written.
+//!
+//! What each event brought is collected by `jobs::econ_results` under the
+//! event's `period`, and put in words by `econ_results`.
 
 use std::collections::HashMap;
 
-use chrono::{Datelike, Duration, NaiveDate, Weekday};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
 use serde::Serialize;
 
 pub const YEAR: i32 = 2027;
@@ -82,17 +85,25 @@ const FOMC: &[(u32, u32, bool)] =
 const CPI: &Days = &[(1, 13), (2, 11), (3, 10), (4, 13), (5, 12), (6, 10), (7, 14), (8, 11), (9, 14), (10, 14), (11, 10), (12, 10)];
 const JOBS: &Days = &[(1, 8), (2, 5), (3, 5), (4, 2), (5, 7), (6, 4), (7, 2), (8, 6), (9, 3), (10, 8), (11, 5), (12, 3)];
 const PCE: &Days = &[(1, 28), (2, 25), (3, 31), (4, 29), (5, 27), (6, 25), (7, 29), (8, 25), (9, 30), (10, 28), (11, 24), (12, 22)];
-/// 8 a.m. in Korea: month, day, what.
-const GDP: &[(u32, u32, &str)] = &[
-    (1, 21, "2026년 4분기·연간 GDP 속보"),
-    (3, 10, "2026년 4분기·연간 국민소득 잠정"),
-    (4, 22, "2027년 1분기 GDP 속보"),
-    (6, 9, "2027년 1분기 국민소득 잠정"),
-    (7, 22, "2027년 2분기 GDP 속보"),
-    (9, 8, "2027년 2분기 국민소득 잠정"),
-    (10, 26, "2027년 3분기 GDP 속보"),
-    (12, 8, "2027년 3분기 국민소득 잠정"),
+/// 8 a.m. in Korea: month, day, the quarter covered, and whether it is the
+/// second estimate (국민소득 잠정) instead of the first (속보).
+const GDP: &[(u32, u32, (i32, u32), bool)] = &[
+    (1, 21, (2026, 4), false),
+    (3, 10, (2026, 4), true),
+    (4, 22, (2027, 1), false),
+    (6, 9, (2027, 1), true),
+    (7, 22, (2027, 2), false),
+    (9, 8, (2027, 2), true),
+    (10, 26, (2027, 3), false),
+    (12, 8, (2027, 3), true),
 ];
+
+/// The last events of the year before, so that January has results to show.
+/// GDP: 국민소득 잠정 of the third quarter.
+const LAST_BOK: (i32, u32, u32) = (2026, 11, 26);
+const LAST_FOMC: (i32, u32, u32) = (2026, 12, 9);
+const LAST_GDP: (i32, u32, u32) = (2026, 12, 9);
+const LAST_US: &[(Kind, (i32, u32, u32))] = &[(Kind::Cpi, (2026, 12, 10)), (Kind::Jobs, (2026, 12, 4)), (Kind::Pce, (2026, 12, 23))];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
@@ -106,6 +117,31 @@ pub struct Event {
     pub local: Option<String>,
     /// FOMC with economic projections (dot plot).
     pub projections: bool,
+    /// What the event is about, unique within its kind and unchanged when
+    /// its day moves: the decision day ("2027-01-14", for the FOMC the day in
+    /// Washington), the month covered ("2026-12"), or the quarter and
+    /// estimate ("2026Q4-1", "2026Q4-2").
+    pub period: String,
+}
+
+impl Event {
+    /// When the outcome is public. 금통위 has no fixed minute: it ends
+    /// between 9:40 and 10:00 on most days.
+    pub fn released_at(&self) -> DateTime<Utc> {
+        let at = |date: NaiveDate, h: u32, m: u32, utc_offset: i64| {
+            Utc.from_utc_datetime(&date.and_time(NaiveTime::from_hms_opt(h, m, 0).expect("valid time"))) - Duration::hours(utc_offset)
+        };
+        let eastern = |date: NaiveDate| if us_dst(date) { -4 } else { -5 };
+        match self.kind {
+            Kind::Bok => at(self.date, 10, 0, 9),
+            Kind::Gdp => at(self.date, 8, 0, 9),
+            Kind::Fomc => {
+                let day = self.date - Duration::days(1);
+                at(day, 14, 0, eastern(day))
+            }
+            Kind::Cpi | Kind::Jobs | Kind::Pce => at(self.date, 8, 30, eastern(self.date)),
+        }
+    }
 }
 
 /// Second Sunday of March to first Sunday of November: US daylight saving.
@@ -135,22 +171,58 @@ fn on(month: u32, day: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(YEAR, month, day).expect("valid calendar date")
 }
 
-/// Month a monthly US report covers: the one before its release. PCE comes
-/// out at the end of the next month, or in the first days of the one after.
-fn covered_month(kind: Kind, date: NaiveDate) -> String {
+/// First day of the month a monthly US report covers: the one before its
+/// release. PCE comes out at the end of the next month, or in the first days
+/// of the one after.
+fn covered_month(kind: Kind, date: NaiveDate) -> NaiveDate {
     let slack = if kind == Kind::Pce { 10 } else { 0 };
     let first = (date - Duration::days(slack)).with_day(1).expect("first of a month");
-    format!("{}월", (first - Duration::days(1)).month())
+    (first - Duration::days(1)).with_day(1).expect("first of a month")
 }
 
-fn us_release(kind: Kind, date: NaiveDate) -> Event {
-    let month = covered_month(kind, date);
+/// A US report planned for `planned` and coming out on `date`.
+fn us_release(kind: Kind, planned: NaiveDate, date: NaiveDate) -> Event {
+    let covered = covered_month(kind, planned);
+    let month = format!("{}월", covered.month());
     let title = match kind {
         Kind::Cpi => format!("미국 {month} 소비자물가(CPI)"),
         Kind::Jobs => format!("미국 {month} 고용보고서(실업률·비농업 고용)"),
         _ => format!("미국 {month} 개인소비지출(PCE) 물가"),
     };
-    Event { date, time: us_release_time(date), kind, title, local: None, projections: false }
+    let period = covered.format("%Y-%m").to_string();
+    Event { date, time: us_release_time(date), kind, title, local: None, projections: false, period }
+}
+
+fn bok(date: NaiveDate) -> Event {
+    let title = "금통위 기준금리 결정".into();
+    Event { date, time: "오전", kind: Kind::Bok, title, local: None, projections: false, period: date.to_string() }
+}
+
+/// `last`: the meeting's second day in Washington.
+fn fomc(last: NaiveDate, projections: bool) -> Event {
+    Event {
+        date: last + Duration::days(1),
+        time: if us_dst(last) { "새벽 3시" } else { "새벽 4시" },
+        kind: Kind::Fomc,
+        title: "FOMC 기준금리 결정".into(),
+        local: Some(format!("현지 {}월 {}~{}일", last.month(), last.day() - 1, last.day())),
+        projections,
+        period: last.to_string(),
+    }
+}
+
+fn gdp(date: NaiveDate, (year, quarter): (i32, u32), second: bool) -> Event {
+    let annual = if quarter == 4 { "·연간" } else { "" };
+    let what = if second { "국민소득 잠정" } else { "GDP 속보" };
+    Event {
+        date,
+        time: "오전 8시",
+        kind: Kind::Gdp,
+        title: format!("한국 {year}년 {quarter}분기{annual} {what}"),
+        local: None,
+        projections: false,
+        period: format!("{year}Q{quarter}-{}", if second { 2 } else { 1 }),
+    }
 }
 
 fn us_days(kind: Kind) -> &'static Days {
@@ -176,41 +248,15 @@ fn time_order(time: &str) -> usize {
 /// Every event in order: the table, with US reports on FRED's days (`fred`:
 /// release key -> dates), and FRED's own dates outside the table's year.
 pub fn events(fred: &HashMap<String, Vec<NaiveDate>>, today: NaiveDate) -> Vec<Event> {
-    let mut out: Vec<Event> = Vec::new();
-    for (m, d) in BOK {
-        out.push(Event {
-            date: on(*m, *d),
-            time: "오전",
-            kind: Kind::Bok,
-            title: "금통위 기준금리 결정".into(),
-            local: None,
-            projections: false,
-        });
-    }
-    for (m, d, projections) in FOMC {
-        let last = on(*m, *d);
-        out.push(Event {
-            date: last + Duration::days(1),
-            time: if us_dst(last) { "새벽 3시" } else { "새벽 4시" },
-            kind: Kind::Fomc,
-            title: "FOMC 기준금리 결정".into(),
-            local: Some(format!("현지 {}월 {}~{}일", m, d - 1, d)),
-            projections: *projections,
-        });
-    }
-    for (m, d, title) in GDP {
-        out.push(Event {
-            date: on(*m, *d),
-            time: "오전 8시",
-            kind: Kind::Gdp,
-            title: format!("한국 {title}"),
-            local: None,
-            projections: false,
-        });
-    }
+    let ymd = |(y, m, d): (i32, u32, u32)| NaiveDate::from_ymd_opt(y, m, d).expect("valid calendar date");
+    let mut out: Vec<Event> = vec![bok(ymd(LAST_BOK)), fomc(ymd(LAST_FOMC), true), gdp(ymd(LAST_GDP), (YEAR - 1, 3), true)];
+    out.extend(BOK.iter().map(|(m, d)| bok(on(*m, *d))));
+    out.extend(FOMC.iter().map(|(m, d, projections)| fomc(on(*m, *d), *projections)));
+    out.extend(GDP.iter().map(|(m, d, quarter, second)| gdp(on(*m, *d), *quarter, *second)));
     for kind in [Kind::Cpi, Kind::Jobs, Kind::Pce] {
         let known = kind.release().and_then(|r| fred.get(r)).map(Vec::as_slice).unwrap_or_default();
-        let table: Vec<NaiveDate> = us_days(kind).iter().map(|(m, d)| on(*m, *d)).collect();
+        let last_year = LAST_US.iter().filter(|(k, _)| *k == kind).map(|(_, day)| ymd(*day));
+        let table: Vec<NaiveDate> = last_year.chain(us_days(kind).iter().map(|(m, d)| on(*m, *d))).collect();
         for planned in &table {
             // FRED also lists revision days: one that has passed says nothing
             // about a release still ahead.
@@ -218,12 +264,12 @@ pub fn events(fred: &HashMap<String, Vec<NaiveDate>>, today: NaiveDate) -> Vec<E
                 .iter()
                 .filter(|f| (**f - *planned).num_days().abs() <= SAME_RELEASE_DAYS && (**f >= today || *planned < today))
                 .min_by_key(|f| (**f - *planned).num_days().abs());
-            out.push(us_release(kind, *moved.unwrap_or(planned)));
+            out.push(us_release(kind, *planned, *moved.unwrap_or(planned)));
         }
-        // Before and after the table's year, FRED is the only list.
+        // Before and after the table, FRED is the only list.
         let (Some(first), Some(last)) = (table.first(), table.last()) else { continue };
         let margin = Duration::days(SAME_RELEASE_DAYS);
-        out.extend(known.iter().filter(|f| **f < *first - margin || **f > *last + margin).map(|f| us_release(kind, *f)));
+        out.extend(known.iter().filter(|f| **f < *first - margin || **f > *last + margin).map(|f| us_release(kind, *f, *f)));
     }
     out.sort_by_key(|e| (e.date, time_order(e.time), e.kind));
     out
@@ -255,6 +301,9 @@ mod tests {
     #[test]
     fn full_year_from_the_tables() {
         let all = events(&HashMap::new(), d(2026, 12, 22));
+        let last_year = |e: &&Event| e.date.year() < YEAR;
+        assert_eq!(all.iter().filter(last_year).count(), 6, "one of each kind before January");
+        let all: Vec<Event> = all.iter().filter(|e| !last_year(e)).cloned().collect();
         let counts: Vec<usize> = Kind::ALL.iter().map(|k| of(&all, *k).len()).collect();
         assert_eq!(counts, [8, 7, 12, 12, 12, 8]);
         assert!(all.windows(2).all(|w| w[0].date <= w[1].date), "in date order");
@@ -286,18 +335,21 @@ mod tests {
         assert_eq!(at(Kind::Cpi, d(2027, 4, 13)), "밤 9시 30분");
         assert_eq!(at(Kind::Jobs, d(2027, 11, 5)), "밤 9시 30분");
         assert_eq!(at(Kind::Cpi, d(2027, 11, 10)), "밤 10시 30분");
-        let first = &of(&all, Kind::Fomc)[0];
+        let first = &of(&all, Kind::Fomc)[1];
         assert_eq!(first.local.as_deref(), Some("현지 1월 26~27일"));
     }
 
     #[test]
     fn titles_name_the_month_covered() {
         let all = events(&HashMap::new(), d(2026, 12, 22));
-        assert_eq!(of(&all, Kind::Cpi)[0].title, "미국 12월 소비자물가(CPI)");
-        assert_eq!(of(&all, Kind::Jobs)[1].title, "미국 1월 고용보고서(실업률·비농업 고용)");
+        assert_eq!(of(&all, Kind::Cpi)[1].title, "미국 12월 소비자물가(CPI)");
+        assert_eq!(of(&all, Kind::Jobs)[2].title, "미국 1월 고용보고서(실업률·비농업 고용)");
         let pce: Vec<&str> = of(&all, Kind::Pce).iter().map(|e| e.title.split(' ').nth(1).unwrap()).collect();
-        assert_eq!(pce, ["12월", "1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월"]);
-        assert!(us_release(Kind::Pce, d(2027, 4, 1)).title.contains(" 2월 "), "a PCE release that slips into the next month");
+        assert_eq!(pce, ["11월", "12월", "1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월"]);
+        assert!(
+            us_release(Kind::Pce, d(2027, 4, 1), d(2027, 4, 1)).title.contains(" 2월 "),
+            "a PCE release that slips into the next month"
+        );
     }
 
     #[test]
@@ -306,14 +358,16 @@ mod tests {
             [("pce".to_string(), vec![d(2026, 12, 23), d(2027, 1, 29)]), ("cpi".to_string(), vec![d(2027, 1, 13)])].into();
         let all = events(&fred, d(2026, 12, 22));
         let pce: Vec<NaiveDate> = of(&all, Kind::Pce).iter().map(|e| e.date).collect();
-        assert_eq!(pce[..3], [d(2026, 12, 23), d(2027, 1, 29), d(2027, 2, 25)], "added, moved, kept");
+        assert_eq!(pce[..3], [d(2026, 12, 23), d(2027, 1, 29), d(2027, 2, 25)], "known, moved, kept");
         assert_eq!(pce.len(), 13);
-        assert_eq!(of(&all, Kind::Cpi).len(), 12, "the same day is not listed twice");
+        assert_eq!(of(&all, Kind::Cpi).len(), 13, "the same day is not listed twice");
+        let moved = of(&all, Kind::Pce)[1];
+        assert_eq!((moved.period.as_str(), moved.title.contains(" 12월 ")), ("2026-12", true), "still the same report");
 
         // A revision day in FRED neither moves nor adds a release.
         let fred: HashMap<String, Vec<NaiveDate>> = [("cpi".to_string(), vec![d(2027, 1, 13), d(2027, 1, 26), d(2027, 2, 8)])].into();
         let cpi: Vec<NaiveDate> = of(&events(&fred, d(2027, 2, 9)), Kind::Cpi).iter().map(|e| e.date).collect();
-        assert_eq!((cpi.len(), cpi[0], cpi[1]), (12, d(2027, 1, 13), d(2027, 2, 11)));
+        assert_eq!((cpi.len(), cpi[1], cpi[2]), (13, d(2027, 1, 13), d(2027, 2, 11)));
     }
 
     #[test]
@@ -323,5 +377,19 @@ mod tests {
         assert_eq!(next_us_release("pce", d(2026, 12, 24)), Some(d(2027, 1, 28)));
         assert_eq!(next_us_release("cpi", d(2027, 12, 11)), None);
         assert_eq!(next_us_release("gdp", d(2027, 1, 1)), None);
+    }
+
+    #[test]
+    fn periods_are_unique_within_a_kind() {
+        let all = events(&HashMap::new(), d(2026, 12, 22));
+        let mut keys: Vec<(Kind, &str)> = all.iter().map(|e| (e.kind, e.period.as_str())).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), all.len());
+        assert!(all.iter().all(|e| e.period.len() <= 16), "fits the column");
+        let period = |kind, date| all.iter().find(|e| e.kind == kind && e.date == date).unwrap().period.as_str();
+        assert_eq!(period(Kind::Fomc, d(2027, 1, 28)), "2027-01-27");
+        assert_eq!(period(Kind::Gdp, d(2027, 3, 10)), "2026Q4-2");
+        assert_eq!(period(Kind::Jobs, d(2027, 1, 8)), "2026-12");
     }
 }
