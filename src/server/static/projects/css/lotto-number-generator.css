@@ -8,8 +8,11 @@
   margin-top: 12px;
 }
 
-.lotto-primary {
+.everyday-button.lotto-primary {
   min-width: 120px;
+  border-color: var(--accent-dark);
+  background: var(--accent);
+  color: #fff;
   font-weight: 700;
 }
 

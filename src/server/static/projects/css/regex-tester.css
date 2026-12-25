@@ -1,6 +1,6 @@
 .regex-layout {
   display: grid;
-  grid-template-columns: minmax(520px, 1fr) 280px;
+  grid-template-columns: minmax(0, 1fr) 220px;
   gap: 10px;
   max-width: 1120px;
 }
@@ -63,14 +63,14 @@
 .regex-options > span {
   color: #666;
   font-family: "Courier New", monospace;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .regex-options button {
   min-height: 24px;
   padding: 2px 7px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .regex-test-grid {
@@ -97,7 +97,7 @@
   background: #eceae4;
   color: #444;
   font-family: "Courier New", monospace;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.5px;
 }
@@ -150,7 +150,7 @@
   gap: 8px;
   margin-top: 10px;
   font-family: "Courier New", monospace;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -211,7 +211,7 @@
   margin: 0;
   padding: 7px 8px;
   font-family: "Courier New", monospace;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .regex-summary dd {
@@ -244,7 +244,7 @@
   border: 1px solid #bbb;
   background: #fff;
   font-family: "Courier New", monospace;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .regex-match-card-header {
@@ -298,7 +298,7 @@
   font-weight: 700;
 }
 
-@media (max-width: 52rem) {
+@media (max-width: 1180px) {
   .regex-layout {
     grid-template-columns: 1fr;
   }

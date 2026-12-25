@@ -35,7 +35,6 @@
   color: #fff;
   border-color: #a4161a;
   background: #a4161a;
-  box-shadow: inset 1px 1px #001d55;
 }
 
 .gathering-panel {
@@ -123,7 +122,7 @@
 .gathering-primary:hover,
 .gathering-primary:focus-visible {
   color: #fff;
-  background: #00266f;
+  background: var(--accent-dark);
 }
 
 .gathering-secondary {
@@ -277,6 +276,11 @@
   margin: 20px auto 8px;
 }
 
+/* A turning square is wider than the wheel drawn in it and widened the page on phones. */
+#panel-roulette {
+  overflow-x: clip;
+}
+
 .roulette-stage canvas {
   display: block;
   width: 100%;
@@ -321,6 +325,10 @@
   justify-content: space-between;
   gap: 10px;
   margin: 16px 0 8px;
+}
+
+.bill-expense-heading button {
+  flex: none;
 }
 
 .bill-expense-heading h4 {

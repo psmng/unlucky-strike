@@ -50,7 +50,7 @@
 .aw-tabs button[aria-pressed="true"] small { color: inherit; }
 .aw-pop button[aria-pressed="true"]::before { content: "✓ "; }
 @media (max-width: 760px) {
-  .aw-page .box > h2 .more { float: none; display: block; margin-top: 1px; }
+  .aw-page .box > h2 .more { float: none; display: block; margin: 1px 0 0; }
   .aw-find input[type="search"] { max-width: none; min-height: 44px; font-size: 16px; }
   .aw-hits { max-width: none; } .aw-hits button, .aw-pop button, .aw-id select, .aw-tabs button { min-height: 44px; }
   .aw-id { grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; } .aw-id select { grid-column: 3; } .aw-list h3 + p { margin: 0; }

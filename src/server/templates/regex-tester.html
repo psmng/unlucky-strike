@@ -23,7 +23,7 @@
     </div>
 
     <div class="regex-options">
-      <span>PRESETS</span>
+      <span>자주 쓰는 패턴</span>
       <button type="button" data-pattern="[가-힣]{2,4}" data-flags="g">한글 이름</button>
       <button type="button" data-pattern="\d{1,3}(,\d{3})*" data-flags="g">숫자 표기</button>
       <button type="button" data-pattern="https?:\/\/[^\s]+" data-flags="gi">URL</button>
@@ -34,11 +34,11 @@
     <div class="regex-test-grid">
       <section class="regex-pane">
         <div class="regex-pane-head">
-          <label for="regex-text">TEST STRING</label>
+          <label for="regex-text">테스트 문자열</label>
           <button type="button" id="regex-load-example">예제 입력</button>
         </div>
         <textarea id="regex-text" spellcheck="false"
-          placeholder="여기에 검사할 텍스트를 입력하세요">Kim kim@example.com
+          placeholder="여기에 테스트 문자열를 입력하세요">Kim kim@example.com
 Lee lee.test@example.co.kr
 지원 문의: help@unluckystrike.com
 2026-11-28</textarea>
@@ -46,8 +46,8 @@ Lee lee.test@example.co.kr
 
       <section class="regex-pane">
         <div class="regex-pane-head">
-          <span>MATCH HIGHLIGHT</span>
-          <span id="regex-match-count">0 matches</span>
+          <span>매칭 결과</span>
+          <span id="regex-match-count">0개</span>
         </div>
         <pre id="regex-highlight" class="regex-highlight" tabindex="0" aria-label="매칭 하이라이트"></pre>
       </section>
@@ -55,7 +55,7 @@ Lee lee.test@example.co.kr
 
     <div class="regex-replacement-grid">
       <label>
-        REPLACEMENT
+        치환 식
         <input id="regex-replacement" type="text" spellcheck="false" placeholder="$&, $1 또는 치환 식">
       </label>
       <button type="button" id="regex-copy-replacement">결과 복사</button>
@@ -65,17 +65,17 @@ Lee lee.test@example.co.kr
 
   <aside class="regex-inspector">
     <div class="regex-inspector-head">
-      <span>INSPECTOR</span>
-      <span id="regex-status" class="regex-status">READY</span>
+      <span>검사 정보</span>
+      <span id="regex-status" class="regex-status">대기</span>
     </div>
     <dl class="regex-summary">
-      <div><dt>Matches</dt><dd id="regex-summary-matches">0</dd></div>
-      <div><dt>Groups</dt><dd id="regex-summary-groups">0</dd></div>
-      <div><dt>Elapsed</dt><dd id="regex-summary-time">0 ms</dd></div>
-      <div><dt>Text</dt><dd id="regex-summary-length">0 chars</dd></div>
+      <div><dt>매칭</dt><dd id="regex-summary-matches">0</dd></div>
+      <div><dt>캡처 그룹</dt><dd id="regex-summary-groups">0</dd></div>
+      <div><dt>실행 시간</dt><dd id="regex-summary-time">0 ms</dd></div>
+      <div><dt>텍스트 길이</dt><dd id="regex-summary-length">0자</dd></div>
     </dl>
 
-    <div class="regex-groups-head">MATCH DETAIL</div>
+    <div class="regex-groups-head">매칭 상세</div>
     <div id="regex-match-detail" class="regex-match-detail">
       <p>매칭 결과가 없습니다.</p>
     </div>
@@ -90,8 +90,8 @@ Lee lee.test@example.co.kr
   <ul>
     <li><strong>패턴</strong>: 슬래시 사이에 정규식을 입력합니다. 앞뒤 <code>/</code>는 입력하지 않습니다.</li>
     <li><strong>플래그</strong>: 오른쪽 칸에 <code>g</code>(전체 검색), <code>i</code>(대소문자 무시), <code>m</code>(여러 줄), <code>s</code>(.이 줄바꿈 포함), <code>u</code>(유니코드), <code>y</code>(고정 위치)를 붙입니다.</li>
-    <li><strong>테스트 문자열</strong>: 검사할 텍스트를 넣으면 매칭 부분이 바로 강조되고, 오른쪽에 매치 위치와 캡처 그룹이 표시됩니다.</li>
-    <li><strong>치환</strong>: REPLACEMENT 칸에 <code>$&amp;</code>(매치 전체), <code>$1</code>(첫 그룹), <code>$&lt;name&gt;</code>(이름 있는 그룹)을 쓰면 치환 결과를 미리 봅니다.</li>
+    <li><strong>테스트 문자열</strong>: 테스트 문자열를 넣으면 매칭 부분이 바로 강조되고, 오른쪽에 매치 위치와 캡처 그룹이 표시됩니다.</li>
+    <li><strong>치환</strong>: 치환 식 칸에 <code>$&amp;</code>(매치 전체), <code>$1</code>(첫 그룹), <code>$&lt;name&gt;</code>(이름 있는 그룹)을 쓰면 치환 결과를 미리 봅니다.</li>
     <li>모든 검사는 브라우저(JavaScript RegExp)에서 실행되며 입력한 텍스트는 서버로 전송되지 않습니다.</li>
   </ul>
 

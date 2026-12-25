@@ -12,7 +12,7 @@
 .cdp-app label small { font-weight: normal; color: var(--muted); }
 .cdp-fields { grid-template-columns: 1.4fr 1fr 1.2fr; }
 .cdp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; }
-.cdp-actions .everyday-button { margin: 0; }
+.cdp-actions .everyday-button { margin: 0; font-size: 13px; font-weight: 700; }
 .cdp-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .cdp-plain {
   padding: 5px 9px;

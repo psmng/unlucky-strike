@@ -83,6 +83,12 @@
   font-weight: 400;
 }
 
+/* A sentence, not an amount: body text instead of the large figures. */
+.everyday-result.is-error {
+  font-family: inherit;
+  font-size: 14px;
+}
+
 .everyday-result.is-error,
 .everyday-error {
   color: #a00000;
@@ -133,6 +139,11 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* A list with long choices takes the whole row so the chosen one can be read. */
+.everyday-field-wide {
+  grid-column: 1 / -1;
+}
+
 .wide-calculator {
   max-width: 760px;
   margin-top: 12px;
@@ -160,7 +171,9 @@
   font-size: 16px;
 }
 
-.loan-detail {
+.loan-detail,
+.everyday-calculator > .loan-detail {
+  min-height: 0;
   margin: 8px 0 0;
   color: #444;
   font-size: 13px;
@@ -170,7 +183,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.everyday-error {
+.everyday-error,
+.everyday-calculator > .everyday-error {
   min-height: 20px;
   margin: 10px 0 0;
   font-size: 12px;
@@ -185,7 +199,8 @@
 
 .loan-results div {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* A long result wraps before it squeezes the label to one letter per line. */
+  grid-template-columns: minmax(8.5em, 1fr) minmax(0, auto);
   border-bottom: 1px solid #ccc;
 }
 
@@ -220,7 +235,8 @@
   font-size: 30px;
 }
 
-.bmi-range {
+.bmi-range,
+.everyday-calculator > .bmi-range {
   min-height: 20px;
   margin: 10px 0 0;
   color: #444;
@@ -239,6 +255,13 @@
   .loan-calculator .everyday-fields,
   .wide-calculator .everyday-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Three cards beside the sidebar: two fields in one row hid the end of large amounts. */
+@media (min-width: 961px) and (max-width: 1180px) {
+  .everyday-grid .everyday-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

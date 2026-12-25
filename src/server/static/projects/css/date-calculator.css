@@ -16,14 +16,6 @@
   box-shadow: none;
 }
 
-.date-calculator-label {
-  color: #666;
-  font-family: "Courier New", monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
 .date-calculator-card h3 {
   margin: 6px 0;
   font-size: 20px;
