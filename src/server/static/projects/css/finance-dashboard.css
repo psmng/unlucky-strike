@@ -435,3 +435,8 @@
 .ar-dongs details { border-bottom: 1px dotted var(--dotted); padding: 3px 0; }
 .ar-dongs summary { cursor: pointer; }
 .ar-dongs .inline-list { margin: 4px 0 2px; }
+
+@media (max-width: 480px) {
+  .data-table.ln-credit thead th { white-space: normal; }
+  .data-table.ln-credit td:first-child { min-width: 7em; word-break: normal; overflow-wrap: anywhere; }
+}
