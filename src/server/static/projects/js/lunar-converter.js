@@ -11,6 +11,7 @@
   var WEEK = ["일", "월", "화", "수", "목", "금", "토"];
   var todayParts = app.getAttribute("data-today").split("-").map(Number);
   var TODAY = Date.UTC(todayParts[0], todayParts[1] - 1, todayParts[2]);
+  var START_YEAR = +app.getAttribute("data-year") || 0; // 연도별 음력 달력 페이지의 해
   var touched = false;
 
   function mode() {
@@ -190,7 +191,8 @@
     convert();
   });
 
-  // 처음 값: ?d=YYYY-MM-DD(양력) 또는 ?l=YYYY-MM-DD(&leap=1, 음력), 없으면 오늘
+  // 처음 값: ?d=YYYY-MM-DD(양력) 또는 ?l=YYYY-MM-DD(&leap=1, 음력), 없으면 오늘.
+  // 연도별 페이지는 그해 음력 1월 1일부터.
   fill(yearSel, L.FIRST, L.LAST, "년", todayParts[0]);
   fill(monthSel, 1, 12, "월", todayParts[1]);
   var params = new URLSearchParams(location.search);
@@ -198,7 +200,9 @@
     var p = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v || "");
     return p && +p[1] >= L.FIRST && +p[1] <= L.LAST && +p[2] >= 1 && +p[2] <= 12 && +p[3] >= 1 && +p[3] <= 31 ? [+p[1], +p[2], +p[3]] : null;
   };
-  var lunarStart = pick(params.get("l")), solarStart = pick(params.get("d")) || todayParts;
+  var solarStart = pick(params.get("d"));
+  var lunarStart = pick(params.get("l")) || (START_YEAR && !solarStart ? [START_YEAR, 1, 1] : null);
+  solarStart = solarStart || todayParts;
   if (lunarStart) {
     app.querySelector("input[value=lunar]").checked = true;
     $("lunar-kind").textContent = "음력";

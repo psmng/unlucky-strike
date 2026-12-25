@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 
-{% block title %}{{ year }}년 음력 달력 - {{ ganji.name }}년 {{ ganji.animal }}띠, 설날·추석{% if leap %}·윤{{ leap.month }}월{% endif %} 날짜{% endblock title %}
+{% block title %}{{ year }}년 음력 달력 - {% if is_past %}{{ ganji.name }}년 {{ ganji.animal }}띠, 음력 양력 변환, 설날·추석{% if leap %}·윤{{ leap.month }}월{% endif %} 날짜{% else %}무슨 해? {{ ganji.name }}년 {{ ganji.animal }}띠, 설날·추석{% if leap %}·윤{{ leap.month }}월{% endif %} 날짜{% endif %}{% endblock title %}
 {% block meta %}
-<meta name="description" content="{{ year }}년 양력 날짜마다 음력 날짜를 적은 음력 달력입니다. {{ year }}년 설날은 {{ new_year }}{% if chuseok %}, 추석은 {{ chuseok }}{% endif %}이며 {% if leap %}윤{{ leap.month }}월이 있는 해{% else %}윤달이 없는 해{% endif %}입니다. 정월대보름, 단오, 칠석 날짜와 음력 달별 큰달·작은달도 정리했습니다.">
+<meta name="description" content="{{ year }}년은 {{ ganji.name }}년({{ ganji.hanja }}年) {{ ganji.label }} 해입니다. 양력 날짜마다 음력 날짜를 적은 음력 달력으로, 설날은 {{ new_year }}{% if chuseok %}, 추석은 {{ chuseok }}{% endif %}이며 {% if leap %}윤{{ leap.month }}월이 있는 해{% else %}윤달이 없는 해{% endif %}입니다. {% if is_past %}{{ year }}년생 음력 생일을 양력으로 바꿀 수 있고, {% endif %}24절기와 정월대보름, 단오 날짜도 정리했습니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(year ~ "년 음력 달력", year ~ "년 양력·음력 대조 달력, 설날·추석·윤달 날짜", "UtilitiesApplication") }}{% endblock structured_data %}
-{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}">{% endblock page_head %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/everyday-calculators.css') }}"><link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}">{% endblock page_head %}
 
 {% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치">
@@ -16,7 +16,7 @@
 
 {% block content %}
 <h1>{{ year }}년 음력 달력</h1>
-<p>{{ year }}년의 양력 날짜마다 음력 날짜를 적었습니다. 음력 {{ year }}년은 <strong>{{ ganji.name }}년({{ ganji.hanja }}年), {{ ganji.label }}</strong> 해로 설날인 {{ new_year }}에 시작합니다.</p>
+<p>{{ year }}년은 <strong>{{ ganji.name }}년({{ ganji.hanja }}年), {{ ganji.label }}</strong> 해입니다. 음력 새해는 설날인 {{ new_year }}에 시작합니다. 아래 달력에 {{ year }}년 양력 날짜마다 음력 날짜를 적었습니다.</p>
 
 <dl class="lunar-summary">
   <div><dt>음력 설날</dt><dd>{{ new_year }}</dd></div>
@@ -26,7 +26,10 @@
 </dl>
 {% if leap %}<p>윤{{ leap.month }}월은 양력 {{ leap.start }}부터 {{ leap.end }}까지입니다.</p>{% endif %}
 
-<p><a class="btn" href="{{ url('lunar_converter') }}">음력 양력 변환기로 날짜 바꾸기 ›</a></p>
+<nav class="lunar-jump" aria-label="이 페이지에서 바로 가기">
+  <a href="#ly-convert"><strong>{% if is_past %}{{ year }}년생 음력 생일 → 양력{% else %}음력 날짜 → 양력{% endif %}</strong></a>
+  {% for m in calendar %}<a href="#month-{{ m.month }}">{{ m.month }}월</a>{% endfor %}
+</nav>
 
 <section class="box" aria-labelledby="ly-fest">
   <h2 id="ly-fest">{{ year }}년 음력 명절 양력 날짜</h2>
@@ -44,11 +47,11 @@
 {% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
 
 <section class="box" aria-labelledby="ly-cal">
-  <h2 id="ly-cal">{{ year }}년 양력·음력 달력 <span class="more">큰 숫자 = 양력, 작은 숫자 = 음력</span></h2>
+  <h2 id="ly-cal">{{ year }}년 양력·음력 달력 <span class="more">큰 숫자 = 양력, 작은 숫자 = 음력, 초록 = 24절기</span></h2>
   <div class="lunar-months">
     {% for m in calendar %}
-    <figure class="lunar-month">
-      <figcaption>{{ m.month }}월</figcaption>
+    <figure class="lunar-month" id="month-{{ m.month }}">
+      <figcaption>{{ year }}년 {{ m.month }}월</figcaption>
       <table>
         <thead><tr><th scope="col" class="off">일</th><th scope="col">월</th><th scope="col">화</th><th scope="col">수</th><th scope="col">목</th><th scope="col">금</th><th scope="col" class="sat">토</th></tr></thead>
         <tbody>
@@ -59,6 +62,20 @@
     </figure>
     {% endfor %}
   </div>
+  {% if old_time %}<p class="box-note">절기 날짜는 당시 한국에서 쓰던 표준시로 계산했습니다.</p>{% endif %}
+  {% if moving_url %}<p class="box-note">절기에 드는 시각과 복날은 <a href="{{ terms_url }}">{{ year }}년 24절기와 복날</a>, 이사 날짜는 <a href="{{ moving_url }}">{{ year }}년 손 없는 날</a>에서 볼 수 있습니다.</p>{% endif %}
+</section>
+
+<section aria-labelledby="ly-convert">
+  <h2 id="ly-convert">{% if is_past %}{{ year }}년생 음력 생일, 양력으로 바꾸기{% else %}{{ year }}년 음력 날짜, 양력으로 바꾸기{% endif %}</h2>
+  {% include "_lunar_converter_app.html" %}
+</section>
+
+<section class="box" aria-labelledby="ly-animal">
+  <h2 id="ly-animal">{{ year }}년은 무슨 해, 무슨 띠인가요?</h2>
+  <p class="lunar-text">{{ year }}년은 {{ ganji.name }}년({{ ganji.hanja }}年)이고 {{ ganji.label }} 해입니다. 띠는 설날인 {{ new_year }}에 바뀌므로 {{ year }}년 1월 1일부터 설날 전날까지 태어난 사람은 한 해 앞의 띠입니다.{% if ipchun %} 사주에서는 입춘({{ ipchun }})에 띠와 해가 바뀐다고 봅니다.{% endif %}</p>
+  {% if born %}<p class="lunar-text">{{ year }}년생은 {{ born.this_year }}년에 생일이 지나면 만 {{ born.age }}세이고, {{ born.next_year }}년에 만 {{ born.next_age }}세가 됩니다. {% for m in born.milestones %}{{ m.name }}은 {{ m.year }}년{% if not loop.last %}, {% endif %}{% endfor %}입니다. 환갑은 만 60세, 칠순과 팔순은 세는나이 70세와 80세 기준입니다.</p>{% endif %}
+  <p class="lunar-text"><strong>같은 {{ ganji.animal }}띠 해</strong> {% for y in same_animal %}<a href="{{ y.url }}">{{ y.year }}년({{ y.ganji }})</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
 </section>
 
 <section class="box" aria-labelledby="ly-months">
@@ -89,6 +106,9 @@
 {{ faq([
   {"q": year ~ "년 설날은 언제인가요?", "a": year ~ "년 설날(음력 1월 1일)은 " ~ new_year ~ "입니다. 음력 설날은 해마다 양력 1월 21일에서 2월 20일 사이에 옵니다."},
   {"q": year ~ "년에 윤달이 있나요?", "a": (year ~ "년에는 윤" ~ leap.month ~ "월이 있습니다. 양력 " ~ leap.start ~ "부터 " ~ leap.end ~ "까지 " ~ leap.days ~ "일입니다.") if leap else (year ~ "년에는 윤달이 없습니다. 음력 한 해가 12달 " ~ total_days ~ "일입니다.")},
-  {"q": year ~ "년생은 무슨 띠인가요?", "a": "음력 " ~ year ~ "년은 " ~ ganji.name ~ "년, " ~ ganji.label ~ "입니다. 양력 " ~ year ~ "년 1월~설날 전 출생은 음력으로 전년도라 띠가 한 해 앞입니다. 사주에서는 입춘(2월 4일 무렵)을 기준으로 띠를 정합니다."}
+  {"q": (year ~ "년생은 무슨 띠인가요?") if is_past else (year ~ "년은 무슨 해인가요?"), "a": "음력 " ~ year ~ "년은 " ~ ganji.name ~ "년, " ~ ganji.label ~ "입니다. 양력 " ~ year ~ "년 1월~설날 전 출생은 음력으로 전년도라 띠가 한 해 앞입니다. 사주에서는 입춘(" ~ (ipchun or "2월 4일 무렵") ~ ")을 기준으로 띠를 정합니다."}
 ]) }}
+
+<script src="{{ static('js/korean-lunar.js') }}"></script>
+<script src="{{ static('projects/js/lunar-converter.js') }}"></script>
 {% endblock content %}

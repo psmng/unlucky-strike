@@ -26,6 +26,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("originals", "saju types and jinx pages"),
     ("birth-years", "경제 출생증명서 per year"),
     ("lunar-years", "음력 달력 per year"),
+    ("almanac-years", "손 없는 날 and 24절기 per year"),
 ];
 
 pub struct Entry {
@@ -297,10 +298,22 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
         entries.push(Entry {
             section: "lunar-years",
             loc: format!("{site}{}", crate::handlers::lunar::year_url(year)),
-            lastmod: None,
+            lastmod: Some(crate::handlers::lunar::YEAR_PAGES_UPDATED.to_string()),
             changefreq: "yearly",
             priority: "0.4",
         });
+    }
+    // One 손 없는 날 and one 24절기 page per year, computed without data.
+    for year in crate::handlers::almanac::YEARS {
+        for url in [crate::handlers::almanac::moving_url(year), crate::handlers::almanac::terms_url(year)] {
+            entries.push(Entry {
+                section: "almanac-years",
+                loc: format!("{site}{url}"),
+                lastmod: None,
+                changefreq: "monthly",
+                priority: "0.6",
+            });
+        }
     }
     // One 경제 출생증명서 page per year that has consumer price data.
     let years: Vec<(i32,)> = sqlx::query_as(

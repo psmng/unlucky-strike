@@ -12,46 +12,7 @@
 <h1>음력 양력 변환기</h1>
 <p>양력 날짜를 음력으로, 음력 날짜를 양력으로 바꿉니다. 윤달, 띠, 간지(일진)와 함께 <strong>음력 생일이 해마다 양력 며칠인지</strong>도 바로 보여 드립니다.</p>
 
-<section id="lunar-app" class="everyday-calculator wide-calculator lunar-app" aria-label="음력 양력 변환" data-today="{{ today }}" data-first="{{ first_year }}" data-last="{{ last_year }}">
-  <fieldset class="lunar-mode">
-    <legend>변환 방향</legend>
-    <label><input type="radio" name="lunar-mode" value="solar" checked> 양력 날짜 → 음력</label>
-    <label><input type="radio" name="lunar-mode" value="lunar"> 음력 날짜 → 양력</label>
-  </fieldset>
-  <div class="lunar-fields">
-    <label class="everyday-field" for="lunar-year"><span><span id="lunar-kind">양력</span> 연도</span>
-      <select id="lunar-year"></select>
-    </label>
-    <label class="everyday-field" for="lunar-month">월
-      <select id="lunar-month"></select>
-    </label>
-    <label class="everyday-field" for="lunar-day">일
-      <select id="lunar-day"></select>
-    </label>
-  </div>
-  <label class="lunar-leap" for="lunar-leap" hidden><input type="checkbox" id="lunar-leap"> <span>윤달 (<span id="lunar-leap-name"></span>)</span></label>
-  <p id="lunar-error" class="everyday-error" role="status" aria-live="polite"></p>
-  <div id="lunar-result" class="lunar-result" aria-live="polite">
-    {% if today_lunar %}
-    <p class="lunar-answer">양력 {{ today_text }} = <strong>음력 {{ today_lunar.year }}년 {{ today_lunar.text }}</strong></p>
-    <dl class="loan-results">
-      <div><dt>간지</dt><dd>{{ today_lunar.ganji.name }}년 · {{ today_day_ganji }}일</dd></div>
-      <div><dt>띠 (음력 해 기준)</dt><dd>{{ today_lunar.ganji.label }}</dd></div>
-    </dl>
-    {% endif %}
-  </div>
-  <div id="lunar-yearly" class="lunar-yearly" hidden>
-    <h2 id="lunar-yearly-title">음력 생일 양력 날짜</h2>
-    <div class="table-scroll">
-      <table class="data-table">
-        <thead><tr><th scope="col">해</th><th scope="col">양력 날짜</th><th scope="col">남은 날</th></tr></thead>
-        <tbody id="lunar-yearly-body"></tbody>
-      </table>
-    </div>
-    <p id="lunar-yearly-note" class="muted"></p>
-  </div>
-</section>
-<p class="everyday-note">계산은 이 브라우저에서만 하며 입력한 날짜는 저장되지 않습니다. {{ first_year }}~{{ last_year }}년(음력)을 지원합니다.</p>
+{% include "_lunar_converter_app.html" %}
 
 {% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
 
@@ -118,6 +79,8 @@
     <li><a href="{{ url('saju_test') }}">사주 성격 테스트</a>: 음력 생일로도 사주 원국과 일간 유형 보기</li>
     <li><a href="{{ url('age_calculator') }}">만 나이 계산기</a>: 만 나이, 연 나이, 다음 생일까지 남은 날</li>
     <li><a href="{{ url('public_holidays') }}">공휴일·연휴 달력</a>: 설날·추석 연휴와 대체공휴일</li>
+    <li><a href="{{ url('moving_days') }}">손 없는 날</a>: 이번 달과 다음 달 이사 날짜</li>
+    <li><a href="{{ url('solar_terms') }}">24절기·복날</a>: 입춘·동지 날짜와 시각, 초복·중복·말복</li>
     <li><a href="{{ url('date_calculator') }}">날짜 계산기</a>: 제사, 기념일 D-day 계산</li>
   </ul>
 </section>

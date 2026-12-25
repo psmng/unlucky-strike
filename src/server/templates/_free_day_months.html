@@ -1,0 +1,15 @@
+{#- Month calendars with 손 없는 날 marked. Needs `months` from almanac.rs. -#}
+<div class="lunar-months">
+  {% for m in months %}
+  <figure class="lunar-month" id="month-{{ m.month }}">
+    <figcaption>{{ m.year }}년 {{ m.month }}월</figcaption>
+    <table>
+      <thead><tr><th scope="col" class="off">일</th><th scope="col">월</th><th scope="col">화</th><th scope="col">수</th><th scope="col">목</th><th scope="col">금</th><th scope="col" class="sat">토</th></tr></thead>
+      <tbody>
+        {% for w in m.weeks %}<tr>{% for c in w %}{% if c %}<td class="{{ c.cls }}"{% if c.free %} title="손 없는 날"{% endif %}>{{ c.day }}<small>{{ c.lunar }}</small></td>{% else %}<td></td>{% endif %}{% endfor %}</tr>{% endfor %}
+      </tbody>
+    </table>
+    <p class="lunar-month-note">손 없는 날 {{ m.count }}일: {% for d in m.list|split(", ") %}<span class="lunar-nowrap">{{ d }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  </figure>
+  {% endfor %}
+</div>

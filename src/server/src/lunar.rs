@@ -128,10 +128,15 @@ const BRANCHES: [&str; 12] = ["자", "축", "인", "묘", "진", "사", "오", "
 const STEMS_HANJA: [&str; 10] = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
 const BRANCHES_HANJA: [&str; 12] = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"];
 
+/// Place of a solar date in the 60 갑자 (0 = 갑자).
+pub fn day_ganji_index(date: NaiveDate) -> usize {
+    let n = (date - NaiveDate::from_ymd_opt(1900, 1, 1).unwrap()).num_days();
+    (n + 10).rem_euclid(60) as usize // 1900-01-01 = 갑술
+}
+
 /// 일진 of a solar date: ("무오", "戊午") for 2000-01-01.
 pub fn day_ganji(date: NaiveDate) -> (String, String) {
-    let n = (date - NaiveDate::from_ymd_opt(1900, 1, 1).unwrap()).num_days();
-    let i = (n + 10).rem_euclid(60) as usize; // 1900-01-01 = 갑술
+    let i = day_ganji_index(date);
     (format!("{}{}", STEMS[i % 10], BRANCHES[i % 12]), format!("{}{}", STEMS_HANJA[i % 10], BRANCHES_HANJA[i % 12]))
 }
 

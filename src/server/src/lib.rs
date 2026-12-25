@@ -20,6 +20,7 @@ pub mod post_html;
 pub mod routes;
 pub mod saju;
 pub mod salary;
+pub mod solar_terms;
 pub mod sysinfo;
 pub mod templates;
 pub mod thumbs;

@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod almanac;
 pub mod analytics;
 pub mod aptcomplex;
 pub mod birth;
@@ -91,6 +92,10 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "lunar_converter" => lunar::index(app, req).await,
         "cd_pressing_decoder" => cdcode::index(app, req).await,
         "lunar_converter_year" => lunar::year(app, req).await,
+        "moving_days" => almanac::moving_index(app, req).await,
+        "moving_days_year" => almanac::moving_year(app, req).await,
+        "solar_terms" => almanac::terms_index(app, req).await,
+        "solar_terms_year" => almanac::terms_year(app, req).await,
         "saju_test" => saju::index(app, req).await,
         "saju_type" => saju::kind(app, req).await,
         "birth_economy" => birth::index(app, req).await,
