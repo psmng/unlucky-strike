@@ -1,5 +1,5 @@
 {# Shared post list, search form and pagination for blog_index.html and blog_category.html. #}
-<section class="box news" aria-label="글 목록">
+<section class="box news post-list" aria-label="글 목록">
   <h2>{% if q %}'{{ q }}' 검색 결과{% else %}글 목록{% endif %} <span class="more muted">{{ paginator.count }}개</span></h2>
   <ul>
     {% for post in post_list %}

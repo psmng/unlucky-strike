@@ -15,9 +15,11 @@
 {% block side_ad %}{% if not preview %}{{ super() }}{% endif %}{% endblock side_ad %}
 {% block side_ad_tall %}{% if not preview %}{{ super() }}{% endif %}{% endblock side_ad_tall %}
 
-{% block content %}
-
+{% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('blog_index') }}">블로그</a>{% with category=post.categories|first %}{% if category %} › <a href="{{ url('blog_category', category.name) }}">{{ category.label }}</a>{% endif %}{% endwith %}</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
 {% if preview %}
 <p class="post-preview" role="status"><strong>미리보기</strong> 이 글은 {{ preview }} 상태라 관리자에게만 보입니다. <a href="{% if trashed %}{{ url('admin:post_trash') }}{% else %}{{ url('admin:change', 'posts', post.pk) }}{% endif %}">{% if trashed %}휴지통{% else %}글 수정{% endif %}</a></p>
 {% endif %}

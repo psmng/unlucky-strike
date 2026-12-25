@@ -3,8 +3,11 @@
 {% block title %}{{ category_label }} 글 목록 - Unlucky Strike 블로그{% endblock title %}
 {% block meta %}<meta name="description" content="Unlucky Strike 블로그의 {{ category_label }} 분류 글 {{ paginator.count }}개{% if page_obj.number > 1 %}, {{ page_obj.number }}페이지{% endif %}입니다.{% for post in post_list %}{% if loop.index <= 3 %} {{ post.title }}{% if loop.index < 3 and not loop.last %},{% endif %}{% endif %}{% endfor %}">{% endblock meta %}
 
-{% block content %}
+{% block breadcrumb %}
 <nav class="breadcrumb" aria-label="현재 위치"><a href="{{ url('home_index') }}">홈</a> › <a href="{{ url('blog_index') }}">블로그</a> › <span aria-current="page">{{ category_label }}</span></nav>
+{% endblock breadcrumb %}
+
+{% block content %}
 <h1>{{ category_label }}</h1>
 {% include "blog_post_list.html" %}
 {% endblock content %}
