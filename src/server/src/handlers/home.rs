@@ -40,6 +40,8 @@ const HOME_TOOLS: &[&str] = &[
 /// "새로 생긴 서비스", newest first. Names missing from the catalog (a tool
 /// still on its way, like the lunar converter) are skipped.
 const RECENT_TOOLS: &[&str] = &[
+    "moving_days",
+    "solar_terms",
     "finance_calendar",
     "gold_price",
     "lunar_converter",

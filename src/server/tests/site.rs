@@ -1070,6 +1070,30 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<h1>2027년 음력 달력</h1>") && body.contains("정미년") && body.contains("2027년 2월 7일(일)"));
     assert!(body.contains("음력 양력 변환기</a> › <span aria-current=\"page\">2027년 음력 달력"), "breadcrumb under the converter");
+    assert!(
+        body.contains("무슨 해? 정미년 양띠") && body.contains("4일 입춘") && body.contains("입춘(2월 4일 10:46)"),
+        "year name and solar terms"
+    );
+    assert!(body.contains("data-year=\"2027\"") && body.contains("projects/js/lunar-converter.js"), "converter on the year page");
+    assert!(body.contains("href=\"/projects/moving-days/2027/\"") && body.contains("href=\"/projects/solar-terms/2027/\""));
+    let (_, body, _) = get(&app, "/projects/lunar-converter/1967/").await;
+    assert!(body.contains("음력 양력 변환, 설날·추석") && body.contains("환갑은 2027년") && !body.contains("/projects/moving-days/1967/"));
+    // 손 없는 날 and 24절기·복날, one page per year.
+    let (status, body, _) = get(&app, "/projects/moving-days/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>손 없는 날</h1>") && body.contains("href=\"/projects/moving-days/2027/\"") && body.contains("FAQPage"));
+    let (status, body, _) = get(&app, "/projects/moving-days/2027/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>2027년 손 없는 날</h1>") && body.contains("1월은 6일(수), 7일(목), 16일(토), 17일(일), 26일(화), 27일(수)"));
+    let (status, body, _) = get(&app, "/projects/solar-terms/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>24절기 날짜와 뜻</h1>") && body.contains("다음 절기는"));
+    let (status, body, _) = get(&app, "/projects/solar-terms/2027/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("2월 4일(목) 10:46") && body.contains("7월 20일(화)") && body.contains("8월 9일(월)"), "입춘 and 복날");
+    for path in ["moving-days/2025", "moving-days/2030", "solar-terms/2025", "solar-terms/2030"] {
+        assert_eq!(get(&app, &format!("/projects/{path}/")).await.0, StatusCode::NOT_FOUND, "{path}");
+    }
     assert_eq!(get(&app, "/projects/lunar-converter/1900/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/lunar-converter/2051/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/birth-economy/3000/").await.0, StatusCode::NOT_FOUND);
@@ -1210,6 +1234,9 @@ async fn site_end_to_end() {
         section.contains("/projects/lunar-converter/1901/<") && section.contains("/projects/lunar-converter/2050/<"),
         "lunar years section"
     );
+    assert!(section.contains("<lastmod>"), "year pages have lastmod");
+    let (_, section, _) = get(&app, "/sitemap-almanac-years.xml").await;
+    assert!(section.contains("/projects/moving-days/2027/<") && section.contains("/projects/solar-terms/2029/<"), "almanac section");
     assert_eq!(get(&app, "/sitemap-jinx-days.xml").await.0, StatusCode::NOT_FOUND, "jinx day pages are noindex");
     let (_, section, _) = get(&app, "/sitemap-exchange-amounts.xml").await;
     assert!(section.contains("/projects/exchange-rate/jpy/10000/<") && !section.contains("/projects/exchange-rate/jpy/<"));

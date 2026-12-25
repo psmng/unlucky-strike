@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set off_word = "주말·공휴일" if has_holidays else "주말" %}
+
+{% block title %}{{ year }}년 손 없는 날 - 1월~12월 이사 날짜, {{ "주말·공휴일" if has_holidays else "주말" }} 손 없는 날 달력{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ year }}년 손 없는 날은 모두 {{ total }}일이고 {{ "주말·공휴일" if has_holidays else "주말" }}과 겹치는 날은 {{ off_total }}일입니다. 1월은 {{ months[0].list }}, 2월은 {{ months[1].list }}입니다. 3월부터 12월까지 달별 날짜와 달력을 정리했습니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld(year ~ "년 손 없는 날", year ~ "년 1월부터 12월까지 손 없는 날과 주말에 겹치는 이사 날짜", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}">{% endblock page_head %}
+
+{% block breadcrumb %}
+<nav class="breadcrumb" aria-label="현재 위치">
+  <a href="{{ url('home_index') }}">홈</a> › <a href="{{ current_category.url }}">{{ current_category.title }}</a> › <a href="{{ url('moving_days') }}">손 없는 날</a> › <span aria-current="page">{{ year }}년</span>
+</nav>
+{% endblock breadcrumb %}
+
+{% block content %}
+<h1>{{ year }}년 손 없는 날</h1>
+<p>{{ year }}년 손 없는 날은 모두 <strong>{{ total }}일</strong>이고, 그중 {{ off_word }}과 겹치는 날은 <strong>{{ off_total }}일</strong>입니다. 음력 날짜의 끝자리가 9나 0인 날(9·10·19·20·29·30일)입니다.</p>
+
+<section class="box" aria-labelledby="my-list">
+  <h2 id="my-list">{{ year }}년 월별 손 없는 날</h2>
+  <div class="table-scroll">
+  <table class="data-table free-table">
+    <thead><tr><th scope="col">월</th><th scope="col">손 없는 날</th><th scope="col">{{ off_word }}</th></tr></thead>
+    <tbody>
+      {% for m in months %}<tr><th scope="row"><a href="#month-{{ m.month }}">{{ m.month }}월</a></th><td>{% for d in m.list|split(", ") %}<span class="lunar-nowrap">{{ d }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</td><td>{% if m.off_list %}<strong>{% for d in m.off_list|split(", ") %}<span class="lunar-nowrap">{{ d }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</strong>{% else %}없음{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">{% if has_holidays %}공휴일은 대체공휴일을 포함합니다. {% else %}공휴일과 겹치는 날은 따로 표시하지 않았습니다. {% endif %}음력은 한국천문연구원 음력과 같습니다.</p>
+</section>
+
+{% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
+
+<section class="box" aria-labelledby="my-cal">
+  <h2 id="my-cal">{{ year }}년 손 없는 날 달력 <span class="more">색칠한 날 = 손 없는 날, 작은 숫자 = 음력</span></h2>
+  {% include "_free_day_months.html" %}
+</section>
+
+<nav class="box lunar-pager" aria-label="다른 해">
+  {% if prev %}<a href="{{ prev.url }}">‹ {{ prev.year }}년 손 없는 날</a>{% else %}<a href="{{ url('moving_days') }}">‹ 이번 달 손 없는 날</a>{% endif %}
+  {% if next %}<a href="{{ next.url }}">{{ next.year }}년 손 없는 날 ›</a>{% endif %}
+</nav>
+
+{{ faq([
+  {"q": year ~ "년에 " ~ off_word ~ "과 겹치는 손 없는 날은 며칠인가요?", "a": "모두 " ~ off_total ~ "일입니다. 위 표의 오른쪽 칸에서 달별 날짜를 볼 수 있습니다."},
+  {"q": year ~ "년 1월 손 없는 날은 언제인가요?", "a": months[0].list ~ "입니다."},
+  {"q": year ~ "년 3월 손 없는 날은 언제인가요?", "a": months[2].list ~ "입니다."},
+  {"q": "손 없는 날은 어떻게 정하나요?", "a": "음력 날짜의 끝자리가 9나 0인 날입니다. 손은 날짜에 따라 네 방향으로 옮겨 다니며 사람의 일을 방해한다고 여긴 귀신인데, 끝자리가 9와 0인 날에는 하늘로 올라가 없다고 보았습니다."}
+]) }}
+
+<section class="tool-guide" aria-labelledby="my-more">
+  <h2 id="my-more">{{ year }}년 다른 달력</h2>
+  <ul>
+    <li><a href="{{ lunar_url }}">{{ year }}년 음력 달력</a>: 양력 날짜마다 음력 날짜, 설날·추석·윤달</li>
+    <li><a href="{{ terms_url }}">{{ year }}년 24절기와 복날</a>: 입춘, 하지, 초복, 동지 날짜와 시각</li>
+    {% if has_holidays %}<li><a href="{{ url('public_holidays') }}">{{ year }}년 공휴일·연휴 달력</a>: 빨간날과 대체공휴일</li>{% endif %}
+    <li><a href="{{ url('brokerage_fee_calculator') }}">부동산 중개수수료 계산기</a>: 매매·전세·월세 복비 상한</li>
+  </ul>
+</section>
+{% endblock content %}

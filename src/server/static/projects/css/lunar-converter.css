@@ -62,3 +62,17 @@
   .lunar-fields { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
   .lunar-answer { font-size: 15px; }
 }
+
+/* 손 없는 날, 24절기 */
+.lunar-jump { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 12px 0; }
+.lunar-jump strong { font-size: .9em; }
+.lunar-month .free { background: #e9f3ec; font-weight: bold; }
+.lunar-month .term small { color: #1a7f37; font-weight: bold; }
+.lunar-month[id] { scroll-margin-top: 12px; }
+.free-table th[scope="row"], .terms-table th[scope="row"], .terms-table td:nth-child(2), .terms-table td:nth-child(4) { white-space: nowrap; }
+.lunar-text { margin: 8px 10px; }
+.lunar-nowrap, .data-table time { white-space: nowrap; }
+/* 뜻은 휴대폰에서 폭이 모자라 숨김(뜻 표는 24절기 페이지에 있음) */
+@media (max-width: 480px) {
+  .terms-table th:nth-child(5), .terms-table td:nth-child(5) { display: none; }
+}

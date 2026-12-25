@@ -1,0 +1,42 @@
+{#- 음력 양력 변환기 form and result, run by lunar-converter.js. Needs today,
+    first_year, last_year. With `start_year` it opens on that lunar year. -#}
+<section id="lunar-app" class="everyday-calculator wide-calculator lunar-app" aria-label="음력 양력 변환" data-today="{{ today }}" data-first="{{ first_year }}" data-last="{{ last_year }}"{% if start_year %} data-year="{{ start_year }}"{% endif %}>
+  <fieldset class="lunar-mode">
+    <legend>변환 방향</legend>
+    <label><input type="radio" name="lunar-mode" value="solar" checked> 양력 날짜 → 음력</label>
+    <label><input type="radio" name="lunar-mode" value="lunar"> 음력 날짜 → 양력</label>
+  </fieldset>
+  <div class="lunar-fields">
+    <label class="everyday-field" for="lunar-year"><span><span id="lunar-kind">양력</span> 연도</span>
+      <select id="lunar-year"></select>
+    </label>
+    <label class="everyday-field" for="lunar-month">월
+      <select id="lunar-month"></select>
+    </label>
+    <label class="everyday-field" for="lunar-day">일
+      <select id="lunar-day"></select>
+    </label>
+  </div>
+  <label class="lunar-leap" for="lunar-leap" hidden><input type="checkbox" id="lunar-leap"> <span>윤달 (<span id="lunar-leap-name"></span>)</span></label>
+  <p id="lunar-error" class="everyday-error" role="status" aria-live="polite"></p>
+  <div id="lunar-result" class="lunar-result" aria-live="polite">
+    {% if today_lunar %}
+    <p class="lunar-answer">양력 {{ today_text }} = <strong>음력 {{ today_lunar.year }}년 {{ today_lunar.text }}</strong></p>
+    <dl class="loan-results">
+      <div><dt>간지</dt><dd>{{ today_lunar.ganji.name }}년 · {{ today_day_ganji }}일</dd></div>
+      <div><dt>띠 (음력 해 기준)</dt><dd>{{ today_lunar.ganji.label }}</dd></div>
+    </dl>
+    {% endif %}
+  </div>
+  <div id="lunar-yearly" class="lunar-yearly" hidden>
+    <h2 id="lunar-yearly-title">음력 생일 양력 날짜</h2>
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th scope="col">해</th><th scope="col">양력 날짜</th><th scope="col">남은 날</th></tr></thead>
+        <tbody id="lunar-yearly-body"></tbody>
+      </table>
+    </div>
+    <p id="lunar-yearly-note" class="muted"></p>
+  </div>
+</section>
+<p class="everyday-note">계산은 이 브라우저에서만 하며 입력한 날짜는 저장되지 않습니다. {{ first_year }}~{{ last_year }}년(음력)을 지원합니다.</p>

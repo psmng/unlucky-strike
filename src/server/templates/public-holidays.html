@@ -61,7 +61,7 @@
     {% for t in r.tips if "추석" in t.names %}<li>{{ t.leave_text }}에 연차 {{ t.leave_days }}일을 쓰면 <strong>{{ t.break_text }} {{ t.days }}일</strong>을 쉽니다.</li>{% endfor %}
   </ul>
   {% endif %}
-  <p class="box-note">음력 날짜와 띠는 <a href="{{ url('lunar_converter_year', year) }}">{{ year }}년 음력 달력</a>, 다른 날짜는 <a href="{{ url('lunar_converter') }}">음력 양력 변환기</a>에서 확인할 수 있습니다.</p>
+  <p class="box-note">음력 날짜와 띠는 <a href="{{ url('lunar_converter_year', year) }}">{{ year }}년 음력 달력</a>, 다른 날짜는 <a href="{{ url('lunar_converter') }}">음력 양력 변환기</a>에서 확인할 수 있습니다. 이사 날짜는 <a href="{{ url('moving_days_year', year) }}">{{ year }}년 손 없는 날</a>, 입춘과 복날은 <a href="{{ url('solar_terms_year', year) }}">{{ year }}년 24절기</a>를 참고하세요.</p>
 </section>
 {% endif %}
 

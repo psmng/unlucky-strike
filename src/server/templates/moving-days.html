@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+
+{% block title %}손 없는 날 - 이번 달·다음 달 이사 날짜, 주말 손 없는 날 달력{% endblock title %}
+{% block meta %}
+<meta name="description" content="{{ months[0].month }}월 손 없는 날은 {{ months[0].list }}, {{ months[1].month }}월은 {{ months[1].list }}입니다. 앞으로 넉 달 동안 주말과 겹치는 손 없는 날과 손 없는 날을 정하는 방법도 정리했습니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("손 없는 날", "이번 달과 다음 달 손 없는 날, 주말과 겹치는 이사 날짜를 보여 주는 달력", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}">{% endblock page_head %}
+
+{% block content %}
+<h1>손 없는 날</h1>
+{% if today_lunar %}
+<p>오늘 {{ today_text }}은 음력 {{ today_lunar.text }}로 <strong>{% if today_lunar.free %}손 없는 날입니다{% else %}손이 {{ today_lunar.direction }}에 있는 날입니다{% endif %}</strong>.{% if next %} 다음 손 없는 날은 <strong>{{ next.text }}</strong>, {{ next.in_days }}일 뒤입니다.{% endif %}{% if next_off %} 주말이나 공휴일과 겹치는 가장 가까운 날은 <strong>{{ next_off.text }}</strong>입니다.{% endif %}</p>
+{% endif %}
+
+<nav class="lunar-jump" aria-label="연도별 손 없는 날">
+  <strong>연도별 전체 날짜</strong>
+  {% for y in years %}<a href="{{ y.url }}">{{ y.year }}년 손 없는 날</a>{% endfor %}
+</nav>
+
+<section class="box" aria-labelledby="mv-months">
+  <h2 id="mv-months">{{ months[0].month }}월·{{ months[1].month }}월 손 없는 날 <span class="more">색칠한 날 = 손 없는 날, 작은 숫자 = 음력</span></h2>
+  {% include "_free_day_months.html" %}
+</section>
+
+{% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
+
+<section class="box" aria-labelledby="mv-off">
+  <h2 id="mv-off">앞으로 넉 달, 주말·공휴일 손 없는 날</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">날짜</th><th scope="col">음력</th><th scope="col">남은 날</th></tr></thead>
+    <tbody>
+      {% for d in off_days %}<tr><th scope="row"><time datetime="{{ d.date }}">{{ d.text }}</time>{% if d.holiday %} {{ d.holiday }}{% endif %}</th><td>{{ d.lunar }}</td><td>{% if d.in_days == 0 %}오늘{% else %}D-{{ d.in_days }}{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">쉬는 날에 이사하려는 수요가 몰리는 날입니다. 이사 업체 예약은 일찍 마감될 수 있습니다.</p>
+</section>
+
+<section class="box" aria-labelledby="mv-dir">
+  <h2 id="mv-dir">손 있는 날과 방향</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">음력 날짜 끝자리</th><th scope="col">음력 날짜</th><th scope="col">손이 있는 방향</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">1, 2</th><td>1·2·11·12·21·22일</td><td>동쪽</td></tr>
+      <tr><th scope="row">3, 4</th><td>3·4·13·14·23·24일</td><td>남쪽</td></tr>
+      <tr><th scope="row">5, 6</th><td>5·6·15·16·25·26일</td><td>서쪽</td></tr>
+      <tr><th scope="row">7, 8</th><td>7·8·17·18·27·28일</td><td>북쪽</td></tr>
+      <tr><th scope="row"><strong>9, 0</strong></th><td><strong>9·10·19·20·29·30일</strong></td><td><strong>없음 (손 없는 날)</strong></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="tool-guide" aria-labelledby="mv-guide">
+  <h2 id="mv-guide">손 없는 날은 이렇게 정해집니다</h2>
+  <p>'손'은 날짜에 따라 네 방향으로 옮겨 다니며 사람의 일을 방해한다고 여긴 귀신을 가리키는 민속의 말입니다. 음력 날짜의 끝자리가 1부터 8인 날에는 동서남북 가운데 한 방향에 있고, 9와 0인 날에는 하늘로 올라가 어느 방향에도 없다고 보았습니다. 그래서 음력 9일, 10일, 19일, 20일, 29일, 30일을 손 없는 날이라 하여 이사, 개업, 집수리 날짜로 골랐습니다.</p>
+  <p>음력 한 달은 29일 또는 30일이라 손 없는 날은 한 달에 5일이나 6일입니다. 과학적인 근거가 있는 날은 아니므로 비용과 일정이 더 중요하다면 다른 날을 골라도 괜찮습니다.</p>
+</section>
+
+{{ faq([
+  {"q": months[0].year ~ "년 " ~ months[0].month ~ "월 손 없는 날은 언제인가요?", "a": months[0].list ~ "입니다."},
+  {"q": months[1].year ~ "년 " ~ months[1].month ~ "월 손 없는 날은 언제인가요?", "a": months[1].list ~ "입니다."},
+  {"q": "손 있는 날에 꼭 이사해야 하면 어떻게 하나요?", "a": "민속에서는 손이 있는 방향으로 옮기는 것만 피했습니다. 예를 들어 음력 끝자리가 1이나 2인 날에는 손이 동쪽에 있다고 보아 동쪽이 아닌 방향으로 이사하면 된다고 여겼습니다."},
+  {"q": "손 없는 날에는 이사 비용이 더 비싼가요?", "a": "이사하려는 사람이 몰려 평일보다 견적이 높게 나오는 편입니다. 특히 주말이나 월말과 겹치면 예약이 빨리 차므로 여러 업체의 견적을 미리 받아 비교하는 것이 좋습니다."},
+  {"q": "윤달에도 손 없는 날이 있나요?", "a": "있습니다. 윤달도 음력 날짜의 끝자리가 9나 0이면 손 없는 날입니다. 윤달은 예부터 탈이 없는 달이라 하여 이사나 묘 이장을 하기도 했습니다."}
+]) }}
+
+<section class="tool-guide" aria-labelledby="mv-more">
+  <h2 id="mv-more">이사할 때 함께 보면 좋은 도구</h2>
+  <ul>
+    <li><a href="{{ url('lunar_converter') }}">음력 양력 변환기</a>: 다른 날짜의 음력 확인</li>
+    <li><a href="{{ url('brokerage_fee_calculator') }}">부동산 중개수수료 계산기</a>: 매매·전세·월세 복비 상한</li>
+    <li><a href="{{ url('jeonse_loan_rates') }}">전세자금대출 금리 비교</a>: 은행별 금리</li>
+    <li><a href="{{ terms_url }}">24절기·복날</a>: 입춘, 동지, 초복 날짜</li>
+  </ul>
+</section>
+{% endblock content %}

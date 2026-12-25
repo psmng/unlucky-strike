@@ -7,8 +7,10 @@ use serde_json::json;
 
 use crate::app::{AppError, HandlerResult, Req, Shared, render};
 use crate::birth;
+use crate::handlers::almanac;
 use crate::lunar::{self, FIRST_YEAR, LAST_YEAR};
 use crate::routes::reverse;
+use crate::solar_terms;
 use crate::util::today_kst;
 
 /// Solar years with a 음력 달력 page (1900 starts on 1월 31일 in the lunar table).
@@ -16,17 +18,21 @@ pub fn page_years() -> std::ops::RangeInclusive<i32> {
     (FIRST_YEAR + 1)..=LAST_YEAR
 }
 
+/// Last content change of the year pages, for the sitemap: search engines
+/// fetch them again when it moves.
+pub const YEAR_PAGES_UPDATED: &str = "2026-12-25";
+
 pub fn year_url(year: i32) -> String {
     reverse("lunar_converter_year", &[year.to_string()]).unwrap()
 }
 
 const WEEKDAYS: [&str; 7] = ["월", "화", "수", "목", "금", "토", "일"];
 
-fn date_text(d: NaiveDate) -> String {
+pub fn date_text(d: NaiveDate) -> String {
     format!("{}년 {}월 {}일({})", d.year(), d.month(), d.day(), WEEKDAYS[d.weekday().num_days_from_monday() as usize])
 }
 
-fn short_text(d: NaiveDate) -> String {
+pub fn short_text(d: NaiveDate) -> String {
     format!("{}월 {}일({})", d.month(), d.day(), WEEKDAYS[d.weekday().num_days_from_monday() as usize])
 }
 
@@ -96,9 +102,37 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
     .await
 }
 
+/// Years of the same 띠 around `year`, for "무슨 띠" lookups.
+fn same_animal_years(year: i32, today: NaiveDate) -> Vec<serde_json::Value> {
+    let from = (today.year() - 96).max(*page_years().start());
+    let to = today.year() + 12;
+    (from..=to)
+        .filter(|y| (y - year).rem_euclid(12) == 0 && *y != year)
+        .map(|y| json!({"year": y, "url": year_url(y), "ganji": birth::ganji(y).name}))
+        .collect()
+}
+
+/// Age and 환갑·칠순·팔순 years of people born in `year`. None for years
+/// where nobody alive or already born would ask.
+fn born_in(year: i32, today: NaiveDate) -> Option<serde_json::Value> {
+    let age = today.year() - year;
+    (0..=100).contains(&age).then(|| {
+        // 환갑 = 만 60세, 칠순·팔순 by the traditional count (born = 1).
+        let milestones = [("환갑", 60), ("칠순", 69), ("팔순", 79)].map(|(name, n)| json!({"name": name, "year": year + n}));
+        json!({
+            "this_year": today.year(),
+            "age": age,
+            "next_year": today.year() + 1,
+            "next_age": age + 1,
+            "milestones": milestones,
+        })
+    })
+}
+
 /// Month grids of a solar year with the lunar date under each day.
 fn calendar(year: i32) -> Vec<serde_json::Value> {
     let festivals = lunar::festivals(year);
+    let terms = solar_terms::of_year(year);
     (1..=12)
         .map(|month| {
             let first = NaiveDate::from_ymd_opt(year, month, 1).unwrap();
@@ -110,6 +144,7 @@ fn calendar(year: i32) -> Vec<serde_json::Value> {
             while day < next {
                 let l = lunar::to_lunar(day);
                 let fest = festivals.iter().find(|f| f.date == day);
+                let term = terms.iter().find(|(_, at)| at.date() == day).map(|(info, _)| info.name);
                 let mut cls = match day.weekday().num_days_from_sunday() {
                     0 => "off",
                     6 => "sat",
@@ -118,6 +153,9 @@ fn calendar(year: i32) -> Vec<serde_json::Value> {
                 .to_string();
                 if fest.is_some() {
                     cls.push_str(" fest");
+                }
+                if term.is_some() {
+                    cls.push_str(" term");
                 }
                 let lunar_text = match l {
                     Some(l) if l.day == 1 => format!("{}{}.1", if l.leap { "윤" } else { "" }, l.month),
@@ -134,12 +172,18 @@ fn calendar(year: i32) -> Vec<serde_json::Value> {
                 if let Some(f) = fest {
                     notes.push(format!("{}일 {}", day.day(), f.name));
                 }
+                if let Some(name) = term {
+                    notes.push(format!("{}일 {name}", day.day()));
+                }
                 cells.push(json!({
                     "day": day.day(),
                     "lunar": lunar_text,
                     "first": l.is_some_and(|l| l.day == 1),
                     "cls": cls.trim(),
-                    "title": l.map(|l| format!("음력 {}{}", l.text(), fest.map(|f| format!(" {}", f.name)).unwrap_or_default())),
+                    "title": l.map(|l| {
+                        let names = fest.map(|f| f.name).into_iter().chain(term).fold(String::new(), |out, n| out + " " + n);
+                        format!("음력 {}{names}", l.text())
+                    }),
                 }));
                 day += Duration::days(1);
             }
@@ -197,7 +241,18 @@ pub async fn year(app: &Shared, req: Req) -> HandlerResult {
             "prev": link(year - 1),
             "next": link(year + 1),
             "decades": decades(),
+            // Years people are born in read as birthdays, later ones as a calendar to plan with.
             "is_past": year < today.year(),
+            "ipchun": solar_terms::ipchun(year).map(|at| at.format("%-m월 %-d일 %H:%M").to_string()),
+            "old_time": year <= 1961,
+            "same_animal": same_animal_years(year, today),
+            "born": born_in(year, today),
+            "today": today.to_string(),
+            "start_year": year,
+            "first_year": FIRST_YEAR,
+            "last_year": LAST_YEAR,
+            "moving_url": almanac::YEARS.contains(&year).then(|| almanac::moving_url(year)),
+            "terms_url": almanac::YEARS.contains(&year).then(|| almanac::terms_url(year)),
         }),
     )
     .await
@@ -219,5 +274,19 @@ mod tests {
         }
         let feb = &calendar(2027)[1];
         assert!(feb["notes"].as_array().unwrap().iter().any(|n| n == "7일 설날"));
+        assert!(feb["notes"].as_array().unwrap().iter().any(|n| n == "4일 입춘"));
+        let marked: usize = calendar(2027).iter().map(|m| m["notes"].as_array().unwrap().len()).sum();
+        assert_eq!(marked, 24 + 13 + lunar::festivals(2027).len(), "24절기, first days of 13 lunar months, holidays");
+    }
+
+    #[test]
+    fn born_in_and_same_animal() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let b = born_in(1967, today).unwrap();
+        assert_eq!((b["age"].as_i64(), b["next_age"].as_i64()), (Some(59), Some(60)));
+        assert_eq!(b["milestones"][0]["year"], 2027);
+        assert!(born_in(2027, today).is_none() && born_in(1901, today).is_none());
+        let years: Vec<i64> = same_animal_years(2028, today).iter().map(|y| y["year"].as_i64().unwrap()).collect();
+        assert_eq!(years, [1932, 1944, 1956, 1968, 1980, 1992, 2004, 2016]);
     }
 }

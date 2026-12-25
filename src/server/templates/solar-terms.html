@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% set next = upcoming[0] %}
+
+{% block title %}24절기 날짜와 뜻 - 다음 절기, 입춘·동지·복날{% endblock title %}
+{% block meta %}
+<meta name="description" content="다음 절기는 {{ upcoming[0].year }}년 {{ upcoming[0].text }} {{ upcoming[0].name }}입니다. 24절기의 순서와 뜻, 앞으로 올 절기의 날짜와 시각, {{ boknal.year }}년 초복·중복·말복과 한식·단오 날짜를 한곳에 정리했습니다.">
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("24절기·복날", "앞으로 올 24절기의 날짜와 시각, 절기의 순서와 뜻, 복날 날짜", "UtilitiesApplication") }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/lunar-converter.css') }}">{% endblock page_head %}
+
+{% block content %}
+<h1>24절기 날짜와 뜻</h1>
+<p>오늘은 {{ today_text }}입니다. {% if next.in_days == 0 %}오늘이 <strong>{{ next.name }}({{ next.hanja }})</strong>입니다. 절기에 드는 시각은 {{ next.time }}입니다.{% else %}다음 절기는 <strong>{{ next.text }} {{ next.name }}({{ next.hanja }})</strong>, {{ next.in_days }}일 남았습니다.{% endif %}</p>
+
+<nav class="lunar-jump" aria-label="연도별 24절기">
+  <strong>연도별 전체 날짜</strong>
+  {% for y in years %}<a href="{{ y.url }}">{{ y.year }}년 24절기</a>{% endfor %}
+</nav>
+
+<section class="box" aria-labelledby="st-next">
+  <h2 id="st-next">앞으로 올 절기</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">절기</th><th scope="col">날짜</th><th scope="col">시각</th><th scope="col">남은 날</th></tr></thead>
+    <tbody>
+      {% for t in upcoming %}<tr><th scope="row">{{ t.name }}</th><td><time datetime="{{ t.date }}">{{ t.year }}년 {{ t.text }}</time></td><td>{{ t.time }}</td><td>{% if t.in_days == 0 %}오늘{% else %}D-{{ t.in_days }}{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{% with ad_class="ad-content", ad_place="content" %}{% include "ad_unit.html" %}{% endwith %}
+
+<section class="box" aria-labelledby="st-folk">
+  <h2 id="st-folk">복날과 세시 명절</h2>
+  <dl class="lunar-summary">
+    <div><dt>{{ boknal.year }}년 초복</dt><dd>{{ boknal.chobok }}</dd></div>
+    <div><dt>{{ boknal.year }}년 중복</dt><dd>{{ boknal.jungbok }}</dd></div>
+    <div><dt>{{ boknal.year }}년 말복</dt><dd>{{ boknal.malbok }}</dd></div>
+  </dl>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">날</th><th scope="col">날짜</th><th scope="col">참고</th></tr></thead>
+    <tbody>
+      {% for f in folk %}<tr><th scope="row">{{ f.name }}</th><td><time datetime="{{ f.date }}">{{ f.year }}년 {{ f.text }}</time></td><td>{{ f.note }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="box" aria-labelledby="st-mean">
+  <h2 id="st-mean">24절기 순서와 뜻</h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">계절</th><th scope="col">절기</th><th scope="col">뜻</th></tr></thead>
+    <tbody>
+      {% for t in terms %}<tr><td>{{ t.season }}</td><th scope="row">{{ t.name }} <small class="muted">{{ t.hanja }}</small></th><td>{{ t.note }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">양력 1월에 드는 절기부터 적었습니다. 절기의 순서는 봄의 시작인 입춘부터 세는 것이 보통입니다.</p>
+</section>
+
+<section class="tool-guide" aria-labelledby="st-guide">
+  <h2 id="st-guide">절기는 음력이 아니라 태양을 따릅니다</h2>
+  <p>24절기는 태양이 지나는 길(황도)을 15도씩 24칸으로 나눈 것입니다. 태양이 춘분점을 지날 때가 0도이고, 90도가 하지, 180도가 추분, 270도가 동지입니다. 태양의 움직임을 따르므로 음력 날짜는 해마다 크게 달라도 양력 날짜는 하루 정도만 움직입니다.</p>
+  <p>복날은 절기와 간지를 함께 써서 정합니다. 하지부터 세 번째 경일(庚日)이 초복, 네 번째 경일이 중복이고, 입추부터 첫 번째 경일이 말복입니다. 경일은 열흘마다 돌아오므로 초복과 중복은 늘 열흘 간격이고, 중복과 말복은 해에 따라 열흘이나 스무날 떨어집니다. 스무날 떨어지는 해를 월복(越伏)이라고 합니다.</p>
+</section>
+
+{{ faq([
+  {"q": "다음 절기는 언제인가요?", "a": upcoming[0].year ~ "년 " ~ upcoming[0].text ~ " " ~ upcoming[0].name ~ "이고, 그다음은 " ~ upcoming[1].year ~ "년 " ~ upcoming[1].text ~ " " ~ upcoming[1].name ~ "입니다."},
+  {"q": boknal.year ~ "년 복날은 언제인가요?", "a": "초복은 " ~ boknal.chobok ~ ", 중복은 " ~ boknal.jungbok ~ ", 말복은 " ~ boknal.malbok ~ "입니다."},
+  {"q": "절기는 음력인가요, 양력인가요?", "a": "절기는 태양의 위치로 정하므로 양력에 가깝습니다. 그래서 양력 날짜는 해마다 거의 같고 음력 날짜는 크게 달라집니다."},
+  {"q": "절기 시각은 무엇을 뜻하나요?", "a": "태양이 그 절기의 황경에 이르는 순간입니다. 사주에서는 태어난 시각이 입춘 시각보다 앞인지 뒤인지에 따라 태어난 해의 간지가 달라집니다."}
+]) }}
+
+<section class="tool-guide" aria-labelledby="st-more">
+  <h2 id="st-more">함께 보면 좋은 도구</h2>
+  <ul>
+    <li><a href="{{ url('lunar_converter') }}">음력 양력 변환기</a>: 음력 생일의 양력 날짜</li>
+    <li><a href="{{ url('moving_days') }}">손 없는 날</a>: 이번 달과 다음 달 이사 날짜</li>
+    <li><a href="{{ url('saju_test') }}">사주 성격 테스트</a>: 절기로 계산하는 사주 원국</li>
+  </ul>
+</section>
+{% endblock content %}
