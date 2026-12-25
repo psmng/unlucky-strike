@@ -110,20 +110,22 @@ pub struct Held {
     pub first: Option<NaiveDate>,
 }
 
+/// Monthly series are kept from here on: ten years, and no later than the rows
+/// copied from FRED went back.
+const MONTHLY_SINCE: NaiveDate = NaiveDate::from_ymd_opt(2016, 1, 1).unwrap();
+
 /// First day to ask for, or None when the source can't have anything new.
 pub fn start(feed: Feed, held: &[Held], today: NaiveDate) -> Option<NaiveDate> {
+    if feed.monthly() {
+        let complete = held.iter().all(|h| h.latest.is_some() && h.first.is_some_and(|first| first <= MONTHLY_SINCE));
+        return Some(if complete { today - Duration::days(400) } else { MONTHLY_SINCE });
+    }
     let Some(latest) = held.iter().map(|h| h.latest).min().flatten() else {
-        // BLS gives ten calendar years at most without a key.
-        let floor = NaiveDate::from_ymd_opt(today.year() - 9, 1, 1)?;
-        if feed.monthly() {
-            return Some(floor);
-        }
         let usual = today - Duration::days(730);
-        return Some(held.iter().filter_map(|h| h.first).fold(usual, NaiveDate::min).max(floor));
+        return Some(held.iter().filter_map(|h| h.first).fold(usual, NaiveDate::min));
     };
     match feed {
         Feed::Dollar if (today - latest).num_days() < DOLLAR_WEEK => None,
-        f if f.monthly() => Some(today - Duration::days(400)),
         _ => Some(latest - Duration::days(14)),
     }
 }
@@ -131,7 +133,16 @@ pub fn start(feed: Feed, held: &[Held], today: NaiveDate) -> Option<NaiveDate> {
 async fn fetch(http: &reqwest::Client, keys: &Keys<'_>, feed: Feed, start: NaiveDate, today: NaiveDate) -> Result<SeriesPoints, String> {
     let ids: Vec<&str> = feed.series().iter().map(|s| s.1).collect();
     match feed {
-        Feed::Bls => agencies::bls(http, &ids, start.year(), today.year()).await,
+        Feed::Bls => {
+            let mut out = SeriesPoints::new();
+            // Ten calendar years at most in one request without a key.
+            for from in (start.year()..=today.year()).step_by(10) {
+                for (id, points) in agencies::bls(http, &ids, from, (from + 9).min(today.year())).await? {
+                    out.entry(id).or_default().extend(points);
+                }
+            }
+            Ok(out)
+        }
         Feed::Bea => agencies::bea_pce(http, keys.bea, start.year()..=today.year()).await,
         Feed::NyFed => agencies::ny_fed(http, start, today).await,
         Feed::Treasury => agencies::treasury(http, start, today).await,
@@ -244,9 +255,12 @@ mod tests {
         assert_eq!(start(Feed::Oil, &[old, old], today), Some(d(2024, 6, 3)));
         assert_eq!(start(Feed::Oil, &[Held::default(); 2], today), Some(d(2024, 12, 25)));
         assert_eq!(start(Feed::Oil, &[new(d(2026, 12, 21)), old], today), Some(d(2024, 6, 3)), "one is still old");
-        assert_eq!(start(Feed::Bls, &[old], today), Some(d(2017, 1, 1)), "ten calendar years");
+        assert_eq!(start(Feed::Bls, &[old], today), Some(MONTHLY_SINCE));
+        let short = Held { latest: Some(d(2026, 11, 1)), first: Some(d(2017, 1, 1)) };
+        assert_eq!(start(Feed::Bls, &[short], today), Some(MONTHLY_SINCE), "older months are still missing");
         assert_eq!(start(Feed::Treasury, &[new(d(2026, 12, 24))], today), Some(d(2026, 12, 10)));
-        assert_eq!(start(Feed::Bea, &[new(d(2026, 11, 1))], today), Some(d(2025, 11, 20)));
+        let full = Held { latest: Some(d(2026, 11, 1)), first: Some(MONTHLY_SINCE) };
+        assert_eq!(start(Feed::Bea, &[full], today), Some(d(2025, 11, 20)));
         // The dollar index page changes once a week.
         assert_eq!(start(Feed::Dollar, &[new(d(2026, 12, 18))], d(2026, 12, 27)), None);
         assert_eq!(start(Feed::Dollar, &[new(d(2026, 12, 18))], d(2026, 12, 28)), Some(d(2026, 12, 4)));
