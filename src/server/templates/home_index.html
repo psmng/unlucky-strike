@@ -81,7 +81,7 @@
             {% for p in products %}<tr><th scope="row"><a href="{{ p.url }}">{{ p.label }}</a></th><td class="num"><strong>{{ p.value }}%</strong></td><td class="hm-who muted">{{ p.who }}</td></tr>{% endfor %}
           </tbody>
         </table>
-        <p class="box-note">상품 금리는 금융감독원 금융상품 한눈에 공시(최고 우대금리) 기준입니다.</p>
+        <p class="box-note">상품 금리는 금융감독원 금융상품 한눈에 공시 기준입니다. 예금·적금은 우대 조건 없이 받는 기본금리, 주담대는 최저금리입니다.</p>
         {% else %}
         <p class="box-body muted">금리 데이터를 수집하고 있습니다.</p>
         {% endif %}

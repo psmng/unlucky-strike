@@ -285,12 +285,26 @@ async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Val
     .bind(next)
     .fetch_optional(db)
     .await?;
-    let year_ago: Option<(i64,)> = sqlx::query_as(
-        "SELECT sum(trades)::int8 FROM projects_apttrade_month WHERE region_code BETWEEN '11000' AND '11999' AND deal_month = $1 HAVING count(*) > 0",
+    // Deals are filed up to 30 days after the contract, so last month still
+    // grows. The year-on-year volume compares the month before it, which is
+    // fully filed, with the same month a year earlier.
+    let closed_month = month_start(today, 2);
+    let volumes: Vec<(NaiveDate, i64)> = sqlx::query_as(
+        "SELECT deal_month, sum(trades)::int8 FROM projects_apttrade_month
+         WHERE region_code BETWEEN '11000' AND '11999' AND deal_month IN ($1, $2) GROUP BY 1",
     )
-    .bind(month_start(today, 13))
-    .fetch_optional(db)
+    .bind(closed_month)
+    .bind(month_start(today, 14))
+    .fetch_all(db)
     .await?;
+    let volume = |month: NaiveDate| volumes.iter().find(|v| v.0 == month && v.1 > 0).map(|v| v.1 as f64);
+    let closed = volume(closed_month).map(|n| {
+        json!({
+            "month": closed_month.format("%Y-%m").to_string(),
+            "count": fmt_num(n, 0),
+            "yoy": pct_change(volume(month_start(today, 14)), n),
+        })
+    });
     let districts: Vec<(String, String, i32, Option<i32>)> = sqlx::query_as(
         "SELECT m.region_code, r.name, m.trades, m.median_price FROM projects_apttrade_month m
          JOIN projects_region r ON r.code = m.region_code
@@ -322,7 +336,7 @@ async fn seoul_trades(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<Val
         "jeonse_ratio": ratio.map(|r| fmt_num(r.0, 1)),
         "month": format!("{}", month.format("%Y-%m")),
         "count": fmt_num(count as f64, 0),
-        "yoy": year_ago.filter(|y| y.0 > 0).map(|y| pct_change(Some(y.0 as f64), count as f64)),
+        "closed": closed,
         "median": median.map(|m| eok(m.round() as i64)),
         "per_pyeong": per_pyeong.map(|p| eok(p.round() as i64)),
         "districts": districts.iter().map(|(code, name, trades, median)| json!({

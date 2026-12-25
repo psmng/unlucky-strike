@@ -198,14 +198,14 @@
       </tbody>
     </table>
     {% endif %}
-    <p class="mm-note">평균 금리는 월간, 상품 금리는 은행 공시(최고 우대금리 기준)입니다.</p>
+    <p class="mm-note">평균 금리는 월간, 상품 금리는 은행 공시로 예금·적금은 기본금리, 주담대는 최저금리입니다.</p>
   </section>
 
   <section class="mm-panel mm-w4" id="fh-seoul-apt" aria-labelledby="mm-seoul">
     <h2 id="mm-seoul">서울 아파트 <span class="mm-src">국토부 실거래가 · 청약홈</span> <a class="more" href="{{ url('apt_trade') }}">실거래가 ›</a></h2>
     {% if seoul %}
     <dl class="mm-kv">
-      <div><dt>{{ seoul.month }} 매매</dt><dd><strong>{{ seoul.count }}건</strong>{% if seoul.yoy %} <span class="fx-{{ seoul.yoy.dir }}">전년 동월 {{ seoul.yoy.text }}</span>{% endif %}</dd></div>
+      <div><dt>{{ seoul.month }} 매매</dt><dd><strong>{{ seoul.count }}건</strong> <span class="muted">신고 진행 중</span>{% if seoul.closed %}<span>{{ seoul.closed.month }} {{ seoul.closed.count }}건</span>{% if seoul.closed.yoy %}<span class="fx-{{ seoul.closed.yoy.dir }}">전년 동월 {{ seoul.closed.yoy.text }}</span>{% endif %}{% endif %}</dd></div>
       <div><dt>중위 거래가</dt><dd><strong>{{ seoul.median or "-" }}</strong></dd></div>
       <div><dt>평당 중위가</dt><dd><strong>{{ seoul.per_pyeong or "-" }}</strong></dd></div>
       {% if seoul.median_jeonse %}<div><dt>{{ seoul.month }} 전세</dt><dd><strong>{{ seoul.jeonse }}건</strong></dd></div>
