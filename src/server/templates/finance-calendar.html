@@ -3,7 +3,7 @@
 
 {% block title %}{{ year }} 금융 일정 - 금통위·FOMC 일정, 미국 CPI·고용·PCE, GDP 발표일(한국 시간){% endblock title %}
 {% block meta %}
-<meta name="description" content="{{ year }}년 한국은행 금통위 {{ bok|length }}회와 미국 FOMC {{ fomc|length }}회 일정, 미국 CPI·고용보고서·PCE와 한국 GDP 발표일을 한국 시간과 D-day로 정리했습니다. 한국은행, 연준, 미국 노동통계국·경제분석국이 공개한 일정입니다.">
+<meta name="description" content="{{ year }}년 한국은행 금통위 {{ bok|length }}회와 미국 FOMC {{ fomc|length }}회 일정, 미국 CPI·고용보고서·PCE와 한국 GDP 발표일을 한국 시간과 D-day로 정리하고, 발표된 금리와 지표 결과를 함께 보여 줍니다. 한국은행, 연준, 미국 노동통계국·경제분석국 자료입니다.">
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(year ~ " 금융 일정", year ~ "년 금통위, FOMC, 미국 CPI·고용·PCE, 한국 GDP 발표일을 한국 시간으로 정리한 달력", "FinanceApplication") }}{% endblock structured_data %}
 {% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/finance-calendar.css') }}">{% endblock page_head %}
@@ -25,23 +25,43 @@
   {% endif %}
 </section>
 
+{% if latest %}
+<section class="box" id="results" aria-labelledby="fc-latest">
+  <h2 id="fc-latest">최근 발표 결과</h2>
+  <table class="data-table fc-latest">
+    <caption class="sr-only">종류별로 가장 최근에 발표된 결과</caption>
+    <thead><tr><th scope="col">발표</th><th scope="col">일정</th><th scope="col">결과</th></tr></thead>
+    <tbody>
+      {% for e in latest %}
+      <tr>
+        <td><time datetime="{{ e.date }}">{{ e.full }}</time></td>
+        <th scope="row">{% if e.url %}<a href="{{ e.url }}">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}</th>
+        <td><strong>{{ e.result.main }}</strong>{% if e.result.note %} <small class="muted">{{ e.result.note }}</small>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="box-note">통계는 처음 발표된 수치이고, 나중에 수정되면 각 지표 페이지의 값과 다를 수 있습니다. "이전"은 바로 앞 발표 대상 기간의 값입니다.</p>
+</section>
+{% endif %}
+
 <div class="fc-pair">
 <section class="box" id="bok" aria-labelledby="fc-bok">
   <h2 id="fc-bok">{{ year }}년 금통위 일정</h2>
   <table class="data-table">
     <caption class="sr-only">{{ year }}년 한국은행 통화정책방향 결정회의 날짜</caption>
-    <thead><tr><th scope="col">회차</th><th scope="col">날짜</th><th scope="col" class="num">남은 날</th></tr></thead>
-    <tbody>{% for e in bok %}<tr{% if e.past %} class="fc-past"{% endif %}><td>{{ loop.index }}회</td><th scope="row"><time datetime="{{ e.date }}">{{ e.day }}</time></th><td class="num">{{ e.dday }}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th scope="col">회차</th><th scope="col">날짜</th><th scope="col" class="num">결과·남은 날</th></tr></thead>
+    <tbody>{% for e in bok %}<tr{% if e.past %} class="fc-past"{% endif %}><td>{{ loop.index }}회</td><th scope="row"><time datetime="{{ e.date }}">{{ e.day }}</time></th><td class="num">{% if e.result %}{{ e.result.main|replace("연 ", "") }}{% if e.result.note %} <small>{{ e.result.note }}</small>{% endif %}{% else %}{{ e.dday }}{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
-  <p class="box-note">기준금리를 정하는 통화정책방향 결정회의입니다. 결과는 회의 당일 오전에 나옵니다.</p>
+  <p class="box-note">기준금리를 정하는 통화정책방향 결정회의입니다. 결과는 회의 당일 오전에 나오고, 이 표에는 한국은행 통계에 반영되는 다음 영업일쯤 표시됩니다.</p>
 </section>
 
 <section class="box" id="fomc" aria-labelledby="fc-fomc">
   <h2 id="fc-fomc">{{ year }}년 FOMC 일정</h2>
   <table class="data-table">
     <caption class="sr-only">{{ year }}년 FOMC 회의 날짜와 한국 시간 결과 발표 시각</caption>
-    <thead><tr><th scope="col">회의(현지)</th><th scope="col">결과 발표(한국)</th><th scope="col" class="num">남은 날</th></tr></thead>
-    <tbody>{% for e in fomc %}<tr{% if e.past %} class="fc-past"{% endif %}><td>{{ e.local|replace("현지 ", "") }}{% if e.projections %}<abbr title="경제전망과 점도표 발표">*</abbr>{% endif %}</td><th scope="row"><time datetime="{{ e.date }}">{{ e.day }}</time> {{ e.time }}</th><td class="num">{{ e.dday }}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th scope="col">회의(현지)</th><th scope="col">결과 발표(한국)</th><th scope="col" class="num">결과·남은 날</th></tr></thead>
+    <tbody>{% for e in fomc %}<tr{% if e.past %} class="fc-past"{% endif %}><td>{{ e.local|replace("현지 ", "") }}{% if e.projections %}<abbr title="경제전망과 점도표 발표">*</abbr>{% endif %}</td><th scope="row"><time datetime="{{ e.date }}">{{ e.day }}</time> {{ e.time }}</th><td class="num">{% if e.result %}{{ e.result.main|replace("연 ", "") }}{% if e.result.note %} <small>{{ e.result.note }}</small>{% endif %}{% else %}{{ e.dday }}{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
   <p class="box-note">* 경제전망(점도표)을 함께 내는 회의입니다. 정례회의는 2026년 8회에서 {{ year }}년 7회로 줄었고, 10월 26~27일은 금리 결정 회의가 아닌 통화정책 전략 회의입니다. 연준은 직전 회의에서 확정하기 전까지 날짜를 잠정으로 둡니다.</p>
 </section>
@@ -65,14 +85,15 @@
       <tr data-kind="{{ e.kind }}"{% if e.past %} class="fc-past"{% endif %}>
         <td><time datetime="{{ e.date }}">{{ e.day }}</time></td>
         <td>{{ e.time }}</td>
-        <th scope="row">{{ e.title }}{% if e.local %} <small class="muted">{{ e.local }}{% if e.projections %}, 점도표{% endif %}</small>{% endif %}</th>
-        <td class="num">{{ e.dday }}</td>
+        <th scope="row">{{ e.title }}{% if e.local %} <small class="muted">{{ e.local }}{% if e.projections %}, 점도표{% endif %}</small>{% endif %}{% if e.result %}<span class="fc-result"><strong>{{ e.result.main }}</strong>{% if e.result.note %} <small>{{ e.result.note }}</small>{% endif %}</span>{% elif e.waiting %}<span class="fc-result"><small>결과 수집 전</small></span>{% endif %}</th>
+        <td class="num">{% if e.result %}발표{% else %}{{ e.dday }}{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
     {% endif %}{% endfor %}
   </table>
   <p class="box-note">출처: 한국은행(금통위 정기회의·통계 공표 일정), <a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noopener noreferrer">미국 연방준비제도</a>, <a href="https://www.bls.gov/schedule/2027/home.htm" target="_blank" rel="noopener noreferrer">미국 노동통계국(BLS)</a>, <a href="https://www.bea.gov/news/schedule" target="_blank" rel="noopener noreferrer">미국 경제분석국(BEA)</a>. 2026년 12월 22일에 확인했고, 미국 지표 날짜는 FRED 발표 일정과 매일 맞춥니다. 각 기관 사정으로 바뀔 수 있습니다.</p>
+  <p class="box-note">발표 결과 출처: 한국은행 ECOS(기준금리, 실질 GDP), 미국 연방준비제도 이사회(FOMC 성명), BLS(소비자물가·고용), BEA(PCE 물가). BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.</p>
   <p class="box-note">한국 소비자물가와 고용동향은 국가데이터처의 {{ year }}년 공표 일정을 확인하지 못해 아직 넣지 않았습니다.</p>
 </section>
 
@@ -90,6 +111,7 @@
   {"q": year ~ "년 금통위는 언제 열리나요?", "a": "기준금리를 정하는 회의는 " ~ bok|map(attribute="day")|join(", ") ~ "에 모두 " ~ bok|length ~ "회 열립니다."},
   {"q": year ~ "년 FOMC 결과는 한국 시간으로 몇 시에 나오나요?", "a": "미국 동부 시간 오후 2시에 발표하므로 한국에서는 다음 날 새벽 4시입니다. 미국이 서머타임인 3월 14일부터 11월 6일까지는 새벽 3시입니다."},
   {"q": "미국 CPI는 한국 시간 몇 시에 발표하나요?", "a": "미국 동부 시간 오전 8시 30분, 한국 시간으로 밤 10시 30분입니다. 서머타임 기간에는 밤 9시 30분입니다."},
+  {"q": "발표 결과는 언제 올라오나요?", "a": "미국 지표와 FOMC 결과는 발표 뒤 몇 시간 안에, 금통위 결과는 한국은행 통계에 반영되는 다음 영업일쯤 표시합니다. 시장 예상치는 제공하지 않고 이전 수치와 비교합니다."},
   {"q": "일정이 바뀌기도 하나요?", "a": "바뀔 수 있습니다. FOMC 날짜는 직전 회의에서 확정하고, 미국 통계는 정부 사정으로 미뤄진 적이 있습니다. 중요한 거래 전에는 각 기관의 공식 일정을 확인하세요."}
 ]) }}
 <p class="box-note">일정 안내를 위한 정보이며 투자 권유가 아닙니다.</p>

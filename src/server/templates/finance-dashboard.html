@@ -91,6 +91,12 @@
       <caption class="sr-only">다가오는 금통위, FOMC, 경제지표 발표</caption>
       <tbody>{% for e in fin_events %}<tr><td class="num">{{ e.dday }}</td><td><time datetime="{{ e.date }}">{{ e.day }}</time> {{ e.time }}</td><th scope="row">{{ e.title }}</th></tr>{% endfor %}</tbody>
     </table>
+    {% if fin_results %}
+    <table class="mm-table mm-events" id="fin-results">
+      <caption class="mm-note">최근 발표 결과</caption>
+      <tbody>{% for e in fin_results %}<tr><td><time datetime="{{ e.date }}">{{ e.day }}</time></td><th scope="row">{{ e.title }}</th><td class="mm-result"><strong>{{ e.result.main }}</strong></td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
   </section>
   {% endif %}
   </div>

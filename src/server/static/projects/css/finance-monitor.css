@@ -149,3 +149,6 @@
 @media (max-width: 480px) {
   .mm-table td.mm-report { white-space: normal; word-break: normal; overflow-wrap: anywhere; }
 }
+.mm-events + .mm-events { border-top: 1px solid var(--line); }
+.mm-events caption { text-align: left; }
+.mm-events .mm-result { text-align: right; }

@@ -569,6 +569,7 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
         .map(|rows| rows.iter().filter(|r| matches!(r["name"].as_str(), Some("전국" | "수도권" | "서울"))).cloned().collect())
         .unwrap_or_default();
     let has_data = fetched.is_some();
+    let (fin_events, fin_results) = crate::handlers::econcalendar::hub(db, today, 4, 3).await?;
     let Value::Object(map) = json!({
             "headline": headline,
             "fx_rows": fx_rows,
@@ -589,7 +590,8 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             "weekly_week": weekly["week"].clone(),
             "weekly_rows": weekly_rows,
             "us_macro": crate::handlers::useconomy::compact(db, today).await?,
-            "fin_events": crate::handlers::econcalendar::upcoming(db, today, 4).await?,
+            "fin_events": fin_events,
+            "fin_results": fin_results,
             "fetched_at": fetched.map(|(t,)| kst_text(&t)),
             "has_data": has_data,
     }) else {

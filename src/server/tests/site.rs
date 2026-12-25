@@ -142,6 +142,12 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'us_dollar_broad', d::date, 120 + (d::date - current_date) / 100.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
         "INSERT INTO projects_econ_release (release, release_date) VALUES ('cpi', current_date - 20), ('cpi', current_date + 12), ('jobs', current_date + 5)",
+        r#"INSERT INTO projects_econ_result (kind, period, event_date, outcome) VALUES
+         ('bok', '2026-11-26', '2026-11-26', '{"type": "bok", "rate": 3.25, "prev": 3.0}'),
+         ('fomc', '2026-12-09', '2026-12-10', '{"type": "fomc", "lower": 4.0, "upper": 4.25, "change": 0.25}'),
+         ('cpi', '2026-11', '2026-12-10', '{"type": "prices", "yoy": 3.7, "yoy_prev": null, "mom": -0.1, "core_yoy": 2.9, "core_yoy_prev": null, "core_mom": 0.2}'),
+         ('jobs', '2026-11', '2026-12-04', '{"type": "jobs", "unrate": 4.0, "unrate_prev": 4.1, "payrolls": -6, "payrolls_prev": 144}'),
+         ('gdp', '2026Q3-2', '2026-12-09', '{"type": "a later version"}')"#,
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'fx_usd', d::date, 1400 + (d::date - current_date) / 10.0, now() FROM generate_series(current_date - 399, current_date, interval '1 day') d",
         "INSERT INTO projects_currency (code, name) VALUES ('USD', '미국 달러')",
@@ -559,6 +565,12 @@ async fn site_end_to_end() {
     assert!(body.contains("<time datetime=\"2027-01-14\">1월 14일(목)</time>") && body.contains("1월 26~27일"));
     assert!(body.contains("<time datetime=\"2027-03-18\">3월 18일(목)</time> 새벽 3시"), "FOMC in Korean summer time");
     assert!(body.contains("미국 노동통계국") && body.contains("투자 권유가 아닙니다"));
+    let latest = &body[body.find("id=\"results\"").unwrap()..];
+    let latest = &latest[..latest.find("</section>").unwrap()];
+    assert_eq!(latest.matches("<time ").count(), 4, "the latest of each kind; an unreadable row is left out");
+    assert!(latest.contains("연 4.00~4.25%") && latest.contains("0.25%p 인상") && latest.contains("href=\"/projects/interest-rates/\""));
+    assert!(latest.contains("전년 대비 3.7%") && latest.contains("실업률 4.0%, 고용 -0.6만 명"));
+    assert!(body.contains("BLS.gov cannot vouch"), "notice the BLS API asks for");
     assert_eq!(body.matches("\"@type\": \"FAQPage\"").count(), 1);
 
     // 청약: open notices, 무순위, recent results; detail pages with types, results and the district link.
@@ -598,8 +610,10 @@ async fn site_end_to_end() {
     assert!(body.contains("주간 2026년 49주") && body.contains("+0.10%"), "weekly index on the hub");
     let events = &body[body.find("id=\"fin-events\"").unwrap()..];
     let events = &events[..events.find("</section>").unwrap()];
-    assert_eq!(events.matches("<tr>").count(), 4, "next events on the hub");
+    let next = &events[..events.find("id=\"fin-results\"").unwrap()];
+    assert_eq!(next.matches("<tr>").count(), 4, "next events on the hub");
     assert!(events.contains("href=\"/projects/finance-calendar/\"") && events.contains("고용보고서"));
+    assert_eq!(events[events.find("id=\"fin-results\"").unwrap()..].matches("<tr>").count(), 3, "latest results on the hub");
     // Only the series that stopped updating is marked, and its last value stays.
     assert_eq!(body.matches("class=\"mm-late\"").count(), 1, "one late row");
     let row = &body[body.find(">신용거래대주 ").unwrap()..];
