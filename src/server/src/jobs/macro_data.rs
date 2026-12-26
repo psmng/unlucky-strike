@@ -77,7 +77,7 @@ pub fn metric(code: &str) -> Option<&'static MacroMetric> {
     MACRO_METRICS.iter().find(|m| m.code == code)
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Point {
     pub observed_on: NaiveDate,
     pub value: Decimal,

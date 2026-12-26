@@ -195,6 +195,82 @@ async fn gold_prices_are_saved(db: &PgPool, http: &reqwest::Client) {
     }
 }
 
+/// World currency figures from a local server: a source that fails does not
+/// hold up the others, and a revised file corrects, adds and drops rows
+/// without touching the ones that stayed the same.
+async fn world_data_is_saved(db: &PgPool, http: &reqwest::Client) {
+    use axum::{extract::Path, http::StatusCode, routing::get};
+    use std::io::Write;
+    use unluckystrike::world::{AREAS, FUTURES, POLICY_AREAS};
+    let zipped = |csv: String| {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        zip.start_file("data.csv", zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(csv.as_bytes()).unwrap();
+        zip.finish().unwrap().into_inner()
+    };
+    let eer = |months: &str, values: &str| {
+        let rows: Vec<String> = AREAS.iter().map(|a| format!("M,R,B,{},{values}", a.code)).collect();
+        zipped(format!("FREQ,EER_TYPE,EER_BASKET,REF_AREA,{months}\n{}\n", rows.join("\n")))
+    };
+    let policy: Vec<String> = POLICY_AREAS.iter().map(|a| format!("D,{a},1,1,1.5")).collect();
+    let policy = zipped(format!("FREQ,REF_AREA,2026-12-17,2026-12-18,2026-12-21\n{}\n", policy.join("\n")));
+    let futures: Vec<String> = FUTURES
+        .iter()
+        .map(|f| {
+            format!(
+                r#"{{"report_date_as_yyyy_mm_dd":"2026-12-21T00:00:00.000","cftc_contract_market_code":"{}","noncomm_positions_long_all":"100","noncomm_positions_short_all":"250"}}"#,
+                f.1
+            )
+        })
+        .collect();
+    let futures = format!("[{}]", futures.join(","));
+    let serve = async |eer: Vec<u8>, policy: Option<Vec<u8>>| {
+        let futures = futures.clone();
+        let app = axum::Router::new().route(
+            "/{file}",
+            get(move |Path(file): Path<String>| async move {
+                let body = match file.as_str() {
+                    "WS_EER_csv_col.zip" => Some(eer),
+                    "WS_CBPOL_csv_col.zip" => policy,
+                    "cot" => Some(futures.into_bytes()),
+                    _ => None,
+                };
+                body.map_or((StatusCode::NOT_FOUND, Vec::new()), |b| (StatusCode::OK, b))
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        base
+    };
+    let sync = async |base: String| jobs::world::sync_from(db, http, &base, &format!("{base}/cot")).await;
+    let stored = async |metric: &str| -> Vec<(String, f64, bool)> {
+        sqlx::query_as(
+            "SELECT observed_on::text, value::float8, fetched_at < now() - interval '1 day' FROM projects_macroobservation
+             WHERE metric = $1 ORDER BY observed_on",
+        )
+        .bind(metric)
+        .fetch_all(db)
+        .await
+        .unwrap()
+    };
+    let row = |day: &str, value: f64, old: bool| (day.to_string(), value, old);
+
+    let error = sync(serve(eer("2026-09,2026-10,2026-11", "90,91,92"), None).await).await.unwrap_err().to_string();
+    assert_eq!(error, "BIS WS_CBPOL returned HTTP 404.");
+    assert_eq!(stored("reer_kr").await.len(), 3);
+    assert_eq!(stored("cot_jpy").await, [row("2026-12-21", -150.0, false)]);
+
+    sql(db, "UPDATE projects_macroobservation SET fetched_at = now() - interval '2 days' WHERE metric LIKE 'reer%'").await;
+    sync(serve(eer("2026-10,2026-11,2026-12", "91,92.5,93"), Some(policy)).await).await.unwrap();
+    assert_eq!(stored("reer_kr").await, [row("2026-10-01", 91.0, true), row("2026-11-01", 92.5, false), row("2026-12-01", 93.0, false)]);
+    assert_eq!(stored("pr_jp").await, [row("2026-12-17", 1.0, false), row("2026-12-21", 1.5, false)]);
+    // A file without some economy changes nothing.
+    let broken = zipped("FREQ,EER_TYPE,EER_BASKET,REF_AREA,2027-01\nM,R,B,KR,1\n".into());
+    assert!(sync(serve(broken, None).await).await.unwrap_err().to_string().contains("has nothing for"));
+    assert_eq!(stored("reer_kr").await.len(), 3);
+}
+
 /// Exchange rates from local servers: daily ones per date, weekly ones per
 /// Sunday, old rows deleted once a source has filled its currencies, and an
 /// outage in between goes on where it stopped.
@@ -511,6 +587,7 @@ async fn scheduler_against_postgres() {
 
     market_funds_are_saved(&db, &http).await;
     gold_prices_are_saved(&db, &http).await;
+    world_data_is_saved(&db, &http).await;
     agency_rows_replace_old_ones(&db).await;
     exchange_rates_are_saved(&db, &http).await;
     foreign_flows_are_saved(&db, &http).await;

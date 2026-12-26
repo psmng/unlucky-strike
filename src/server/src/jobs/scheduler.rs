@@ -9,8 +9,9 @@
 //! trades at 17:00 UTC (02:00 KST), the weekly apartment price index at
 //! 06:00 UTC (15:00 KST, after the Thursday 14:00 release), investor deposits,
 //! credit balances, stock indices and gold at 05:00 UTC (14:00 KST), 로또 results at
-//! 12:00 and 14:00 UTC (21:00 and 23:00 KST, after the Saturday draw), and new or
-//! changed sitemap URLs go to IndexNow at 19:00 UTC (04:00 KST).
+//! 12:00 and 14:00 UTC (21:00 and 23:00 KST, after the Saturday draw), world
+//! currency figures at 22:00 UTC (07:00 KST), and new or changed sitemap URLs
+//! go to IndexNow at 19:00 UTC (04:00 KST).
 //!
 //! What keeps one bad run from hurting the rest:
 //! - a failed job is retried after 10 and 30 minutes, then hourly, until it
@@ -124,6 +125,7 @@ pub const JOBS: &[JobInfo] = &[
     JobInfo { name: "sync_gold_price", label: "금 시세 (KRX 금시장, 공공데이터포털)", group: "금융 시장" },
     JobInfo { name: "sync_macro_data", label: "거시지표·알림 (ECOS, EIA)", group: "금융 시장" },
     JobInfo { name: "sync_econ_results", label: "금융 일정 발표 결과 (한국은행, BLS, BEA, 연준)", group: "금융 시장" },
+    JobInfo { name: "sync_world_data", label: "실질환율·세계 기준금리·통화선물 (BIS, CFTC)", group: "금융 시장" },
     JobInfo { name: "sync_disclosures", label: "공시 (OpenDART)", group: "공시·금융상품" },
     JobInfo { name: "sync_finance_calendar", label: "공모주 청약 일정 (OpenDART)", group: "공시·금융상품" },
     JobInfo { name: "sync_financial_products", label: "예금·적금·대출 상품 (금감원)", group: "공시·금융상품" },
@@ -218,6 +220,9 @@ const PRICE_INDEX: &[&str] = &["sync_disclosures", "sync_price_index"];
 /// 03:00 KST daily run picks up days published late.
 const MARKET_FUNDS: &[&str] = &["sync_disclosures", "sync_market_funds", "sync_gold_price", "sync_stock_index"];
 const DISCLOSURES: &[&str] = &["sync_disclosures"];
+/// World currency figures at 07:00 KST: the CFTC report comes out on Friday
+/// afternoons in the US, 05:30 KST on Saturday at the latest.
+const WORLD_DATA: &[&str] = &["sync_disclosures", "sync_world_data"];
 /// 아파트 단지 summaries alone at 06:00 KST: DB only, after the 00:00 KST
 /// rents and 02:00 KST trades, away from the busy 03:00 KST daily jobs.
 const APT_COMPLEXES: &[&str] = &["sync_apt_complexes"];
@@ -250,7 +255,7 @@ const SCHEDULE: &[(u32, &[&str])] = &[
     (19, INDEXNOW),
     (20, ECON_RESULTS),
     (21, APT_COMPLEXES),
-    (22, DISCLOSURES),
+    (22, WORLD_DATA),
     (23, DISCLOSURES),
 ];
 
@@ -398,6 +403,7 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
         "sync_gold_price" => super::gold::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_price_index" => super::price_index::sync(db, http, &config.reb_api_key).await,
         "sync_lotto" => super::lotto::sync(db, http).await,
+        "sync_world_data" => super::world::sync(db, http).await,
         "sync_econ_results" => {
             let keys = super::econ_results::Keys { ecos: &config.ecos_api_key, bea: &config.bea_api_key };
             super::econ_results::sync(db, http, &keys, Utc::now()).await
@@ -780,7 +786,8 @@ mod tests {
         assert_eq!(jobs_at(15), ["sync_apt_rents"]);
         assert_eq!(jobs_at(6), ["sync_disclosures", "sync_price_index"]);
         assert!(jobs_at(16).is_empty());
-        assert_eq!(all_jobs().len(), 19);
+        assert_eq!(all_jobs().len(), 20);
+        assert_eq!(hours_of("sync_world_data"), [22]);
         assert_eq!(hours_of("sync_analytics"), [18]);
         assert_eq!(longest_gap_hours("sync_analytics"), 24);
         assert_eq!(longest_gap_hours("sync_exchange_rates"), 11);

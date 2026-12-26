@@ -25,6 +25,7 @@ pub mod sysinfo;
 pub mod templates;
 pub mod thumbs;
 pub mod util;
+pub mod world;
 
 use std::sync::Arc;
 

@@ -135,6 +135,31 @@ pub static GROUPS: &[Group] = &[
         limit: Limit::Days(100),
         metrics: &["us_cpi", "us_core_cpi", "us_pce", "us_core_pce", "us_unrate", "us_payrolls"],
     },
+    // Out in the third week of the next month: about 80 days after the first
+    // of the month before.
+    Group {
+        key: "reer",
+        name: "실질실효환율(BIS)",
+        job: "sync_world_data",
+        limit: Limit::Days(95),
+        metrics: &["reer_kr", "reer_jp", "reer_us", "reer_cn", "reer_xm"],
+    },
+    // The BIS adds the last days about once a week.
+    Group {
+        key: "world_policy",
+        name: "주요국 기준금리(BIS)",
+        job: "sync_world_data",
+        limit: Limit::Days(30),
+        metrics: &["pr_jp", "pr_xm", "pr_gb"],
+    },
+    // Tuesday's positions come out on Friday, some days later around US holidays.
+    Group {
+        key: "futures",
+        name: "통화선물 포지션(CFTC)",
+        job: "sync_world_data",
+        limit: Limit::Days(18),
+        metrics: &["cot_jpy", "cot_eur", "cot_gbp"],
+    },
 ];
 
 fn weekend(d: NaiveDate) -> bool {
@@ -219,6 +244,7 @@ mod tests {
         scheduler, stock_index,
         us_feeds::MARKET_FEEDS,
     };
+    use crate::world;
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
@@ -240,6 +266,8 @@ mod tests {
             ("us_dollar_broad", "2026-12-11", "2026-12-22"),
             ("ir_deposit", "2026-10-01", "2026-12-30"),
             ("us_pce", "2026-10-01", "2026-12-23"),
+            ("reer_kr", "2026-11-01", "2027-01-22"),
+            ("cot_jpy", "2026-12-21", "2027-01-04"),
         ] {
             assert!(!is_late(metric, d(last), d(today)), "{metric} {last} on {today}");
         }
@@ -259,6 +287,8 @@ mod tests {
         assert!(is_late("wti_oil", d("2027-03-02"), d("2027-03-17")), "a weekly release was missed");
         assert!(is_late("us_t10y", d("2027-03-02"), d("2027-03-11")));
         assert!(is_late("ir_deposit", d("2027-01-01"), d("2027-04-12")));
+        assert!(is_late("reer_kr", d("2027-01-01"), d("2027-04-20")), "a month was missed");
+        assert!(is_late("cot_jpy", d("2027-03-02"), d("2027-03-22")));
         assert!(!is_late("not_watched", d("2020-01-01"), d("2027-03-09")));
         let stocks = GROUPS.iter().find(|g| g.key == "stocks").unwrap();
         assert_eq!(stocks.describe(d("2027-03-02"), d("2027-03-10")), "마지막 값 2027-03-02, 영업일 기준 6일 지남 (허용 5일)");
@@ -267,6 +297,10 @@ mod tests {
     #[test]
     fn groups_name_real_jobs_and_metrics() {
         let mut seen = std::collections::HashSet::new();
+        let world_metrics: Vec<String> = (world::AREAS.iter().map(|a| world::reer_metric(a.code)))
+            .chain(world::POLICY_AREAS.iter().filter_map(|a| world::policy_metric(a)))
+            .chain(world::FUTURES.iter().filter_map(|f| world::futures_metric(f.0)))
+            .collect();
         for g in GROUPS {
             assert!(scheduler::info(g.job).is_some(), "{}", g.job);
             for m in g.metrics {
@@ -276,6 +310,7 @@ mod tests {
                     || RATE_SERIES.iter().any(|s| s.metric() == *m)
                     || FOREIGN_SERIES.iter().any(|s| s.0 == *m)
                     || m.strip_prefix("fx_").is_some_and(|slug| crate::fx::currency(slug).is_some())
+                    || world_metrics.contains(&m.to_string())
                     || ["mf_deposit", "mf_margin_loan", "mf_securities_loan", "mf_stock_loan", "gk_close"].contains(m);
                 assert!(known, "{m} is not collected by any job");
             }

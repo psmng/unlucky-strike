@@ -23,6 +23,7 @@ commands:
   sync-stock-index          fetch KOSPI/KOSDAQ closes (금융위원회, data.go.kr) now (backfills from 2020)
   sync-market-funds         fetch investor deposits and credit balances (금융투자협회, data.go.kr) now (backfills 2 years)
   sync-gold-price           fetch KRX gold prices (금융위원회, data.go.kr) now (backfills 2 years)
+  sync-world-data           fetch real exchange rates and policy rates (BIS) and futures positions (CFTC) now
   sync-econ-results         fetch the outcomes of past finance calendar events (한국은행, BLS, BEA, Fed) now
   sync-financial-products   fetch deposit/savings/loan products (FSS finlife) now
   sync-disclosures          fetch the latest OpenDART disclosures now
