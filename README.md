@@ -192,4 +192,14 @@ Database dumps from each deploy are in `src/backups/`.
 
 ## License
 
-This project is distributed under the terms of the [MIT License](LICENSE).
+The source is available under the
+[PolyForm Noncommercial License 1.0.0](LICENSE): anyone may use, change and
+share it for noncommercial purposes. Commercial use needs separate permission
+from the copyright holder.
+
+- Versions up to commit `02651c2090` were published under the MIT License, and
+  copies of those versions stay under it.
+- Third-party material keeps its own license. TinyMCE in
+  `src/server/static/vendor/tinymce` is GPL-2.0-or-later (see its `license.md`).
+- `src/server/static/js/admin-form.js`, which runs together with TinyMCE, may
+  also be used under GPL-2.0-or-later.

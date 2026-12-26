@@ -24,6 +24,7 @@ pub mod monitor;
 pub mod notices;
 pub mod price_index;
 pub mod rates;
+pub mod releases;
 pub mod scheduler;
 pub mod stock_index;
 pub mod us_feeds;

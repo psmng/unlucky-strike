@@ -107,6 +107,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("solar_terms", "projects/solar-terms/"),
     ("solar_terms_year", "projects/solar-terms/<int:year>/"),
     ("cd_pressing_decoder", "projects/cd-pressing-decoder/"),
+    ("incoming", "projects/incoming/"),
     ("saju_test", "projects/saju-personality-test/"),
     ("saju_type", "projects/saju-personality-test/<slug:kind>/"),
     // Taken down in 2026-12; kept as 301s, not in the sitemap.

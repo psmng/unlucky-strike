@@ -172,10 +172,16 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "developer",
         title: "개발 도구",
-        description: "정규식 테스트, 웹캠·마이크 확인처럼 개발과 점검에 쓰는 도구입니다.",
+        description: "정규식 테스트, 웹캠·마이크 확인, 사진과 동영상을 한꺼번에 변환하는 명령줄 프로그램 incoming처럼 개발과 점검에 쓰는 도구입니다.",
         tools: &[
             tool("regex_tester", "정규식 테스터", "정규표현식 매칭·치환 확인", "정규식 정규표현식 regex 테스트 매칭"),
             new(tool("webcam_test", "웹캠 테스트", "카메라·마이크 작동 확인", "웹캠 카메라 마이크 테스트 확인 캠 화상")),
+            new(tool(
+                "incoming",
+                "incoming",
+                "사진·동영상 일괄 변환 (맥·리눅스)",
+                "incoming 사진 이미지 동영상 일괄 변환 압축 해제 파일 정리 터미널 명령줄 cli 맥 macos 리눅스 linux homebrew handbrake ffmpeg imagemagick 다운로드",
+            )),
         ],
     },
     ToolCategory {
@@ -503,6 +509,7 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("gold_price", &["exchange_rate", "us_interest_rates", "stock_index", "oil_price"]),
     ("oil_price", &["gold_price", "exchange_rate", "stock_index"]),
     ("cd_pressing_decoder", &["saju_test", "lunar_converter"]),
+    ("incoming", &["image_compressor", "webcam_test", "regex_tester"]),
     ("saju_test", &["lunar_converter", "age_calculator", "lotto_number_generator"]),
 ];
 

@@ -1228,6 +1228,29 @@ async fn site_end_to_end() {
     assert!(body.contains("IFPI 98xx") && body.contains("IFPI L551~L560") && body.contains("MADE IN W. GERMANY BY PDO"));
     assert!(body.contains("projects/js/cd-pressing-decoder.js") && body.contains("href=\"/tools/originals/\""));
 
+    // incoming: says so without releases, then follows the table.
+    let (status, body, _) = get(&app, "/projects/incoming/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        body.contains("<h1>incoming</h1>")
+            && body.contains("릴리스 정보를 아직 가져오지 못했습니다")
+            && body.contains("brew install incoming")
+    );
+    sqlx::raw_sql(
+        r#"INSERT INTO projects_softwarerelease (project, tag, published_at, notes, assets) VALUES
+           ('incoming', '9.1.0', '2026-12-30T16:00:00Z', '* <b>새 기능</b> by @psmng in https://github.com/o/r/pull/1', '[]'),
+           ('incoming', '9.0.0', '2026-12-29T00:00:00Z', '', '[{"name":"incoming_9.0.0-1_amd64.deb","size":133838,"url":"https://github.com/week-end-manufacture/incoming/releases/download/9.0.0/incoming_9.0.0-1_amd64.deb"}]')"#,
+    )
+    .execute(&sqlx::PgPool::connect(&std::env::var("TEST_DATABASE_URL").unwrap()).await.unwrap())
+    .await
+    .unwrap();
+    let (_, body, _) = get(&app, "/projects/incoming/").await;
+    assert!(body.contains("<strong>9.1.0</strong>") && body.contains("2026-12-31") && body.contains("\"softwareVersion\": \"9.1.0\""));
+    assert!(body.contains("&lt;b&gt;새 기능&lt;") && !body.contains("<b>새 기능"), "notes are escaped");
+    assert!(body.contains("9.1.0 패키지는 아직 올라오지 않아 9.0.0 파일을") && body.contains("/download/9.0.0/incoming_9.0.0-1_amd64.deb"));
+    let (_, body, _) = get(&app, "/tools/developer/").await;
+    assert!(body.contains("href=\"/projects/incoming/\""));
+
     let (status, body, _) = get(&app, "/tools/originals/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("CD 판본 해독기") && body.contains("사주 성격 테스트"));
