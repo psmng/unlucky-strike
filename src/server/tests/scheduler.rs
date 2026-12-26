@@ -195,11 +195,12 @@ async fn gold_prices_are_saved(db: &PgPool, http: &reqwest::Client) {
     }
 }
 
-/// Exchange rates from local servers: daily ones per date, weekly ones per
-/// Sunday, old rows deleted once a source has filled its currencies, and an
-/// outage in between goes on where it stopped.
+/// Exchange rates from local servers: daily ones per date, those per euro in
+/// one answer per currency, weekly ones per Sunday, old rows deleted once a
+/// source has filled its currencies, and an outage in between goes on where it
+/// stopped.
 async fn exchange_rates_are_saved(db: &PgPool, http: &reqwest::Client) {
-    use axum::{extract::Query, routing::get};
+    use axum::{extract::Query, response::IntoResponse, routing::get};
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
     use unluckystrike::jobs::{fx, macro_data};
@@ -210,12 +211,19 @@ async fn exchange_rates_are_saved(db: &PgPool, http: &reqwest::Client) {
                SELECT m, current_date - d, 1, now() FROM UNNEST(ARRAY['fx_usd', 'fx_vnd', 'usd_krw']) m, UNNEST(ARRAY[3, 700]) d";
     sql(db, "DELETE FROM projects_macroobservation WHERE metric IN ('fx_usd', 'fx_vnd', 'usd_krw')").await;
     sql(db, old).await;
+    // Dong as the weekly customs rate it was before.
+    sql(
+        db,
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
+         SELECT 'fx_vnd', current_date - d, 5.13, now(), 'customs' FROM generate_series(4, 200, 7) d",
+    )
+    .await;
     // Every currency of the daily list, as in the live one.
     let units: Vec<&str> = unluckystrike::fx::CURRENCIES
         .iter()
         .filter_map(|c| match c.quote {
             unluckystrike::fx::Quote::Daily(unit) => Some(unit),
-            unluckystrike::fx::Quote::Weekly => None,
+            unluckystrike::fx::Quote::PerEuro | unluckystrike::fx::Quote::Weekly => None,
         })
         .collect();
     let list = |rate: &str| {
@@ -223,7 +231,7 @@ async fn exchange_rates_are_saved(db: &PgPool, http: &reqwest::Client) {
         serde_json::Value::from(rows).to_string()
     };
     let asked: Arc<Mutex<Vec<String>>> = Arc::default();
-    let serve = async |fail_from: Option<NaiveDate>| {
+    let serve = async |fail_from: Option<NaiveDate>, dong: bool| {
         let (log, list) = (asked.clone(), list("1,286.91"));
         let daily = move |Query(q): Query<HashMap<String, String>>| async move {
             let date = NaiveDate::parse_from_str(&q["searchdate"], "%Y%m%d").unwrap();
@@ -231,17 +239,34 @@ async fn exchange_rates_are_saved(db: &PgPool, http: &reqwest::Client) {
             if fail_from.is_some_and(|from| date >= from) { r#"[{"result":4}]"#.to_string() } else { list }
         };
         let weekly = |Query(q): Query<HashMap<String, String>>| async move {
-            let items: String = ["VND", "TWD", "PHP", "INR", "MNT", "RUB"]
+            let items: String = ["VND", "RUB"]
                 .iter()
-                .map(|c| format!("<item><aplyBgnDt>{}</aplyBgnDt><currSgn>{c}</currSgn><fxrt>0.0513</fxrt></item>", q["aplyBgnDt"]))
+                .map(|c| format!("<item><aplyBgnDt>{}</aplyBgnDt><currSgn>{c}</currSgn><fxrt>17.02</fxrt></item>", q["aplyBgnDt"]))
                 .collect();
             format!("<response><header><resultCode>00</resultCode></header><body><items>{items}</items></body></response>")
         };
-        let app = axum::Router::new().route("/daily", get(daily)).route("/weekly", get(weekly));
+        // Like the live service: CSV unless JSON is asked for.
+        let euro = move |headers: axum::http::HeaderMap, Query(q): Query<HashMap<String, String>>| async move {
+            if headers.get("accept").is_none_or(|a| a != "application/json") {
+                return "Currency,ISO Code,UIC Code,Rate,Rate convention,Reference date (CET)".into_response();
+            }
+            let (start, end): (NaiveDate, NaiveDate) = (q["startDate"].parse().unwrap(), q["endDate"].parse().unwrap());
+            let rate = match q["baseCurrencyIsoCode"].as_str() {
+                "KRW" => "1427.52",
+                "VND" if !dong => "N.A.",
+                _ => "27838",
+            };
+            let rates: Vec<_> = fx::weekdays(start, end)
+                .iter()
+                .map(|d| serde_json::json!({"referenceDate": d, "avgRate": rate, "exchangeConvention": "Foreign currency amount for 1 Euro."}))
+                .collect();
+            axum::Json(serde_json::json!({"resultsInfo": {}, "rates": rates})).into_response()
+        };
+        let app = axum::Router::new().route("/daily", get(daily)).route("/euro", get(euro)).route("/weekly", get(weekly));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, app).await });
-        (format!("{base}/daily"), format!("{base}/weekly"))
+        [format!("{base}/daily"), format!("{base}/euro"), format!("{base}/weekly")]
     };
     let count = async |metric: &str, source: &str| -> i64 {
         sqlx::query_scalar("SELECT count(*) FROM projects_macroobservation WHERE metric = $1 AND source = $2")
@@ -254,22 +279,27 @@ async fn exchange_rates_are_saved(db: &PgPool, http: &reqwest::Client) {
     let keys = fx::Keys { kexim: "key", data_go_kr: "key" };
 
     // One missing key does not stop the other source.
-    let (daily, weekly) = serve(Some(ago(100))).await;
-    let error = fx::sync_from(&daily, &weekly, db, http, &fx::Keys { kexim: "", data_go_kr: "key" }).await.unwrap_err().to_string();
+    let [daily, euro, weekly] = serve(Some(ago(100)), false).await;
+    let urls = fx::Urls { kexim: &daily, italy: &euro, customs: &weekly };
+    let error = fx::sync_from(&urls, db, http, &fx::Keys { kexim: "", data_go_kr: "key" }).await.unwrap_err().to_string();
     assert!(error.contains("KOREAEXIM_API_KEY"), "{error}");
-    assert_eq!((count("fx_vnd", "customs").await, count("fx_vnd", "").await), (105, 0));
+    assert_eq!((count("fx_rub", "customs").await, count("fx_vnd", "customs").await), (105, 29));
+    // No dong in the answer: said so, its old rows stay, the others are saved.
+    assert!(error.contains("no rate for VND") && !error.contains("TWD"), "{error}");
+    assert_eq!((count("fx_vnd", "bancaditalia").await, count("fx_vnd", "").await), (0, 2));
+    assert!(count("fx_twd", "bancaditalia").await > 500);
     assert_eq!(count("fx_usd", "").await, 2, "kept until the new source has them all");
 
     // Cut off by the daily limit: what was read stays, and so do the old rows.
-    let error = fx::sync_from(&daily, &weekly, db, http, &keys).await.unwrap_err().to_string();
+    let error = fx::sync_from(&urls, db, http, &keys).await.unwrap_err().to_string();
     assert!(error.contains("daily request limit"), "{error}");
     let partial = count("fx_usd", "kexim").await;
     assert!(partial > 400 && count("fx_usd", "").await >= 1, "{partial}");
     assert!(macro_data::copy_rates(db, "fx_jpy_none", "usd_krw").await.unwrap().is_err());
 
     asked.lock().unwrap().clear();
-    let (daily, weekly) = serve(None).await;
-    fx::sync_from(&daily, &weekly, db, http, &keys).await.unwrap();
+    let [daily, euro, weekly] = serve(None, true).await;
+    fx::sync_from(&fx::Urls { kexim: &daily, italy: &euro, customs: &weekly }, db, http, &keys).await.unwrap();
     let requests = asked.lock().unwrap().len();
     assert!((70..80).contains(&requests), "{requests} requests: only what was missing");
     assert_eq!(count("fx_usd", "").await, 0);
@@ -279,6 +309,15 @@ async fn exchange_rates_are_saved(db: &PgPool, http: &reqwest::Client) {
         .await
         .unwrap();
     assert_eq!(value, 1286.91);
+
+    // The daily dong replaces both the weekly and the oldest rows.
+    assert_eq!((count("fx_vnd", "customs").await, count("fx_vnd", "").await), (0, 0));
+    assert_eq!(count("fx_vnd", "bancaditalia").await, count("fx_twd", "bancaditalia").await);
+    let dong: f64 = sqlx::query_scalar("SELECT value::float8 FROM projects_macroobservation WHERE metric = 'fx_vnd' LIMIT 1")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(dong, 5.127955);
 
     // The alert metric follows, old rows included.
     let copied = macro_data::copy_rates(db, "fx_usd", "usd_krw").await.unwrap().unwrap() as i64;

@@ -114,7 +114,7 @@ pub struct JobInfo {
 pub const GROUPS: &[&str] = &["금융 시장", "공시·금융상품", "부동산", "생활 정보", "사이트 운영"];
 
 pub const JOBS: &[JobInfo] = &[
-    JobInfo { name: "sync_exchange_rates", label: "환율 (한국수출입은행, 관세청)", group: "금융 시장" },
+    JobInfo { name: "sync_exchange_rates", label: "환율 (한국수출입은행, 이탈리아은행, 관세청)", group: "금융 시장" },
     JobInfo { name: "sync_interest_rates", label: "금리 (ECOS)", group: "금융 시장" },
     JobInfo { name: "sync_stock_index", label: "코스피·코스닥 (금융위원회, 공공데이터포털)", group: "금융 시장" },
     JobInfo { name: "sync_market_data", label: "유가·미국 금리·경제지표 (미국 기관)", group: "금융 시장" },
