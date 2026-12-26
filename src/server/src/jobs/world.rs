@@ -6,8 +6,11 @@
 //! Terms, read in full on 2026-12-26: BIS statistics may be used without
 //! restriction when the BIS is cited, translations are marked as not
 //! official, no endorsement is implied, and nothing extra is charged for them
-//! (data.bis.org/help/legal); its notes on the selected house price series
-//! repeat those terms. CFTC data is in the public domain.
+//! (data.bis.org/help/legal). Its documentation of the selected house prices
+//! (bis.org/statistics/pp_selected_documentation.pdf) refers to those terms
+//! and asks for the citation of the data portal's export, which names the data
+//! set; that of the credit series asks for "BIS total credit statistics".
+//! CFTC data is in the public domain.
 //!
 //! The BIS offers each data set as one zip, small enough to read whole, and
 //! revises older values, so its series are made equal to the file every day;

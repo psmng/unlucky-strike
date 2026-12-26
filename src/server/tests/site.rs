@@ -1027,7 +1027,12 @@ async fn site_end_to_end() {
     assert!(body.contains("<h1>세계 집값 상승률 순위</h1>") && !body.contains("noindex"));
     assert!(body.contains("2개국 중 2위") && body.contains("2개국 중 1번째로 높음") && body.contains("<strong>81.6%</strong>"));
     assert!(body.contains("id=\"wh-price-chart\"") && body.contains("id=\"wh-debt-chart\""));
-    assert!(body.contains("국제결제은행(BIS)") && body.contains("BIS 공식 번역이 아니며") && body.contains("투자 권유가 아닙니다"));
+    assert!(
+        body.contains("BIS WS_SPP 1.0 (data set)")
+            && body.contains("BIS total credit statistics")
+            && body.contains("BIS 공식 번역이 아니며")
+            && body.contains("투자 권유가 아닙니다")
+    );
     // Amount pages ("1만엔 얼마"): listed amounts only.
     let (status, body, _) = get(&app, "/projects/exchange-rate/jpy/10000/").await;
     assert_eq!(status, StatusCode::OK);
