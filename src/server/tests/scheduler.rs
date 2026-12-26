@@ -212,7 +212,7 @@ async fn world_data_is_saved(db: &PgPool, http: &reqwest::Client) {
         let rows: Vec<String> = AREAS.iter().map(|a| format!("M,R,B,{},{values}", a.code)).collect();
         zipped(format!("FREQ,EER_TYPE,EER_BASKET,REF_AREA,{months}\n{}\n", rows.join("\n")))
     };
-    let policy: Vec<String> = POLICY_AREAS.iter().map(|a| format!("D,{a},1,1,1.5")).collect();
+    let policy: Vec<String> = POLICY_AREAS.iter().map(|a| format!("D,{},1,1,1.5", a.0)).collect();
     let policy = zipped(format!("FREQ,REF_AREA,2026-12-17,2026-12-18,2026-12-21\n{}\n", policy.join("\n")));
     let futures: Vec<String> = FUTURES
         .iter()

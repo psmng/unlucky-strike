@@ -1001,6 +1001,7 @@ async fn site_end_to_end() {
     // 환율 진단: real value, policy gap and futures, only what is stored.
     let (_, body, _) = get(&app, "/projects/exchange-rate/jpy/").await;
     assert!(body.contains("id=\"fx-diag-title\"") && body.contains("하위 1% · 매우 낮은 편") && body.contains("가장 낮은 수준"));
+    assert!(body.contains("일본 정책금리(일본은행 자료), 한국은행 기준금리"), "the BIS asks to name the central bank");
     assert!(body.contains("한국보다 1.75%p 낮음") && body.contains("일본 1.50%, 한국 3.25%"));
     assert!(body.contains("순매수 17,512계약") && body.contains("직전 보고보다 +12,688계약"));
     assert!(body.contains("id=\"fx-real-chart\"") && body.contains("BIS 공식 번역이 아니며") && body.contains("투자 권유가 아닙니다"));

@@ -107,7 +107,25 @@ pub fn area_of(slug: &str) -> Option<&'static Area> {
 
 /// Currency areas on the site whose central bank rate the BIS publishes.
 /// Korea and the US come from their own sources (`ir_base`, `us_fed_upper`).
-pub const POLICY_AREAS: &[&str] = &["AU", "CA", "CH", "CN", "GB", "HK", "ID", "IN", "JP", "MY", "NZ", "PH", "RU", "SE", "TH", "XM"];
+/// With the central bank, which the BIS asks to name next to it.
+pub const POLICY_AREAS: &[(&str, &str)] = &[
+    ("AU", "호주준비은행"),
+    ("CA", "캐나다은행"),
+    ("CH", "스위스국립은행"),
+    ("CN", "중국인민은행"),
+    ("GB", "영란은행"),
+    ("HK", "홍콩금융관리국"),
+    ("ID", "인도네시아은행"),
+    ("IN", "인도준비은행"),
+    ("JP", "일본은행"),
+    ("MY", "말레이시아중앙은행"),
+    ("NZ", "뉴질랜드준비은행"),
+    ("PH", "필리핀중앙은행"),
+    ("RU", "러시아중앙은행"),
+    ("SE", "스웨덴중앙은행"),
+    ("TH", "태국은행"),
+    ("XM", "유럽중앙은행"),
+];
 
 /// (currency slug, CFTC contract market code) of the futures on the site.
 /// The dollar one is the ICE U.S. Dollar Index, the others trade on the CME
@@ -127,12 +145,17 @@ pub fn reer_metric(area: &str) -> String {
     format!("reer_{}", area.to_ascii_lowercase())
 }
 
+/// Source of a policy rate that comes through the BIS.
+pub fn central_bank(area: &str) -> Option<&'static str> {
+    POLICY_AREAS.iter().find(|a| a.0 == area).map(|a| a.1)
+}
+
 /// Stored policy rate of an area, if there is one.
 pub fn policy_metric(area: &str) -> Option<String> {
     match area {
         "KR" => Some("ir_base".into()),
         "US" => Some("us_fed_upper".into()),
-        _ => POLICY_AREAS.contains(&area).then(|| format!("pr_{}", area.to_ascii_lowercase())),
+        _ => central_bank(area).map(|_| format!("pr_{}", area.to_ascii_lowercase())),
     }
 }
 
@@ -234,7 +257,7 @@ mod tests {
         assert_eq!((country("eur"), country("usd"), country("chf")), (Some("유로존"), Some("미국"), Some("스위스")));
         let without: Vec<&str> = crate::fx::CURRENCIES.iter().map(|c| c.slug).filter(|s| area_of(s).is_none()).collect();
         assert_eq!(without, ["vnd", "mnt"]);
-        for code in POLICY_AREAS {
+        for (code, _) in POLICY_AREAS {
             assert!(crate::fx::CURRENCIES.iter().filter_map(|c| area_of(c.slug)).any(|a| a.code == *code), "{code}");
         }
         assert!(FUTURES.iter().all(|f| crate::fx::currency(f.0).is_some()));
