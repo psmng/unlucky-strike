@@ -81,7 +81,12 @@ fn moved(name: &str) -> HandlerResult {
 }
 
 pub async fn tools_category(app: &Shared, req: Req) -> HandlerResult {
-    let category = catalog::category_by_slug(req.route.param("category")).ok_or(AppError::NotFound)?;
+    let slug = req.route.param("category");
+    // 개발 도구 was merged into 문서·도구 in 2026-12.
+    if slug == "developer" {
+        return Ok(redirect("/tools/documents/", true));
+    }
+    let category = catalog::category_by_slug(slug).ok_or(AppError::NotFound)?;
     render(app, &req, "tools_category.html", json!({"category": category.view()})).await
 }
 

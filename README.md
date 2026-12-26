@@ -105,7 +105,7 @@ Merging a `develop` → `master` pull request runs
 `.github/workflows/deploy.yml`:
 
 1. Cross-compile the aarch64 binary in GitHub Actions.
-2. On the Pi: `git pull`, then `backup.sh` (gzip'd `pg_dump` in `src/backups/`, last 14 kept).
+2. On the Pi: `git pull`, then `backup.sh` (gzip'd `pg_dump` in `src/backups/`, last 3 kept).
 3. Copy the binary to `src/server/bin/unluckystrike` (the deploy stops if the Pi's Docker is not `arm64`).
 4. `docker compose build web nginx`, `docker compose run --rm --no-deps web migrate`,
    `docker compose up -d` (Compose v2; never `--remove-orphans`, it removes containers started outside this file).

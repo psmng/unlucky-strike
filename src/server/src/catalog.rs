@@ -155,8 +155,8 @@ pub static CATEGORIES: &[ToolCategory] = &[
     },
     ToolCategory {
         slug: "documents",
-        title: "문서·이미지",
-        description: "글자수 세기, 이미지 압축, PDF 합치기·나누기, HWPX 변환까지 업로드 없이 브라우저에서 처리하는 문서 도구입니다.",
+        title: "문서·도구",
+        description: "글자수 세기, 이미지 압축, PDF 합치기·나누기, HWPX 변환, 정규식 테스트, 웹캠·마이크 확인까지 업로드 없이 브라우저에서 처리하는 도구입니다.",
         tools: &[
             popular(tool("character_counter", "글자수 세기", "자소서 공백 포함·제외, 바이트", "글자수 글자 수 세기 자소서 바이트 공백")),
             popular(tool(
@@ -167,21 +167,8 @@ pub static CATEGORIES: &[ToolCategory] = &[
             )),
             popular(tool("pdf_tools", "PDF 합치기·나누기", "병합, 분할, 페이지 추출", "pdf 합치기 병합 나누기 분할 페이지")),
             new(tool("hwp_converter", "HWPX 변환기", "한글 문서 텍스트 추출·변환", "hwp hwpx 한글 문서 변환 텍스트")),
-        ],
-    },
-    ToolCategory {
-        slug: "developer",
-        title: "개발 도구",
-        description: "정규식 테스트, 웹캠·마이크 확인, 사진과 동영상을 한꺼번에 변환하는 명령줄 프로그램 incoming처럼 개발과 점검에 쓰는 도구입니다.",
-        tools: &[
             tool("regex_tester", "정규식 테스터", "정규표현식 매칭·치환 확인", "정규식 정규표현식 regex 테스트 매칭"),
             new(tool("webcam_test", "웹캠 테스트", "카메라·마이크 작동 확인", "웹캠 카메라 마이크 테스트 확인 캠 화상")),
-            new(tool(
-                "incoming",
-                "incoming",
-                "사진·동영상 일괄 변환 (맥·리눅스)",
-                "incoming 사진 이미지 동영상 일괄 변환 압축 해제 파일 정리 터미널 명령줄 cli 맥 macos 리눅스 linux homebrew handbrake ffmpeg imagemagick 다운로드",
-            )),
         ],
     },
     ToolCategory {
@@ -355,6 +342,17 @@ pub static CATEGORIES: &[ToolCategory] = &[
             tool("game_memory", "카드 짝맞추기", "기억력 카드 게임", "카드 짝 맞추기 기억력 게임"),
             new(tool("game_solitaire", "솔리테어", "클론다이크 카드 게임", "솔리테어 카드 게임 solitaire")),
         ],
+    },
+    ToolCategory {
+        slug: "apps",
+        title: "앱·프로그램",
+        description: "Unlucky Strike가 직접 만든, 내려받아 설치해 쓰는 무료 앱과 프로그램입니다. 사진과 동영상을 한꺼번에 변환하는 맥·리눅스 명령줄 프로그램 incoming의 최신 버전과 다운로드를 제공합니다.",
+        tools: &[new(tool(
+            "incoming",
+            "incoming",
+            "사진·동영상 일괄 변환 (맥·리눅스)",
+            "incoming 사진 이미지 동영상 일괄 변환 압축 해제 파일 정리 터미널 명령줄 cli 맥 macos 리눅스 linux homebrew handbrake ffmpeg imagemagick 다운로드",
+        ))],
     },
 ];
 

@@ -5,12 +5,14 @@
 | 파일 | 언제 | 누가 | 보관 |
 |---|---|---|---|
 | `src/backups/daily-YYYYMMDD-HHMMSS.sql.gz` | 매일 04:30 KST | `backup` 컨테이너 (`src/sh/daily-backup.sh`) | 14일 |
-| `src/backups/db-YYYYMMDD-HHMMSS.sql.gz` | 배포할 때마다 | `src/backup.sh` (deploy.yml) | 최근 14개 |
+| `src/backups/db-YYYYMMDD-HHMMSS.sql.gz` | 배포할 때마다 | `src/backup.sh` (deploy.yml) | 최근 3개 |
 
 - `backup` 컨테이너는 db와 같은 `postgres:19` 이미지라 `pg_dump` 버전이 서버와 맞습니다. 배포(`docker compose up -d`)가 자동으로 띄웁니다.
 - 파이가 04:30에 꺼져 있었으면 다음에 켜질 때 24시간 안의 백업이 없는지 보고 바로 한 번 만듭니다.
 - 크기: 아파트 실거래가를 처음부터(매매 2006년, 전월세 2011년) 모으면 일일 백업 하나가 약 700MB, 배포 백업(빨리 끝나도록 `gzip -1`)이
-  약 1GB가 됩니다(2026-12 합성 데이터로 잰 값). 파이에 합쳐 약 24GB, Mac에 60일치 약 42GB입니다.
+  약 1GB가 됩니다(2026-12 합성 데이터로 잰 값). 파이에 합쳐 약 13GB, Mac에 60일치 약 42GB입니다.
+- 배포 백업은 배포가 DB를 망가뜨렸을 때 바로 전 상태로 돌아가는 용도입니다. 3개면 수정 배포를 두 번 더 해도 망가지기 전 백업이 남고,
+  그보다 오래된 시점은 일일 백업을 씁니다. 배포 백업이 실패하면 배포가 멈추고 기존 백업은 지우지 않습니다.
 - 상태는 관리자 `/admin/system/`의 "DB 백업"에 나옵니다. 이틀 넘게 새 파일이 없으면 경고가 뜹니다.
 - 로그: 서버의 `src`에서 `docker compose logs --tail 20 backup`.
 

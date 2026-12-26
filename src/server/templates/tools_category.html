@@ -1,6 +1,8 @@
 {% extends "base.html" %}
+{#- "도구" after the name, unless the name says what the things are. -#}
+{% set noun = "" if category.slug in ["documents", "apps"] else " 도구" %}
 
-{% block title %}무료 {{ category.title }} 도구 모음 - Unlucky Strike{% endblock title %}
+{% block title %}무료 {{ category.title }}{{ noun }} 모음 - Unlucky Strike{% endblock title %}
 {% block meta %}
 <meta name="description" content="{{ category.description }}">
 {% endblock meta %}
@@ -8,8 +10,8 @@
 {% block content %}
 <h1>{{ category.title }}</h1>
 <p class="lead">{{ category.description }}</p>
-<section class="box" aria-label="{{ category.title }} 도구 목록">
-  <h2>{{ category.title }} 도구 {{ category.tools|length }}개</h2>
+<section class="box" aria-label="{{ category.title }}{{ noun }} 목록">
+  <h2>{{ category.title }}{{ noun }} {{ category.tools|length }}개</h2>
   <dl class="tool-list">
     {% for tool in category.tools %}
     <dt><a href="{{ tool.url }}">{{ tool.title }}</a></dt><dd>{{ tool.summary }}</dd>

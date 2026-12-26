@@ -1248,7 +1248,13 @@ async fn site_end_to_end() {
     assert!(body.contains("<strong>9.1.0</strong>") && body.contains("2026-12-31") && body.contains("\"softwareVersion\": \"9.1.0\""));
     assert!(body.contains("&lt;b&gt;새 기능&lt;") && !body.contains("<b>새 기능"), "notes are escaped");
     assert!(body.contains("9.1.0 패키지는 아직 올라오지 않아 9.0.0 파일을") && body.contains("/download/9.0.0/incoming_9.0.0-1_amd64.deb"));
-    let (_, body, _) = get(&app, "/tools/developer/").await;
+    assert!(body.contains("앱·프로그램</a> › <span aria-current=\"page\">incoming"), "breadcrumb");
+    let (status, _, location) = get(&app, "/tools/developer/").await;
+    assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some("/tools/documents/")));
+    let (_, body, _) = get(&app, "/tools/documents/").await;
+    assert!(body.contains("<title>무료 문서·도구 모음 -") && body.contains("정규식 테스터") && body.contains("웹캠 테스트"));
+    let (_, body, _) = get(&app, "/tools/apps/").await;
+    assert!(body.contains("<title>무료 앱·프로그램 모음 -"));
     assert!(body.contains("href=\"/projects/incoming/\""));
 
     let (status, body, _) = get(&app, "/tools/originals/").await;
