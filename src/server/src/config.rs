@@ -22,6 +22,8 @@ pub struct Config {
     pub serve_files: bool,
     pub dart_api_key: String,
     pub ecos_api_key: String,
+    /// 한국수출입은행 환율 API key (oapi.koreaexim.go.kr), expires after 2 years.
+    pub koreaexim_api_key: String,
     /// US Energy Information Administration API key (oil and gas prices).
     pub eia_api_key: String,
     /// US Bureau of Economic Analysis API key (PCE prices).
@@ -30,7 +32,8 @@ pub struct Config {
     pub finlife_api_key: String,
     /// 공공데이터포털(data.go.kr) 일반 인증키: 청약홈 분양정보·경쟁률,
     /// 국토교통부 아파트 매매 실거래가, 행정안전부 법정동코드,
-    /// 금융위원회 금융투자협회종합통계정보·일반상품시세정보(금).
+    /// 금융위원회 금융투자협회종합통계정보·일반상품시세정보(금)·지수시세정보,
+    /// 관세청 관세환율정보.
     pub data_go_kr_api_key: String,
     /// 한국부동산원 R-ONE Open API key (reb.or.kr, not the data.go.kr one).
     pub reb_api_key: String,
@@ -141,6 +144,7 @@ impl Config {
             serve_files: matches!(var_or("SERVE_FILES", if debug { "1" } else { "0" }).as_str(), "1" | "true"),
             dart_api_key: var("DART_API_KEY"),
             ecos_api_key: var("ECOS_API_KEY"),
+            koreaexim_api_key: var("KOREAEXIM_API_KEY"),
             eia_api_key: var("EIA_API_KEY"),
             bea_api_key: var("BEA_API_KEY"),
             finlife_api_key: var("FINLIFE_API_KEY"),

@@ -216,7 +216,7 @@ fn related_tools(id: i64, slug: &str, categories: &[CategoryRef]) -> Vec<catalog
     } else if has(&["info"]) {
         &["character_counter", "image_compressor", "age_calculator", "pyeong_calculator"]
     } else if has(&["essay", "review"]) {
-        &["birth_economy", "jinx_lab", "saju_test"]
+        &["saju_test", "lunar_converter"]
     } else {
         &["regex_tester", "character_counter", "unit_converter"]
     };

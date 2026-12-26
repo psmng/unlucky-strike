@@ -1,13 +1,14 @@
 //! The `scheduler` process: runs the daily data jobs at 18:00 UTC
 //! (03:00 KST), like the old cron entries, OpenDART disclosures hourly in
-//! Korean business hours, and the exchange rate job also at
-//! 01:00 and 07:00 UTC (10:00 and 16:00 KST) so rate pages show the day's
-//! rate (interest rates and market indices too). GA4 / Search Console
+//! Korean business hours, interest rates and US market data also at 01:00
+//! and 07:00 UTC (10:00 and 16:00 KST), and the exchange rate job at 03:00
+//! and 07:00 UTC (12:00 and 16:00 KST) so rate pages show the day's rate.
+//! GA4 / Search Console
 //! analytics for the admin dashboard run with the daily jobs (청약 notices also
 //! with the intraday ones), apartment rents at 15:00 UTC (00:00 KST) and
 //! trades at 17:00 UTC (02:00 KST), the weekly apartment price index at
-//! 06:00 UTC (15:00 KST, after the Thursday 14:00 release), investor deposits
-//! and credit balances at 05:00 UTC (14:00 KST), 로또 results at
+//! 06:00 UTC (15:00 KST, after the Thursday 14:00 release), investor deposits,
+//! credit balances, stock indices and gold at 05:00 UTC (14:00 KST), 로또 results at
 //! 12:00 and 14:00 UTC (21:00 and 23:00 KST, after the Saturday draw), and new or
 //! changed sitemap URLs go to IndexNow at 19:00 UTC (04:00 KST).
 //!
@@ -113,17 +114,15 @@ pub struct JobInfo {
 pub const GROUPS: &[&str] = &["금융 시장", "공시·금융상품", "부동산", "생활 정보", "사이트 운영"];
 
 pub const JOBS: &[JobInfo] = &[
-    JobInfo { name: "sync_exchange_rates", label: "환율 (ECOS)", group: "금융 시장" },
+    JobInfo { name: "sync_exchange_rates", label: "환율 (한국수출입은행, 관세청)", group: "금융 시장" },
     JobInfo { name: "sync_interest_rates", label: "금리 (ECOS)", group: "금융 시장" },
-    JobInfo {
-        name: "sync_market_data", label: "코스피·코스닥·유가·미국 금리·경제지표 (ECOS, 미국 기관)", group: "금융 시장"
-    },
+    JobInfo { name: "sync_stock_index", label: "코스피·코스닥 (금융위원회, 공공데이터포털)", group: "금융 시장" },
+    JobInfo { name: "sync_market_data", label: "유가·미국 금리·경제지표 (미국 기관)", group: "금융 시장" },
     JobInfo {
         name: "sync_market_funds", label: "투자자예탁금·신용융자 (금융투자협회, 공공데이터포털)", group: "금융 시장"
     },
     JobInfo { name: "sync_gold_price", label: "금 시세 (KRX 금시장, 공공데이터포털)", group: "금융 시장" },
     JobInfo { name: "sync_macro_data", label: "거시지표·알림 (ECOS, EIA)", group: "금융 시장" },
-    JobInfo { name: "sync_history_data", label: "장기 시계열 (ECOS, EIA)", group: "금융 시장" },
     JobInfo { name: "sync_econ_results", label: "금융 일정 발표 결과 (한국은행, BLS, BEA, 연준)", group: "금융 시장" },
     JobInfo { name: "sync_disclosures", label: "공시 (OpenDART)", group: "공시·금융상품" },
     JobInfo { name: "sync_finance_calendar", label: "공모주 청약 일정 (OpenDART)", group: "공시·금융상품" },
@@ -186,16 +185,20 @@ const DAILY: &[&str] = &[
     "sync_interest_rates",
     "sync_market_data",
     "sync_financial_products",
-    "sync_history_data",
     "sync_analytics",
     "sync_apt_subscriptions",
     "sync_lotto",
     "sync_market_funds",
     "sync_gold_price",
+    "sync_stock_index",
     "sync_econ_results",
 ];
-const INTRADAY: &[&str] =
+const MORNING: &[&str] = &["sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions", "sync_econ_results"];
+const AFTERNOON: &[&str] =
     &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions", "sync_econ_results"];
+/// 한국수출입은행 publishes the day's rates around 11:00 KST: read at 12:00,
+/// and at 16:00 for days it is late.
+const EXCHANGE_RATES: &[&str] = &["sync_disclosures", "sync_exchange_rates"];
 /// Outcomes of the finance calendar soon after they are out: Korean GDP
 /// (08:00 KST) at 09:00, US reports (21:30 KST in the US summer, else 22:30)
 /// at 22:00 and 23:00, the FOMC (03:00 or 04:00 KST) at 05:00. Without a new
@@ -211,9 +214,9 @@ const APT_RENTS: &[&str] = &["sync_apt_rents"];
 /// R-ONE publishes the weekly index on Thursdays at 14:00 KST; a daily run
 /// after that is a handful of calls and picks up revisions.
 const PRICE_INDEX: &[&str] = &["sync_disclosures", "sync_price_index"];
-/// 금융투자협회 figures and KRX gold prices appear after 13:00 KST on the next business day; the
+/// 금융투자협회 figures, stock indices and KRX gold prices appear after 13:00 KST on the next business day; the
 /// 03:00 KST daily run picks up days published late.
-const MARKET_FUNDS: &[&str] = &["sync_disclosures", "sync_market_funds", "sync_gold_price"];
+const MARKET_FUNDS: &[&str] = &["sync_disclosures", "sync_market_funds", "sync_gold_price", "sync_stock_index"];
 const DISCLOSURES: &[&str] = &["sync_disclosures"];
 /// 아파트 단지 summaries alone at 06:00 KST: DB only, after the 00:00 KST
 /// rents and 02:00 KST trades, away from the busy 03:00 KST daily jobs.
@@ -227,13 +230,13 @@ const LOTTO: &[&str] = &["sync_lotto"];
 const INDEXNOW: &[&str] = &["sync_indexnow"];
 const SCHEDULE: &[(u32, &[&str])] = &[
     (0, DISCLOSURES_AND_RESULTS),
-    (1, INTRADAY),
+    (1, MORNING),
     (2, DISCLOSURES),
-    (3, DISCLOSURES),
+    (3, EXCHANGE_RATES),
     (4, DISCLOSURES),
     (5, MARKET_FUNDS),
     (6, PRICE_INDEX),
-    (7, INTRADAY),
+    (7, AFTERNOON),
     (8, DISCLOSURES),
     (9, DISCLOSURES),
     (10, DISCLOSURES),
@@ -376,11 +379,14 @@ pub async fn run_job(name: &str, db: &sqlx::PgPool, http: &reqwest::Client, conf
     let us_keys = || super::us_feeds::Keys { bea: &config.bea_api_key, eia: &config.eia_api_key };
     match name {
         "sync_finance_calendar" => super::dart_calendar::sync(db, http, &config.dart_api_key).await,
-        "sync_exchange_rates" => super::fx::sync(db, http, &config.ecos_api_key).await,
+        "sync_exchange_rates" => {
+            let keys = super::fx::Keys { kexim: &config.koreaexim_api_key, data_go_kr: &config.data_go_kr_api_key };
+            super::fx::sync(db, http, &keys).await
+        }
         "sync_interest_rates" => super::rates::sync(db, http, &config.ecos_api_key).await,
-        "sync_market_data" => super::markets::sync(db, http, &super::markets::Keys { ecos: &config.ecos_api_key, us: us_keys() }).await,
+        "sync_market_data" => super::markets::sync(db, http, &us_keys()).await,
+        "sync_stock_index" => super::stock_index::sync(db, http, &config.data_go_kr_api_key).await,
         "sync_financial_products" => super::finlife::sync(db, http, &config.finlife_api_key).await,
-        "sync_history_data" => super::history::sync(db, http, &config.ecos_api_key, &config.eia_api_key).await,
         "sync_disclosures" => super::dart::sync(db, http, &config.dart_api_key).await,
         "sync_analytics" => super::analytics::sync(db, config, super::analytics::DAILY_DAYS).await,
         "sync_indexnow" => super::indexnow::sync(db, http, config).await,
@@ -759,22 +765,18 @@ mod tests {
         assert_eq!(hours_of("sync_econ_results"), [0, 1, 7, 13, 14, 18, 20]);
         assert_eq!(hours_of("sync_market_funds"), [5, 18]);
         assert_eq!(hours_of("sync_gold_price"), [5, 18]);
+        assert_eq!(hours_of("sync_stock_index"), [5, 18]);
+        assert_eq!(hours_of("sync_exchange_rates"), [3, 7, 18]);
         assert_eq!(jobs_at(12), ["sync_lotto"]);
         assert_eq!(hours_of("sync_lotto"), [12, 14, 18]);
         assert_eq!(jobs_at(21), ["sync_apt_complexes"]);
         assert_eq!(jobs_at(17), ["sync_apt_trades"]);
         assert_eq!(
             jobs_at(1),
-            [
-                "sync_exchange_rates",
-                "sync_interest_rates",
-                "sync_market_data",
-                "sync_disclosures",
-                "sync_apt_subscriptions",
-                "sync_econ_results"
-            ]
+            ["sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions", "sync_econ_results"]
         );
-        assert_eq!(jobs_at(5), ["sync_disclosures", "sync_market_funds", "sync_gold_price"]);
+        assert_eq!(jobs_at(5), ["sync_disclosures", "sync_market_funds", "sync_gold_price", "sync_stock_index"]);
+        assert_eq!(jobs_at(3), ["sync_disclosures", "sync_exchange_rates"]);
         assert_eq!(jobs_at(15), ["sync_apt_rents"]);
         assert_eq!(jobs_at(6), ["sync_disclosures", "sync_price_index"]);
         assert!(jobs_at(16).is_empty());
@@ -816,16 +818,16 @@ mod tests {
         let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
         assert_eq!(last_due("sync_analytics", t("2026-12-07T17:59:00Z")), Some(t("2026-12-06T18:00:00Z")));
         assert_eq!(last_due("sync_analytics", t("2026-12-07T18:00:00Z")), Some(t("2026-12-07T18:00:00Z")));
-        assert_eq!(last_due("sync_exchange_rates", t("2026-12-07T05:00:00Z")), Some(t("2026-12-07T01:00:00Z")));
+        assert_eq!(last_due("sync_exchange_rates", t("2026-12-07T05:00:00Z")), Some(t("2026-12-07T03:00:00Z")));
         let now = t("2026-12-07T18:20:00Z");
         let rows = vec![
             // Restarted during the 18:00 run: last success was yesterday.
             ("sync_analytics".to_string(), Some(t("2026-12-06T18:00:08Z"))),
             ("sync_indexnow".to_string(), Some(t("2026-12-06T19:00:10Z"))),
             ("sync_disclosures".to_string(), Some(t("2026-12-07T11:00:01Z"))),
-            ("sync_history_data".to_string(), None),
+            ("sync_gold_price".to_string(), None),
         ];
-        assert_eq!(missed(now, &rows), ["sync_analytics", "sync_history_data"]);
+        assert_eq!(missed(now, &rows), ["sync_analytics", "sync_gold_price"]);
     }
 
     #[test]
@@ -846,7 +848,7 @@ mod tests {
     fn retries_soon_then_hourly_and_flags_late_jobs() {
         let t = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().with_timezone(&Utc);
         assert_eq!([1, 2, 3, 40].map(|n| retry_delay(n).as_secs() / 60), [10, 30, 60, 60]);
-        let last = t("2026-12-07T01:00:09Z");
+        let last = t("2026-12-07T03:00:09Z");
         assert_eq!(overdue("sync_exchange_rates", last, t("2026-12-07T08:59:00Z")), None);
         assert_eq!(overdue("sync_exchange_rates", last, t("2026-12-07T09:01:00Z")), Some(t("2026-12-07T07:00:00Z")));
         assert_eq!(overdue("sync_exchange_rates", t("2026-12-07T07:00:09Z"), t("2026-12-07T17:59:00Z")), None);

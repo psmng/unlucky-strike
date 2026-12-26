@@ -195,6 +195,138 @@ async fn gold_prices_are_saved(db: &PgPool, http: &reqwest::Client) {
     }
 }
 
+/// Exchange rates from local servers: daily ones per date, weekly ones per
+/// Sunday, old rows deleted once a source has filled its currencies, and an
+/// outage in between goes on where it stopped.
+async fn exchange_rates_are_saved(db: &PgPool, http: &reqwest::Client) {
+    use axum::{extract::Query, routing::get};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    use unluckystrike::jobs::{fx, macro_data};
+
+    let today = unluckystrike::util::today_kst();
+    let ago = |days: i64| today - chrono::Duration::days(days);
+    let old = "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+               SELECT m, current_date - d, 1, now() FROM UNNEST(ARRAY['fx_usd', 'fx_vnd', 'usd_krw']) m, UNNEST(ARRAY[3, 700]) d";
+    sql(db, "DELETE FROM projects_macroobservation WHERE metric IN ('fx_usd', 'fx_vnd', 'usd_krw')").await;
+    sql(db, old).await;
+    // Every currency of the daily list, as in the live one.
+    let units: Vec<&str> = unluckystrike::fx::CURRENCIES
+        .iter()
+        .filter_map(|c| match c.quote {
+            unluckystrike::fx::Quote::Daily(unit) => Some(unit),
+            unluckystrike::fx::Quote::Weekly => None,
+        })
+        .collect();
+    let list = |rate: &str| {
+        let rows: Vec<_> = units.iter().map(|u| serde_json::json!({"result": 1, "cur_unit": u, "deal_bas_r": rate})).collect();
+        serde_json::Value::from(rows).to_string()
+    };
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let serve = async |fail_from: Option<NaiveDate>| {
+        let (log, list) = (asked.clone(), list("1,286.91"));
+        let daily = move |Query(q): Query<HashMap<String, String>>| async move {
+            let date = NaiveDate::parse_from_str(&q["searchdate"], "%Y%m%d").unwrap();
+            log.lock().unwrap().push(q["searchdate"].clone());
+            if fail_from.is_some_and(|from| date >= from) { r#"[{"result":4}]"#.to_string() } else { list }
+        };
+        let weekly = |Query(q): Query<HashMap<String, String>>| async move {
+            let items: String = ["VND", "TWD", "PHP", "INR", "MNT", "RUB"]
+                .iter()
+                .map(|c| format!("<item><aplyBgnDt>{}</aplyBgnDt><currSgn>{c}</currSgn><fxrt>0.0513</fxrt></item>", q["aplyBgnDt"]))
+                .collect();
+            format!("<response><header><resultCode>00</resultCode></header><body><items>{items}</items></body></response>")
+        };
+        let app = axum::Router::new().route("/daily", get(daily)).route("/weekly", get(weekly));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        (format!("{base}/daily"), format!("{base}/weekly"))
+    };
+    let count = async |metric: &str, source: &str| -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM projects_macroobservation WHERE metric = $1 AND source = $2")
+            .bind(metric)
+            .bind(source)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    };
+    let keys = fx::Keys { kexim: "key", data_go_kr: "key" };
+
+    // One missing key does not stop the other source.
+    let (daily, weekly) = serve(Some(ago(100))).await;
+    let error = fx::sync_from(&daily, &weekly, db, http, &fx::Keys { kexim: "", data_go_kr: "key" }).await.unwrap_err().to_string();
+    assert!(error.contains("KOREAEXIM_API_KEY"), "{error}");
+    assert_eq!((count("fx_vnd", "customs").await, count("fx_vnd", "").await), (105, 0));
+    assert_eq!(count("fx_usd", "").await, 2, "kept until the new source has them all");
+
+    // Cut off by the daily limit: what was read stays, and so do the old rows.
+    let error = fx::sync_from(&daily, &weekly, db, http, &keys).await.unwrap_err().to_string();
+    assert!(error.contains("daily request limit"), "{error}");
+    let partial = count("fx_usd", "kexim").await;
+    assert!(partial > 400 && count("fx_usd", "").await >= 1, "{partial}");
+    assert!(macro_data::copy_rates(db, "fx_jpy_none", "usd_krw").await.unwrap().is_err());
+
+    asked.lock().unwrap().clear();
+    let (daily, weekly) = serve(None).await;
+    fx::sync_from(&daily, &weekly, db, http, &keys).await.unwrap();
+    let requests = asked.lock().unwrap().len();
+    assert!((70..80).contains(&requests), "{requests} requests: only what was missing");
+    assert_eq!(count("fx_usd", "").await, 0);
+    assert_eq!(count("fx_usd", "kexim").await, count("fx_cny", "kexim").await);
+    let value: f64 = sqlx::query_scalar("SELECT value::float8 FROM projects_macroobservation WHERE metric = 'fx_usd' LIMIT 1")
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(value, 1286.91);
+
+    // The alert metric follows, old rows included.
+    let copied = macro_data::copy_rates(db, "fx_usd", "usd_krw").await.unwrap().unwrap() as i64;
+    assert_eq!((copied, count("usd_krw", "").await), (count("fx_usd", "kexim").await, 0));
+    assert!(macro_data::copy_rates(db, "fx_usd", "usd_krw").await.unwrap().unwrap() < 30, "then only the last weeks");
+}
+
+/// Index closes from a local server replace the old rows.
+async fn stock_indices_are_saved(db: &PgPool, http: &reqwest::Client) {
+    use axum::{extract::Query, routing::get};
+    use std::collections::HashMap;
+    use unluckystrike::jobs::stock_index;
+    sql(
+        db,
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at) VALUES
+           ('mk_kospi', '2019-12-30', 2197.67, now())",
+    )
+    .await;
+    let answer = |Query(q): Query<HashMap<String, String>>| async move {
+        let (name, begin) = (&q["idxNm"], &q["beginBasDt"]);
+        let items: Vec<_> = [("20201230", "2873.47"), ("20210104", "2944.45"), ("20210129", "2976.21")]
+            .iter()
+            .filter(|(day, _)| *day >= begin.as_str())
+            .map(|(day, close)| serde_json::json!({"basDt": day, "idxNm": name, "clpr": close, "trPrc": "100000000", "lstgMrktTotAmt": "200000000"}))
+            .collect();
+        serde_json::json!({"response": {"header": {"resultCode": "00"}, "body": {"totalCount": items.len(), "items": {"item": items}}}})
+            .to_string()
+    };
+    let app = axum::Router::new().route("/", get(answer));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    assert!(stock_index::sync_from(&url, db, http, "").await.unwrap_err().to_string().contains("DATA_GO_KR_API_KEY"));
+    stock_index::sync_from(&url, db, http, "key").await.unwrap();
+    let rows: Vec<(String, String, f64, String)> = sqlx::query_as(
+        "SELECT metric::text, observed_on::text, value::float8, source::text FROM projects_macroobservation
+         WHERE metric LIKE 'mk_kospi%' ORDER BY metric, observed_on",
+    )
+    .fetch_all(db)
+    .await
+    .unwrap();
+    let of = |metric: &str| -> Vec<(&str, f64)> { rows.iter().filter(|r| r.0 == metric).map(|r| (r.1.as_str(), r.2)).collect() };
+    let closes = [("2020-12-30", 2873.47), ("2021-01-04", 2944.45), ("2021-01-29", 2976.21)];
+    assert_eq!(of("mk_kospi"), closes);
+    assert_eq!((of("mk_kospi_value").len(), of("mk_kospi_cap")[0].1), (3, 2.0));
+}
+
 /// Agency rows take the place of rows copied from FRED: the same days are
 /// overwritten, the rest deleted, except one that an alert points at.
 async fn agency_rows_replace_old_ones(db: &PgPool) {
@@ -335,7 +467,8 @@ async fn scheduler_against_postgres() {
     let Ok(url) = std::env::var("TEST_DATABASE_URL") else { return };
     let mut config = Config::from_env();
     config.database_url = url;
-    config.ecos_api_key = String::new();
+    config.koreaexim_api_key = String::new();
+    config.data_go_kr_api_key = String::new();
     let db = connect_as(&config, DbRole::Jobs).await.expect("db");
     sql(&db, "DROP SCHEMA public CASCADE; CREATE SCHEMA public").await;
     MIGRATOR.run(&db).await.expect("migrate");
@@ -345,6 +478,8 @@ async fn scheduler_against_postgres() {
     market_funds_are_saved(&db, &http).await;
     gold_prices_are_saved(&db, &http).await;
     agency_rows_replace_old_ones(&db).await;
+    exchange_rates_are_saved(&db, &http).await;
+    stock_indices_are_saved(&db, &http).await;
     price_index_goes_back(&db, &http).await;
     ipo_outcomes_are_saved(&db, &http).await;
 
@@ -371,7 +506,8 @@ async fn scheduler_against_postgres() {
     for n in 1..=2 {
         match run("sync_exchange_rates").await {
             Err(RunError::Failed { message, failures }) => {
-                assert_eq!((message.as_str(), failures), ("Missing required environment variable: ECOS_API_KEY", Some(n)));
+                assert!(message.contains("KOREAEXIM_API_KEY") && message.contains("DATA_GO_KR_API_KEY"), "{message}");
+                assert_eq!(failures, Some(n));
             }
             other => panic!("{other:?}"),
         }
@@ -381,7 +517,7 @@ async fn scheduler_against_postgres() {
     // What a dead process left open is closed as crashed. A job that was
     // running at three crashes in a row is not caught up a fourth time.
     let yesterday = "now() - interval '30 hours'";
-    for (job, crashes) in [("sync_analytics", 3), ("sync_history_data", 2)] {
+    for (job, crashes) in [("sync_analytics", 3), ("sync_gold_price", 2)] {
         let status = format!(
             "INSERT INTO scheduler_job_status (job, last_started_at, last_success_at) VALUES ('{job}', now() - interval '1 minute', {yesterday})"
         );
@@ -397,7 +533,7 @@ async fn scheduler_against_postgres() {
     assert_eq!(scheduler::close_interrupted(&db, CRASHED).await.unwrap(), 2);
     assert_eq!(status(&db, "sync_analytics").await.2, CRASHED);
     let missed = scheduler::catch_up_jobs(&db, Utc::now()).await.unwrap();
-    assert!(missed.contains(&"sync_history_data") && !missed.contains(&"sync_analytics"), "{missed:?}");
+    assert!(missed.contains(&"sync_gold_price") && !missed.contains(&"sync_analytics"), "{missed:?}");
     // Ordinary restarts (deploys) never hold a job back.
     sqlx::query("UPDATE scheduler_job_run SET message = $1").bind(INTERRUPTED).execute(&db).await.unwrap();
     assert!(scheduler::catch_up_jobs(&db, Utc::now()).await.unwrap().contains(&"sync_analytics"));

@@ -6,7 +6,7 @@
 
 {% block title %}{% if v %}{{ v.name }} 환율 {{ v.won }}원 - 한국 돈으로 얼마? ({{ v.date[5:7]|int }}월 {{ v.date[8:]|int }}일 기준){% else %}{{ v.name if v else "" }}{{ c.label }} 원화 환산{% endif %}{% endblock title %}
 {% block meta %}
-<meta name="description" content="{% if v %}{{ v.date }} 매매기준율로 {{ v.amount_text }} {{ c.code }}({{ v.name }})는 {{ v.won }}원입니다. 은행에서 현찰로 살 때는 약 {{ v.cash_buy }}원(수수료 {{ spread }}% 가정)이 듭니다. 1년 최고·최저와 환전 수수료 계산기를 함께 제공합니다.{% else %}{{ c.name }} 금액을 원화로 환산합니다.{% endif %}">
+<meta name="description" content="{% if v %}{{ v.date }} {{ c.rate_name }}로 {{ v.amount_text }} {{ c.code }}({{ v.name }})는 {{ v.won }}원입니다. 은행에서 현찰로 살 때는 약 {{ v.cash_buy }}원(수수료 {{ spread }}% 가정)이 듭니다. 1년 최고·최저와 환전 수수료 계산기를 함께 제공합니다.{% else %}{{ c.name }} 금액을 원화로 환산합니다.{% endif %}">
 {# Only amounts people search for are indexed (fx::INDEXED_AMOUNTS); the rest stay reachable from the currency page. #}
 {% if not v %}<meta name="robots" content="noindex">{% elif not indexed %}<meta name="robots" content="noindex, follow">{% endif %}
 {% endblock meta %}
@@ -23,7 +23,7 @@
 <h1>{{ v.name_topic }} 한국 돈으로 얼마?</h1>
 <div class="fx-headline">
   <p class="fx-now"><span class="fx-unit">{{ v.amount_text }} {{ c.code }} =</span> <strong>{{ v.won }}</strong>원</p>
-  <p class="muted">{{ v.date }} 매매기준율({{ c.unit_label }} = {{ (per_unit * c.unit)|round(2) }}원) 기준 · 한국은행 ECOS</p>
+  <p class="muted">{{ v.date }} {{ c.rate_name }}({{ c.unit_label }} = {{ (per_unit * c.unit)|round(2) }}원) 기준 · {{ c.source }}</p>
 </div>
 
 <section class="box" aria-labelledby="fx-amount-summary">
@@ -31,7 +31,7 @@
   <div class="table-scroll">
   <table class="data-table">
     <tbody>
-      <tr><th scope="row">매매기준율로 환산</th><td class="num"><strong>{{ v.won }}원</strong></td></tr>
+      <tr><th scope="row">{{ c.rate_name }}로 환산</th><td class="num"><strong>{{ v.won }}원</strong></td></tr>
       <tr><th scope="row">은행에서 현찰로 살 때 (수수료 {{ spread }}% 가정)</th><td class="num">약 {{ v.cash_buy }}원</td></tr>
       <tr><th scope="row">같은 조건에 환율 우대 90%</th><td class="num">약 {{ v.cash_buy_pref90 }}원</td></tr>
       <tr><th scope="row">은행에 현찰로 팔 때 (수수료 {{ spread }}% 가정)</th><td class="num">약 {{ v.cash_sell }}원</td></tr>
@@ -63,7 +63,7 @@
 {% endif %}
 {% else %}
 <h1>{{ c.label }} 원화 환산</h1>
-<p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ c.label }} 환율 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}환율 데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ c.label }} 환율 데이터가 없습니다. 다음 수집(매일 12시·16시·03시) 뒤에 표시됩니다.{% else %}환율 데이터를 가져오려면 {{ c.source }} API 인증키(<code>{{ "DATA_GO_KR_API_KEY" if c.weekly else "KOREAEXIM_API_KEY" }}</code>) 설정이 필요합니다.{% endif %}</p>
 {% endif %}
 
 <div class="fx-cols">
@@ -87,11 +87,11 @@
   {% else %}
   <p>{{ c.name_topic }} {{ c.unit_label }} 기준으로 고시합니다. {{ v.amount_text }} {{ c.code }}는 {{ c.unit_label }}의 {{ (v.amount / c.unit)|int }}배이므로 고시 환율 × {{ (v.amount / c.unit)|int }} = {{ v.won }}원입니다.</p>
   {% endif %}
-  <p>실제로 은행에서 현찰로 바꾸면 매매기준율에 환전 수수료(스프레드)가 붙습니다. 위 환전 수수료 계산기에 은행 수수료율과 우대율을 넣으면 필요한 원화를 바로 확인할 수 있습니다. 공항 환전소는 보통 시중은행 앱보다 수수료가 높습니다.</p>
+  <p>실제로 은행에서 현찰로 바꾸면 기준 환율에 환전 수수료(스프레드)가 붙습니다. 위 환전 수수료 계산기에 은행 수수료율과 우대율을 넣으면 필요한 원화를 바로 확인할 수 있습니다. 공항 환전소는 보통 시중은행 앱보다 수수료가 높습니다.</p>
 </section>
 
 {{ faq([
-  {"q": v.name_topic ~ " 한국 돈으로 얼마인가요?", "a": v.date ~ " 매매기준율 기준으로 " ~ v.amount_text ~ " " ~ c.code ~ "는 " ~ v.won ~ "원입니다. 은행에서 현찰로 살 때는 수수료가 붙어 약 " ~ v.cash_buy ~ "원(수수료율 " ~ spread ~ "% 가정)이 듭니다."},
+  {"q": v.name_topic ~ " 한국 돈으로 얼마인가요?", "a": v.date ~ " " ~ c.rate_name ~ " 기준으로 " ~ v.amount_text ~ " " ~ c.code ~ "는 " ~ v.won ~ "원입니다. 은행에서 현찰로 살 때는 수수료가 붙어 약 " ~ v.cash_buy ~ "원(수수료율 " ~ spread ~ "% 가정)이 듭니다."},
   {"q": v.name_object ~ " 가장 싸게 바꾸는 방법은?", "a": "은행 앱에서 환율 우대를 받아 신청하고 지점이나 공항 지점에서 찾는 방법이 흔히 쓰입니다. 우대율 90%면 수수료가 10분의 1로 줄어듭니다. 공항 환전소에서 바로 바꾸면 수수료가 가장 높은 편입니다."},
   {"q": "1년 사이 " ~ v.name ~ "의 원화 값은 얼마나 달라졌나요?", "a": "최근 1년 최고는 " ~ v.year_high.date ~ "의 " ~ v.year_high.won ~ "원, 최저는 " ~ v.year_low.date ~ "의 " ~ v.year_low.won ~ "원입니다. 환율은 앞으로도 계속 움직이므로 이 정보는 참고용이며 투자 권유가 아닙니다."}
 ]) }}

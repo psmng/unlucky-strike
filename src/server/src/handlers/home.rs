@@ -219,7 +219,6 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
     let next_holiday =
         holiday_breaks(today, 1).first().map(|(d, _, name)| json!({"name": name, "date": md(*d), "days": (*d - today).num_days()}));
     let lunar_url = tool_url(LUNAR_TOOL);
-    let jinx_today = reverse("jinx_day", &[crate::jinx::day_slug(today.month(), today.day())]).unwrap_or_default();
 
     render(
         app,
@@ -245,7 +244,6 @@ pub async fn index(app: &Shared, req: Req) -> HandlerResult {
                 "year_left": (year_end - today).num_days(),
                 "next_holiday": next_holiday,
                 "lunar_url": lunar_url,
-                "jinx_url": jinx_today,
             },
         }),
     )

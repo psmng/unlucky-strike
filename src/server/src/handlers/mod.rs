@@ -2,7 +2,6 @@ pub mod admin;
 pub mod almanac;
 pub mod analytics;
 pub mod aptcomplex;
-pub mod birth;
 pub mod blog;
 pub mod cdcode;
 pub mod econcalendar;
@@ -12,7 +11,6 @@ pub mod gallery;
 pub mod holidays;
 pub mod home;
 pub mod ipo;
-pub mod jinx;
 pub mod jobs;
 pub mod logins;
 pub mod lotto;
@@ -98,11 +96,8 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "solar_terms_year" => almanac::terms_year(app, req).await,
         "saju_test" => saju::index(app, req).await,
         "saju_type" => saju::kind(app, req).await,
-        "birth_economy" => birth::index(app, req).await,
-        "birth_economy_year" => birth::year(app, req).await,
-        "jinx_lab" => jinx::index(app, req).await,
-        "jinx_detail" => jinx::detail(app, req).await,
-        "jinx_day" => jinx::day(app, req).await,
+        "birth_economy" | "jinx_lab" | "jinx_detail" | "jinx_day" => projects::originals_removed(),
+        "birth_economy_year" => projects::birth_year_removed(&req),
         "interest_rates" => rates::page(app, req).await,
         "us_interest_rates" => rates::us_page(app, req).await,
         "us_economy" => useconomy::page(app, req).await,

@@ -1,13 +1,13 @@
-//! Daily job: won/dollar and base rate (ECOS), oil and gas (EIA) and Discord
-//! threshold alerts on them (port of projects/macro_*.py and sync_macro_data).
+//! Daily job: won/dollar (the rows of `jobs::fx`), base rate (ECOS), oil and
+//! gas (EIA) and Discord threshold alerts on them (port of projects/macro_*.py and sync_macro_data).
 
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::PgPool;
 
-use super::get_json;
 use super::us_feeds::{self, Feed};
+use super::{fx, get_json};
 
 const ECOS_API_URL: &str = "https://ecos.bok.or.kr/api/StatisticSearch";
 const OBSERVATION_LOOKBACK_DAYS: i64 = 30;
@@ -17,6 +17,8 @@ pub enum Origin {
     /// ECOS (stat_code, cycle, item_code)
     Ecos(&'static str, &'static str, &'static str),
     Us(Feed),
+    /// Rates of 한국수출입은행 that `jobs::fx` stores under this metric.
+    Fx(&'static str),
 }
 
 pub struct MacroMetric {
@@ -33,9 +35,9 @@ pub static MACRO_METRICS: &[MacroMetric] = &[
         code: "usd_krw",
         name: "원/달러 환율",
         unit: "원/USD",
-        provider: "ECOS",
-        source_url: "https://ecos.bok.or.kr/",
-        origin: Origin::Ecos("731Y001", "D", "0000001"),
+        provider: "한국수출입은행",
+        source_url: "https://www.koreaexim.go.kr/",
+        origin: Origin::Fx("fx_usd"),
     },
     MacroMetric {
         code: "bok_base_rate",
@@ -219,6 +221,32 @@ pub async fn notify_crossed_thresholds(
     Ok(Ok(delivered))
 }
 
+/// Copy the rates `jobs::fx` has stored as `from` to the metric `to`: the last
+/// weeks, or all of them when they take the place of older rows.
+pub async fn copy_rates(db: &PgPool, from: &str, to: &str) -> anyhow::Result<R<usize>> {
+    let (moved,): (bool,) = sqlx::query_as("SELECT EXISTS (SELECT 1 FROM projects_macroobservation WHERE metric = $1 AND source = $2)")
+        .bind(to)
+        .bind(fx::KEXIM)
+        .fetch_one(db)
+        .await?;
+    let since = moved.then(|| crate::util::today_kst() - chrono::Duration::days(OBSERVATION_LOOKBACK_DAYS));
+    let rows: Vec<(NaiveDate, Decimal)> = sqlx::query_as(
+        "SELECT observed_on, value FROM projects_macroobservation
+         WHERE metric = $1 AND source = $2 AND ($3::date IS NULL OR observed_on >= $3) ORDER BY observed_on",
+    )
+    .bind(from)
+    .bind(fx::KEXIM)
+    .bind(since)
+    .fetch_all(db)
+    .await?;
+    if rows.is_empty() {
+        return Ok(Err("sync_exchange_rates has stored no recent rates.".into()));
+    }
+    let points: Vec<Point> = rows.into_iter().map(|(observed_on, value)| Point { observed_on, value }).collect();
+    us_feeds::store(db, to, fx::KEXIM, &points, !moved).await?;
+    Ok(Ok(points.len()))
+}
+
 /// sync_macro_data. Returns Err when any metric or alert failed, after
 /// saving everything that did succeed (same as the Django command).
 pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyhow::Result<()> {
@@ -227,11 +255,20 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyho
     let mut saved = 0;
     let mut ok_metrics = Vec::new();
     for m in MACRO_METRICS {
-        let Origin::Ecos(stat, cycle, item) = m.origin else { continue };
-        match fetch_ecos(http, keys.ecos, (stat, cycle, item), today).await {
-            Ok(points) => {
-                us_feeds::store(db, m.code, "", &points, false).await?;
-                saved += points.len();
+        let stored = match m.origin {
+            Origin::Ecos(stat, cycle, item) => match fetch_ecos(http, keys.ecos, (stat, cycle, item), today).await {
+                Ok(points) => {
+                    us_feeds::store(db, m.code, "", &points, false).await?;
+                    Ok(points.len())
+                }
+                Err(e) => Err(e),
+            },
+            Origin::Fx(metric) => copy_rates(db, metric, m.code).await?,
+            Origin::Us(_) => continue,
+        };
+        match stored {
+            Ok(n) => {
+                saved += n;
                 ok_metrics.push(m);
             }
             Err(e) => failures.push(format!("{}: {e}", m.name)),

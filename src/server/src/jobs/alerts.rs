@@ -441,7 +441,7 @@ mod tests {
         assert_eq!(out["data:fx"], None);
         let stocks = out["data:stocks"].as_ref().unwrap();
         assert_eq!(stocks.title, "데이터 갱신 지연 코스피·코스닥");
-        assert!(stocks.detail.starts_with("mk_kospi 외 1개, 마지막 값 2027-02-22, 영업일 기준 10일 지남 (허용 4일)"), "{}", stocks.detail);
+        assert!(stocks.detail.starts_with("mk_kospi 외 1개, 마지막 값 2027-02-22, 영업일 기준 10일 지남 (허용 5일)"), "{}", stocks.detail);
 
         // Repeated once a day, not every six hours.
         let now = Utc::now();

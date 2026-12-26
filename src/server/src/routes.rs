@@ -107,6 +107,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("cd_pressing_decoder", "projects/cd-pressing-decoder/"),
     ("saju_test", "projects/saju-personality-test/"),
     ("saju_type", "projects/saju-personality-test/<slug:kind>/"),
+    // Taken down in 2026-12; kept as 301s, not in the sitemap.
     ("birth_economy", "projects/birth-economy/"),
     ("birth_economy_year", "projects/birth-economy/<int:year>/"),
     ("jinx_lab", "projects/jinx-lab/"),
@@ -154,7 +155,7 @@ pub const ROUTES: &[(&str, &str)] = &[
 /// Pages under /projects/ that the sitemap lists: every named route without
 /// arguments, except API routes (same rule as the old ProjectViewSitemap).
 /// Old public URLs that only redirect now.
-const REDIRECT_ONLY: &[&str] = &["system_monitoring", "finance_monitor"];
+const REDIRECT_ONLY: &[&str] = &["system_monitoring", "finance_monitor", "birth_economy", "jinx_lab"];
 
 pub fn project_sitemap_routes() -> Vec<&'static str> {
     ROUTES

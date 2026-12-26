@@ -1,4 +1,5 @@
-//! Market pages from series stored by `jobs::markets`:
+//! Market pages from series stored by `jobs::stock_index`, `jobs::us_feeds` and
+//! `jobs::gold`:
 //! /projects/stock-index/ (KOSPI and KOSDAQ), /projects/stock-index/<index>/
 //! /projects/oil-price/ (WTI and Brent, also in won per liter) and
 //! /projects/gold-price/ (KRX gold market, won per gram and per 돈).
@@ -28,7 +29,7 @@ pub struct Index {
     pub base: &'static str,
     pub metric: &'static str,
     pub value_metric: &'static str,
-    pub foreign_metric: &'static str,
+    pub cap_metric: &'static str,
 }
 
 pub static INDICES: &[Index] = &[
@@ -40,7 +41,7 @@ pub static INDICES: &[Index] = &[
         base: "1980년 1월 4일 = 100",
         metric: "mk_kospi",
         value_metric: "mk_kospi_value",
-        foreign_metric: "mk_kospi_foreign",
+        cap_metric: "mk_kospi_cap",
     },
     Index {
         slug: "kosdaq",
@@ -50,7 +51,7 @@ pub static INDICES: &[Index] = &[
         base: "1996년 7월 1일 = 1,000",
         metric: "mk_kosdaq",
         value_metric: "mk_kosdaq_value",
-        foreign_metric: "mk_kosdaq_foreign",
+        cap_metric: "mk_kosdaq_cap",
     },
 ];
 
@@ -109,74 +110,39 @@ pub fn eok(value: f64) -> String {
     }
 }
 
-/// Signed 억원 amount for net purchases: "+1,234억" / "-567억".
-fn net_eok(value: f64) -> (String, &'static str) {
-    let dir = if value > 0.5 {
-        "up"
-    } else if value < -0.5 {
-        "down"
-    } else {
-        "flat"
-    };
-    let text = eok(value);
-    (if value > 0.5 { format!("+{text}") } else { text }, dir)
-}
-
 #[derive(Serialize)]
 struct DayRow {
     date: String,
     close: String,
     change: Option<fx::Change>,
     value: Option<String>,
-    foreign: Option<String>,
-    foreign_dir: &'static str,
 }
 
-fn day_rows(series: &Series, value: &Series, foreign: &Series, days: usize) -> Vec<DayRow> {
+fn day_rows(series: &Series, value: &Series, days: usize) -> Vec<DayRow> {
     let value: HashMap<NaiveDate, f64> = value.iter().copied().collect();
-    let foreign: HashMap<NaiveDate, f64> = foreign.iter().copied().collect();
     series
         .iter()
         .enumerate()
         .rev()
         .take(days)
-        .map(|(i, (d, v))| {
-            let f = foreign.get(d).map(|f| net_eok(*f));
-            DayRow {
-                date: d.to_string(),
-                close: fmt_num(*v, 2),
-                change: (i > 0).then(|| fx::change_of(series[i - 1].1, *v)),
-                value: value.get(d).map(|x| eok(*x)),
-                foreign_dir: f.as_ref().map(|f| f.1).unwrap_or("flat"),
-                foreign: f.map(|f| f.0),
-            }
+        .map(|(i, (d, v))| DayRow {
+            date: d.to_string(),
+            close: fmt_num(*v, 2),
+            change: (i > 0).then(|| fx::change_of(series[i - 1].1, *v)),
+            value: value.get(d).map(|x| eok(*x)),
         })
         .collect()
 }
 
-/// Sum of the last `days` observations (for 5-day foreign net purchases).
-fn recent_sum(series: &Series, days: usize) -> Option<f64> {
-    (series.len() >= days).then(|| series.iter().rev().take(days).map(|p| p.1).sum())
-}
-
 fn index_card(ix: &Index, data: &HashMap<String, Series>) -> Option<Value> {
-    let series = data.get(ix.metric)?;
-    let s = fx::summarize(series)?;
-    let foreign = data.get(ix.foreign_metric).cloned().unwrap_or_default();
-    let value = data.get(ix.value_metric).cloned().unwrap_or_default();
-    let latest_foreign = foreign.last().filter(|p| p.0.to_string() == s.date).map(|p| net_eok(p.1));
-    let foreign_5d = recent_sum(&foreign, 5).map(net_eok);
-    Some(json!({
-        "index": ix.view(),
-        "summary": s,
-        "value": value.last().filter(|p| p.0.to_string() == s.date).map(|p| eok(p.1)),
-        "foreign": latest_foreign.as_ref().map(|f| json!({"text": f.0, "dir": f.1})),
-        "foreign_5d": foreign_5d.as_ref().map(|f| json!({"text": f.0, "dir": f.1})),
-    }))
+    let s = fx::summarize(data.get(ix.metric)?)?;
+    // An amount of another day than the close is left out.
+    let amount = |metric: &str| data.get(metric)?.last().filter(|p| p.0.to_string() == s.date).map(|p| eok(p.1));
+    Some(json!({"index": ix.view(), "value": amount(ix.value_metric), "cap": amount(ix.cap_metric), "summary": s}))
 }
 
 fn all_metrics() -> Vec<&'static str> {
-    INDICES.iter().flat_map(|i| [i.metric, i.value_metric, i.foreign_metric]).collect()
+    INDICES.iter().flat_map(|i| [i.metric, i.value_metric, i.cap_metric]).collect()
 }
 
 /// KOSPI and KOSDAQ latest close with change and a 1-month sparkline, for
@@ -200,9 +166,9 @@ pub async fn stock_index(app: &Shared, req: Req) -> HandlerResult {
     let empty = Series::new();
     let get = |m: &str| data.get(m).unwrap_or(&empty);
     // Both indices side by side for the last 10 trading days.
-    let kospi = day_rows(get("mk_kospi"), get("mk_kospi_value"), get("mk_kospi_foreign"), 10);
+    let kospi = day_rows(get("mk_kospi"), get("mk_kospi_value"), 10);
     let kosdaq: HashMap<String, DayRow> =
-        day_rows(get("mk_kosdaq"), get("mk_kosdaq_value"), get("mk_kosdaq_foreign"), 15).into_iter().map(|r| (r.date.clone(), r)).collect();
+        day_rows(get("mk_kosdaq"), get("mk_kosdaq_value"), 15).into_iter().map(|r| (r.date.clone(), r)).collect();
     let days: Vec<Value> = kospi.into_iter().map(|k| json!({"date": k.date.clone(), "kosdaq": kosdaq.get(&k.date), "kospi": k})).collect();
     render(
         app,
@@ -212,7 +178,7 @@ pub async fn stock_index(app: &Shared, req: Req) -> HandlerResult {
             "cards": cards,
             "days": days,
             "fetched_at": fetched_at(&app.db, &metrics).await?,
-            "has_key": !app.config.ecos_api_key.is_empty(),
+            "has_key": !app.config.data_go_kr_api_key.is_empty(),
         }),
     )
     .await
@@ -220,12 +186,12 @@ pub async fn stock_index(app: &Shared, req: Req) -> HandlerResult {
 
 pub async fn stock_index_detail(app: &Shared, req: Req) -> HandlerResult {
     let ix = index(req.route.param("index")).ok_or(AppError::NotFound)?;
-    let metrics = [ix.metric, ix.value_metric, ix.foreign_metric];
+    let metrics = [ix.metric, ix.value_metric, ix.cap_metric];
     let data = load_series(&app.db, &metrics, today_kst() - Duration::days(400)).await?;
     let card = index_card(ix, &data);
     let empty = Series::new();
     let get = |m: &str| data.get(m).unwrap_or(&empty);
-    let recent = day_rows(get(ix.metric), get(ix.value_metric), get(ix.foreign_metric), 20);
+    let recent = day_rows(get(ix.metric), get(ix.value_metric), 20);
     let others: Vec<Value> = INDICES.iter().filter(|o| o.slug != ix.slug).map(|o| o.view()).collect();
     render(
         app,
@@ -237,7 +203,7 @@ pub async fn stock_index_detail(app: &Shared, req: Req) -> HandlerResult {
             "recent": recent,
             "others": others,
             "fetched_at": fetched_at(&app.db, &metrics).await?,
-            "has_key": !app.config.ecos_api_key.is_empty(),
+            "has_key": !app.config.data_go_kr_api_key.is_empty(),
         }),
     )
     .await
@@ -407,8 +373,6 @@ mod tests {
         assert_eq!(eok(123456.0), "12조 3,456억");
         assert_eq!(eok(120000.0), "12조");
         assert_eq!(eok(-3456.4), "-3,456억");
-        assert_eq!(net_eok(1234.0), ("+1,234억".to_string(), "up"));
-        assert_eq!(net_eok(-50.0).1, "down");
     }
 
     #[test]
@@ -416,13 +380,5 @@ mod tests {
         let (barrel, liter) = won_prices(70.0, 1400.0);
         assert_eq!(barrel, 98000.0);
         assert!((liter - 616.4).abs() < 0.1);
-    }
-
-    #[test]
-    fn sums_recent_days() {
-        let d = |n| NaiveDate::from_ymd_opt(2026, 12, n).unwrap();
-        let s: Series = (1..=6).map(|n| (d(n), n as f64)).collect();
-        assert_eq!(recent_sum(&s, 5), Some(20.0));
-        assert_eq!(recent_sum(&s[..3].to_vec(), 5), None);
     }
 }

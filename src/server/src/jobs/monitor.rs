@@ -195,13 +195,14 @@ pub fn scrub(message: &str, secrets: &[&str]) -> String {
     crate::util::truncate_chars(&text, 500)
 }
 
-fn secrets(config: &Config) -> [&str; 12] {
+fn secrets(config: &Config) -> [&str; 13] {
     [
         &config.dart_api_key,
         &config.data_go_kr_api_key,
         &config.reb_api_key,
         &config.indexnow_key,
         &config.ecos_api_key,
+        &config.koreaexim_api_key,
         &config.eia_api_key,
         &config.bea_api_key,
         &config.finlife_api_key,

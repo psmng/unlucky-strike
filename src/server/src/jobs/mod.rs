@@ -14,7 +14,6 @@ pub mod finlife;
 pub mod fx;
 pub mod gold;
 pub mod google;
-pub mod history;
 pub mod indexnow;
 pub mod lock;
 pub mod lotto;
@@ -26,6 +25,7 @@ pub mod notices;
 pub mod price_index;
 pub mod rates;
 pub mod scheduler;
+pub mod stock_index;
 pub mod us_feeds;
 
 use std::time::Duration;

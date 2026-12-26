@@ -430,17 +430,9 @@ pub fn headline_rows(data: &HashMap<String, Series>, today: NaiveDate) -> Vec<Va
 /// Template values for the market screen on the hub.
 pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serde_json::Map<String, Value>> {
     let mut metrics: Vec<String> = FX_CODES.iter().map(|c| format!("fx_{c}")).collect();
-    for m in [
-        "mk_kospi",
-        "mk_kosdaq",
-        "mk_kospi_foreign",
-        "mk_kosdaq_foreign",
-        "mk_kospi_value",
-        "mk_kosdaq_value",
-        "wti_oil",
-        "brent_oil",
-        "gk_close",
-    ] {
+    for m in
+        ["mk_kospi", "mk_kosdaq", "mk_kospi_cap", "mk_kosdaq_cap", "mk_kospi_value", "mk_kosdaq_value", "wti_oil", "brent_oil", "gk_close"]
+    {
         metrics.push(m.into());
     }
     for (m, _) in KR_RATES.iter().chain(US_RATES).chain(BANK_RATES) {
@@ -477,17 +469,14 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
     let flows: Vec<Value> = markets::INDICES
         .iter()
         .map(|ix| {
-            let foreign = get(ix.foreign_metric);
-            let value = get(ix.value_metric);
-            let five: f64 = foreign.iter().rev().take(5).map(|p| p.1).sum();
+            let (value, cap) = (get(ix.value_metric).last(), get(ix.cap_metric).last());
             let row = json!({
                 "name": ix.name,
-                "foreign": foreign.last().map(|p| json!({"text": signed_eok(p.1), "dir": dir(p.1, 0.5)})),
-                "foreign5": (!foreign.is_empty()).then(|| json!({"text": signed_eok(five), "dir": dir(five, 0.5)})),
-                "value": value.last().map(|p| markets::eok(p.1)),
-                "date": foreign.last().map(|p| p.0).min(value.last().map(|p| p.0)).map(|d| d.format("%m-%d").to_string()),
+                "value": value.map(|p| markets::eok(p.1)),
+                "cap": cap.map(|p| markets::eok(p.1)),
+                "date": value.map(|p| p.0.format("%m-%d").to_string()),
             });
-            mark_late(row, late(ix.foreign_metric) || late(ix.value_metric))
+            mark_late(row, late(ix.value_metric))
         })
         .collect();
     let usd = get("fx_usd").last().map(|p| p.1);
@@ -598,12 +587,6 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
         unreachable!("json! object")
     };
     Ok(map)
-}
-
-/// "+1,234억" / "-567억" for net purchases (억원).
-fn signed_eok(value: f64) -> String {
-    let text = markets::eok(value);
-    if value > 0.5 { format!("+{text}") } else { text }
 }
 
 #[cfg(test)]

@@ -217,8 +217,8 @@ pub static CATEGORIES: &[ToolCategory] = &[
             new(tool(
                 "stock_index",
                 "코스피·코스닥 지수",
-                "오늘 종가, 외국인 순매수",
-                "코스피 코스닥 지수 종가 주가지수 외국인 순매수 거래대금 증시",
+                "종가, 거래대금, 시가총액",
+                "코스피 코스닥 지수 종가 주가지수 거래대금 시가총액 증시",
             )),
             new(tool(
                 "gold_price",
@@ -292,20 +292,8 @@ pub static CATEGORIES: &[ToolCategory] = &[
     ToolCategory {
         slug: "originals",
         title: "재미·발견",
-        description: "공공 데이터를 활용해 Unlucky Strike가 직접 만든 서비스입니다. 태어난 날의 환율·물가·코스피를 보여 주는 경제 출생증명서, 증시 징크스를 코스피 데이터로 검증하는 징크스 연구소, 사주 성격 테스트, CD 안쪽 코드로 제조 공장과 판본을 확인하는 CD 판본 해독기를 제공합니다.",
+        description: "Unlucky Strike가 직접 만든 서비스입니다. 생년월일과 열 가지 질문으로 내 유형을 보는 사주 성격 테스트, CD 안쪽 코드로 제조 공장과 판본을 확인하는 CD 판본 해독기를 제공합니다.",
         tools: &[
-            popular(new(tool(
-                "birth_economy",
-                "경제 출생증명서",
-                "태어난 날 환율·물가·코스피",
-                "경제 출생증명서 태어난 날 생년월일 생일 환율 물가 코스피 화폐가치 계산기 그때 돈 가치 년생 띠 imf 외환위기 언럭키",
-            ))),
-            popular(new(tool(
-                "jinx_lab",
-                "징크스 연구소",
-                "13일의 금요일·산타 랠리 데이터 검증",
-                "징크스 연구소 13일의 금요일 월요일 효과 1월 효과 산타랠리 셀인메이 10월 폭락 숫자 4 띠 생일 주가 코스피 미신 검증 언럭키",
-            ))),
             popular(tool(
                 "saju_test",
                 "사주 성격 테스트",
@@ -441,8 +429,6 @@ pub fn find_tool(url_name: &str, args: &[String]) -> Option<(&'static Tool, &'st
         "moving_days_year" => ("moving_days", &[][..]),
         "solar_terms_year" => ("solar_terms", &[][..]),
         "stock_index_detail" => ("stock_index", &[][..]),
-        "birth_economy_year" => ("birth_economy", &[][..]),
-        "jinx_detail" | "jinx_day" => ("jinx_lab", &[][..]),
         _ => (url_name, args),
     };
     for category in CATEGORIES {
@@ -471,19 +457,19 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("brokerage_fee_calculator", &["acquisition_tax_calculator", "rent_conversion_calculator", "jeonse_loan_rates"]),
     ("rent_conversion_calculator", &["jeonse_loan_rates", "year_end_tax_calculator", "interest_rates", "brokerage_fee_calculator"]),
     ("pyeong_calculator", &["apt_trade", "acquisition_tax_calculator", "brokerage_fee_calculator", "unit_converter"]),
-    ("age_calculator", &["lunar_converter", "saju_test", "birth_economy", "date_calculator"]),
+    ("age_calculator", &["lunar_converter", "saju_test", "date_calculator"]),
     ("lunar_converter", &["moving_days", "solar_terms", "age_calculator", "saju_test", "public_holidays", "date_calculator"]),
     ("moving_days", &["lunar_converter", "public_holidays", "solar_terms", "brokerage_fee_calculator", "jeonse_loan_rates"]),
     ("solar_terms", &["lunar_converter", "moving_days", "public_holidays", "saju_test", "date_calculator"]),
-    ("date_calculator", &["public_holidays", "lunar_converter", "age_calculator", "jinx_lab", "birth_economy"]),
+    ("date_calculator", &["public_holidays", "lunar_converter", "age_calculator"]),
     (
         "public_holidays",
         &["year_end_tax_calculator", "lunar_converter", "moving_days", "solar_terms", "salary_calculator", "date_calculator"],
     ),
-    ("lotto_number_generator", &["lotto_results", "jinx_lab", "saju_test", "percentage_calculator"]),
-    ("lotto_results", &["lotto_number_generator", "jinx_lab", "saju_test", "birth_economy"]),
-    ("exchange_rate", &["birth_economy", "stock_index", "interest_rates", "oil_price"]),
-    ("stock_index", &["jinx_lab", "birth_economy", "exchange_rate", "ipo"]),
+    ("lotto_number_generator", &["lotto_results", "saju_test", "percentage_calculator"]),
+    ("lotto_results", &["lotto_number_generator", "saju_test"]),
+    ("exchange_rate", &["stock_index", "interest_rates", "oil_price"]),
+    ("stock_index", &["exchange_rate", "ipo"]),
     ("interest_rates", &["us_interest_rates", "finance_calendar", "deposit_rates", "mortgage_rates", "loan_calculator"]),
     ("us_interest_rates", &["us_economy", "finance_calendar", "interest_rates", "exchange_rate", "stock_index"]),
     ("finance_calendar", &["us_economy", "interest_rates", "us_interest_rates", "public_holidays"]),
@@ -493,16 +479,14 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("mortgage_rates", &["loan_calculator", "apt_trade", "acquisition_tax_calculator", "prepayment_fee_calculator"]),
     ("jeonse_loan_rates", &["rent_conversion_calculator", "brokerage_fee_calculator", "loan_calculator"]),
     ("credit_loan_rates", &["loan_calculator", "prepayment_fee_calculator", "interest_rates"]),
-    ("ipo", &["stock_index", "jinx_lab", "finance_dashboard"]),
+    ("ipo", &["stock_index", "finance_dashboard"]),
     ("apt_subscription", &["apt_trade", "mortgage_rates", "acquisition_tax_calculator", "loan_calculator"]),
     ("my_apt", &["apt_trade", "apt_subscription", "mortgage_rates", "jeonse_loan_rates", "acquisition_tax_calculator"]),
     ("apt_trade", &["my_apt", "apt_subscription", "jeonse_loan_rates", "acquisition_tax_calculator", "mortgage_rates"]),
     ("gold_price", &["exchange_rate", "us_interest_rates", "stock_index", "oil_price"]),
-    ("oil_price", &["gold_price", "exchange_rate", "birth_economy", "stock_index"]),
-    ("birth_economy", &["jinx_lab", "saju_test", "exchange_rate", "stock_index", "age_calculator"]),
-    ("jinx_lab", &["birth_economy", "saju_test", "stock_index", "lotto_number_generator"]),
-    ("cd_pressing_decoder", &["birth_economy", "jinx_lab", "lunar_converter"]),
-    ("saju_test", &["lunar_converter", "birth_economy", "jinx_lab", "age_calculator", "lotto_number_generator"]),
+    ("oil_price", &["gold_price", "exchange_rate", "stock_index"]),
+    ("cd_pressing_decoder", &["saju_test", "lunar_converter"]),
+    ("saju_test", &["lunar_converter", "age_calculator", "lotto_number_generator"]),
 ];
 
 /// Blog posts that go with a tool, by number or by slug (a new post gets its

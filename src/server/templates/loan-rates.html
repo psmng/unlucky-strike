@@ -63,7 +63,7 @@
   </div>
   {% endif %}
   </div>
-  <p class="box-note">출처: <a href="https://finlife.fss.or.kr/" target="_blank" rel="noopener noreferrer">금융감독원 금융상품 한눈에</a>. {% if credit %}신용점수는 {{ products[0].cb or "CB사" }} 기준 구간이며, 대출금리 = 기준금리 + 가산금리 − 우대금리입니다.{% else %}전월 평균은 지난달 실제로 취급된 대출의 평균 금리입니다.{% endif %} 실제 금리는 소득·신용·담보에 따라 달라지니 대출 전 해당 은행에서 확인하세요. 대출 권유가 아닙니다.</p>
+  <p class="box-note">출처: <a href="https://finlife.fss.or.kr/" target="_blank" rel="noopener noreferrer">금융상품통합비교공시시스템(금융감독원) 금융회사 상품정보</a>. {% if credit %}신용점수는 {{ products[0].cb or "CB사" }} 기준 구간이며, 대출금리 = 기준금리 + 가산금리 − 우대금리입니다.{% else %}전월 평균은 지난달 실제로 취급된 대출의 평균 금리입니다.{% endif %} 실제 금리는 소득·신용·담보에 따라 달라지니 대출 전 해당 은행에서 확인하세요. 대출 권유가 아닙니다.</p>
 </section>
 {% else %}
 <p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ t }} 상품이 없습니다. 다음 수집(매일 새벽 3시) 뒤에 표시됩니다.{% else %}상품 금리를 가져오려면 금융감독원 금융상품 한눈에 인증키(<code>FINLIFE_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>

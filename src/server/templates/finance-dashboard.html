@@ -81,7 +81,7 @@
 <div class="mm-grid">
   <div class="mm-w6 mm-stack">
   <section class="mm-panel" aria-labelledby="mm-fx">
-    <h2 id="mm-fx">환율 <span class="mm-src">매매기준율 · 한국은행 ECOS</span> <a class="more" href="{{ url('exchange_rate') }}">22개 통화 ›</a></h2>
+    <h2 id="mm-fx">환율 <span class="mm-src">매매기준율 · 한국수출입은행</span> <a class="more" href="{{ url('exchange_rate') }}">22개 통화 ›</a></h2>
     <div class="table-scroll">{{ quote_table(fx_rows, "주요 환율", "통화") }}</div>
   </section>
   {% if fin_events %}
@@ -102,19 +102,18 @@
   </div>
 
   <section class="mm-panel mm-w6" aria-labelledby="mm-eq">
-    <h2 id="mm-eq">증시 · 원자재 <span class="mm-src">ECOS · EIA{% if gold_rows %} · KRX 금시장{% endif %}</span> <a class="more" href="{{ url('stock_index') }}">지수 ›</a></h2>
+    <h2 id="mm-eq">증시 · 원자재 <span class="mm-src">금융위원회 · EIA{% if gold_rows %} · KRX 금시장{% endif %}</span> <a class="more" href="{{ url('stock_index') }}">지수 ›</a></h2>
     <div class="table-scroll">{{ quote_table(equity_rows + oil_rows + gold_rows, "증시와 유가, 금", "지수") }}</div>
     <div class="table-scroll">
     <table class="mm-table mm-sub">
-      <caption class="sr-only">외국인 순매수와 거래대금</caption>
-      <thead><tr><th scope="col">수급</th><th scope="col" class="num">외국인 당일</th><th scope="col" class="num">외국인 5일</th><th scope="col" class="num">거래대금</th></tr></thead>
+      <caption class="sr-only">거래대금과 시가총액</caption>
+      <thead><tr><th scope="col">시장</th><th scope="col" class="num">거래대금</th><th scope="col" class="num">시가총액</th></tr></thead>
       <tbody>
         {% for f in flows %}
         <tr>
           <th scope="row">{{ f.name }}{{ late(f) }}</th>
-          {% if f.foreign %}<td class="num fx-{{ f.foreign.dir }}">{{ f.foreign.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}
-          {% if f.foreign5 %}<td class="num fx-{{ f.foreign5.dir }}">{{ f.foreign5.text }}</td>{% else %}<td class="num muted">-</td>{% endif %}
           <td class="num">{{ f.value or "-" }}</td>
+          <td class="num">{{ f.cap or "-" }}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -380,21 +379,23 @@
   </ul>
   <h2>데이터 출처와 갱신 시각</h2>
   <ul>
-    <li><strong>환율·코스피·코스닥·한국 금리</strong>: 한국은행 ECOS, 매일 10시·16시·03시 수집(환율은 매매기준율).</li>
+    <li><strong>환율</strong>: 한국수출입은행 매매기준율. 영업일 오전 11시쯤 고시되어 매일 12시·16시·03시에 수집합니다.</li>
+    <li><strong>코스피·코스닥</strong>: 금융위원회 지수시세정보(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
+    <li><strong>한국 금리</strong>: 한국은행 ECOS, 매일 10시·16시·03시 수집.</li>
     <li><strong>증시 자금 동향</strong>: 금융위원회·금융투자협회 통계(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
     <li><strong>금 시세</strong>: 금융위원회·한국거래소 KRX 금시장 종가(공공데이터포털). 다음 영업일 오후 1시 이후 공개되어 매일 14시·03시에 수집합니다.</li>
     <li><strong>미국 금리</strong>: 국채는 미국 재무부 수익률 곡선, 기준금리 목표와 실효 연방기금금리는 뉴욕 연준 자료입니다. 당일 저녁이나 다음 미국 영업일에 공개됩니다.</li>
     <li><strong>국제유가</strong>: 미국 에너지정보청(EIA) 일별 현물 가격. EIA가 보통 주 1회(수요일) 모아서 공개하므로 최대 1주일 정도 늦습니다.</li>
-    <li><strong>예금·적금·대출 금리</strong>: 평균 금리는 한국은행 ECOS 월별 신규취급액 기준, 상품 금리는 금융감독원 금융상품 한눈에(매일 03시).</li>
+    <li><strong>예금·적금·대출 금리</strong>: 평균 금리는 한국은행 ECOS 월별 신규취급액 기준, 상품 금리는 금융상품통합비교공시시스템(금융감독원) 금융회사 상품정보(매일 03시).</li>
     <li><strong>미국 경제지표</strong>: 미국 노동통계국(CPI·고용), 경제분석국(PCE), 연준 이사회(달러지수) 자료를 매일 수집합니다.</li>
     <li><strong>서울 아파트</strong>: 국토교통부 아파트 매매·전월세 실거래가(매일 00시·02시), 한국부동산원 주간 아파트 가격지수(목요일 발표, 매일 15시 수집)와 청약홈 분양정보.</li>
     <li><strong>공모주 일정·공시</strong>: OpenDART 증권신고서(매일 03시), 공시는 최근 7일 접수분을 7시~20시 매시 정각에 수집.</li>
   </ul>
-  <p class="mm-note">BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. This product uses the U.S. Department of Commerce API but is not endorsed or certified by the U.S. Department of Commerce. The EFFR is subject to the Terms of Use posted at newyorkfed.org. The New York Fed is not responsible for publication of the EFFR by Unlucky Strike, does not sanction or endorse any particular republication, and has no liability for your use.</p>
+  <p class="mm-note">BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. This product uses the Bureau of Economic Analysis (BEA) Data API but is not endorsed or certified by BEA. The EFFR is subject to the Terms of Use posted at newyorkfed.org. The New York Fed is not responsible for publication of the EFFR by Unlucky Strike, does not sanction or endorse any particular republication, and has no liability for your use.</p>
 </section>
 
 {{ faq([
-  {"q": "여기 환율이 은행 앱 환율과 다른 이유는?", "a": "이 페이지는 한국은행이 영업일마다 발표하는 매매기준율을 보여 줍니다. 은행 앱은 장중 실시간 환율에 환전 수수료를 더한 현찰 살 때·팔 때 환율을 보여 주므로 차이가 납니다."},
+  {"q": "여기 환율이 은행 앱 환율과 다른 이유는?", "a": "이 페이지는 한국수출입은행이 영업일마다 고시하는 매매기준율을 보여 줍니다. 은행 앱은 장중 실시간 환율에 환전 수수료를 더한 현찰 살 때·팔 때 환율을 보여 주므로 차이가 납니다."},
   {"q": "한미 금리차가 왜 중요한가요?", "a": "미국 금리가 한국보다 높으면 달러 자산의 매력이 커져 원/달러 환율과 외국인 자금 흐름에 영향을 줄 수 있습니다. 다만 환율은 여러 요인으로 움직이므로 금리차만으로 판단하지 마세요."},
   {"q": "공모주 청약 일정은 어디서 가져오나요?", "a": "금융감독원 OpenDART에 제출된 증권신고서에서 청약 시작·종료일, 납입일, 배정공고일을 읽어 옵니다. 청약 전 정정신고서로 일정이 바뀔 수 있으니 공시 원문을 함께 확인하세요."},
   {"q": "이 정보로 투자해도 되나요?", "a": "이 페이지는 공개된 자료를 모아 보여 주는 참고용 정보이며 투자 권유가 아닙니다. 데이터에 지연이나 오류가 있을 수 있으니 중요한 판단은 공식 원문으로 확인하세요."}

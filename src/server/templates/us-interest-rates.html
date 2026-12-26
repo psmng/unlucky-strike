@@ -71,7 +71,7 @@
   <dl class="ar-kv">
     {% for f in us_macro.figures %}{% if f.value %}<div><dt>{{ f.name }} <small>{{ f.month }}</small></dt><dd><strong class="fx-{{ f.dir }}">{{ f.value }}</strong> <small class="muted">{{ f.sub }}</small></dd></div>{% endif %}{% endfor %}
   </dl>
-  {% if us_macro.next %}<p class="box-note">다음 발표: {{ us_macro.next.name }}, 한국 시간 {{ us_macro.next.next }}. 출처: BLS, BEA. BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. This product uses the U.S. Department of Commerce API but is not endorsed or certified by the U.S. Department of Commerce.</p>{% endif %}
+  {% if us_macro.next %}<p class="box-note">다음 발표: {{ us_macro.next.name }}, 한국 시간 {{ us_macro.next.next }}. 출처: BLS, BEA. BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. This product uses the Bureau of Economic Analysis (BEA) Data API but is not endorsed or certified by BEA.</p>{% endif %}
 </section>
 {% endif %}
 
