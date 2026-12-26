@@ -156,7 +156,7 @@
 
 <div class="an-two">
 <section aria-label="DB 백업">
-  <h2 class="an-h">DB 백업 <small class="adm-help">매일 04:30 daily-* (14일 보관), 배포 때 db-* (최근 14개)</small></h2>
+  <h2 class="an-h">DB 백업 <small class="adm-help">매일 04:30 daily-* (14일 보관), 배포 때 db-* (최근 3개)</small></h2>
   {% if backups %}
   <p>{{ backups.count }}개, 합계 {{ backups.total }}</p>
   <div class="table-scroll">
