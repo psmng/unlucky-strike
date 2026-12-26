@@ -83,7 +83,7 @@
     <p class="muted saju-privacy">입력값은 브라우저에서만 계산하고 저장하거나 전송하지 않습니다.</p>
   </form>
 
-  <div id="saju-result" class="saju-step" hidden data-birth-url="{{ url('birth_economy') }}" data-jinx-url="{{ url('jinx_lab') }}">
+  <div id="saju-result" class="saju-step" hidden data-lunar-url="{{ url('lunar_converter') }}">
     <output id="saju-output" aria-live="polite"></output>
     <div class="saju-share" aria-label="결과 공유">
       <button type="button" id="saju-share" class="saju-button saju-primary">결과 공유하기</button>
@@ -145,8 +145,6 @@
 <section class="tool-guide" aria-labelledby="saju-more-title">
   <h2 id="saju-more-title">함께 보면 좋은 도구</h2>
   <ul>
-    <li><a href="{{ url('birth_economy') }}">경제 출생증명서</a>: 태어난 날 환율·물가·코스피와 그때 돈의 지금 가치</li>
-    <li><a href="{{ url('jinx_lab') }}">징크스 연구소</a>: 내 생일에 코스피는 몇 번 올랐을까</li>
     <li><a href="{{ url('lunar_converter') }}">음력 양력 변환기</a>: 음력 생일의 양력 날짜와 윤달, 일진</li>
     <li><a href="{{ url('age_calculator') }}">만 나이 계산기</a>: 만 나이와 띠를 바로 확인</li>
     <li><a href="{{ url('date_calculator') }}">날짜 계산기</a>: 기념일, D-day, 태어난 지 며칠째인지</li>

@@ -23,8 +23,7 @@ pub const SECTIONS: &[(&str, &str)] = &[
     ("salary", "per-salary take-home pay pages"),
     ("real-estate", "apartment subscription notices and per-district trade prices"),
     ("apt-complexes", "per-complex apartment trade prices (the indexed complexes only)"),
-    ("originals", "saju types and jinx pages"),
-    ("birth-years", "경제 출생증명서 per year"),
+    ("originals", "saju types"),
     ("lunar-years", "음력 달력 per year"),
     ("almanac-years", "손 없는 날 and 24절기 per year"),
 ];
@@ -311,40 +310,6 @@ pub async fn collect(db: &PgPool, site: &str) -> anyhow::Result<Vec<Entry>> {
                 loc: format!("{site}{url}"),
                 lastmod: None,
                 changefreq: "monthly",
-                priority: "0.6",
-            });
-        }
-    }
-    // One 경제 출생증명서 page per year that has consumer price data.
-    let years: Vec<(i32,)> = sqlx::query_as(
-        "SELECT DISTINCT extract(year FROM observed_on)::int4 FROM projects_macroobservation WHERE metric = 'lh_cpi' ORDER BY 1",
-    )
-    .fetch_all(db)
-    .await?;
-    let today = crate::util::today_kst();
-    for (year,) in years.into_iter().filter(|(y,)| crate::birth::years(today).contains(y)) {
-        entries.push(Entry {
-            section: "birth-years",
-            loc: format!("{site}{}", routes::reverse("birth_economy_year", &[year.to_string()]).unwrap()),
-            lastmod: None,
-            changefreq: "monthly",
-            priority: "0.6",
-        });
-    }
-    // 징크스 연구소: one page per jinx, once daily KOSPI is in. The 366 day pages
-    // (/projects/jinx-lab/day/<MM-DD>/) are noindex and left out on purpose.
-    let kospi_days: Option<(chrono::NaiveDate,)> =
-        sqlx::query_as("SELECT max(observed_on) FROM projects_macroobservation WHERE metric = $1 HAVING max(observed_on) IS NOT NULL")
-            .bind(crate::jinx::DAILY_METRIC)
-            .fetch_optional(db)
-            .await?;
-    if let Some((latest,)) = kospi_days {
-        for j in crate::jinx::JINXES {
-            entries.push(Entry {
-                section: "originals",
-                loc: format!("{site}{}", routes::reverse("jinx_detail", &[j.slug.to_string()]).unwrap()),
-                lastmod: Some(latest.to_string()),
-                changefreq: "weekly",
                 priority: "0.6",
             });
         }

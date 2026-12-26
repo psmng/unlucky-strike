@@ -11,7 +11,7 @@ use crate::lunar::{self, LunarDate};
 use crate::routes::reverse;
 use crate::solar_terms;
 use crate::util::today_kst;
-use crate::{birth, holidays};
+use crate::{ganji::ganji, holidays};
 
 /// Years with their own pages. Kept short on purpose: these are looked up for
 /// the current and coming years. Extend the end each year and never drop a
@@ -284,7 +284,7 @@ pub async fn terms_year(app: &Shared, req: Req) -> HandlerResult {
         "solar-terms-year.html",
         json!({
             "year": year,
-            "ganji": birth::ganji(year).name,
+            "ganji": ganji(year).name,
             "ipchun": row("입춘"),
             "haji": row("하지"),
             "ipchu": row("입추"),

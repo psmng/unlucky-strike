@@ -2,7 +2,6 @@
 
 pub mod app;
 pub mod auth;
-pub mod birth;
 pub mod catalog;
 pub mod cdcode;
 pub mod config;
@@ -10,9 +9,9 @@ pub mod econ_calendar;
 pub mod econ_results;
 pub mod freshness;
 pub mod fx;
+pub mod ganji;
 pub mod handlers;
 pub mod holidays;
-pub mod jinx;
 pub mod jobs;
 pub mod lotto;
 pub mod lunar;

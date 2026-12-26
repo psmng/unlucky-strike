@@ -6,7 +6,7 @@ use chrono::{Datelike, Duration, NaiveDate};
 use serde_json::json;
 
 use crate::app::{AppError, HandlerResult, Req, Shared, render};
-use crate::birth;
+use crate::ganji::ganji;
 use crate::handlers::almanac;
 use crate::lunar::{self, FIRST_YEAR, LAST_YEAR};
 use crate::routes::reverse;
@@ -54,7 +54,7 @@ fn festival_rows(year: i32, today: NaiveDate) -> Vec<serde_json::Value> {
 }
 
 fn year_label(year: i32) -> serde_json::Value {
-    let g = birth::ganji(year);
+    let g = ganji(year);
     let (_, hanja) = crate::saju::year_ganji(year);
     json!({"name": g.name, "hanja": hanja, "animal": g.animal, "label": g.label})
 }
@@ -108,7 +108,7 @@ fn same_animal_years(year: i32, today: NaiveDate) -> Vec<serde_json::Value> {
     let to = today.year() + 12;
     (from..=to)
         .filter(|y| (y - year).rem_euclid(12) == 0 && *y != year)
-        .map(|y| json!({"year": y, "url": year_url(y), "ganji": birth::ganji(y).name}))
+        .map(|y| json!({"year": y, "url": year_url(y), "ganji": ganji(y).name}))
         .collect()
 }
 

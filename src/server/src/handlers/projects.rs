@@ -91,3 +91,18 @@ pub async fn tools_category(app: &Shared, req: Req) -> HandlerResult {
 pub fn system_monitoring_moved() -> HandlerResult {
     Ok(redirect("/projects/raspberry-pi-lab", true))
 }
+
+/// 경제 출생증명서 and 징크스 연구소 were taken down in 2026-12: most of what they
+/// showed was index history that a site with ads may not use.
+pub fn originals_removed() -> HandlerResult {
+    Ok(redirect("/tools/originals/", true))
+}
+
+/// Their per-year pages go on to the 음력 달력 of the same year.
+pub fn birth_year_removed(req: &Req) -> HandlerResult {
+    let year: i32 = req.route.param("year").parse().map_err(|_| AppError::NotFound)?;
+    if !(1965..=2050).contains(&year) {
+        return Err(AppError::NotFound);
+    }
+    Ok(redirect(&crate::handlers::lunar::year_url(year), true))
+}

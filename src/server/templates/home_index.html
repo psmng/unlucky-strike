@@ -42,7 +42,7 @@
         </a>
         {% endfor %}
       </div>
-      <p class="box-note">출처: 한국은행 ECOS, 미국 재무부·뉴욕 연준·에너지정보청(EIA) · 매일 수집한 지연 데이터 · 투자 권유가 아닙니다.</p>
+      <p class="box-note">출처: 한국수출입은행, 금융위원회, 한국은행 ECOS, 미국 재무부·뉴욕 연준·에너지정보청(EIA) · 매일 수집한 지연 데이터 · 투자 권유가 아닙니다.</p>
     </section>
 
     <section class="box" aria-labelledby="hm-tools-title">
@@ -81,7 +81,7 @@
             {% for p in products %}<tr><th scope="row"><a href="{{ p.url }}">{{ p.label }}</a></th><td class="num"><strong>{{ p.value }}%</strong></td><td class="hm-who muted">{{ p.who }}</td></tr>{% endfor %}
           </tbody>
         </table>
-        <p class="box-note">상품 금리는 금융감독원 금융상품 한눈에 공시 기준입니다. 예금·적금은 우대 조건 없이 받는 기본금리, 주담대는 최저금리입니다.</p>
+        <p class="box-note">상품 금리 출처: 금융상품통합비교공시시스템(금융감독원) 금융회사 상품정보. 예금·적금은 우대 조건 없이 받는 기본금리, 주담대는 최저금리입니다.</p>
         {% else %}
         <p class="box-body muted">금리 데이터를 수집하고 있습니다.</p>
         {% endif %}
@@ -111,14 +111,12 @@
         <h2 id="hm-fun-title">재미·발견 <a class="more" href="{{ url('tools_category', 'originals') }}">더 보기 ›</a></h2>
         <ul>
           {% for tool in originals %}<li><a href="{{ tool.url }}">{{ tool.title }}</a> <small class="muted">{{ tool.summary }}</small></li>{% endfor %}
-          <li><a href="{{ today.jinx_url }}">{{ today.md }} 역대 코스피 등락 기록</a></li>
         </ul>
-        <form class="hm-birth" action="{{ url('birth_economy') }}" method="get">
+        <form class="hm-birth" action="{{ url('saju_test') }}" method="get">
           <label for="hm-birth-d">내 생일로 보기</label>
           <input id="hm-birth-d" type="date" name="d" max="{{ today.iso }}" required>
           <span class="hm-birth-go">
-            <button type="submit">경제 출생증명서</button>
-            <button type="submit" formaction="{{ url('saju_test') }}">사주 성격 테스트</button>
+            <button type="submit">사주 성격 테스트</button>
             {% if today.lunar_url %}<button type="submit" formaction="{{ today.lunar_url }}">음력 생일</button>{% endif %}
           </span>
         </form>
@@ -181,7 +179,6 @@
         {% if today.next_holiday %}<li>다음 공휴일 <a href="{{ url('public_holidays') }}">{{ today.next_holiday.name }}</a> <span class="muted">{{ today.next_holiday.date }}</span> <strong class="hm-dday">D-{{ today.next_holiday.days }}</strong></li>{% endif %}
         <li>올해 남은 날 <strong>{{ today.year_left }}일</strong> <a class="muted" href="{{ url('date_calculator') }}">날짜 계산 ›</a></li>
         {% if today.lunar_url %}<li><a href="{{ today.lunar_url }}?d={{ today.iso }}">오늘의 음력 날짜</a></li>{% endif %}
-        <li><a href="{{ today.jinx_url }}">오늘 날짜의 코스피 성적</a></li>
       </ul>
     </section>
     <section class="box" aria-labelledby="hm-recent-title">

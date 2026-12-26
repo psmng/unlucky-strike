@@ -368,13 +368,11 @@
       return "<li><a href=\"" + TYPES.filter(function (x) { return x.slug === m.slug; })[0].url + "\"><strong>" + m.kind + "</strong> " + m.stem + " 일간 · " + esc(m.nature) + "</a><span>" + esc(m.text) + "</span></li>";
     }).join("") + "</ul>";
 
-    // Same birthday, other originals (pages per visit).
-    var box = $("saju-result").dataset, pad = function (n) { return String(n).padStart(2, "0"); };
-    var md = pad(lastInput.month) + "-" + pad(lastInput.day);
+    // Same birthday in another tool (pages per visit).
+    var pad = function (n) { return String(n).padStart(2, "0"); };
     html += "<h3>같은 생일로 더 해 보기</h3><ul class=\"saju-next\">" +
-      "<li><a href=\"" + box.jinxUrl + "day/" + md + "/\"><strong>" + lastInput.month + "월 " + lastInput.day + "일생의 증시 운</strong></a> 해마다 내 생일에 코스피가 몇 번 올랐을까</li>" +
-      (lastInput.year >= 1965 ? "<li><a href=\"" + box.birthUrl + "?d=" + lastInput.year + "-" + md + "\"><strong>경제 출생증명서</strong></a> 태어난 달 1달러는 몇 원, 그때 1만원은 지금 얼마</li>" : "") +
-      "</ul>";
+      "<li><a href=\"" + $("saju-result").dataset.lunarUrl + "?d=" + lastInput.year + "-" + pad(lastInput.month) + "-" + pad(lastInput.day) +
+      "\"><strong>음력 생일 보기</strong></a> 태어난 날의 음력 날짜와 해마다의 음력 생일</li></ul>";
 
     $("saju-output").innerHTML = html;
     $("saju-detail").href = t.url + "?m=" + ELEMENTS[shown].slug;
