@@ -88,7 +88,7 @@
   <button type="button" class="pr-all" aria-controls="pr-{{ g.id }}-table" aria-expanded="false"{% if g.ranked <= short_rows %} hidden{% endif %}>{{ g.label }} 전체 {{ g.ranked }}개 보기</button>
 </section>
 {% endif %}{% endfor %}
-<p class="box-note">출처: <a href="https://finlife.fss.or.kr/" target="_blank" rel="noopener noreferrer">금융감독원 금융상품 한눈에</a>. 금융회사가 제출한 공시를 매일 새벽 모으며, 실제 금리와 우대 조건은 가입 전 해당 금융회사에서 확인하세요. 특정 상품 가입 권유가 아닙니다.</p>
+<p class="box-note">출처: <a href="https://finlife.fss.or.kr/" target="_blank" rel="noopener noreferrer">금융상품통합비교공시시스템(금융감독원) 금융회사 상품정보</a>. 금융회사가 제출한 공시를 매일 새벽 모으며, 실제 금리와 우대 조건은 가입 전 해당 금융회사에서 확인하세요. 특정 상품 가입 권유가 아닙니다.</p>
 {% else %}
 <p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ t }} 상품이 없습니다. 다음 수집(매일 새벽 3시) 뒤에 표시됩니다.{% else %}상품 금리를 가져오려면 금융감독원 금융상품 한눈에 인증키(<code>FINLIFE_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
 {% endif %}
