@@ -159,10 +159,14 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, d::date, v, now() FROM (VALUES ('fx_jpy', 900.5), ('fx_cny', 205.5), ('fx_thb', 43.2)) AS t(m, v),
               generate_series(current_date - 2, current_date, interval '1 day') d",
+        // Weekly customs rates, each from a Sunday.
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
+         SELECT 'fx_vnd', d::date, 5.13 + (d::date - current_date) / 1000.0, now(), 'customs'
+         FROM generate_series(current_date - 399, current_date, interval '1 day') d WHERE extract(isodow FROM d) = 7",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, d::date, v + (d::date - current_date) * s, now()
          FROM (VALUES ('mk_kospi', 2500.0, 1.0), ('mk_kosdaq', 800.0, -0.5), ('mk_kospi_value', 123456.0, 0.0),
-                      ('mk_kospi_foreign', 1234.0, 0.0), ('mk_kosdaq_foreign', -567.0, 0.0),
+                      ('mk_kospi_cap', 33800000.0, 0.0),
                       ('mf_deposit', 850000.0, 100.0), ('mf_margin_loan', 272000.0, 50.0),
                       ('wti_oil', 70.0, 0.01), ('brent_oil', 74.0, 0.01),
                       ('gk_close', 195540.0, 100.0), ('gk_high', 195800.0, 100.0), ('gk_low', 193200.0, 100.0), ('gk_volume', 103290.0, 0.0)) AS t(m, v, s),
@@ -170,18 +174,6 @@ async fn app() -> Option<axum::Router> {
         // 신용거래대주 stopped updating 20 days ago: the hub marks it as late.
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT 'mf_stock_loan', d::date, 50.0, now() FROM generate_series(current_date - 399, current_date - 20, interval '1 day') d",
-        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
-         SELECT m, d::date, v + (extract(epoch FROM d) / 2629800.0) * s, now()
-         FROM (VALUES ('lh_usd', '1964-05-01'::date, 700.0, 1.0), ('lh_cpi', '1965-01-01', 60.0, 0.1),
-                      ('lh_kospi', '2000-02-01', 1500.0, 2.0), ('lh_base', '1999-05-01', 3.0, 0.0),
-                      ('lh_deposit', '1996-01-01', 4.0, 0.0), ('lh_wti', '1986-01-01', 50.0, 0.05)) AS t(m, f, v, s),
-              generate_series(f, date_trunc('month', current_date) - interval '1 month', interval '1 month') d",
-        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
-         SELECT 'lh_kospi_y', make_date(y, 1, 1), CASE WHEN y = 2008 THEN 900 ELSE 100 + (y - 1976) * 40 END, now()
-         FROM generate_series(1976, extract(year FROM current_date)::int - 1) y",
-        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
-         SELECT 'lh_kospi_d', d::date, 1000 + (d::date - '1995-01-03'::date) * 0.1 + ((extract(doy FROM d)::int * 7919) % 13) * 3.0, now()
-         FROM generate_series('1995-01-03'::date, current_date - 1, interval '1 day') d WHERE extract(isodow FROM d) < 6",
         "INSERT INTO projects_finproduct (kind, group_code, company_code, product_code, company, name, disclosed_month, base, options, fetched_at)
          VALUES ('deposit', '020000', '0010001', 'D1', '우리은행', 'WON플러스예금', '202611',
                  '{\"join_way\": \"인터넷,스마트폰\", \"spcl_cnd\": \"해당사항 없음\", \"join_deny\": \"1\", \"max_limit\": null}',
@@ -552,7 +544,7 @@ async fn site_end_to_end() {
     assert!(body.contains("실업률") && body.contains(">4.0%</strong>"), "latest unemployment rate");
     assert!(body.contains("밤 ") && !body.contains("일정 미정"), "release schedule");
     assert!(body.contains("달러지수 (광의, 26개 통화)") && body.contains("<strong>120.00</strong>"));
-    assert!(body.contains("not endorsed or certified by the U.S. Department of Commerce") && body.contains("BLS.gov cannot vouch"));
+    assert!(body.contains("uses the Bureau of Economic Analysis (BEA) Data API") && body.contains("BLS.gov cannot vouch"));
     assert!(!body.contains("noindex"));
 
     // Year calendar: every meeting and release, times in Korea, the hub's next events.
@@ -847,12 +839,16 @@ async fn site_end_to_end() {
     let (status, body, _) = get(&app, "/projects/stock-index/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<title>코스피·코스닥 지수 오늘 2,500.00"));
-    assert!(body.contains("href=\"/projects/stock-index/kospi/\"") && body.contains("12조 3,456억원") && body.contains("+1,234억"));
-    assert!(body.contains("-567억") && !body.contains("noindex"));
+    assert!(body.contains("href=\"/projects/stock-index/kospi/\"") && body.contains("12조 3,456억원") && body.contains("3,380조원"));
+    assert!(body.contains("금융위원회 지수시세정보") && !body.contains("외국인") && !body.contains("ECOS") && !body.contains("noindex"));
     let (status, body, _) = get(&app, "/projects/stock-index/kosdaq/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<title>코스닥 지수 오늘 800.00 (-0.06%)") && body.contains("data-chart-panel=\"1y\""));
     assert!(body.contains("코스피·코스닥</a> › <span aria-current=\"page\">코스닥</span>"));
+    assert!(!body.contains("외국인") && !body.contains("ECOS"));
+    let (_, body, _) = get(&app, "/projects/finance/").await;
+    assert!(!body.contains("외국인 당일") && body.contains("<th scope=\"col\" class=\"num\">시가총액</th>") && body.contains("3,380조"));
+    assert!(body.contains("uses the Bureau of Economic Analysis (BEA) Data API"));
     assert_eq!(get(&app, "/projects/stock-index/nikkei/").await.0, StatusCode::NOT_FOUND);
 
     // Oil: both series with won per liter at the stored dollar rate.
@@ -921,8 +917,8 @@ async fn site_end_to_end() {
     assert!(body.contains("3.25%") && body.contains("2.80%") && body.contains("우리은행 WON플러스예금"));
     assert!(body.contains("2026년 49주") && body.contains("+0.10%"));
     assert!(
-        body.contains("action=\"/projects/birth-economy/\" method=\"get\"")
-            && body.contains("formaction=\"/projects/saju-personality-test/\"")
+        body.contains("action=\"/projects/saju-personality-test/\" method=\"get\"")
+            && body.contains("formaction=\"/projects/lunar-converter/\"")
     );
     assert!(body.contains(">솔리테어</a>") && body.contains(">첫 글</a>"));
 
@@ -956,6 +952,13 @@ async fn site_end_to_end() {
     assert!(body.contains("<title>달러 환율 오늘 1USD 1,400.00원"));
     assert!(body.contains("data-chart-panel=\"1y\"") && body.contains("52주 최고") && body.contains("1,000 USD"));
     assert!(body.contains("환율</a> › <span aria-current=\"page\">달러 환율</span>"));
+    assert!(body.contains("매매기준율 · 한국수출입은행") && body.contains("전일 대비") && !body.contains("ECOS"));
+    // A currency with weekly rates says so.
+    let (_, body, _) = get(&app, "/projects/exchange-rate/vnd/").await;
+    assert!(body.contains("주간 고시환율 · 관세청") && body.contains("전주 대비") && body.contains("최근 20주"));
+    assert!(!body.contains("전일 대비") && !body.contains("한국수출입은행") && body.contains("data-chart-panel=\"1y\""));
+    let (_, body, _) = get(&app, "/projects/exchange-rate/vnd/1000000/").await;
+    assert!(body.contains("주간 고시환율로 환산") && body.contains("· 관세청</p>"));
     let (status, body, _) = get(&app, "/projects/exchange-rate/eur/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<meta name=\"robots\" content=\"noindex\">") && body.contains("fx-empty"));
@@ -1029,27 +1032,33 @@ async fn site_end_to_end() {
     assert!(!body.contains("property=\"og:title\""));
     assert_eq!(get(&app, "/projects/saju-personality-test/nope/").await.0, StatusCode::NOT_FOUND);
 
-    // 경제 출생증명서: hub, a report from ?d=, bad input, year pages.
-    let (status, body, _) = get(&app, "/projects/birth-economy/").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("<h1>경제 출생증명서") && body.contains("href=\"/projects/birth-economy/1997/\""));
-    assert!(!body.contains("id=\"be-cert\"") && !body.contains("property=\"og:title\""));
-    let (status, body, _) = get(&app, "/projects/birth-economy/?d=1990-05-12").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("id=\"be-cert\"") && body.contains("1990년 5월 12일 (토)") && body.contains("흰 말띠"));
-    assert!(body.contains("인생 수익률 레이스") && body.contains("1997년 11월 IMF 외환위기") && body.contains("2008년"));
-    assert!(body.contains("property=\"og:title\"") && body.contains("id=\"be-data\""));
-    assert!(body.contains("rel=\"canonical\" href=\"https://unluckystrike.com/projects/birth-economy/\""));
-    let (status, body, _) = get(&app, "/projects/birth-economy/?d=1950-01-01").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("role=\"alert\"") && !body.contains("id=\"be-cert\""));
-    assert!(get(&app, "/projects/birth-economy/?d=%3Cscript%3E").await.1.contains("role=\"alert\""));
-    let (status, body, _) = get(&app, "/projects/birth-economy/1997/").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("1997년 환율·물가·코스피") && body.contains("정축년") && body.contains("IMF 외환위기"));
-    assert!(body.contains("href=\"/projects/birth-economy/1996/\"") && body.contains("1997년 달별 경제 지표"));
-    assert!(!body.contains("noindex"));
-    assert_eq!(get(&app, "/projects/birth-economy/1964/").await.0, StatusCode::NOT_FOUND);
+    // 경제 출생증명서 and 징크스 연구소 are gone (their KOSPI and price history had
+    // no licence for a site with ads): old links go on, nothing links to them.
+    for (old, new) in [
+        ("birth-economy/", "/tools/originals/"),
+        ("birth-economy/?d=1990-05-12", "/tools/originals/"),
+        ("birth-economy/1997/", "/projects/lunar-converter/1997/"),
+        ("jinx-lab/", "/tools/originals/"),
+        ("jinx-lab/santa-rally/", "/tools/originals/"),
+        ("jinx-lab/day/12-06/", "/tools/originals/"),
+    ] {
+        let (status, _, location) = get(&app, &format!("/projects/{old}")).await;
+        assert_eq!((status, location.as_deref()), (StatusCode::MOVED_PERMANENTLY, Some(new)), "{old}");
+    }
+    assert_eq!(get(&app, "/projects/birth-economy/3000/").await.0, StatusCode::NOT_FOUND);
+    for path in [
+        "/",
+        "/projects/",
+        "/tools/",
+        "/tools/originals/",
+        "/about",
+        "/projects/saju-personality-test/",
+        "/projects/saju-personality-test/gap-mok/",
+    ] {
+        let (status, body, _) = get(&app, path).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert!(!["birth-economy", "jinx-lab", "출생증명서", "징크스"].iter().any(|w| body.contains(w)), "{path}");
+    }
 
     // 로또: generator with the latest draw, and one 당첨번호 page (chosen
     // round, ticket check, statistics, full list). No page per round.
@@ -1140,7 +1149,6 @@ async fn site_end_to_end() {
     }
     assert_eq!(get(&app, "/projects/lunar-converter/1900/").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/projects/lunar-converter/2051/").await.0, StatusCode::NOT_FOUND);
-    assert_eq!(get(&app, "/projects/birth-economy/3000/").await.0, StatusCode::NOT_FOUND);
 
     // CD 판본 해독기: tables rendered on the page, data JSON for the script.
     let (status, body, _) = get(&app, "/projects/cd-pressing-decoder/").await;
@@ -1149,58 +1157,15 @@ async fn site_end_to_end() {
     assert!(body.contains("IFPI 98xx") && body.contains("IFPI L551~L560") && body.contains("MADE IN W. GERMANY BY PDO"));
     assert!(body.contains("projects/js/cd-pressing-decoder.js") && body.contains("href=\"/tools/originals/\""));
 
-    // 징크스 연구소: verdict board, a jinx, calendar days, the date form.
-    let (status, body, _) = get(&app, "/projects/jinx-lab/").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("<h1>징크스 연구소") && body.contains("href=\"/projects/jinx-lab/santa-rally/\""));
-    assert!(body.contains("운수 좋은 날 TOP 5") && !body.contains("noindex"));
-    assert!(body.contains("href=\"/tools/originals/\""), "재미·발견 category in breadcrumb");
-    for slug in [
-        "friday-13th",
-        "monday-effect",
-        "unlucky-four",
-        "october-crash",
-        "january-effect",
-        "sell-in-may",
-        "santa-rally",
-        "turn-of-month",
-        "zodiac-year",
-    ] {
-        let (status, body, _) = get(&app, &format!("/projects/jinx-lab/{slug}/")).await;
-        assert_eq!(status, StatusCode::OK, "{slug}");
-        assert!(body.contains("class=\"jx-stamp\"") && body.contains("비교 결과"), "{slug}");
-    }
-    let (status, body, _) = get(&app, "/projects/jinx-lab/day/12-06/").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("12월 6일의 코스피") && body.contains("날짜 순위") && body.contains("href=\"/projects/jinx-lab/day/12-07/\""));
-    assert!(body.contains("<meta name=\"robots\" content=\"noindex, follow\">"), "day pages stay out of search");
-    let (_, location) = {
-        let (s, _, l) = get(&app, "/projects/jinx-lab/?m=3&d=4").await;
-        (s, l)
-    };
-    assert_eq!(location.as_deref(), Some("/projects/jinx-lab/day/03-04/"));
-    assert_eq!(get(&app, "/projects/jinx-lab/day/02-30/").await.0, StatusCode::NOT_FOUND);
-    assert_eq!(get(&app, "/projects/jinx-lab/nope/").await.0, StatusCode::NOT_FOUND);
     let (status, body, _) = get(&app, "/tools/originals/").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("경제 출생증명서") && body.contains("징크스 연구소") && body.contains("사주 성격 테스트"));
-
-    // Same-birthday links between the originals, curated related tools.
-    let (_, body, _) = get(&app, "/projects/birth-economy/?d=1990-05-12").await;
-    assert!(
-        body.contains("href=\"/projects/jinx-lab/day/05-12/\"") && body.contains("href=\"/projects/saju-personality-test/?d=1990-05-12\"")
-    );
-    let (status, body, _) = get(&app, "/projects/birth-economy/?y=1990&m=5&dd=12").await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("id=\"be-cert\"") && body.contains("1990년 5월 12일 (토)"), "year form from the jinx day page");
-    let (_, body, _) = get(&app, "/projects/jinx-lab/day/12-06/").await;
-    assert!(body.contains("name=\"dd\" value=\"6\"") && body.contains("action=\"/projects/birth-economy/\""));
+    assert!(body.contains("CD 판본 해독기") && body.contains("사주 성격 테스트"));
     let (_, body, _) = get(&app, "/projects/saju-personality-test/gap-mok/").await;
-    assert!(body.contains("id=\"new-year\"") && body.contains("href=\"/projects/birth-economy/\""));
+    assert!(body.contains("id=\"new-year\"") && body.contains("href=\"/projects/lunar-converter/\""));
     let (_, body, _) = get(&app, "/projects/saju-personality-test/").await;
     assert!(
         body.contains("href=\"/projects/saju-personality-test/gye-su/#new-year\"")
-            && body.contains("data-jinx-url=\"/projects/jinx-lab/\"")
+            && body.contains("data-lunar-url=\"/projects/lunar-converter/\"")
     );
     let (_, body, _) = get(&app, "/projects/salary-calculator/").await;
     assert!(
@@ -1218,14 +1183,7 @@ async fn site_end_to_end() {
         "year-end tax law changes"
     );
     // FRED's terms allow neither commercial use nor storing its data.
-    for path in [
-        "/",
-        "/projects/finance/",
-        "/projects/oil-price/",
-        "/projects/us-economy/",
-        "/projects/us-interest-rates/",
-        "/projects/birth-economy/",
-    ] {
+    for path in ["/", "/projects/finance/", "/projects/oil-price/", "/projects/us-economy/", "/projects/us-interest-rates/"] {
         let (_, body, _) = get(&app, path).await;
         assert!(!body.contains("FRED"), "no FRED data on {path}");
     }
@@ -1344,12 +1302,6 @@ async fn site_end_to_end() {
         "/projects/brokerage-fee-calculator/<",
         "/projects/saju-personality-test/<",
         "/projects/saju-personality-test/gye-su/<",
-        "/projects/birth-economy/<",
-        "/projects/birth-economy/1965/<",
-        "/projects/birth-economy/1997/<",
-        "/projects/jinx-lab/<",
-        "/projects/jinx-lab/friday-13th/<",
-        "/projects/jinx-lab/zodiac-year/<",
         "/tools/originals/<",
         "/projects/public-holidays/<",
         "/projects/year-end-tax-calculator/<",
@@ -1367,7 +1319,7 @@ async fn site_end_to_end() {
     }
     assert_eq!(body.matches("https://unluckystrike.com/projects/<").count(), 1, "project index listed once");
     assert!(!body.contains("/projects/api/"));
-    assert!(!body.contains("/projects/jinx-lab/day/"), "noindex jinx day pages in sitemap");
+    assert!(!body.contains("jinx-lab") && !body.contains("birth-economy"), "removed pages in sitemap");
     assert!(!body.contains("/projects/exchange-rate/usd/1/<"), "noindex amount page in sitemap");
     assert!(!body.contains("/projects/etf/EMPTY/"), "ETF without payments in sitemap");
     assert!(!body.contains("/projects/exchange-rate/eur/"), "currency without data in sitemap");
@@ -1557,7 +1509,7 @@ async fn site_end_to_end() {
                 "공시 (OpenDART)",
                 "OpenDART request failed.",
                 "docker compose run --rm scheduler sync-disclosures",
-                "환율 (ECOS)",
+                "환율 (한국수출입은행, 관세청)",
                 "매일 03·10·16시",
                 "1.2초",
                 "실행 중 · 25분째",

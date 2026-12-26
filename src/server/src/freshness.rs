@@ -37,13 +37,21 @@ pub struct Group {
 }
 
 pub static GROUPS: &[Group] = &[
-    // 매매기준율 of the day, collected at 10:00 and 16:00 KST.
+    // 매매기준율 of the day, collected at 12:00 and 16:00 KST.
     Group {
         key: "fx",
         name: "환율",
         job: "sync_exchange_rates",
         limit: Limit::Korea(4),
         metrics: &["fx_usd", "fx_jpy", "fx_eur", "fx_cny", "fx_gbp", "fx_aud", "fx_hkd"],
+    },
+    // One rate a week, from Sunday.
+    Group {
+        key: "fx_weekly",
+        name: "주간 환율(관세청)",
+        job: "sync_exchange_rates",
+        limit: Limit::Days(9),
+        metrics: &["fx_vnd", "fx_twd", "fx_php", "fx_inr"],
     },
     // The previous business day's close, in ECOS during the next day.
     Group {
@@ -66,14 +74,14 @@ pub static GROUPS: &[Group] = &[
             "ir_corp_bbb",
         ],
     },
+    // Published after 13:00 KST on the next business day or the one after.
     Group {
         key: "stocks",
         name: "코스피·코스닥",
-        job: "sync_market_data",
-        limit: Limit::Korea(4),
-        metrics: &["mk_kospi", "mk_kosdaq", "mk_kospi_value", "mk_kosdaq_value", "mk_kospi_foreign", "mk_kosdaq_foreign"],
+        job: "sync_stock_index",
+        limit: Limit::Korea(5),
+        metrics: &["mk_kospi", "mk_kosdaq", "mk_kospi_value", "mk_kosdaq_value"],
     },
-    // Published after 13:00 KST on the next business day or the one after.
     Group {
         key: "funds",
         name: "증시 자금 동향",
@@ -164,7 +172,7 @@ impl Group {
         self.limit.age(last, today) > self.limit.allowed(last, today)
     }
 
-    /// For the alert: "마지막 값 2026-12-10, 영업일 기준 8일 지남 (허용 4일)".
+    /// For the alert: "마지막 값 2026-12-10, 영업일 기준 8일 지남 (허용 5일)".
     pub fn describe(&self, last: NaiveDate, today: NaiveDate) -> String {
         format!(
             "마지막 값 {last}, {} 기준 {}일 지남 (허용 {}일)",
@@ -197,7 +205,7 @@ pub async fn latest(db: &sqlx::PgPool) -> anyhow::Result<Vec<(String, NaiveDate)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jobs::{markets::MARKET_SERIES, rates::RATE_SERIES, scheduler, us_feeds::MARKET_FEEDS};
+    use crate::jobs::{rates::RATE_SERIES, scheduler, stock_index, us_feeds::MARKET_FEEDS};
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
@@ -209,7 +217,8 @@ mod tests {
         // each source's next release.
         for (metric, last, today) in [
             ("fx_usd", "2026-12-22", "2026-12-22"),
-            ("mk_kospi", "2026-12-21", "2026-12-22"),
+            ("fx_vnd", "2026-12-20", "2026-12-27"),
+            ("mk_kospi", "2026-12-18", "2026-12-22"),
             ("ir_base", "2026-12-20", "2026-12-22"),
             ("mf_deposit", "2026-12-18", "2026-12-23"),
             ("us_t10y", "2026-12-18", "2026-12-23"),
@@ -229,14 +238,15 @@ mod tests {
 
     #[test]
     fn stuck_series_are_late() {
-        assert!(is_late("mk_kospi", d("2027-03-02"), d("2027-03-09")), "5 business days");
-        assert!(!is_late("mk_kospi", d("2027-03-02"), d("2027-03-08")));
+        assert!(is_late("mk_kospi", d("2027-03-02"), d("2027-03-10")), "6 business days");
+        assert!(!is_late("mk_kospi", d("2027-03-02"), d("2027-03-09")));
+        assert!(is_late("fx_vnd", d("2027-03-07"), d("2027-03-17")), "a customs week was missed");
         assert!(is_late("wti_oil", d("2027-03-02"), d("2027-03-17")), "a weekly release was missed");
         assert!(is_late("us_t10y", d("2027-03-02"), d("2027-03-11")));
         assert!(is_late("ir_deposit", d("2027-01-01"), d("2027-04-12")));
         assert!(!is_late("not_watched", d("2020-01-01"), d("2027-03-09")));
         let stocks = GROUPS.iter().find(|g| g.key == "stocks").unwrap();
-        assert_eq!(stocks.describe(d("2027-03-02"), d("2027-03-09")), "마지막 값 2027-03-02, 영업일 기준 5일 지남 (허용 4일)");
+        assert_eq!(stocks.describe(d("2027-03-02"), d("2027-03-10")), "마지막 값 2027-03-02, 영업일 기준 6일 지남 (허용 5일)");
     }
 
     #[test]
@@ -246,7 +256,7 @@ mod tests {
             assert!(scheduler::info(g.job).is_some(), "{}", g.job);
             for m in g.metrics {
                 assert!(seen.insert(*m), "{m} is in two groups");
-                let known = MARKET_SERIES.iter().any(|s| s.metric == *m)
+                let known = stock_index::metrics().contains(m)
                     || MARKET_FEEDS.iter().any(|f| f.series().iter().any(|s| s.0 == *m))
                     || RATE_SERIES.iter().any(|s| s.metric() == *m)
                     || m.strip_prefix("fx_").is_some_and(|slug| crate::fx::currency(slug).is_some())

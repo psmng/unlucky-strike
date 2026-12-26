@@ -3,10 +3,11 @@
 {% from "_fx_fee.html" import fee_calc %}
 {% set c = currency %}
 {% set s = summary %}
+{% set prev = "전주" if c.weekly else "전일" %}
 
 {% block title %}{{ c.label }} 환율 오늘{% if s %} {{ c.unit_label }} {{ s.rate }}원{% endif %} - {{ c.country }} 환율 계산기·1년 차트{% endblock title %}
 {% block meta %}
-<meta name="description" content="{% if s %}{{ s.date }} 기준 {{ c.name }}({{ c.code }}) 환율은 {{ c.unit_label }}당 {{ s.rate }}원{% if s.change %}, 전일 대비 {{ s.change.diff }}원({{ s.change.pct }}){% endif %}입니다. {% endif %}{{ c.label }} 환율 계산기, 1개월·3개월·1년 차트, 52주 최고·최저와 금액별 원화 환산표를 제공합니다.">
+<meta name="description" content="{% if s %}{{ s.date }} 기준 {{ c.name }}({{ c.code }}) 환율은 {{ c.unit_label }}당 {{ s.rate }}원{% if s.change %}, {{ prev }} 대비 {{ s.change.diff }}원({{ s.change.pct }}){% endif %}입니다. {% endif %}{{ c.label }} 환율 계산기, 1개월·3개월·1년 차트, 52주 최고·최저와 금액별 원화 환산표를 제공합니다.">
 {% if not s %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld(c.label ~ " 환율 계산기", c.name ~ "(" ~ c.code ~ ") 원화 환율과 환율 계산기, 1년 차트", "FinanceApplication") }}{% endblock structured_data %}
@@ -24,7 +25,7 @@
 <div class="fx-headline">
   <p class="fx-now"><span class="fx-unit">{{ c.unit_label }} =</span> <strong>{{ s.rate }}</strong>원
     {% if s.change %}<span class="fx-{{ s.change.dir }}">{% if s.change.dir == "up" %}▲{% elif s.change.dir == "down" %}▼{% endif %} {{ s.change.diff }} ({{ s.change.pct }})</span>{% endif %}</p>
-  <p class="muted">기준일 {{ s.date }} · 매매기준율 · 한국은행 ECOS{% if c.unit != 1 %} · {{ c.unit }}{{ c.code }} 단위 고시{% endif %}</p>
+  <p class="muted">기준일 {{ s.date }} · {{ c.rate_name }} · {{ c.source }}{% if c.unit != 1 %} · {{ c.unit }}{{ c.code }} 단위 고시{% endif %}</p>
 </div>
 
 <section class="box fx-converter" id="fx-converter" aria-labelledby="fx-converter-title">
@@ -41,7 +42,7 @@
     <button type="button" id="fx-swap" aria-label="원화와 외화 방향 바꾸기">↔ 원화</button>
     <p class="fx-result" id="fx-result" aria-live="polite"></p>
   </div>
-  <p class="box-note">매매기준율로 환산한 값입니다. 은행에서 현찰로 바꿀 때는 환전 수수료가 더해집니다.</p>
+  <p class="box-note">{{ c.rate_name }}로 환산한 값입니다. 은행에서 현찰로 바꿀 때는 환전 수수료가 더해집니다.</p>
   <script type="application/json" id="fx-data">{{ converter|tojson }}</script>
 </section>
 
@@ -72,7 +73,7 @@
     <div class="table-scroll">
     <table class="data-table">
       <tbody>
-        {% if s.change %}<tr><th scope="row">전일 대비</th><td class="num fx-{{ s.change.dir }}">{{ s.change.diff }}</td><td class="num fx-{{ s.change.dir }}">{{ s.change.pct }}</td></tr>{% endif %}
+        {% if s.change %}<tr><th scope="row">{{ prev }} 대비</th><td class="num fx-{{ s.change.dir }}">{{ s.change.diff }}</td><td class="num fx-{{ s.change.dir }}">{{ s.change.pct }}</td></tr>{% endif %}
         {% for p in s.periods %}<tr><th scope="row">{{ p.label }} 전 <small class="muted">{{ p.since }}</small></th><td class="num fx-{{ p.change.dir }}">{{ p.change.diff }}</td><td class="num fx-{{ p.change.dir }}">{{ p.change.pct }}</td></tr>{% endfor %}
         <tr><th scope="row">52주 최고 <small class="muted">{{ s.high.date }}</small></th><td class="num" colspan="2">{{ s.high.rate }}</td></tr>
         <tr><th scope="row">52주 최저 <small class="muted">{{ s.low.date }}</small></th><td class="num" colspan="2">{{ s.low.rate }}</td></tr>
@@ -99,19 +100,19 @@
 </div>
 
 <section class="box" aria-labelledby="fx-recent-title">
-  <h2 id="fx-recent-title">최근 {{ s.recent|length }}영업일 {{ c.label }} 환율</h2>
+  <h2 id="fx-recent-title">최근 {{ s.recent|length }}{{ "주" if c.weekly else "영업일" }} {{ c.label }} 환율</h2>
   <div class="table-scroll">
   <table class="data-table fx-recent">
-    <thead><tr><th scope="col">날짜</th><th scope="col" class="num">매매기준율 ({{ c.unit_label }})</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num">등락률</th></tr></thead>
+    <thead><tr><th scope="col">날짜</th><th scope="col" class="num">{{ "환율" if c.weekly else c.rate_name }} ({{ c.unit_label }})</th><th scope="col" class="num">{{ prev }} 대비</th><th scope="col" class="num">등락률</th></tr></thead>
     <tbody>
       {% for r in s.recent %}<tr><td>{{ r.date }}</td><td class="num">{{ r.rate }}</td>{% if r.change %}<td class="num fx-{{ r.change.dir }}">{{ r.change.diff }}</td><td class="num fx-{{ r.change.dir }}">{{ r.change.pct }}</td>{% else %}<td class="num">-</td><td class="num">-</td>{% endif %}</tr>{% endfor %}
     </tbody>
   </table>
   </div>
-  <p class="box-note">출처: <a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 ECOS</a> 주요국 통화의 대원화 환율(일별). 실시간 시세가 아니며 투자 권유가 아닙니다.</p>
+  <p class="box-note">출처: {% if c.weekly %}<a href="https://unipass.customs.go.kr/" target="_blank" rel="noopener noreferrer">관세청</a> 관세환율정보(전주 평균, 매주 일요일부터 적용).{% else %}<a href="https://www.koreaexim.go.kr/" target="_blank" rel="noopener noreferrer">한국수출입은행</a> 현재환율(영업일별).{% endif %} 실시간 시세가 아니며 투자 권유가 아닙니다.</p>
 </section>
 {% else %}
-<p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ c.label }} 환율 데이터가 없습니다. 다음 수집(매일 10시·16시·03시) 뒤에 표시됩니다.{% else %}환율 데이터를 가져오려면 한국은행 ECOS 인증키(<code>ECOS_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
+<p class="fx-empty" role="status">{% if has_key %}아직 수집된 {{ c.label }} 환율 데이터가 없습니다. 다음 수집(매일 12시·16시·03시) 뒤에 표시됩니다.{% else %}환율 데이터를 가져오려면 {{ c.source }} API 인증키(<code>{{ "DATA_GO_KR_API_KEY" if c.weekly else "KOREAEXIM_API_KEY" }}</code>) 설정이 필요합니다.{% endif %}</p>
 {% endif %}
 
 {% if others %}
@@ -135,9 +136,9 @@
 </section>
 
 {{ faq([
-  {"q": "오늘 " ~ c.label ~ " 환율은 얼마인가요?", "a": (s.date ~ " 기준 " ~ c.name ~ " 매매기준율은 " ~ c.unit_label ~ "당 " ~ s.rate ~ "원입니다. 한국은행이 영업일마다 발표하는 값이며 실시간 시세와 차이가 있을 수 있습니다.") if s else "아직 수집된 데이터가 없습니다."},
-  {"q": "은행에서 " ~ c.label ~ " 환전을 하면 이 환율로 바꿀 수 있나요?", "a": "아닙니다. 매매기준율은 기준값이고, 현찰을 살 때는 은행 환전 수수료(스프레드)가 더해져 더 비싸고 팔 때는 더 싸게 쳐줍니다. 환율 우대를 받으면 차이가 줄어듭니다."},
-  {"q": c.label ~ " 환율은 언제 갱신되나요?", "a": "한국은행 ECOS의 일별 환율을 매일 10시, 16시, 새벽 3시에 가져옵니다. 주말과 공휴일에는 새 값이 없어 직전 영업일 값이 표시됩니다."}
+  {"q": "오늘 " ~ c.label ~ " 환율은 얼마인가요?", "a": (s.date ~ " 기준 " ~ c.name ~ " " ~ c.rate_name ~ "은 " ~ c.unit_label ~ "당 " ~ s.rate ~ "원입니다. " ~ ("관세청이 매주 고시하는 값(전주 평균)이며" if c.weekly else "한국수출입은행이 영업일마다 고시하는 값이며") ~ " 실시간 시세와 차이가 있을 수 있습니다.") if s else "아직 수집된 데이터가 없습니다."},
+  {"q": "은행에서 " ~ c.label ~ " 환전을 하면 이 환율로 바꿀 수 있나요?", "a": "아닙니다. " ~ c.rate_name ~ "은 기준값이고, 현찰을 살 때는 은행 환전 수수료(스프레드)가 더해져 더 비싸고 팔 때는 더 싸게 쳐줍니다. 환율 우대를 받으면 차이가 줄어듭니다."},
+  {"q": c.label ~ " 환율은 언제 갱신되나요?", "a": "관세청이 매주 일요일부터 적용하는 환율을 그 주에 가져옵니다. 전주 평균값이라 하루하루의 움직임은 보이지 않습니다." if c.weekly else "한국수출입은행이 영업일 오전 11시쯤 고시하는 환율을 매일 12시, 16시, 새벽 3시에 가져옵니다. 주말과 공휴일에는 새 값이 없어 직전 영업일 값이 표시됩니다."}
 ]) }}
 <script src="{{ static('projects/js/exchange-rate.js') }}"></script>
 {% endblock content %}

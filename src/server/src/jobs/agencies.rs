@@ -292,13 +292,12 @@ pub fn parse_eia(payload: &Map<String, Value>) -> Result<SeriesPoints, String> {
     Ok(sorted(out))
 }
 
-/// Spot prices, daily or as monthly averages.
+/// Daily spot prices.
 pub async fn eia(
     http: &reqwest::Client,
     key: &str,
     route: EiaRoute,
     series: &[&str],
-    monthly: bool,
     start: NaiveDate,
     end: NaiveDate,
 ) -> Result<SeriesPoints, String> {
@@ -309,13 +308,12 @@ pub async fn eia(
         EiaRoute::Oil => "petroleum/pri/spt",
         EiaRoute::Gas => "natural-gas/pri/fut",
     };
-    let (frequency, format) = if monthly { ("monthly", "%Y-%m") } else { ("daily", "%Y-%m-%d") };
     let mut params = vec![
         ("api_key", key.to_string()),
-        ("frequency", frequency.into()),
+        ("frequency", "daily".into()),
         ("data[0]", "value".into()),
-        ("start", start.format(format).to_string()),
-        ("end", end.format(format).to_string()),
+        ("start", start.to_string()),
+        ("end", end.to_string()),
         ("sort[0][column]", "period".into()),
         ("sort[0][direction]", "asc".into()),
         ("length", EIA_ROWS.to_string()),

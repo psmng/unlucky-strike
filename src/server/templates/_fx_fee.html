@@ -26,11 +26,11 @@
     <tbody>
       <tr><th scope="row">적용 환율 ({{ c.unit_label }})</th><td class="num" id="fee-rate">-</td></tr>
       <tr><th scope="row" id="fee-total-label">필요한 원화</th><td class="num"><strong id="fee-total">-</strong></td></tr>
-      <tr><th scope="row">매매기준율로 바꿀 때</th><td class="num" id="fee-base">-</td></tr>
+      <tr><th scope="row">기준 환율로 바꿀 때</th><td class="num" id="fee-base">-</td></tr>
       <tr><th scope="row">환전 수수료</th><td class="num" id="fee-cost">-</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="box-note">현찰 살 때 환율 = 매매기준율 × (1 + 수수료율 × (1 − 우대율)). 기본값 1.75%는 시중은행의 달러 현찰 수수료율입니다. 다른 통화는 은행·통화마다 다르고 거래가 적은 통화일수록 높습니다. 정확한 값은 은행 고시 환율로 확인하세요.</p>
+  <p class="box-note">현찰 살 때 환율 = 기준 환율 × (1 + 수수료율 × (1 − 우대율)). 기본값 1.75%는 시중은행의 달러 현찰 수수료율입니다. 다른 통화는 은행·통화마다 다르고 거래가 적은 통화일수록 높습니다. 정확한 값은 은행 고시 환율로 확인하세요.</p>
 </section>
 {% endmacro %}

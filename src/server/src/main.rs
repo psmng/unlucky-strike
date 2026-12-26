@@ -17,15 +17,15 @@ commands:
   scheduler                 run the data jobs on their schedule (see jobs/scheduler.rs) and admin run requests
   sync-finance-calendar     fetch OpenDART IPO schedules now
   sync-macro-data           fetch ECOS and EIA observations and send alerts now
-  sync-exchange-rates       fetch ECOS daily exchange rates now (backfills 2 years)
+  sync-exchange-rates       fetch exchange rates (한국수출입은행 daily, 관세청 weekly) now (backfills 2 years)
   sync-interest-rates       fetch ECOS interest rates now (backfills 2y daily, 10y monthly)
-  sync-market-data          fetch KOSPI/KOSDAQ (ECOS), oil, US rates and US indicators (EIA, Treasury, Fed, BLS, BEA) now (backfills 2-10 years)
+  sync-market-data          fetch oil, US rates and US indicators (EIA, Treasury, Fed, BLS, BEA) now (backfills 2-10 years)
+  sync-stock-index          fetch KOSPI/KOSDAQ closes (금융위원회, data.go.kr) now (backfills from 2020)
   sync-market-funds         fetch investor deposits and credit balances (금융투자협회, data.go.kr) now (backfills 2 years)
   sync-gold-price           fetch KRX gold prices (금융위원회, data.go.kr) now (backfills 2 years)
   sync-econ-results         fetch the outcomes of past finance calendar events (한국은행, BLS, BEA, Fed) now
   sync-financial-products   fetch deposit/savings/loan products (FSS finlife) now
   sync-disclosures          fetch the latest OpenDART disclosures now
-  sync-history-data         fetch long-run FX/CPI/KOSPI/rate history (ECOS, EIA) now (backfills from 1964)
   sync-analytics            fetch GA4 and Search Console data for the last 5 days now
   sync-indexnow             send new/changed sitemap URLs to IndexNow (Bing, Naver) now
   sync-apt-subscriptions    fetch 청약홈 APT notices, types, competition rates and scores now

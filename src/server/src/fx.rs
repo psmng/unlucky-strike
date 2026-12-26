@@ -1,12 +1,21 @@
-//! Exchange rates: the currencies the site covers (Bank of Korea ECOS table
-//! 731Y001, daily KRW rates) and the figures the rate pages show, computed
-//! from stored observations (`projects_macroobservation`, metric `fx_<slug>`).
+//! Exchange rates: the currencies the site covers and the figures the rate
+//! pages show, computed from stored observations
+//! (`projects_macroobservation`, metric `fx_<slug>`). Most are the daily rates
+//! of the Export-Import Bank of Korea; the six it does not quote are the
+//! weekly customs rates of the Korea Customs Service.
 
 use chrono::{Duration, NaiveDate};
 use serde::Serialize;
 
-pub const ECOS_STAT: &str = "731Y001";
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Quote {
+    /// 매매기준율 of the day under this `cur_unit` in the list of 한국수출입은행.
+    Daily(&'static str),
+    /// 관세청 weekly rate: the average of the week before, from each Sunday.
+    Weekly,
+}
 
+#[derive(Debug)]
 pub struct Currency {
     /// ISO 4217 code.
     pub code: &'static str,
@@ -18,10 +27,9 @@ pub struct Currency {
     pub label: &'static str,
     /// Country or area, e.g. "일본" (as in "일본 환율").
     pub country: &'static str,
-    /// ECOS quotes some currencies per 100 units (JPY, VND, IDR).
+    /// Some currencies are shown per 100 units (JPY, VND, IDR).
     pub unit: u32,
-    /// ECOS item code in table 731Y001.
-    pub ecos_item: &'static str,
+    pub quote: Quote,
     /// Unit as written after an amount, e.g. "엔" in "1만엔".
     pub unit_name: &'static str,
     /// Decimal places when showing an amount in this currency.
@@ -38,42 +46,44 @@ const fn c(
     label: &'static str,
     country: &'static str,
     unit: u32,
-    ecos_item: &'static str,
+    quote: Quote,
     unit_name: &'static str,
     decimals: usize,
     amounts: &'static [u64],
 ) -> Currency {
-    Currency { code, slug, name, label, country, unit, ecos_item, unit_name, decimals, amounts }
+    Currency { code, slug, name, label, country, unit, quote, unit_name, decimals, amounts }
 }
 
 const SMALL: &[u64] = &[1, 10, 50, 100, 500, 1000, 10000];
 const MID: &[u64] = &[100, 500, 1000, 5000, 10000, 50000];
 const LARGE: &[u64] = &[10000, 50000, 100000, 500000, 1000000, 10000000];
 
+use Quote::{Daily, Weekly};
+
 /// Order = order on the hub page (search demand first).
 pub static CURRENCIES: &[Currency] = &[
-    c("USD", "usd", "미국 달러", "달러", "미국", 1, "0000001", "달러", 2, SMALL),
-    c("JPY", "jpy", "일본 엔", "엔화", "일본", 100, "0000002", "엔", 0, &[100, 1000, 5000, 10000, 50000, 100000, 1000000]),
-    c("EUR", "eur", "유로", "유로", "유럽", 1, "0000003", "유로", 2, SMALL),
-    c("CNY", "cny", "중국 위안", "위안화", "중국", 1, "0000053", "위안", 2, SMALL),
-    c("VND", "vnd", "베트남 동", "베트남 동", "베트남", 100, "0000035", "동", 0, LARGE),
-    c("THB", "thb", "태국 바트", "바트", "태국", 1, "0000028", "바트", 2, MID),
-    c("TWD", "twd", "대만 달러", "대만 달러", "대만", 1, "0000031", "대만달러", 0, MID),
-    c("PHP", "php", "필리핀 페소", "페소", "필리핀", 1, "0000034", "페소", 2, MID),
-    c("AUD", "aud", "호주 달러", "호주 달러", "호주", 1, "0000017", "호주달러", 2, SMALL),
-    c("GBP", "gbp", "영국 파운드", "파운드", "영국", 1, "0000012", "파운드", 2, SMALL),
-    c("HKD", "hkd", "홍콩 달러", "홍콩 달러", "홍콩", 1, "0000015", "홍콩달러", 2, SMALL),
-    c("SGD", "sgd", "싱가포르 달러", "싱가포르 달러", "싱가포르", 1, "0000024", "싱가포르달러", 2, SMALL),
-    c("CAD", "cad", "캐나다 달러", "캐나다 달러", "캐나다", 1, "0000013", "캐나다달러", 2, SMALL),
-    c("NZD", "nzd", "뉴질랜드 달러", "뉴질랜드 달러", "뉴질랜드", 1, "0000026", "뉴질랜드달러", 2, SMALL),
-    c("CHF", "chf", "스위스 프랑", "스위스 프랑", "스위스", 1, "0000014", "스위스프랑", 2, SMALL),
-    c("IDR", "idr", "인도네시아 루피아", "루피아", "인도네시아", 100, "0000029", "루피아", 0, LARGE),
-    c("MYR", "myr", "말레이시아 링깃", "링깃", "말레이시아", 1, "0000025", "링깃", 2, SMALL),
-    c("INR", "inr", "인도 루피", "루피", "인도", 1, "0000037", "루피", 0, MID),
-    c("MNT", "mnt", "몽골 투그릭", "투그릭", "몽골", 1, "0000032", "투그릭", 0, LARGE),
-    c("AED", "aed", "아랍에미리트 디르함", "디르함", "두바이", 1, "0000023", "디르함", 2, SMALL),
-    c("SEK", "sek", "스웨덴 크로나", "크로나", "스웨덴", 1, "0000016", "크로나", 2, SMALL),
-    c("RUB", "rub", "러시아 루블", "루블", "러시아", 1, "0000043", "루블", 0, MID),
+    c("USD", "usd", "미국 달러", "달러", "미국", 1, Daily("USD"), "달러", 2, SMALL),
+    c("JPY", "jpy", "일본 엔", "엔화", "일본", 100, Daily("JPY(100)"), "엔", 0, &[100, 1000, 5000, 10000, 50000, 100000, 1000000]),
+    c("EUR", "eur", "유로", "유로", "유럽", 1, Daily("EUR"), "유로", 2, SMALL),
+    c("CNY", "cny", "중국 위안", "위안화", "중국", 1, Daily("CNH"), "위안", 2, SMALL),
+    c("VND", "vnd", "베트남 동", "베트남 동", "베트남", 100, Weekly, "동", 0, LARGE),
+    c("THB", "thb", "태국 바트", "바트", "태국", 1, Daily("THB"), "바트", 2, MID),
+    c("TWD", "twd", "대만 달러", "대만 달러", "대만", 1, Weekly, "대만달러", 0, MID),
+    c("PHP", "php", "필리핀 페소", "페소", "필리핀", 1, Weekly, "페소", 2, MID),
+    c("AUD", "aud", "호주 달러", "호주 달러", "호주", 1, Daily("AUD"), "호주달러", 2, SMALL),
+    c("GBP", "gbp", "영국 파운드", "파운드", "영국", 1, Daily("GBP"), "파운드", 2, SMALL),
+    c("HKD", "hkd", "홍콩 달러", "홍콩 달러", "홍콩", 1, Daily("HKD"), "홍콩달러", 2, SMALL),
+    c("SGD", "sgd", "싱가포르 달러", "싱가포르 달러", "싱가포르", 1, Daily("SGD"), "싱가포르달러", 2, SMALL),
+    c("CAD", "cad", "캐나다 달러", "캐나다 달러", "캐나다", 1, Daily("CAD"), "캐나다달러", 2, SMALL),
+    c("NZD", "nzd", "뉴질랜드 달러", "뉴질랜드 달러", "뉴질랜드", 1, Daily("NZD"), "뉴질랜드달러", 2, SMALL),
+    c("CHF", "chf", "스위스 프랑", "스위스 프랑", "스위스", 1, Daily("CHF"), "스위스프랑", 2, SMALL),
+    c("IDR", "idr", "인도네시아 루피아", "루피아", "인도네시아", 100, Daily("IDR(100)"), "루피아", 0, LARGE),
+    c("MYR", "myr", "말레이시아 링깃", "링깃", "말레이시아", 1, Daily("MYR"), "링깃", 2, SMALL),
+    c("INR", "inr", "인도 루피", "루피", "인도", 1, Weekly, "루피", 0, MID),
+    c("MNT", "mnt", "몽골 투그릭", "투그릭", "몽골", 1, Weekly, "투그릭", 0, LARGE),
+    c("AED", "aed", "아랍에미리트 디르함", "디르함", "두바이", 1, Daily("AED"), "디르함", 2, SMALL),
+    c("SEK", "sek", "스웨덴 크로나", "크로나", "스웨덴", 1, Daily("SEK"), "크로나", 2, SMALL),
+    c("RUB", "rub", "러시아 루블", "루블", "러시아", 1, Weekly, "루블", 0, MID),
 ];
 
 /// Amounts with their own search demand ("500달러 환율", "1만엔 얼마", "100만동 한국돈").
@@ -101,6 +111,9 @@ impl Currency {
     pub fn metric(&self) -> String {
         format!("fx_{}", self.slug)
     }
+    pub fn weekly(&self) -> bool {
+        self.quote == Quote::Weekly
+    }
     /// "100엔", "1달러"
     pub fn unit_label(&self) -> String {
         format!("{}{}", if self.unit == 1 { "1".to_string() } else { self.unit.to_string() }, self.code)
@@ -116,6 +129,9 @@ impl Currency {
             unit_label: self.unit_label(),
             name_topic: josa(self.name, "은", "는"),
             decimals: self.decimals,
+            weekly: self.weekly(),
+            rate_name: if self.weekly() { "주간 고시환율" } else { "매매기준율" },
+            source: if self.weekly() { "관세청" } else { "한국수출입은행" },
             url: crate::routes::reverse("exchange_rate_currency", &[self.slug.to_string()]).expect("route"),
         }
     }
@@ -133,6 +149,10 @@ pub struct CurrencyView {
     /// "일본 엔은", "미국 달러는"
     pub name_topic: String,
     pub decimals: usize,
+    /// One rate a week instead of one a business day.
+    pub weekly: bool,
+    pub rate_name: &'static str,
+    pub source: &'static str,
     pub url: String,
 }
 
@@ -506,10 +526,20 @@ mod tests {
     fn currencies_are_unique_and_routable() {
         for (i, a) in CURRENCIES.iter().enumerate() {
             assert_eq!(a.slug, a.code.to_lowercase());
-            assert!(CURRENCIES[i + 1..].iter().all(|b| b.slug != a.slug && b.ecos_item != a.ecos_item), "{}", a.code);
+            assert!(CURRENCIES[i + 1..].iter().all(|b| b.slug != a.slug && (b.weekly() || b.quote != a.quote)), "{}", a.code);
             assert!(a.metric().len() <= 32);
             assert_eq!(a.view().url, format!("/projects/exchange-rate/{}/", a.slug));
         }
+    }
+
+    #[test]
+    fn names_the_source_of_each_rate() {
+        let weekly: Vec<&str> = CURRENCIES.iter().filter(|c| c.weekly()).map(|c| c.code).collect();
+        assert_eq!(weekly, ["VND", "TWD", "PHP", "INR", "MNT", "RUB"]);
+        assert_eq!(currency("jpy").unwrap().quote, Daily("JPY(100)"));
+        let (usd, vnd) = (currency("usd").unwrap().view(), currency("vnd").unwrap().view());
+        assert_eq!((usd.source, usd.rate_name, usd.weekly), ("한국수출입은행", "매매기준율", false));
+        assert_eq!((vnd.source, vnd.rate_name, vnd.weekly), ("관세청", "주간 고시환율", true));
     }
 
     #[test]

@@ -206,16 +206,24 @@ pub async fn fx_quotes(db: &PgPool) -> anyhow::Result<Vec<FxQuote>> {
     Ok(series.into_iter().filter_map(|(c, s)| fx::summarize(&s).map(|sum| quote(c, &sum))).collect())
 }
 
+/// Whether the API that quotes this currency has a key.
+fn has_fx_key(app: &Shared, cur: &fx::Currency) -> bool {
+    let key = if cur.weekly() { &app.config.data_go_kr_api_key } else { &app.config.koreaexim_api_key };
+    !key.is_empty()
+}
+
 pub async fn exchange_rates(app: &Shared, req: Req) -> HandlerResult {
     let quotes = fx_quotes(&app.db).await?;
-    let latest_date = quotes.iter().map(|q| q.date.clone()).max().unwrap_or_default();
+    // Weekly rates are dated a Sunday, so they only count when alone.
+    let latest = |weekly: bool| quotes.iter().filter(|q| q.currency.weekly == weekly).map(|q| q.date.clone()).max();
+    let latest_date = latest(false).or_else(|| latest(true)).unwrap_or_default();
     let missing: Vec<fx::CurrencyView> =
         fx::CURRENCIES.iter().filter(|c| !quotes.iter().any(|q| q.currency.slug == c.slug)).map(|c| c.view()).collect();
     render(
         app,
         &req,
         "exchange-rate.html",
-        json!({"converter": converter(&quotes), "quotes": quotes, "missing": missing, "latest_date": latest_date, "has_key": !app.config.ecos_api_key.is_empty()}),
+        json!({"converter": converter(&quotes), "quotes": quotes, "missing": missing, "latest_date": latest_date, "has_key": !app.config.koreaexim_api_key.is_empty()}),
     )
     .await
 }
@@ -242,7 +250,7 @@ pub async fn exchange_rate(app: &Shared, req: Req) -> HandlerResult {
             "converter": converter,
             "spread": fx::CASH_SPREAD_PCT,
             "hundred_won": summary.as_ref().map(|s| fx::fmt_num(s.value * 100.0 / cur.unit as f64, 0)),
-            "has_key": !app.config.ecos_api_key.is_empty(),
+            "has_key": has_fx_key(app, cur),
         }),
     )
     .await
@@ -292,7 +300,7 @@ pub async fn exchange_rate_amount(app: &Shared, req: Req) -> HandlerResult {
             "amounts": amounts,
             "siblings": siblings,
             "spread": fx::CASH_SPREAD_PCT,
-            "has_key": !app.config.ecos_api_key.is_empty(),
+            "has_key": has_fx_key(app, cur),
         }),
     )
     .await

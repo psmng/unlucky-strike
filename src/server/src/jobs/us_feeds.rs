@@ -153,8 +153,8 @@ async fn fetch(http: &reqwest::Client, keys: &Keys<'_>, feed: Feed, start: Naive
             }
             Ok(out)
         }
-        Feed::Oil => agencies::eia(http, keys.eia, EiaRoute::Oil, &ids, false, start, today).await,
-        Feed::Gas => agencies::eia(http, keys.eia, EiaRoute::Gas, &ids, false, start, today).await,
+        Feed::Oil => agencies::eia(http, keys.eia, EiaRoute::Oil, &ids, start, today).await,
+        Feed::Gas => agencies::eia(http, keys.eia, EiaRoute::Gas, &ids, start, today).await,
     }
 }
 
