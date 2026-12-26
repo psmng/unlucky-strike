@@ -89,6 +89,28 @@ fn backups(dir: &Path) -> Option<Vec<Backup>> {
     Some(out)
 }
 
+/// Age of the newest daily dump. Deploy dumps do not count: several deploys a
+/// day would hide a daily backup that has stopped.
+fn backup_check(backups: Option<&[Backup]>, now: DateTime<Utc>) -> Json {
+    const NAME: &str = "매일 DB 백업";
+    const HELP: &str = "backup 컨테이너가 매일 04:30에 만드는 daily-* 파일만 봅니다. 이틀 넘게 새 파일이 없으면 서버의 src에서 docker compose logs backup을 확인하세요.";
+    let Some(list) = backups else {
+        return check(NAME, "unknown", "백업 폴더가 연결되지 않음".into(), "");
+    };
+    let Some(newest) = list.iter().filter(|b| b.name.starts_with("daily-")).map(|b| b.modified).max() else {
+        return check(NAME, "warn", "매일 백업 파일 없음".into(), HELP);
+    };
+    let age = now - newest;
+    let level = if age > chrono::Duration::days(7) {
+        "error"
+    } else if age > chrono::Duration::days(2) {
+        "warn"
+    } else {
+        "ok"
+    };
+    check(NAME, level, format!("마지막 {}", ago(&newest)), HELP)
+}
+
 /// One line per data series of a history chart, in a 720x140 box. Gaps of
 /// more than two buckets (scheduler down) break the line.
 pub fn line_chart(points: &[(i64, Option<f64>)], start: i64, end: i64, lo: f64, hi: f64, bucket: i64) -> Vec<String> {
@@ -432,27 +454,7 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
         ),
         Err(e) => check("HTTPS 인증서", "unknown", e.clone(), ""),
     });
-    checks.push(match &backups {
-        None => check("DB 백업", "unknown", "백업 폴더가 연결되지 않음".into(), ""),
-        Some(list) => match list.first() {
-            None => check("DB 백업", "warn", "백업 파일 없음".into(), ""),
-            Some(b) => {
-                let hours = (Utc::now() - b.modified).num_hours();
-                check(
-                    "DB 백업",
-                    if hours > 7 * 24 {
-                        "error"
-                    } else if hours > 2 * 24 {
-                        "warn"
-                    } else {
-                        "ok"
-                    },
-                    format!("마지막 {}", ago(&b.modified)),
-                    "backup 컨테이너가 매일 04:30에 만듭니다. 이틀 넘게 새 파일이 없으면 서버의 src에서 docker compose logs backup을 확인하세요.",
-                )
-            }
-        },
-    });
+    checks.push(backup_check(backups.as_deref(), Utc::now()));
     let find = |name: &str| checks.iter().find(|c| c["name"] == name).cloned();
     let (scheduler_check, power) = (find("스케줄러"), find("전원"));
     let problems: Vec<&Json> = checks.iter().filter(|c| c["level"] == "error" || c["level"] == "warn").collect();
@@ -537,6 +539,18 @@ mod tests {
         assert_eq!(level(75.0, 70.0, 80.0), "warn");
         assert_eq!(level(50.0, 70.0, 80.0), "ok");
         assert_eq!(worst(["ok", "unknown", "warn"]), "warn");
+    }
+
+    #[test]
+    fn deploy_dumps_do_not_hide_a_stopped_daily_backup() {
+        let now = Utc::now();
+        let dump = |name: &str, hours: i64| Backup { name: name.into(), size: 1, modified: now - chrono::Duration::hours(hours) };
+        let level = |list: &[Backup]| backup_check(Some(list), now)["level"].as_str().unwrap().to_string();
+        assert_eq!(level(&[dump("db-1.sql.gz", 1), dump("daily-1.sql.gz", 47)]), "ok");
+        assert_eq!(level(&[dump("db-1.sql.gz", 1), dump("daily-1.sql.gz", 49)]), "warn");
+        assert_eq!(level(&[dump("db-1.sql.gz", 1), dump("daily-1.sql.gz", 24 * 7 + 1)]), "error");
+        assert_eq!(level(&[dump("db-1.sql.gz", 1)]), "warn");
+        assert_eq!(backup_check(None, now)["level"], "unknown");
     }
 
     #[test]
