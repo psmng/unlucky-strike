@@ -248,6 +248,7 @@ pub async fn exchange_rate(app: &Shared, req: Req) -> HandlerResult {
             "from_won": from_won,
             "others": others,
             "converter": converter,
+            "diagnosis": super::worldfx::diagnosis(&app.db, cur, today_kst()).await?,
             "spread": fx::CASH_SPREAD_PCT,
             "hundred_won": summary.as_ref().map(|s| fx::fmt_num(s.value * 100.0 / cur.unit as f64, 0)),
             "has_key": has_fx_key(app, cur),

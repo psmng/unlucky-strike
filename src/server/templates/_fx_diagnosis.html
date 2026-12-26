@@ -1,0 +1,26 @@
+{#- 환율 진단 box of a currency page: worldfx::diagnosis(). Rows without data
+    are left out. c: currency view. Describes the past, never a forecast. -#}
+{% from "_series_chart.html" import linechart %}
+{% macro diagnosis_box(d, c) %}
+<section class="box fx-diag" aria-labelledby="fx-diag-title">
+  <h2 id="fx-diag-title">{{ c.label }} 환율 진단 <a class="more" href="{{ url('real_exchange_rate') }}">64개국 실질 가치 순위 ›</a></h2>
+  <div class="table-scroll">
+  <table class="data-table">
+    <tbody>
+      {% if d.real %}{% set o = d.real.own %}{% set w = d.real.won %}
+      <tr><th scope="row">{{ c.label }} 실질 가치</th><td><strong>{{ o.text }} · {{ o.level }}</strong><br><small>{{ o.since }}년 이후 {{ o.count }}개월 중 {{ o.order }}. 지수 {{ o.value }}({{ o.month }}), 평균보다 {{ o.gap }} {{ "낮음" if o.below else "높음" }}</small></td></tr>
+      <tr><th scope="row">원화 실질 가치</th><td><strong>{{ w.text }} · {{ w.level }}</strong><br><small>{{ w.since }}년 이후 {{ w.count }}개월 중 {{ w.order }}. 지수 {{ w.value }}({{ w.month }}), 평균보다 {{ w.gap }} {{ "낮음" if w.below else "높음" }}</small></td></tr>
+      {% endif %}
+      {% if d.policy %}{% set p = d.policy %}
+      <tr><th scope="row">기준금리 차이</th><td><strong>{{ p.gap }}</strong><br><small>{{ p.country }} {{ p.rate }}%{% if p.us %}(목표 상단){% endif %}, 한국 {{ p.korea }}%{% if p.year_ago %}. 1년 전에는 {{ p.year_ago }}{% endif %} ({{ p.date }} 기준)</small></td></tr>
+      {% endif %}
+      {% if d.futures %}{% set f = d.futures %}
+      <tr><th scope="row">투기적 선물 포지션</th><td><strong>{{ f.side }} {{ f.contracts }}계약</strong><br><small>{% if f.change %}직전 보고보다 {{ f.change }}계약{% endif %}{% if f.position %}{% if f.change %}, {% endif %}{{ f.position.since }}년 이후 {{ f.position.text }}{% endif %} ({{ f.date }} 기준, {{ "달러지수 선물" if f.index else "달러 대비 선물" }})</small></td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">{% if d.real %}실질 가치는 물가 차이를 뺀 실질실효환율입니다. '하위'일수록 과거보다 구매력이 낮아진 상태이며, 앞으로 오른다는 뜻은 아닙니다. {% endif %}{% if d.futures %}선물 포지션은 투기적 거래자의 매수에서 매도를 뺀 값입니다. {% endif %}출처: {% if d.real or (d.policy and not d.policy.us) %}<a href="https://data.bis.org/" target="_blank" rel="noopener noreferrer">국제결제은행(BIS)</a> {% if d.real %}실질실효환율{% endif %}{% if d.real and d.policy and not d.policy.us %}·{% endif %}{% if d.policy and not d.policy.us %}정책금리{% endif %}(한국어 표기는 BIS 공식 번역이 아니며 BIS가 이 페이지를 보증하지 않습니다){% endif %}{% if d.policy %}, 한국은행{% if d.policy.us %}, 뉴욕 연방준비은행{% endif %} 기준금리{% endif %}{% if d.futures %}, 미국 <a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm" target="_blank" rel="noopener noreferrer">상품선물거래위원회(CFTC)</a> 투기적(비상업) 포지션{% endif %}. 투자 권유가 아닙니다.</p>
+</section>
+{% if d.real and d.real.chart %}{{ linechart(d.real.chart, c.label ~ "·원화 실질 가치 추이", "fx-real-chart") }}{% endif %}
+{% endmacro %}

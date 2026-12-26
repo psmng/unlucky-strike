@@ -29,6 +29,7 @@ pub mod salary;
 pub mod sitemap;
 pub mod system;
 pub mod useconomy;
+pub mod worldfx;
 
 use serde::Serialize;
 
@@ -81,6 +82,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "finance_monitor" => monitor::moved(),
         "exchange_rate" => finance::exchange_rates(app, req).await,
         "exchange_rate_currency" => finance::exchange_rate(app, req).await,
+        "real_exchange_rate" => worldfx::page(app, req).await,
         "exchange_rate_amount" => finance::exchange_rate_amount(app, req).await,
         "salary_table" => salary::table(app, req).await,
         "salary_amount" => salary::amount(app, req).await,

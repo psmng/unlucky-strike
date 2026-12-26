@@ -55,6 +55,7 @@
   </div>
   <p class="box-note">출처: <a href="https://www.koreaexim.go.kr/" target="_blank" rel="noopener noreferrer">한국수출입은행</a> 현재환율(매매기준율), <a href="https://unipass.customs.go.kr/" target="_blank" rel="noopener noreferrer">관세청</a> 관세환율정보. '주간' 표시가 있는 통화는 관세청이 매주 일요일부터 적용하는 환율(전주 평균)이라 변동도 전주 대비입니다. 나머지는 영업일마다 한 번 고시되는 값이며, 실시간 시세가 아닙니다. 투자 권유가 아닙니다.</p>
 </section>
+<p>환율이 과거보다 비싼지 싼지 궁금하다면 물가까지 뺀 <a href="{{ url('real_exchange_rate') }}">실질실효환율 순위</a>를, 통화별 금리 차이와 선물 포지션은 각 통화 페이지의 환율 진단을 보세요.</p>
 {% if missing %}<p class="muted">아직 수집되지 않은 통화: {% for c in missing %}{{ c.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% else %}
 <p class="fx-empty" role="status">{% if has_key %}아직 수집된 환율 데이터가 없습니다. 다음 수집(매일 12시·16시·03시) 뒤에 표시됩니다.{% else %}환율 데이터를 가져오려면 한국수출입은행 인증키(<code>KOREAEXIM_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>

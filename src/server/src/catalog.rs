@@ -215,6 +215,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "신용대출 금리 비교 신용점수별 대출 금리 마이너스통장 은행",
             )),
             new(tool(
+                "real_exchange_rate",
+                "실질실효환율 순위",
+                "원화·엔화·달러 실질 가치, 64개국 비교",
+                "실질실효환율 순위 원화 실질실효환율 엔화 실질실효환율 달러 실질실효환율 통화가치 순위 원화 가치 순위 실질환율 환율 고평가 저평가 bis reer real effective exchange rate",
+            )),
+            new(tool(
                 "stock_index",
                 "코스피·코스닥 지수",
                 "종가, 거래대금, 시가총액",
@@ -468,7 +474,8 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ),
     ("lotto_number_generator", &["lotto_results", "saju_test", "percentage_calculator"]),
     ("lotto_results", &["lotto_number_generator", "saju_test"]),
-    ("exchange_rate", &["stock_index", "interest_rates", "oil_price"]),
+    ("exchange_rate", &["real_exchange_rate", "stock_index", "interest_rates", "oil_price"]),
+    ("real_exchange_rate", &["exchange_rate", "us_interest_rates", "interest_rates", "us_economy"]),
     ("stock_index", &["exchange_rate", "ipo"]),
     ("interest_rates", &["us_interest_rates", "finance_calendar", "deposit_rates", "mortgage_rates", "loan_calculator"]),
     ("us_interest_rates", &["us_economy", "finance_calendar", "interest_rates", "exchange_rate", "stock_index"]),

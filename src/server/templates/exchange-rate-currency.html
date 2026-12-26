@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
 {% from "_fx_fee.html" import fee_calc %}
+{% from "_fx_diagnosis.html" import diagnosis_box %}
 {% set c = currency %}
 {% set s = summary %}
 {% set prev = "전주" if c.weekly else "전일" %}
@@ -66,6 +67,8 @@
   {% endfor %}
 </section>
 {% endif %}
+
+{% if diagnosis %}{{ diagnosis_box(diagnosis, c) }}{% endif %}
 
 <div class="fx-cols">
   <section class="box" aria-labelledby="fx-period-title">
@@ -139,6 +142,8 @@
   {"q": "오늘 " ~ c.label ~ " 환율은 얼마인가요?", "a": (s.date ~ " 기준 " ~ c.name ~ " " ~ c.rate_name ~ "은 " ~ c.unit_label ~ "당 " ~ s.rate ~ "원입니다. " ~ ("관세청이 매주 고시하는 값(전주 평균)이며" if c.weekly else "한국수출입은행이 영업일마다 고시하는 값이며") ~ " 실시간 시세와 차이가 있을 수 있습니다.") if s else "아직 수집된 데이터가 없습니다."},
   {"q": "은행에서 " ~ c.label ~ " 환전을 하면 이 환율로 바꿀 수 있나요?", "a": "아닙니다. " ~ c.rate_name ~ "은 기준값이고, 현찰을 살 때는 은행 환전 수수료(스프레드)가 더해져 더 비싸고 팔 때는 더 싸게 쳐줍니다. 환율 우대를 받으면 차이가 줄어듭니다."},
   {"q": c.label ~ " 환율은 언제 갱신되나요?", "a": "관세청이 매주 일요일부터 적용하는 환율을 그 주에 가져옵니다. 전주 평균값이라 하루하루의 움직임은 보이지 않습니다." if c.weekly else "한국수출입은행이 영업일 오전 11시쯤 고시하는 환율을 매일 12시, 16시, 새벽 3시에 가져옵니다. 주말과 공휴일에는 새 값이 없어 직전 영업일 값이 표시됩니다."}
-]) }}
+] + ([
+  {"q": "과거와 비교하면 지금 " ~ c.label ~ " 가치는 낮은 편인가요?", "a": diagnosis.real.own.month_text ~ " 기준 " ~ c.label ~ "의 실질 가치(실질실효환율)는 " ~ diagnosis.real.own.since ~ "년 이후 " ~ diagnosis.real.own.text ~ "로 " ~ diagnosis.real.own.level ~ "이고, 같은 기간 원화는 " ~ diagnosis.real.won.text ~ "로 " ~ diagnosis.real.won.level ~ "입니다. 과거와 비교한 위치일 뿐 앞으로의 환율을 예측하는 값은 아닙니다."}
+] if s and diagnosis and diagnosis.real else [])) }}
 <script src="{{ static('projects/js/exchange-rate.js') }}"></script>
 {% endblock content %}
