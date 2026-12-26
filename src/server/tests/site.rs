@@ -197,6 +197,14 @@ async fn app() -> Option<axum::Router> {
                  '[{\"mrtg_type_nm\": \"아파트\", \"rpay_type_nm\": \"분할상환방식\", \"lend_rate_type_nm\": \"고정금리\", \"lend_rate_min\": 3.71, \"lend_rate_max\": 5.11, \"lend_rate_avg\": 4.2}]', now()),
                 ('credit', '020000', '0010001', 'C1', '우리은행', '우리 신용대출', '202611', '{\"crdt_prdt_type_nm\": \"일반신용대출\", \"cb_name\": \"KCB\"}',
                  '[{\"crdt_lend_rate_type\": \"A\", \"crdt_grad_1\": 4.5, \"crdt_grad_avg\": 5.9}]', now())",
+        // Real exchange rates for ten years: the won and the yen at their
+        // lowest, the dollar at its highest. A yen policy rate and futures.
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
+         SELECT m, (date_trunc('month', current_date) - make_interval(months => n))::date, v + n * step, now(), 'bis'
+         FROM (VALUES ('reer_kr', 95.09, 0.1), ('reer_jp', 67.18, 0.5), ('reer_us', 109.43, -0.1)) AS t(m, v, step), generate_series(1, 130) n",
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
+         VALUES ('pr_jp', current_date - 500, 0.5, now(), 'bis'), ('pr_jp', current_date - 5, 1.5, now(), 'bis'),
+                ('cot_jpy', current_date - 12, 4824, now(), 'cftc'), ('cot_jpy', current_date - 5, 17512, now(), 'cftc')",
         "INSERT INTO projects_disclosure (receipt_no, corp_code, corp_cls, company_name, report_name, receipt_date, fetched_at)
          VALUES ('20261205000123', '00126380', 'Y', '삼성전자', '주요사항보고서', current_date, now())",
         "INSERT INTO analytics_ga_daily (date, users, new_users, sessions, engaged_sessions, views, engagement_seconds, ad_revenue, ad_impressions, ad_clicks, currency, fetched_at)
@@ -990,6 +998,24 @@ async fn site_end_to_end() {
     assert!(body.contains("<meta name=\"robots\" content=\"noindex\">") && body.contains("fx-empty"));
     assert_eq!(get(&app, "/projects/exchange-rate/xyz/").await.0, StatusCode::NOT_FOUND);
     assert!(body.contains("noindex"));
+    // 환율 진단: real value, policy gap and futures, only what is stored.
+    let (_, body, _) = get(&app, "/projects/exchange-rate/jpy/").await;
+    assert!(body.contains("id=\"fx-diag-title\"") && body.contains("하위 1% · 매우 낮은 편") && body.contains("가장 낮은 수준"));
+    assert!(body.contains("한국보다 1.75%p 낮음") && body.contains("일본 1.50%, 한국 3.25%"));
+    assert!(body.contains("순매수 17,512계약") && body.contains("직전 보고보다 +12,688계약"));
+    assert!(body.contains("id=\"fx-real-chart\"") && body.contains("BIS 공식 번역이 아니며") && body.contains("투자 권유가 아닙니다"));
+    assert!(body.contains("과거와 비교하면 지금 엔화 가치는 낮은 편인가요?"));
+    let (_, body, _) = get(&app, "/projects/exchange-rate/usd/").await;
+    assert!(body.contains("상위 1% · 매우 높은 편") && body.contains("미국 3.75%(목표 상단)") && !body.contains("투기적 선물 포지션"));
+    let (_, body, _) = get(&app, "/projects/exchange-rate/vnd/").await;
+    assert!(!body.contains("fx-diag-title") && !body.contains("BIS"), "the BIS has no Vietnamese figures");
+    // Ranking of real exchange rates.
+    let (status, body, _) = get(&app, "/projects/real-exchange-rate/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>실질실효환율 순위</h1>") && !body.contains("noindex"));
+    assert!(body.contains("원화 실질실효환율은 95.19로") && body.contains("href=\"/projects/exchange-rate/jpy/\">일본 엔</a>"));
+    assert_eq!(body.matches("class=\"rx-pos\"").count(), 3);
+    assert!(body.contains("국제결제은행(BIS), Effective exchange rates") && body.contains("BIS 공식 번역이 아니며"));
     // Amount pages ("1만엔 얼마"): listed amounts only.
     let (status, body, _) = get(&app, "/projects/exchange-rate/jpy/10000/").await;
     assert_eq!(status, StatusCode::OK);

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_series_chart.html" import linechart %}
+
+{% macro chg(c, extra="") %}{% if c %}<td class="num fx-{{ c.dir }}{{ extra }}">{{ c.text }}</td>{% else %}<td class="num{{ extra }}">-</td>{% endif %}{% endmacro %}
+{% macro name(r) %}{% if r.url %}<a href="{{ r.url }}">{{ r.country }} {{ r.currency }}</a>{% else %}{{ r.country }} {{ r.currency }}{% endif %}{% endmacro %}
+{% macro movers(rows, title, id) %}
+<section class="box" aria-labelledby="{{ id }}">
+  <h2 id="{{ id }}">{{ title }}</h2>
+  <div class="table-scroll">
+  <table class="data-table"><tbody>{% for r in rows %}<tr><th scope="row">{{ name(r) }}</th>{{ chg(r.y1) }}</tr>{% endfor %}</tbody></table>
+  </div>
+</section>
+{% endmacro %}
+
+{% block title %}실질실효환율 순위 - 원화·엔화·달러 실질 통화가치 64개국 비교{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if d and d.won %}{{ d.month }} 원화 실질실효환율은 {{ d.won.value }}로 {{ d.won.since }}년 이후 {{ d.won.text }}입니다. {% endif %}원화, 엔화, 달러, 위안화 등 64개국 통화의 실질 가치가 역사적으로 어디쯤인지 국제결제은행(BIS) 자료로 매달 비교합니다.">
+{% if not d %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("실질실효환율 순위", "원화, 엔화, 달러 등 64개국 통화의 실질실효환율과 1994년 이후 위치 비교", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
+{% endblock page_head %}
+
+{% block content %}
+<h1>실질실효환율 순위</h1>
+<p>물가 차이까지 뺀 통화의 진짜 구매력이 과거와 비교해 지금 어디쯤인지 보여 줍니다.{% if d %} 64개국 통화를 {{ d.since }}년 이후 자기 기록과 비교했습니다. <strong class="nowrap">{{ d.month }} 기준</strong>.{% endif %}</p>
+
+{% if d %}
+<dl class="ar-kv">
+  {% for f in d.figures %}
+  <div><dt>{{ f.name }} <small>지수 {{ f.value }}</small></dt><dd><strong>{{ f.text }}</strong> <small class="muted">{{ f.level }}</small><br><small>{{ f.count }}개월 중 {{ f.order }}</small></dd></div>
+  {% endfor %}
+</dl>
+
+{% if d.chart %}{{ linechart(d.chart, "원화·엔화·달러·위안화 실질 가치 추이", "rx-chart") }}{% endif %}
+
+<div class="fh-grid">
+  {{ movers(d.risen, "1년 동안 가장 많이 오른 통화", "rx-risen") }}
+  {{ movers(d.fallen, "1년 동안 가장 많이 내린 통화", "rx-fallen") }}
+</div>
+
+<section class="box" aria-labelledby="rx-table">
+  <h2 id="rx-table">64개국 통화 실질 가치 <span class="more">자기 기록에서 낮은 순</span></h2>
+  <div class="table-scroll">
+  <table class="data-table fit-sm rx-table">
+    <thead><tr><th scope="col" class="num fx-hide-sm">순위</th><th scope="col">통화</th><th scope="col" class="num"><span class="fx-hide-sm">{{ d.since }}년 이후 </span>위치</th><th scope="col" class="fx-hide-sm num" aria-hidden="true">낮음 ─ 높음</th><th scope="col" class="num">지수</th><th scope="col" class="num">1년</th><th scope="col" class="num">10년</th></tr></thead>
+    <tbody>
+      {% for r in d.table %}
+      <tr{% if r.code == "KR" %} class="rx-won"{% endif %}><td class="num fx-hide-sm">{{ r.rank }}</td><th scope="row">{{ name(r) }}</th><td class="num nowrap">{{ r.text }}</td><td class="fx-hide-sm" aria-hidden="true"><svg class="rx-pos" viewBox="-4 0 108 12"><line x1="0" y1="6" x2="100" y2="6"/><circle cx="{{ r.percentile }}" cy="6" r="4"/></svg></td><td class="num">{{ r.value }}</td>{{ chg(r.y1) }}{{ chg(r.y10) }}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">지수는 2020년 평균을 100으로 놓은 값입니다. 나라마다 2020년의 출발점이 달라서 지수 크기로 나라끼리 견주기보다 자기 기록에서의 위치를 보는 편이 정확합니다. 유로를 쓰는 나라는 물가와 교역 상대가 달라 값이 서로 다릅니다.</p>
+</section>
+<p class="box-note">출처: <a href="https://data.bis.org/topics/EER" target="_blank" rel="noopener noreferrer">국제결제은행(BIS), Effective exchange rates</a>(실질, 광의 64개국, 월평균)를 바탕으로 순위와 변화율을 계산했습니다. 한국어 표기는 BIS 공식 번역이 아니며, BIS가 이 페이지를 보증하거나 승인한 것이 아닙니다. 참고용이며 투자 권유가 아닙니다.</p>
+{% else %}
+<p class="fx-empty" role="status">아직 수집된 실질실효환율이 없습니다. 다음 수집(매일 7시) 뒤에 표시됩니다.</p>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>실질실효환율 보는 법</h2>
+  <ul>
+    <li><strong>실질실효환율</strong>은 한 나라 통화를 여러 교역 상대국 통화와 한꺼번에 비교하고, 물가 차이까지 뺀 환율입니다. 원/달러 환율이 달러 하나와만 비교한다면, 이 지수는 교역 비중에 맞춰 63개국 통화와 비교합니다.</li>
+    <li><strong>지수가 오르면</strong> 그 통화로 해외에서 살 수 있는 양이 늘어난 것이고, <strong>내리면</strong> 줄어든 것입니다. 원/달러 환율은 오르면 원화 가치가 내려가므로 방향이 반대입니다.</li>
+    <li><strong>하위 10%</strong>는 {{ d.since if d else "1994" }}년 이후 지금보다 낮았던 달이 열에 하나도 되지 않는다는 뜻입니다. 낮은 상태가 몇 년씩 이어지기도 하므로 곧 오른다는 신호로 볼 수는 없습니다.</li>
+  </ul>
+  <p>함께 보기: <a href="{{ url('exchange_rate') }}">오늘 환율</a>, <a href="{{ url('exchange_rate_currency', 'jpy') }}">엔화 환율</a>, <a href="{{ url('exchange_rate_currency', 'usd') }}">달러 환율</a>, <a href="{{ url('us_economy') }}">연준 달러지수</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "지금 원화의 실질 가치는 어느 정도인가요?", "a": (d.month ~ " 원화 실질실효환율은 " ~ d.won.value ~ "로, " ~ d.won.since ~ "년 이후 " ~ d.won.count ~ "개월 가운데 " ~ d.won.order ~ "입니다(" ~ d.won.text ~ "). 전체 기간 평균보다 " ~ d.won.gap ~ (" 낮습니다. " if d.won.below else " 높습니다. ") ~ "지수 크기만 놓고 보면 " ~ d.count ~ "개국 중 " ~ d.won.level_rank ~ "번째로 낮습니다.") if d and d.won else "아직 수집된 데이터가 없습니다."},
+  {"q": "엔화는 지금 역사적으로 싼 편인가요?", "a": (d.month ~ " 엔화 실질실효환율은 " ~ d.yen.value ~ "로 " ~ d.yen.since ~ "년 이후 " ~ d.yen.text ~ ", " ~ d.yen.level ~ "입니다. 가장 낮았던 때는 " ~ d.yen.low_month ~ "의 " ~ d.yen.low ~ "입니다. 과거와 비교한 위치일 뿐 앞으로의 방향을 알려 주지는 않습니다.") if d and d.yen else "아직 수집된 데이터가 없습니다."},
+  {"q": "지수가 100보다 낮으면 저평가인가요?", "a": "그렇게 단정할 수 없습니다. 100은 2020년 평균일 뿐 적정 환율이 아닙니다. 2020년에 이미 비쌌던 통화는 100 아래에서도 과거보다 높은 수준일 수 있습니다. 그래서 이 페이지는 통화마다 자기 기록에서의 위치를 함께 보여 줍니다."},
+  {"q": "실질실효환율은 언제 새로 나오나요?", "a": "국제결제은행이 보통 매달 중순에서 하순 사이에 지난달 값을 발표합니다. 이 페이지는 매일 아침 7시에 새 값과 수정된 값을 확인합니다. 이 정보는 참고용이며 투자 권유가 아닙니다."}
+]) }}
+{% endblock content %}

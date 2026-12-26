@@ -1,24 +1,8 @@
 {% extends "base.html" %}
 {% from "_tool_guide.html" import faq %}
+{% from "_series_chart.html" import linechart %}
 
 {% macro diffcell(d) %}{% if d %}<td class="num fx-{{ d.dir }}">{{ d.diff }}</td>{% else %}<td class="num">-</td>{% endif %}{% endmacro %}
-{% macro linechart(ch, title, id) %}
-<section class="box fx-chart" aria-labelledby="{{ id }}">
-  <h2 id="{{ id }}">{{ title }} <span class="more">{{ ch.note }}</span></h2>
-  <figure class="fx-figure">
-    <div class="fx-plot">
-      <span class="fx-axis fx-axis-hi">{{ ch.high }}</span>
-      <svg viewBox="0 0 600 200" preserveAspectRatio="none" role="img" aria-label="{{ title }}: {{ ch.start }} ~ {{ ch.end }}, {% for l in ch.lines %}{{ l.name }}{% if not loop.last %}, {% endif %}{% endfor %}">
-        <line x1="0" y1="0" x2="600" y2="0"/><line x1="0" y1="100" x2="600" y2="100"/><line x1="0" y1="200" x2="600" y2="200"/>
-        {% for l in ch.lines %}<polyline class="{{ l.class }}" points="{{ l.points }}"/>{% endfor %}
-      </svg>
-      <span class="fx-axis fx-axis-lo">{{ ch.low }}</span>
-    </div>
-    <figcaption><span>{{ ch.start }}</span> <span>{{ ch.end }}</span></figcaption>
-    <p class="box-note ir-legend">{% for l in ch.lines %}<span class="{{ l.class }}">━ {{ l.name }}</span> {% endfor %}</p>
-  </figure>
-</section>
-{% endmacro %}
 
 {% block title %}오늘 금리 - 기준금리{% if base_rate %} {{ base_rate }}%{% endif %}, 국고채·CD 금리, 예금·주담대 금리 추이{% endblock title %}
 {% block meta %}

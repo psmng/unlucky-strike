@@ -34,6 +34,16 @@
 .fx-plot { position: relative; padding-right: 64px; }
 .fx-plot svg { display: block; width: 100%; height: 200px; overflow: visible; }
 .fx-plot line { stroke: var(--dotted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fx-plot polyline.ir-s0 { stroke: var(--accent); }
+.fx-plot polyline.ir-s1 { stroke: #1a5fb4; }
+.fx-plot polyline.ir-s2 { stroke: #2e7d32; }
+.fx-plot polyline.ir-s3 { stroke: #8a6d00; }
+.fx-plot polyline.ir-then { stroke: #999; stroke-dasharray: 4 3; }
+.ir-legend .ir-s0, .box-note .ir-s0 { color: var(--accent); }
+.ir-legend .ir-s1 { color: #1a5fb4; }
+.ir-legend .ir-s2 { color: #2e7d32; }
+.ir-legend .ir-s3 { color: #8a6d00; }
+.box-note .ir-then { color: #777; }
 .fx-axis { position: absolute; right: 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .fx-axis-hi { top: -6px; }
 .fx-axis-lo { bottom: -6px; }
@@ -44,6 +54,17 @@
 .fx-amounts > * + * { border-left: 1px solid var(--line); }
 .fx-amounts th { font-weight: 400; white-space: nowrap; }
 .fx-recent td { white-space: nowrap; }
+
+/* 환율 진단 box and the real exchange rate table. */
+.fx-diag th[scope="row"] { font-weight: 700; }
+.fx-diag td small { color: var(--muted); }
+.fx-diag td strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rx-table td { vertical-align: middle; }
+.rx-table .rx-won th, .rx-table .rx-won td { background: var(--soft); font-weight: 700; }
+.rx-table th[scope="row"] small { font-weight: 400; }
+.rx-pos { display: block; width: 100px; height: 12px; margin-left: auto; }
+.rx-pos line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rx-pos circle { fill: var(--accent); }
 
 .fx-others li { white-space: nowrap; }
 .fx-others .num { font-variant-numeric: tabular-nums; }

@@ -27,6 +27,7 @@ pub mod rates;
 pub mod scheduler;
 pub mod stock_index;
 pub mod us_feeds;
+pub mod world;
 
 use std::time::Duration;
 
