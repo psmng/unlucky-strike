@@ -144,7 +144,7 @@ docker compose up -d --build
 | `SITE_URL` | Canonical origin, default `https://unluckystrike.com` |
 | `BIND` | Listen address, default `0.0.0.0:8000` |
 | `DART_API_KEY` | OpenDART disclosures and IPO calendar |
-| `ECOS_API_KEY` | Bank of Korea ECOS (base rate, market and bank rates) |
+| `ECOS_API_KEY` | Bank of Korea ECOS (base rate, market and bank rates, foreign portfolio flows) |
 | `KOREAEXIM_API_KEY` | Export-Import Bank of Korea (daily exchange rates) |
 | `DATA_GO_KR_API_KEY` | data.go.kr (KOSPI/KOSDAQ, weekly customs rates, gold, housing) |
 | `EIA_API_KEY` | US Energy Information Administration (WTI, Brent, Henry Hub) |

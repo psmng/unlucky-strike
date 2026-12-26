@@ -566,6 +566,7 @@ pub async fn context(db: &sqlx::PgPool, today: NaiveDate) -> anyhow::Result<serd
             "flows": flows,
             "fund_rows": fund_rows,
             "fund_ratio": fund_ratio,
+            "foreign": markets::foreign_flows(db, today).await?,
             "oil_rows": oil_rows,
         "gold_rows": gold_rows,
             "kr_rows": kr_rows,

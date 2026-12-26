@@ -55,6 +55,22 @@
   </div>
   <p class="box-note">출처: <a href="https://www.data.go.kr/data/15094807/openapi.do" target="_blank" rel="noopener noreferrer">금융위원회 지수시세정보</a>(공공데이터포털).{% if fetched_at %} 마지막 수집 {{ fetched_at }}.{% endif %} 투자 권유가 아니며 실제 거래 전 증권사 시세를 확인하세요.</p>
 </section>
+{% if foreign %}
+<section class="box" id="foreign-funds" aria-labelledby="mk-foreign">
+  <h2 id="mk-foreign">외국인 증권투자 자금 <span class="more">월간 순유입, 억 달러</span></h2>
+  <p class="box-body">{{ foreign.month }} 외국인 주식 자금은 <strong class="fx-{{ foreign.rows[0].last.dir }}">{{ foreign.rows[0].last.text }}억 달러</strong>, 채권 자금은 <strong class="fx-{{ foreign.rows[1].last.dir }}">{{ foreign.rows[1].last.text }}억 달러</strong>입니다.{% if foreign.rows[0].sum12 %} 최근 12개월 합계는 주식 {{ foreign.rows[0].sum12.text }}억 달러, 채권 {{ foreign.rows[1].sum12.text }}억 달러입니다.{% endif %}{% if foreign.late %} <small class="muted">(새 값 발표 지연)</small>{% endif %}</p>
+  <div class="table-scroll">
+  <table class="data-table fit-sm">
+    <thead><tr><th scope="col">월</th><th scope="col" class="num">주식</th><th scope="col" class="num">채권</th><th scope="col" class="num">합계</th></tr></thead>
+    <tbody>
+      {% for m in foreign.months %}<tr><td>{{ m.month }}</td>{% for v in m["values"] %}<td class="num fx-{{ v.dir }}">{{ v.text }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">출처: <a href="https://ecos.bok.or.kr/" target="_blank" rel="noopener noreferrer">한국은행 경제통계시스템(ECOS)</a> 국제수지, 증권투자(부채). +는 순유입, -는 순유출입니다. 해외에서 발행한 증권의 거래도 들어 있어 거래소가 매일 집계하는 외국인 순매수와 다릅니다. 두 달쯤 뒤에 발표되며 나중에 고쳐질 수 있습니다. 투자 권유가 아닙니다.</p>
+</section>
+{% endif %}
 {% else %}
 <p class="fx-empty" role="status">{% if has_key %}아직 수집된 지수 데이터가 없습니다. 다음 수집(매일 14시·03시) 뒤에 표시됩니다.{% else %}지수 데이터를 가져오려면 공공데이터포털 인증키(<code>DATA_GO_KR_API_KEY</code>) 설정이 필요합니다.{% endif %}</p>
 {% endif %}

@@ -159,6 +159,52 @@ pub async fn index_quotes(db: &PgPool) -> anyhow::Result<Vec<Value>> {
         .collect())
 }
 
+/// Months listed on the index page, and added up as "12개월".
+const FLOW_MONTHS: usize = 12;
+
+/// Million dollars as {text, dir} in 억 달러: "-188.5".
+fn flow(million: f64) -> Value {
+    let v = (million / 10.0).round() / 10.0;
+    let dir = if v > 0.0 {
+        "up"
+    } else if v < 0.0 {
+        "down"
+    } else {
+        "flat"
+    };
+    json!({"text": fx::signed(v, 1), "dir": dir})
+}
+
+/// Foreign money into Korean stocks and bonds by month, newest first (each
+/// month both have), and per kind the last month, the one before, and the
+/// sums of 3 and 12 months. None until collected.
+fn flows(stocks: &Series, bonds: &Series, today: NaiveDate) -> Option<Value> {
+    let bonds: HashMap<NaiveDate, f64> = bonds.iter().copied().collect();
+    let months: Vec<(NaiveDate, [f64; 3])> =
+        stocks.iter().rev().filter_map(|(d, s)| bonds.get(d).map(|b| (*d, [*s, *b, s + b]))).take(FLOW_MONTHS).collect();
+    let latest = months.first()?.0;
+    let sum = |kind: usize, n: usize| (months.len() >= n).then(|| flow(months[..n].iter().map(|m| m.1[kind]).sum()));
+    let rows: Vec<Value> = ["주식", "채권", "합계"]
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            json!({"name": name, "last": flow(months[0].1[i]), "previous": months.get(1).map(|m| flow(m.1[i])), "sum3": sum(i, 3), "sum12": sum(i, 12)})
+        })
+        .collect();
+    Some(json!({
+        "month": crate::jobs::rates::month_label(latest),
+        "late": crate::freshness::is_late("ff_stocks", latest, today),
+        "rows": rows,
+        "months": months.iter().map(|(d, v)| json!({"month": d.format("%Y-%m").to_string(), "values": v.map(flow)})).collect::<Vec<_>>(),
+    }))
+}
+
+/// [`flows`] from the stored series (hub and index page).
+pub async fn foreign_flows(db: &PgPool, today: NaiveDate) -> anyhow::Result<Option<Value>> {
+    let data = load_series(db, &["ff_stocks", "ff_bonds"], today - Duration::days(600)).await?;
+    Ok(flows(&data["ff_stocks"], &data["ff_bonds"], today))
+}
+
 pub async fn stock_index(app: &Shared, req: Req) -> HandlerResult {
     let metrics = all_metrics();
     let data = load_series(&app.db, &metrics, today_kst() - Duration::days(400)).await?;
@@ -177,6 +223,7 @@ pub async fn stock_index(app: &Shared, req: Req) -> HandlerResult {
         json!({
             "cards": cards,
             "days": days,
+            "foreign": foreign_flows(&app.db, today_kst()).await?,
             "fetched_at": fetched_at(&app.db, &metrics).await?,
             "has_key": !app.config.data_go_kr_api_key.is_empty(),
         }),
@@ -366,6 +413,26 @@ mod tests {
         assert_eq!(gold_won(195_540.0, GRAMS_PER_DON, 0.75), "549,956");
         assert_eq!(gold_won(195_540.0, 1.0, 0.585), "114,391");
         assert!(GOLD_WEIGHTS.iter().any(|w| w.2 == GRAMS_PER_DON * 10.0));
+    }
+
+    #[test]
+    fn adds_up_foreign_flows() {
+        // Bank of Korea figures, February to October 2026.
+        let month = |m: u32| NaiveDate::from_ymd_opt(2026, m, 1).unwrap();
+        let series = |v: &[f64]| -> Series { v.iter().zip(2..).map(|(v, m)| (month(m), *v)).collect() };
+        let stocks = series(&[-13267.6, -29326.9, -1241.9, -31051.2, -31612.3, 5982.0, -468.4, -13735.0, -18851.0]);
+        let bonds = series(&[1331.5, -4715.9, 4754.0, 6399.9, 5288.2, 2191.4, -4379.3, -74.4, 1454.1]);
+        let today = NaiveDate::from_ymd_opt(2026, 12, 26).unwrap();
+        let got = flows(&stocks, &bonds, today).unwrap();
+        assert_eq!((&got["month"], &got["late"]), (&json!("2026년 10월"), &json!(false)));
+        assert_eq!(got["rows"][0]["last"], json!({"text": "-188.5", "dir": "down"}));
+        assert_eq!(got["rows"][1]["last"], json!({"text": "+14.5", "dir": "up"}));
+        assert_eq!(got["rows"][2]["sum3"]["text"], "-360.5");
+        assert_eq!(got["rows"][0]["sum12"], Value::Null, "nine months are not twelve");
+        assert_eq!(got["months"].as_array().unwrap().len(), 9);
+        // A month only one of them has is not added up.
+        assert_eq!(flows(&stocks, &bonds[..8].to_vec(), today).unwrap()["month"], "2026년 9월");
+        assert!(flows(&stocks, &Series::new(), today).is_none());
     }
 
     #[test]
