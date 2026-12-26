@@ -212,11 +212,11 @@ async fn world_data_is_saved(db: &PgPool, http: &reqwest::Client) {
         let rows: Vec<String> = AREAS.iter().map(|a| format!("M,R,B,{},{values}", a.code)).collect();
         zipped(format!("FREQ,EER_TYPE,EER_BASKET,REF_AREA,{months}\n{}\n", rows.join("\n")))
     };
-    let policy: Vec<String> = POLICY_AREAS.iter().map(|a| format!("D,{a},1,1,1.5")).collect();
+    let policy: Vec<String> = POLICY_AREAS.iter().map(|a| format!("D,{},1,1,1.5", a.0)).collect();
     let policy = zipped(format!("FREQ,REF_AREA,2026-12-17,2026-12-18,2026-12-21\n{}\n", policy.join("\n")));
     let prices: Vec<String> = AREAS.iter().map(|a| format!("Q,{0},R,628,101\nQ,{0},N,628,150", a.code)).collect();
     let prices = zipped(format!("FREQ,REF_AREA,VALUE,UNIT_MEASURE,2026-Q2\n{}\n", prices.join("\n")));
-    let debt: Vec<String> = DEBT_AREAS.iter().map(|a| format!("Q,{a},H,A,M,770,A,81")).collect();
+    let debt: Vec<String> = DEBT_AREAS.iter().map(|a| format!("Q,{},H,A,M,770,A,81", a.0)).collect();
     let debt = zipped(format!("FREQ,BORROWERS_CTY,TC_BORROWERS,TC_LENDERS,VALUATION,UNIT_TYPE,TC_ADJUST,2026-Q2\n{}\n", debt.join("\n")));
     let futures: Vec<String> = FUTURES
         .iter()

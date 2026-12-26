@@ -309,9 +309,9 @@ mod tests {
     fn groups_name_real_jobs_and_metrics() {
         let mut seen = std::collections::HashSet::new();
         let world_metrics: Vec<String> = (world::AREAS.iter().map(|a| world::reer_metric(a.code)))
-            .chain(world::POLICY_AREAS.iter().filter_map(|a| world::policy_metric(a)))
+            .chain(world::POLICY_AREAS.iter().filter_map(|a| world::policy_metric(a.0)))
             .chain(world::house_price_areas().map(|a| world::real_house_metric(a.code)))
-            .chain(world::DEBT_AREAS.iter().map(|a| world::debt_metric(a)))
+            .chain(world::DEBT_AREAS.iter().map(|a| world::debt_metric(a.0)))
             .chain(world::FUTURES.iter().filter_map(|f| world::futures_metric(f.0)))
             .collect();
         for g in GROUPS {

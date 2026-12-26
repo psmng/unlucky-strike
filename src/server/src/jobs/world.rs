@@ -6,11 +6,12 @@
 //! Terms, read in full on 2026-12-26: BIS statistics may be used without
 //! restriction when the BIS is cited, translations are marked as not
 //! official, no endorsement is implied, and nothing extra is charged for them
-//! (data.bis.org/help/legal). Its documentation of the selected house prices
-//! (bis.org/statistics/pp_selected_documentation.pdf) refers to those terms
-//! and asks for the citation of the data portal's export, which names the data
-//! set; that of the credit series asks for "BIS total credit statistics".
-//! CFTC data is in the public domain.
+//! (data.bis.org/help/legal). The documents of the data sets refer to those
+//! terms and add how to cite: selected house prices like the export of the
+//! data portal, which names the data set (pp_selected_documentation.pdf);
+//! policy rates and credit with the national source (cbpol_doc.pdf,
+//! credpriv_doc.pdf), credit also as "BIS total credit statistics". CFTC data
+//! is in the public domain (cftc.gov/WebPolicy).
 //!
 //! The BIS offers each data set as one zip, small enough to read whole, and
 //! revises older values, so its series are made equal to the file every day;
@@ -158,7 +159,7 @@ pub fn parse_policy(csv: &str) -> Result<SeriesMap, String> {
             points.push(last);
         }
     }
-    wanted(series, POLICY_AREAS.iter().filter_map(|a| Some((*a, policy_metric(a)?))), "BIS policy rates")
+    wanted(series, POLICY_AREAS.iter().filter_map(|a| Some((a.0, policy_metric(a.0)?))), "BIS policy rates")
 }
 
 /// Real and nominal house price indices of WS_SPP.
@@ -175,7 +176,7 @@ pub fn parse_house_prices(csv: &str) -> Result<SeriesMap, String> {
 pub fn parse_household_debt(csv: &str) -> Result<SeriesMap, String> {
     let filter = [("FREQ", "Q"), ("TC_BORROWERS", "H"), ("TC_LENDERS", "A"), ("VALUATION", "M"), ("UNIT_TYPE", "770"), ("TC_ADJUST", "A")];
     let series = since(bis_series(csv, "BORROWERS_CTY", &filter)?);
-    wanted(series, DEBT_AREAS.iter().map(|a| (*a, world::debt_metric(a))), "BIS household debt")
+    wanted(series, DEBT_AREAS.iter().map(|a| (a.0, world::debt_metric(a.0))), "BIS household debt")
 }
 
 fn since(mut series: HashMap<String, Vec<Point>>) -> HashMap<String, Vec<Point>> {
@@ -369,7 +370,7 @@ mod tests {
     #[test]
     fn policy_rates_keep_changes_and_the_last_day() {
         let mut csv = "FREQ,REF_AREA,1999-12-31,2026-12-17,2026-12-18,2026-12-19,2026-12-20,2026-12-21\n".to_string();
-        for area in POLICY_AREAS {
+        for (area, _) in POLICY_AREAS {
             let row = if *area == "JP" { "0.15,1.25,1.25,NaN,1.5,1.5" } else { "2,3,3,3,3,3" };
             csv += &format!("D,{area},{row}\nM,{area},,,,,,9\n");
         }
@@ -398,7 +399,7 @@ mod tests {
         assert_eq!(series["hpn_kr"].len(), 2);
 
         let mut csv = "FREQ,BORROWERS_CTY,TC_BORROWERS,TC_LENDERS,VALUATION,UNIT_TYPE,TC_ADJUST,2026-Q2\n".to_string();
-        for area in DEBT_AREAS {
+        for (area, _) in DEBT_AREAS {
             csv += &format!("Q,{area},H,A,M,770,A,81\nQ,{area},N,A,M,770,A,110\nQ,{area},H,A,M,799,A,5\n");
         }
         let series = parse_household_debt(&csv).unwrap();

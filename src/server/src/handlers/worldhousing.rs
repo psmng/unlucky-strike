@@ -114,9 +114,10 @@ fn house_prices(data: &HashMap<String, Series>) -> Option<Value> {
 fn household_debt(data: &HashMap<String, Series>) -> Option<Value> {
     let empty = Series::new();
     let debt = |code: &str| data.get(&world::debt_metric(code)).unwrap_or(&empty);
-    let date = world::common_date(world::DEBT_AREAS.iter().map(|c| debt(c)))?;
-    let rows: Vec<(&Area, f64)> = world::DEBT_AREAS.iter().filter_map(|c| Some((world::area(c)?, value_at(debt(c), date)?))).collect();
+    let date = world::common_date(world::DEBT_AREAS.iter().map(|c| debt(c.0)))?;
+    let rows: Vec<(&Area, f64)> = world::DEBT_AREAS.iter().filter_map(|c| Some((world::area(c.0)?, value_at(debt(c.0), date)?))).collect();
     let count = rows.len();
+    let sources: Vec<String> = world::DEBT_AREAS.iter().filter_map(|c| Some(format!("{}({})", world::area(c.0)?.country, c.1))).collect();
     let points = |code: &str, now: f64, years: i32| -> Value {
         let then = years_before(date, years).and_then(|d| value_at(debt(code), d));
         then.map(|t| change(now - t, "%p")).unwrap_or_default()
@@ -135,6 +136,7 @@ fn household_debt(data: &HashMap<String, Series>) -> Option<Value> {
     Some(json!({
         "quarter": quarter(date), "count": count,
         "korea": table.iter().find(|r| r["code"] == "KR"),
+        "sources": sources,
         "chart": lines(data, world::debt_metric, DEBT_CHART_SINCE, "국내총생산(GDP) 대비 %"),
         "table": table,
     }))
@@ -145,7 +147,7 @@ pub async fn page(app: &Shared, req: Req) -> HandlerResult {
     static PAGE: crate::util::TtlCache<NaiveDate, Value> = crate::util::TtlCache::new(std::time::Duration::from_secs(600));
     let load = || async {
         let prices = world::house_price_areas().flat_map(|a| [world::real_house_metric(a.code), world::nominal_house_metric(a.code)]);
-        let metrics: Vec<String> = prices.chain(world::DEBT_AREAS.iter().map(|a| world::debt_metric(a))).collect();
+        let metrics: Vec<String> = prices.chain(world::DEBT_AREAS.iter().map(|a| world::debt_metric(a.0))).collect();
         let names: Vec<&str> = metrics.iter().map(String::as_str).collect();
         let data = load_series(&app.db, &names, EVER).await?;
         Ok(json!({"prices": house_prices(&data), "debt": household_debt(&data)}))

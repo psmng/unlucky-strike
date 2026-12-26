@@ -111,15 +111,75 @@ pub fn area_of(slug: &str) -> Option<&'static Area> {
 
 /// Currency areas on the site whose central bank rate the BIS publishes.
 /// Korea and the US come from their own sources (`ir_base`, `us_fed_upper`).
-pub const POLICY_AREAS: &[&str] = &["AU", "CA", "CH", "CN", "GB", "HK", "ID", "IN", "JP", "MY", "NZ", "PH", "RU", "SE", "TH", "XM"];
+/// With the central bank, which the BIS asks to name next to it.
+pub const POLICY_AREAS: &[(&str, &str)] = &[
+    ("AU", "호주준비은행"),
+    ("CA", "캐나다은행"),
+    ("CH", "스위스국립은행"),
+    ("CN", "중국인민은행"),
+    ("GB", "영란은행"),
+    ("HK", "홍콩금융관리국"),
+    ("ID", "인도네시아은행"),
+    ("IN", "인도준비은행"),
+    ("JP", "일본은행"),
+    ("MY", "말레이시아중앙은행"),
+    ("NZ", "뉴질랜드준비은행"),
+    ("PH", "필리핀중앙은행"),
+    ("RU", "러시아중앙은행"),
+    ("SE", "스웨덴중앙은행"),
+    ("TH", "태국은행"),
+    ("XM", "유럽중앙은행"),
+];
 
 /// Economies without a house price series.
 const NO_HOUSE_PRICES: &[&str] = &["AE", "AR", "BA", "DZ", "SA", "TW", "XM"];
 /// Economies with a household debt ratio. The euro area is left out: its
 /// members are there one by one.
-pub const DEBT_AREAS: &[&str] = &[
-    "AR", "AT", "AU", "BE", "BR", "CA", "CH", "CL", "CN", "CO", "CZ", "DE", "DK", "ES", "FI", "FR", "GB", "GR", "HK", "HU", "ID", "IE",
-    "IL", "IN", "IT", "JP", "KR", "LU", "MX", "MY", "NL", "NO", "NZ", "PL", "PT", "RU", "SA", "SE", "SG", "TH", "TR", "US", "ZA",
+/// With the national sources of the ratio, which the BIS asks to name.
+pub const DEBT_AREAS: &[(&str, &str)] = &[
+    ("AR", "아르헨티나중앙은행"),
+    ("AT", "오스트리아중앙은행"),
+    ("AU", "호주통계청, 호주준비은행"),
+    ("BE", "벨기에중앙은행"),
+    ("BR", "브라질중앙은행"),
+    ("CA", "캐나다통계청"),
+    ("CH", "스위스국립은행"),
+    ("CL", "칠레중앙은행"),
+    ("CN", "중국인민은행, IMF"),
+    ("CO", "콜롬비아중앙은행"),
+    ("CZ", "체코중앙은행"),
+    ("DE", "독일연방은행"),
+    ("DK", "덴마크중앙은행, 덴마크통계청"),
+    ("ES", "스페인중앙은행"),
+    ("FI", "핀란드통계청"),
+    ("FR", "프랑스중앙은행"),
+    ("GB", "영국통계청"),
+    ("GR", "그리스중앙은행"),
+    ("HK", "홍콩금융관리국"),
+    ("HU", "헝가리중앙은행"),
+    ("ID", "인도네시아통계청"),
+    ("IE", "아일랜드중앙은행"),
+    ("IL", "이스라엘중앙은행"),
+    ("IN", "인도준비은행"),
+    ("IT", "이탈리아중앙은행"),
+    ("JP", "일본은행"),
+    ("KR", "한국은행"),
+    ("LU", "룩셈부르크중앙은행"),
+    ("MX", "멕시코중앙은행"),
+    ("MY", "말레이시아중앙은행, 말레이시아통계청"),
+    ("NL", "유럽중앙은행"),
+    ("NO", "노르웨이통계청"),
+    ("NZ", "뉴질랜드준비은행, 뉴질랜드통계청"),
+    ("PL", "폴란드중앙은행"),
+    ("PT", "포르투갈중앙은행"),
+    ("RU", "러시아중앙은행"),
+    ("SA", "사우디중앙은행"),
+    ("SE", "스웨덴통계청"),
+    ("SG", "싱가포르통화청"),
+    ("TH", "태국은행, IMF"),
+    ("TR", "튀르키예중앙은행"),
+    ("US", "연방준비제도, 뉴욕 연방준비은행"),
+    ("ZA", "남아프리카공화국준비은행"),
 ];
 
 /// The 57 countries with a house price series.
@@ -157,12 +217,17 @@ pub fn debt_metric(area: &str) -> String {
     format!("hhd_{}", area.to_ascii_lowercase())
 }
 
+/// Source of a policy rate that comes through the BIS.
+pub fn central_bank(area: &str) -> Option<&'static str> {
+    POLICY_AREAS.iter().find(|a| a.0 == area).map(|a| a.1)
+}
+
 /// Stored policy rate of an area, if there is one.
 pub fn policy_metric(area: &str) -> Option<String> {
     match area {
         "KR" => Some("ir_base".into()),
         "US" => Some("us_fed_upper".into()),
-        _ => POLICY_AREAS.contains(&area).then(|| format!("pr_{}", area.to_ascii_lowercase())),
+        _ => central_bank(area).map(|_| format!("pr_{}", area.to_ascii_lowercase())),
     }
 }
 
@@ -287,7 +352,7 @@ mod tests {
         assert_eq!((country("eur"), country("usd"), country("chf")), (Some("유로존"), Some("미국"), Some("스위스")));
         let without: Vec<&str> = crate::fx::CURRENCIES.iter().map(|c| c.slug).filter(|s| area_of(s).is_none()).collect();
         assert_eq!(without, ["vnd", "mnt"]);
-        for code in POLICY_AREAS {
+        for (code, _) in POLICY_AREAS {
             assert!(crate::fx::CURRENCIES.iter().filter_map(|c| area_of(c.slug)).any(|a| a.code == *code), "{code}");
         }
         assert!(FUTURES.iter().all(|f| crate::fx::currency(f.0).is_some()));
@@ -309,7 +374,7 @@ mod tests {
     fn housing_areas() {
         assert_eq!(house_price_areas().count(), 57);
         assert_eq!(DEBT_AREAS.len(), 43);
-        assert!(DEBT_AREAS.iter().chain(NO_HOUSE_PRICES).all(|c| area(c).is_some()));
+        assert!(DEBT_AREAS.iter().map(|a| &a.0).chain(NO_HOUSE_PRICES).all(|c| area(c).is_some()));
     }
 
     #[test]
