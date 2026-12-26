@@ -152,6 +152,15 @@ pub static GROUPS: &[Group] = &[
         limit: Limit::Days(30),
         metrics: &["pr_jp", "pr_xm", "pr_gb"],
     },
+    // Quarterly: out five to nine months after the first day of the quarter,
+    // and the next one three months later.
+    Group {
+        key: "world_housing",
+        name: "세계 집값·가계부채(BIS)",
+        job: "sync_world_data",
+        limit: Limit::Days(380),
+        metrics: &["hpr_kr", "hpr_us", "hpr_jp", "hhd_kr", "hhd_us", "hhd_jp"],
+    },
     // Tuesday's positions come out on Friday, some days later around US holidays.
     Group {
         key: "futures",
@@ -268,6 +277,8 @@ mod tests {
             ("us_pce", "2026-10-01", "2026-12-23"),
             ("reer_kr", "2026-11-01", "2027-01-22"),
             ("cot_jpy", "2026-12-21", "2027-01-04"),
+            ("hpr_jp", "2026-04-01", "2027-03-25"),
+            ("hhd_kr", "2026-04-01", "2027-03-15"),
         ] {
             assert!(!is_late(metric, d(last), d(today)), "{metric} {last} on {today}");
         }
@@ -298,7 +309,9 @@ mod tests {
     fn groups_name_real_jobs_and_metrics() {
         let mut seen = std::collections::HashSet::new();
         let world_metrics: Vec<String> = (world::AREAS.iter().map(|a| world::reer_metric(a.code)))
-            .chain(world::POLICY_AREAS.iter().filter_map(|a| world::policy_metric(a)))
+            .chain(world::POLICY_AREAS.iter().filter_map(|a| world::policy_metric(a.0)))
+            .chain(world::house_price_areas().map(|a| world::real_house_metric(a.code)))
+            .chain(world::DEBT_AREAS.iter().map(|a| world::debt_metric(a.0)))
             .chain(world::FUTURES.iter().filter_map(|f| world::futures_metric(f.0)))
             .collect();
         for g in GROUPS {

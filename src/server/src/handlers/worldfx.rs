@@ -100,12 +100,13 @@ fn gap_text(gap: f64) -> String {
     }
 }
 
-fn policy_view(country: &str, us: bool, theirs: &Series, korea: &Series, today: NaiveDate) -> Option<Value> {
+fn policy_view(area: &world::Area, theirs: &Series, korea: &Series, today: NaiveDate) -> Option<Value> {
     let (&(date, rate), &(_, kr)) = (theirs.last()?, korea.last()?);
     let year_ago = today - Duration::days(365);
     let before = on_or_before(theirs, year_ago).zip(on_or_before(korea, year_ago)).map(|(a, b)| gap_text(a - b));
     Some(json!({
-        "country": country, "us": us, "date": date.to_string(), "rate": fmt_num(rate, 2), "korea": fmt_num(kr, 2),
+        "country": area.country, "us": area.code == "US", "bank": world::central_bank(area.code),
+        "date": date.to_string(), "rate": fmt_num(rate, 2), "korea": fmt_num(kr, 2),
         "gap": gap_text(rate - kr), "year_ago": before,
     }))
 }
@@ -142,7 +143,7 @@ pub async fn diagnosis(db: &PgPool, cur: &Currency, today: NaiveDate) -> anyhow:
             "chart": month_chart(&[cur.label, "원화"], &[&theirs, &ours]),
         })
     });
-    let policy = policy_view(area.country, area.code == "US", &get(&policy), &get("ir_base"), today);
+    let policy = policy_view(area, &get(&policy), &get("ir_base"), today);
     let futures = futures_view(&get(&futures), cur.slug == "usd");
     if real.is_none() && policy.is_none() && futures.is_none() {
         return Ok(Value::Null);
@@ -248,12 +249,12 @@ mod tests {
     fn policy_gap_with_korea() {
         let korea: Series = vec![(d(2025, 12, 1), 2.5), (d(2026, 12, 24), 3.25)];
         let japan: Series = vec![(d(2025, 1, 24), 0.5), (d(2026, 12, 19), 1.5), (d(2026, 12, 21), 1.5)];
-        let view = policy_view("일본", false, &japan, &korea, d(2026, 12, 26)).unwrap();
+        let view = policy_view(world::area("JP").unwrap(), &japan, &korea, d(2026, 12, 26)).unwrap();
         assert_eq!((view["rate"].as_str(), view["date"].as_str()), (Some("1.50"), Some("2026-12-21")));
         assert_eq!((view["gap"].as_str(), view["year_ago"].as_str()), (Some("한국보다 1.75%p 낮음"), Some("한국보다 2.00%p 낮음")));
         assert_eq!(gap_text(1.0), "한국보다 1.00%p 높음");
         assert_eq!(gap_text(0.0), "한국과 같음");
-        assert!(policy_view("일본", false, &vec![], &korea, d(2026, 12, 26)).is_none());
+        assert!(policy_view(world::area("JP").unwrap(), &vec![], &korea, d(2026, 12, 26)).is_none());
     }
 
     #[test]

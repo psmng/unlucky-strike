@@ -201,7 +201,7 @@ async fn gold_prices_are_saved(db: &PgPool, http: &reqwest::Client) {
 async fn world_data_is_saved(db: &PgPool, http: &reqwest::Client) {
     use axum::{extract::Path, http::StatusCode, routing::get};
     use std::io::Write;
-    use unluckystrike::world::{AREAS, FUTURES, POLICY_AREAS};
+    use unluckystrike::world::{AREAS, DEBT_AREAS, FUTURES, POLICY_AREAS};
     let zipped = |csv: String| {
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
         zip.start_file("data.csv", zip::write::SimpleFileOptions::default()).unwrap();
@@ -212,8 +212,12 @@ async fn world_data_is_saved(db: &PgPool, http: &reqwest::Client) {
         let rows: Vec<String> = AREAS.iter().map(|a| format!("M,R,B,{},{values}", a.code)).collect();
         zipped(format!("FREQ,EER_TYPE,EER_BASKET,REF_AREA,{months}\n{}\n", rows.join("\n")))
     };
-    let policy: Vec<String> = POLICY_AREAS.iter().map(|a| format!("D,{a},1,1,1.5")).collect();
+    let policy: Vec<String> = POLICY_AREAS.iter().map(|a| format!("D,{},1,1,1.5", a.0)).collect();
     let policy = zipped(format!("FREQ,REF_AREA,2026-12-17,2026-12-18,2026-12-21\n{}\n", policy.join("\n")));
+    let prices: Vec<String> = AREAS.iter().map(|a| format!("Q,{0},R,628,101\nQ,{0},N,628,150", a.code)).collect();
+    let prices = zipped(format!("FREQ,REF_AREA,VALUE,UNIT_MEASURE,2026-Q2\n{}\n", prices.join("\n")));
+    let debt: Vec<String> = DEBT_AREAS.iter().map(|a| format!("Q,{},H,A,M,770,A,81", a.0)).collect();
+    let debt = zipped(format!("FREQ,BORROWERS_CTY,TC_BORROWERS,TC_LENDERS,VALUATION,UNIT_TYPE,TC_ADJUST,2026-Q2\n{}\n", debt.join("\n")));
     let futures: Vec<String> = FUTURES
         .iter()
         .map(|f| {
@@ -225,13 +229,15 @@ async fn world_data_is_saved(db: &PgPool, http: &reqwest::Client) {
         .collect();
     let futures = format!("[{}]", futures.join(","));
     let serve = async |eer: Vec<u8>, policy: Option<Vec<u8>>| {
-        let futures = futures.clone();
+        let (futures, prices, debt) = (futures.clone(), prices.clone(), debt.clone());
         let app = axum::Router::new().route(
             "/{file}",
             get(move |Path(file): Path<String>| async move {
                 let body = match file.as_str() {
                     "WS_EER_csv_col.zip" => Some(eer),
                     "WS_CBPOL_csv_col.zip" => policy,
+                    "WS_SPP_csv_col.zip" => Some(prices),
+                    "WS_TC_csv_col.zip" => Some(debt),
                     "cot" => Some(futures.into_bytes()),
                     _ => None,
                 };
@@ -260,6 +266,9 @@ async fn world_data_is_saved(db: &PgPool, http: &reqwest::Client) {
     assert_eq!(error, "BIS WS_CBPOL returned HTTP 404.");
     assert_eq!(stored("reer_kr").await.len(), 3);
     assert_eq!(stored("cot_jpy").await, [row("2026-12-21", -150.0, false)]);
+
+    assert_eq!(stored("hpr_kr").await, [row("2026-04-01", 101.0, false)]);
+    assert_eq!(stored("hhd_kr").await, [row("2026-04-01", 81.0, false)]);
 
     sql(db, "UPDATE projects_macroobservation SET fetched_at = now() - interval '2 days' WHERE metric LIKE 'reer%'").await;
     sync(serve(eer("2026-10,2026-11,2026-12", "91,92.5,93"), Some(policy)).await).await.unwrap();

@@ -125,7 +125,9 @@ pub const JOBS: &[JobInfo] = &[
     JobInfo { name: "sync_gold_price", label: "금 시세 (KRX 금시장, 공공데이터포털)", group: "금융 시장" },
     JobInfo { name: "sync_macro_data", label: "거시지표·알림 (ECOS, EIA)", group: "금융 시장" },
     JobInfo { name: "sync_econ_results", label: "금융 일정 발표 결과 (한국은행, BLS, BEA, 연준)", group: "금융 시장" },
-    JobInfo { name: "sync_world_data", label: "실질환율·세계 기준금리·통화선물 (BIS, CFTC)", group: "금융 시장" },
+    JobInfo {
+        name: "sync_world_data", label: "실질환율·세계 금리·집값·가계부채·통화선물 (BIS, CFTC)", group: "금융 시장"
+    },
     JobInfo { name: "sync_disclosures", label: "공시 (OpenDART)", group: "공시·금융상품" },
     JobInfo { name: "sync_finance_calendar", label: "공모주 청약 일정 (OpenDART)", group: "공시·금융상품" },
     JobInfo { name: "sync_financial_products", label: "예금·적금·대출 상품 (금감원)", group: "공시·금융상품" },

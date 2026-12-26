@@ -122,7 +122,7 @@
     <li><strong>전세가율</strong>은 최근 6개월 같은 단지·같은 전용면적의 전세 중위가를 매매 중위가로 나눈 값의 중앙값입니다.{% if national_ratio %} 지금 집계된 {{ national_ratio.districts }}개 시군구의 중앙값은 {{ national_ratio.ratio }}%입니다.{% endif %}</li>
     <li><strong>주간 가격동향</strong>은 한국부동산원이 표본 아파트의 시세를 조사해 매주 발표하는 지수의 변동률로, 실제 거래만 모은 실거래가와는 성격이 다릅니다.</li>
   </ul>
-  <p>관련 도구: <a href="{{ url('apt_subscription') }}">아파트 청약 일정</a>, <a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>, <a href="{{ url('brokerage_fee_calculator') }}">부동산 중개수수료 계산기</a>, <a href="{{ url('pyeong_calculator') }}">평수 계산기</a>, <a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>.</p>
+  <p>관련 도구: <a href="{{ url('world_house_prices') }}">세계 집값 순위</a>(한국 집값은 몇 위인지), <a href="{{ url('apt_subscription') }}">아파트 청약 일정</a>, <a href="{{ url('acquisition_tax_calculator') }}">취득세 계산기</a>, <a href="{{ url('brokerage_fee_calculator') }}">부동산 중개수수료 계산기</a>, <a href="{{ url('pyeong_calculator') }}">평수 계산기</a>, <a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>.</p>
 </section>
 
 {{ faq([

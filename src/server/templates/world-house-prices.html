@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "_tool_guide.html" import faq %}
+{% from "_series_chart.html" import linechart %}
+
+{% macro chg(c, extra="") %}{% if c %}<td class="num fx-{{ c.dir }}{{ extra }}">{{ c.text }}</td>{% else %}<td class="num{{ extra }}">-</td>{% endif %}{% endmacro %}
+{% macro val(c) %}<strong class="fx-{{ c.dir }}">{{ c.text }}</strong>{% endmacro %}
+{% set k = prices.korea if prices else none %}
+{% set kd = debt.korea if debt else none %}
+
+{% block title %}세계 집값 상승률 순위 - 한국·미국·일본 등 57개국 집값과 가계부채 비율 비교{% endblock title %}
+{% block meta %}
+<meta name="description" content="{% if prices and prices.korea %}{{ prices.quarter }} 한국의 실질 집값 상승률은 {{ prices.korea.real1.text }}로 {{ prices.count }}개국 중 {{ prices.korea.rank }}위입니다. {% endif %}나라별 집값 상승률, 고점 대비 하락률, GDP 대비 가계부채 비율 순위를 국제결제은행(BIS) 자료로 비교합니다.">
+{% if not prices and not debt %}<meta name="robots" content="noindex">{% endif %}
+{% endblock meta %}
+{% block structured_data %}{{ webapp_jsonld("세계 집값 상승률 순위", "57개국 집값 상승률과 43개국 가계부채 비율 비교", "FinanceApplication") }}{% endblock structured_data %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ static('projects/css/exchange-rate.css') }}">
+<link rel="stylesheet" href="{{ static('projects/css/finance-dashboard.css') }}">
+{% endblock page_head %}
+
+{% block content %}
+<h1>세계 집값 상승률 순위</h1>
+<p>한국 집값이 다른 나라보다 얼마나 올랐는지, 가계부채는 얼마나 많은지 같은 기준으로 비교합니다.{% if prices and debt and prices.quarter == debt.quarter %} 둘 다 <strong class="nowrap">{{ prices.quarter }}</strong> 기준입니다.{% elif prices or debt %}{% if prices %} 집값은 <strong class="nowrap">{{ prices.quarter }}</strong>{% endif %}{% if debt %}{% if prices %},{% endif %} 가계부채는 <strong class="nowrap">{{ debt.quarter }}</strong>{% endif %} 기준입니다.{% endif %}</p>
+
+{% if prices or debt %}
+<dl class="ar-kv">
+  {% if k %}
+  <div><dt>한국 실질 집값 <small>1년</small></dt><dd>{{ val(k.real1) }} <small class="muted">물가 반영</small><br><small>{{ prices.count }}개국 중 {{ k.rank }}위</small></dd></div>
+  {% if k.nominal1 %}<div><dt>한국 명목 집값 <small>1년</small></dt><dd>{{ val(k.nominal1) }}<br><small>물가를 빼지 않은 값</small></dd></div>{% endif %}
+  {% if k.real10 %}<div><dt>한국 실질 집값 <small>10년</small></dt><dd>{{ val(k.real10) }}{% if k.real5 %}<br><small>5년은 {{ k.real5.text }}</small>{% endif %}</dd></div>{% endif %}
+  {% if k.from_peak %}<div><dt>한국 실질 집값 <small>고점 대비</small></dt><dd>{% if k.at_peak %}<strong>1990년 이후 최고</strong>{% else %}{{ val(k.from_peak) }}{% endif %}<br><small>고점 {{ k.peak }}</small></dd></div>{% endif %}
+  {% endif %}
+  {% if kd %}
+  <div><dt>한국 가계부채 <small>GDP 대비</small></dt><dd><strong>{{ kd.value }}</strong>{% if kd.y1 %} <small class="fx-{{ kd.y1.dir }}">1년 {{ kd.y1.text }}</small>{% endif %}<br><small>{{ debt.count }}개국 중 {{ kd.rank }}번째로 높음</small></dd></div>
+  <div><dt>한국 가계부채 <small>최고 기록</small></dt><dd><strong>{{ kd.peak }}</strong><br><small>{{ kd.peak_quarter }}</small></dd></div>
+  {% endif %}
+</dl>
+{% if prices and prices.korea_newer %}<p class="box-note">한국은 {{ prices.korea_newer.quarter }} 값까지 나왔습니다. 실질 {{ prices.korea_newer.real1.text }}{% if prices.korea_newer.nominal1 %}, 명목 {{ prices.korea_newer.nominal1.text }}{% endif %}(1년 전 대비). 순위는 거의 모든 나라의 값이 나온 {{ prices.quarter }}로 매깁니다.</p>{% endif %}
+
+<div class="fh-grid">
+  {% if prices and prices.chart %}{{ linechart(prices.chart, "실질 집값 추이", "wh-price-chart") }}{% endif %}
+  {% if debt and debt.chart %}{{ linechart(debt.chart, "가계부채 비율 추이", "wh-debt-chart") }}{% endif %}
+</div>
+
+{% if prices %}
+<section class="box" aria-labelledby="wh-prices">
+  <h2 id="wh-prices">나라별 집값 상승률 <span class="more">{{ prices.quarter }}, 실질 1년 상승률 순</span></h2>
+  <div class="table-scroll">
+  <table class="data-table fit-sm rx-table">
+    <thead><tr><th scope="col" class="num"><span class="fx-hide-sm">순위</span></th><th scope="col">나라</th><th scope="col" class="num">실질 1년</th><th scope="col" class="num">명목 1년</th><th scope="col" class="num fx-hide-sm">실질 5년</th><th scope="col" class="num">실질 10년</th><th scope="col" class="num">고점 대비</th><th scope="col" class="num fx-hide-sm">고점</th></tr></thead>
+    <tbody>
+      {% for r in prices.table %}
+      <tr{% if r.code == "KR" %} class="rx-won"{% endif %}><td class="num">{{ r.rank }}</td><th scope="row">{{ r.country }}</th>{{ chg(r.real1) }}{{ chg(r.nominal1) }}{{ chg(r.real5, " fx-hide-sm") }}{{ chg(r.real10) }}{% if r.at_peak %}<td class="num">최고</td>{% else %}{{ chg(r.from_peak) }}{% endif %}<td class="num fx-hide-sm nowrap">{{ r.peak }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">실질은 소비자물가 상승분을 뺀 값, 명목은 빼지 않은 값입니다. 고점은 1990년 이후(자료가 더 늦게 시작하는 나라는 그때부터) 실질 가격이 가장 높았던 분기입니다. 나라마다 조사하는 주택 종류와 방법이 달라 작은 차이는 큰 의미가 없습니다.</p>
+</section>
+{% endif %}
+
+{% if debt %}
+<section class="box" aria-labelledby="wh-debt">
+  <h2 id="wh-debt">나라별 가계부채 비율 <span class="more">{{ debt.quarter }}, GDP 대비 높은 순</span></h2>
+  <div class="table-scroll">
+  <table class="data-table fit-sm rx-table">
+    <thead><tr><th scope="col" class="num"><span class="fx-hide-sm">순위</span></th><th scope="col">나라</th><th scope="col" class="num">GDP 대비</th><th scope="col" class="num">1년</th><th scope="col" class="num">5년</th><th scope="col" class="num">최고</th><th scope="col" class="num fx-hide-sm">최고 시점</th></tr></thead>
+    <tbody>
+      {% for r in debt.table %}
+      <tr{% if r.code == "KR" %} class="rx-won"{% endif %}><td class="num">{{ r.rank }}</td><th scope="row">{{ r.country }}</th><td class="num">{{ r.value }}</td>{{ chg(r.y1) }}{{ chg(r.y5) }}<td class="num">{{ r.peak }}</td><td class="num fx-hide-sm nowrap">{{ r.peak_quarter }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="box-note">가계와 가계에 봉사하는 비영리단체가 국내외에서 빌린 돈(대출과 채권)을 그 나라의 연간 GDP로 나눈 값입니다. 전세 보증금은 들어 있지 않습니다. 빚이 줄지 않아도 GDP가 빠르게 늘면 비율은 낮아집니다. 1년과 5년은 비율의 변화(%p), 최고는 1990년 이후 가장 높았던 값입니다.</p>
+  <p class="box-note">나라별 원자료: {{ debt.sources|join(", ") }}. 일부 나라는 BIS 국제은행통계를 함께 씁니다.</p>
+</section>
+{% endif %}
+<p class="box-note">출처: 국제결제은행(Bank for International Settlements, BIS) <a href="https://data.bis.org/topics/RPP" target="_blank" rel="noopener noreferrer">Residential property prices, BIS WS_SPP 1.0 (data set)</a>, <a href="https://data.bis.org/topics/TOTAL_CREDIT" target="_blank" rel="noopener noreferrer">BIS total credit statistics, BIS WS_TC 2.0 (data set)</a>. 매일 확인해 가져온 자료를 바탕으로 순위와 변화율을 계산했습니다. BIS가 각국 기관에서 받은 자료이며, 한국 집값의 원자료는 KB국민은행과 한국부동산원입니다. 한국어 표기는 BIS 공식 번역이 아니며, BIS가 이 페이지를 보증하거나 승인한 것이 아닙니다. 참고용이며 투자 권유가 아닙니다.</p>
+{% else %}
+<p class="fx-empty" role="status">아직 수집된 세계 집값 자료가 없습니다. 다음 수집(매일 7시) 뒤에 표시됩니다.</p>
+{% endif %}
+
+<section class="tool-guide">
+  <h2>세계 집값 비교 보는 법</h2>
+  <ul>
+    <li><strong>실질 상승률</strong>로 비교해야 공정합니다. 물가가 1년에 30% 오른 나라에서 집값이 25% 올랐다면 실제로는 집값이 내린 것입니다.</li>
+    <li><strong>1년 상승률</strong>은 최근 분위기를, <strong>10년 상승률</strong>은 긴 흐름을 보여 줍니다. 1년 순위가 낮아도 10년 동안 많이 오른 나라가 있습니다.</li>
+    <li><strong>가계부채 비율</strong>이 높은 나라는 금리가 오를 때 가계의 이자 부담이 더 크게 늘어납니다.</li>
+  </ul>
+  <p>한국 집값을 더 자세히 보려면: <a href="{{ url('apt_trade') }}">아파트 실거래가</a>, <a href="{{ url('my_apt') }}">내 관심 아파트</a>, <a href="{{ url('mortgage_rates') }}">주담대 금리 비교</a>, <a href="{{ url('interest_rates') }}">오늘 금리</a>.</p>
+</section>
+
+{{ faq([
+  {"q": "한국 집값 상승률은 세계에서 몇 위인가요?", "a": (prices.quarter ~ " 한국의 실질 집값 상승률(1년 전 대비)은 " ~ k.real1.text ~ "로 " ~ prices.count ~ "개국 중 " ~ k.rank ~ "위입니다." ~ (" 물가를 빼지 않은 명목 상승률은 " ~ k.nominal1.text ~ "입니다." if k.nominal1 else "") ~ (" 10년 동안의 실질 변화는 " ~ k.real10.text ~ "입니다." if k.real10 else "")) if k else "아직 수집된 데이터가 없습니다."},
+  {"q": "한국 가계부채는 다른 나라보다 많은 편인가요?", "a": (debt.quarter ~ " 한국의 가계부채는 GDP의 " ~ kd.value ~ "로 " ~ debt.count ~ "개국 중 " ~ kd.rank ~ "번째로 높습니다. 가장 높았던 때는 " ~ kd.peak_quarter ~ "의 " ~ kd.peak ~ "입니다. 전세 보증금은 이 통계에 들어 있지 않습니다.") if kd else "아직 수집된 데이터가 없습니다."},
+  {"q": "뉴스에서 보는 아파트값 상승률과 왜 다른가요?", "a": "이 페이지의 한국 자료는 서울이나 아파트만이 아니라 전국의 기존 주택 전체를 대상으로 하고, 주간이 아니라 분기마다 1년 전과 비교합니다. 여기에 물가 상승분까지 빼므로 서울 아파트 주간 변동률과는 크게 다를 수 있습니다."},
+  {"q": "세계 집값 자료는 언제 새로 나오나요?", "a": "국제결제은행이 분기마다 발표하며, 나라마다 보고하는 시기가 달라 보통 분기가 끝나고 다섯 달쯤 지나야 비교할 만큼 모입니다. 이 페이지는 매일 아침 7시에 새 값을 확인합니다. 이 정보는 참고용이며 투자 권유가 아닙니다."}
+]) }}
+{% endblock content %}
