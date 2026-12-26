@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+
+{% block title %}incoming - 사진·동영상 일괄 변환 프로그램 (맥, 리눅스 무료){% endblock title %}
+{% block meta %}
+<meta name="description" content="폴더 안의 사진과 동영상을 한꺼번에 변환하고 ZIP·RAR·7z 압축을 풀어 정리하는 무료 명령줄 프로그램 incoming의 최신 버전, 변경 내역, 다운로드와 설치 방법입니다. 맥과 리눅스에서 쓸 수 있습니다.">
+{% endblock meta %}
+{% block structured_data %}{{ softwareapp_jsonld("incoming", "Convert images and videos, extract archives, and organize files from the command line.", "macOS, Linux", latest.tag if latest else none) }}{% endblock structured_data %}
+{% block page_head %}<link rel="stylesheet" href="{{ static('projects/css/incoming.css') }}">{% endblock page_head %}
+
+{% block content %}
+<div class="inc-head">
+  <img src="{{ static('projects/incoming-icon.webp') }}" alt="" width="72" height="72">
+  <div>
+    <h1>incoming</h1>
+    <p lang="en">Convert images and videos, extract archives, and organize files from the command line.</p>
+  </div>
+</div>
+
+<section class="box" aria-labelledby="inc-latest">
+  <h2 id="inc-latest">최신 버전</h2>
+  {% if latest %}
+  <table class="data-table inc-facts">
+    <tbody>
+      <tr><th scope="row">버전</th><td><a href="{{ latest.url }}" rel="noopener" target="_blank"><strong>{{ latest.tag }}</strong></a></td></tr>
+      <tr><th scope="row">릴리스 날짜</th><td>{{ latest.date }}</td></tr>
+      <tr><th scope="row">운영체제</th><td>macOS, Linux</td></tr>
+      <tr><th scope="row">라이선스</th><td><a href="{{ repo_url }}/blob/master/LICENSE" rel="noopener" target="_blank">MIT</a> (무료)</td></tr>
+      <tr><th scope="row">소스 코드</th><td><a href="{{ repo_url }}" rel="noopener" target="_blank">GitHub</a></td></tr>
+    </tbody>
+  </table>
+  <p class="box-note">GitHub 릴리스에서 자동으로 가져옵니다. 마지막 확인: {{ checked_at }}</p>
+  {% else %}
+  <p>릴리스 정보를 아직 가져오지 못했습니다. <a href="{{ repo_url }}/releases" rel="noopener" target="_blank">GitHub 릴리스 페이지</a>에서 최신 버전을 확인해 주세요.</p>
+  {% endif %}
+</section>
+
+<section class="box" aria-labelledby="inc-download">
+  <h2 id="inc-download">다운로드</h2>
+  <h3>macOS (Homebrew)</h3>
+<pre><code>brew tap week-end-manufacture/incoming
+brew trust --formula week-end-manufacture/incoming/incoming
+brew install incoming</code></pre>
+  {% if packages %}
+  <h3>Linux 패키지 ({{ packages.tag }})</h3>
+  {% if packages.tag != latest.tag %}<p>{{ latest.tag }} 패키지는 아직 올라오지 않아 {{ packages.tag }} 파일을 보여 드립니다.</p>{% endif %}
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">배포판</th><th scope="col">x86_64</th><th scope="col">arm64</th></tr></thead>
+    <tbody>
+      {% for row in packages.files.rows %}<tr><th scope="row">{{ row.distributions }}</th>{% for f in [row.x86, row.arm] %}<td>{% if f %}<a href="{{ f.url }}" title="{{ f.name }}" data-download>{{ row.kind }}</a> <small class="muted">{{ f.size }}</small>{% else %}-{% endif %}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if packages.files.others %}<p>그 밖의 파일: {% for f in packages.files.others %}<a href="{{ f.url }}" data-download>{{ f.name }}</a> <small class="muted">{{ f.size }}</small>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  {% if packages.files.checksums %}<p class="box-note">파일은 GitHub에서 바로 내려받습니다. 체크섬: <a href="{{ packages.files.checksums }}">SHA256SUMS</a></p>{% endif %}
+  {% endif %}
+</section>
+
+{% if releases %}
+<section class="box" aria-labelledby="inc-changes">
+  <h2 id="inc-changes">변경 내역</h2>
+  {% for r in releases %}
+  <div class="inc-release">
+    <h3><a href="{{ r.url }}" rel="noopener" target="_blank">{{ r.tag }}</a> <small class="muted">{{ r.date }}</small></h3>
+    {% if r.notes %}<ul>{% for line in r.notes %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+    {% if r.more %}<p><a href="{{ r.url }}" rel="noopener" target="_blank">{{ r.tag }} 변경 내역 모두 보기</a></p>{% endif %}
+  </div>
+  {% endfor %}
+  <p class="box-note"><a href="{{ repo_url }}/releases" rel="noopener" target="_blank">이전 버전 모두 보기</a></p>
+</section>
+{% endif %}
+
+{# The project's README, in English on purpose. No version numbers here: they come from the releases above. #}
+<section class="tool-guide inc-docs" lang="en" aria-labelledby="inc-about">
+  <h2 id="inc-about">About</h2>
+  <p><code>incoming</code> is a POSIX C program that recursively scans an input directory (or a single file), converts images and videos, extracts archives, and copies other files to an output directory.</p>
+
+  <h2>Features</h2>
+  <ul>
+    <li>Recursively process input directories and their subdirectories</li>
+    <li>Convert images with ImageMagick. The decoder is chosen from the file extension, never from the file's content, and memory, size and time limits stop oversized or crafted images</li>
+    <li>Convert videos with HandBrakeCLI and a HandBrake preset, or with ffmpeg alone</li>
+    <li>Extract ZIP, RAR, and 7z archives</li>
+    <li>Show and change settings with <code>incoming config</code>, checked before they are saved</li>
+    <li>Copy files with unknown extensions without conversion</li>
+    <li>Configure output extensions and image quality</li>
+    <li>Preview the output structure with <code>--dummy</code></li>
+    <li>Delete successfully converted or copied source files with <code>--unlink</code></li>
+    <li>Write processing logs and display per-file progress</li>
+    <li>Show the versions of HandBrake, ffmpeg and the other programs a run uses, and which of them changed since the last run</li>
+  </ul>
+
+  <h2>Supported File Types</h2>
+  <ul>
+    <li><strong>Images</strong>: <code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.bmp</code>, <code>.tiff</code>, <code>.tif</code>. Converted to <code>.jpg</code> by default.</li>
+    <li><strong>Videos</strong>: <code>.asf</code>, <code>.avi</code>, <code>.flv</code>, <code>.mkv</code>, <code>.mov</code>, <code>.mp4</code>, <code>.mpeg</code>, <code>.ts</code>, <code>.webm</code>, <code>.wmv</code>, <code>.m4v</code>, <code>.mpg</code>, <code>.mts</code>, <code>.m2ts</code>, <code>.vob</code>, <code>.evo</code>. Converted to <code>.mp4</code> by default.</li>
+    <li><strong>Archives</strong>: <code>.zip</code>, <code>.rar</code>, <code>.7z</code>. Extracted before the input is scanned, so their contents are converted or copied in the same run.</li>
+    <li><strong>Other files</strong> are copied without conversion while preserving their relative directory structure, permissions and dates.</li>
+  </ul>
+
+  <h2>Installing the Linux Packages</h2>
+  <p>Download the package for your distribution and CPU, then run the matching command in the download folder:</p>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">Distribution</th><th scope="col">Command</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Debian, Ubuntu</th><td><code>sudo apt install ./incoming_*.deb</code></td></tr>
+      <tr><th scope="row">Fedora, Rocky Linux</th><td><code>sudo dnf install ./incoming-*.rpm</code></td></tr>
+      <tr><th scope="row">openSUSE</th><td><code>sudo zypper install --allow-unsigned-rpm ./incoming-*.rpm</code></td></tr>
+      <tr><th scope="row">Arch Linux</th><td><code>sudo pacman -U ./incoming-*.pkg.tar.zst</code></td></tr>
+      <tr><th scope="row">Alpine</th><td><code>sudo apk add --allow-untrusted ./incoming_*.apk</code></td></tr>
+      <tr><th scope="row">Any other</th><td>unpack <code>incoming-*-linux-*.tar.gz</code> and copy <code>incoming</code> to <code>/usr/local/bin</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The packages bring in the converters the distribution has. Some do not have all of them; see <a href="{{ repo_url }}#linux-packages" rel="noopener" target="_blank">the notes for each distribution</a>.</p>
+
+  <h2>Configuration</h2>
+  <p>Copy the example settings to your home folder before the first run.</p>
+  <p>macOS, or Linux with Homebrew:</p>
+<pre><code>mkdir -p ~/.config/incoming
+cp -R "$(brew --prefix)/share/incoming/config/"* ~/.config/incoming/</code></pre>
+  <p>Linux packages:</p>
+<pre><code>mkdir -p ~/.config/incoming
+cp -Rn /usr/share/incoming/config/* ~/.config/incoming/</code></pre>
+  <p><code>incoming config</code> shows and changes the settings without opening the JSON files:</p>
+<pre><code>incoming config list
+incoming config set output_quality 90
+incoming config set video_engine ffmpeg</code></pre>
+
+  <h2>Usage</h2>
+<pre><code>incoming -i "/Users/you/Incoming" -o "/Users/you/Outgoing"</code></pre>
+  <p>If the input and output paths are omitted, the values from the configuration file are used.</p>
+  <div class="table-scroll">
+  <table class="data-table">
+    <thead><tr><th scope="col">Option</th><th scope="col">Description</th></tr></thead>
+    <tbody>
+      <tr><td><code>-i PATH</code>, <code>--src_dir_path PATH</code></td><td>Input directory or single input file</td></tr>
+      <tr><td><code>-o PATH</code>, <code>--dst_dir_path PATH</code></td><td>Output directory</td></tr>
+      <tr><td><code>-p NAME</code>, <code>--user_preset NAME</code></td><td>Use <code>~/.config/incoming/preset/NAME.json</code></td></tr>
+      <tr><td><code>-s</code>, <code>--settings</code></td><td>Open the configuration directory</td></tr>
+      <tr><td><code>-d</code>, <code>--dummy</code></td><td>Create dummy files instead of converting or copying</td></tr>
+      <tr><td><code>-u</code>, <code>--unlink</code></td><td>Delete successfully processed source files</td></tr>
+      <tr><td><code>-n</code>, <code>--dry-run</code></td><td>Show what each file would become, changing nothing</td></tr>
+      <tr><td><code>-j N</code>, <code>--video_jobs N</code></td><td>Convert up to <code>N</code> videos at once (<code>auto</code> uses the preset rules)</td></tr>
+      <tr><td><code>-J N</code>, <code>--image_jobs N</code></td><td>Convert up to <code>N</code> images at once (<code>auto</code>: one per performance core)</td></tr>
+      <tr><td><code>-e NAME</code>, <code>--video_engine NAME</code></td><td>Convert videos with <code>handbrake</code> or <code>ffmpeg</code></td></tr>
+      <tr><td><code>-v</code>, <code>--version</code></td><td>Print the version</td></tr>
+      <tr><td><code>-h</code>, <code>--help</code></td><td>Print help</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Back up important files before using <code>--unlink</code>. Presets, video engines and logs are described in the <a href="{{ repo_url }}#readme" rel="noopener" target="_blank">full README on GitHub</a>.</p>
+</section>
+<script src="{{ static('projects/js/incoming.js') }}"></script>
+{% endblock content %}

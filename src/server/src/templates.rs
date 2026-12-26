@@ -38,6 +38,7 @@ pub fn build_env(config: &Config) -> Environment<'static> {
     });
     env.add_function("now", |fmt: String| format_date(&chrono::Utc::now().with_timezone(&*KST).fixed_offset(), &fmt));
     env.add_function("webapp_jsonld", webapp_jsonld);
+    env.add_function("softwareapp_jsonld", softwareapp_jsonld);
     env.add_function("website_jsonld", website_jsonld);
     env.add_function("blogposting_jsonld", blogposting_jsonld);
     env.add_function("breadcrumb_jsonld", breadcrumb_jsonld);
@@ -179,6 +180,26 @@ fn webapp_jsonld(state: &State, name: String, description: String, category: Opt
         "isAccessibleForFree": true,
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "KRW"},
     }))
+}
+
+/// A program to install, as opposed to a tool on the page. `version` is left
+/// out while no release is known.
+fn softwareapp_jsonld(state: &State, name: String, description: String, os: String, version: Option<String>) -> Value {
+    let mut data = serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": name,
+        "description": description,
+        "url": canonical(state),
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": os,
+        "isAccessibleForFree": true,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "KRW"},
+    });
+    if let Some(version) = version {
+        data["softwareVersion"] = version.into();
+    }
+    jsonld(&data)
 }
 
 fn website_jsonld(state: &State) -> Value {

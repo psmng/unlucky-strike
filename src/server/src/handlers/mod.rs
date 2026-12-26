@@ -24,6 +24,7 @@ pub mod products;
 pub mod projects;
 pub mod rates;
 pub mod realestate;
+pub mod releases;
 pub mod saju;
 pub mod salary;
 pub mod sitemap;
@@ -93,6 +94,7 @@ pub async fn route(app: &Shared, req: Req) -> HandlerResult {
         "lotto_results" => lotto::results(app, req).await,
         "lunar_converter" => lunar::index(app, req).await,
         "cd_pressing_decoder" => cdcode::index(app, req).await,
+        "incoming" => releases::incoming(app, req).await,
         "lunar_converter_year" => lunar::year(app, req).await,
         "moving_days" => almanac::moving_index(app, req).await,
         "moving_days_year" => almanac::moving_year(app, req).await,

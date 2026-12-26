@@ -34,6 +34,7 @@ commands:
   sync-apt-rents            fetch apartment 전월세 contracts per 시군구 now (backfills 13 months over a few runs)
   sync-apt-complexes        rebuild the per-complex apartment pages from the stored trades and rents now (no API calls)
   sync-lotto                fetch 로또 6/45 winning numbers and prizes (동행복권) now (backfills every round)
+  sync-releases             fetch the releases of incoming (GitHub) now
   sync-price-index          fetch the weekly apartment price index from 한국부동산원 R-ONE now (backfills 2 years)
                             (sync-* refuses to start while the scheduler runs the same job. The run-now
                             button on /admin/system/jobs/<job>/ asks the scheduler instead)

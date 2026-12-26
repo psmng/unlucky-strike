@@ -14,6 +14,7 @@ use unluckystrike::jobs::gold;
 use unluckystrike::jobs::lock::JobLock;
 use unluckystrike::jobs::market_funds;
 use unluckystrike::jobs::monitor::{RunError, run_recorded};
+use unluckystrike::jobs::releases;
 use unluckystrike::jobs::scheduler::{self, CRASHED, INTERRUPTED, Trigger};
 use unluckystrike::{DbRole, MIGRATOR, config::Config, connect_as, jobs};
 
@@ -159,6 +160,47 @@ async fn price_index_goes_back(db: &PgPool, http: &reqwest::Client) {
     board.lock().unwrap().base = 80.0;
     price_index::sync_from(&base, db, http, "key").await.unwrap();
     assert_eq!(stored().await, (all * 2, "201219".to_string(), 2, 80.0));
+}
+
+/// Releases of incoming from a local GitHub: stored without files first, then
+/// completed; a release deleted there goes, and a failure keeps what is stored.
+async fn releases_are_saved(db: &PgPool, http: &reqwest::Client) {
+    use axum::{http::StatusCode, routing::get};
+    let serve = async |status: StatusCode, body: String| {
+        let app = axum::Router::new().route("/repos/week-end-manufacture/incoming/releases", get(move || async move { (status, body) }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        base
+    };
+    let release = |tag: &str, day: u32, files: &[&str]| {
+        let assets: Vec<_> = files
+            .iter()
+            .map(|f| {
+                let url = format!("https://github.com/week-end-manufacture/incoming/releases/download/{tag}/{f}");
+                serde_json::json!({"name": f, "size": 1000, "state": "uploaded", "browser_download_url": url})
+            })
+            .collect();
+        serde_json::json!({"tag_name": tag, "published_at": format!("2026-12-{day}T00:00:00Z"), "body": "- change", "assets": assets})
+    };
+    let stored = async || -> Vec<(String, i32)> {
+        sqlx::query_as("SELECT tag::text, jsonb_array_length(assets) FROM projects_softwarerelease ORDER BY published_at DESC")
+            .fetch_all(db)
+            .await
+            .unwrap()
+    };
+    let rows = |list: &[(&str, i32)]| list.iter().map(|(t, n)| (t.to_string(), *n)).collect::<Vec<_>>();
+    let first = serde_json::json!([release("2.0.0", 27, &[]), release("1.9.9", 26, &[]), release("1.2.1", 25, &["a.deb"])]);
+    releases::sync_from(&serve(StatusCode::OK, first.to_string()).await, db, http).await.unwrap();
+    assert_eq!(stored().await, rows(&[("2.0.0", 0), ("1.9.9", 0), ("1.2.1", 1)]));
+    let second = serde_json::json!([release("2.0.0", 27, &["a.deb", "SHA256SUMS"]), release("1.2.1", 25, &["a.deb"])]);
+    releases::sync_from(&serve(StatusCode::OK, second.to_string()).await, db, http).await.unwrap();
+    let want = rows(&[("2.0.0", 2), ("1.2.1", 1)]);
+    assert_eq!(stored().await, want);
+    let error = releases::sync_from(&serve(StatusCode::FORBIDDEN, "rate limit".into()).await, db, http).await.unwrap_err();
+    assert!(error.to_string().contains("HTTP 403"));
+    assert!(releases::sync_from(&serve(StatusCode::OK, "[]".into()).await, db, http).await.is_err());
+    assert_eq!(stored().await, want, "failures change nothing");
 }
 
 /// KRX gold answers from a local server: the 1kg bar is asked for and saved,
@@ -596,6 +638,7 @@ async fn scheduler_against_postgres() {
 
     market_funds_are_saved(&db, &http).await;
     gold_prices_are_saved(&db, &http).await;
+    releases_are_saved(&db, &http).await;
     world_data_is_saved(&db, &http).await;
     agency_rows_replace_old_ones(&db).await;
     exchange_rates_are_saved(&db, &http).await;
