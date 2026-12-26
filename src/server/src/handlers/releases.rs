@@ -1,7 +1,7 @@
 //! incoming (/projects/incoming/), our own command line program. The text is
 //! the project's English README, kept in the template by Jo's choice
 //! (2026-12-26); the version, changes and downloads come from
-//! `projects_softwarerelease`, which `jobs::releases` fills every hour, so a
+//! `projects_softwarerelease`, which `jobs::releases` fills once a day, so a
 //! new release needs no change here.
 
 use std::sync::LazyLock;

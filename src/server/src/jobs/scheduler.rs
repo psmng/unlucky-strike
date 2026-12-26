@@ -197,28 +197,21 @@ const DAILY: &[&str] = &[
     "sync_gold_price",
     "sync_stock_index",
     "sync_econ_results",
-];
-const MORNING: &[&str] =
-    &["sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions", "sync_econ_results", "sync_releases"];
-const AFTERNOON: &[&str] = &[
-    "sync_exchange_rates",
-    "sync_interest_rates",
-    "sync_market_data",
-    "sync_disclosures",
-    "sync_apt_subscriptions",
-    "sync_econ_results",
     "sync_releases",
 ];
+const MORNING: &[&str] = &["sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions", "sync_econ_results"];
+const AFTERNOON: &[&str] =
+    &["sync_exchange_rates", "sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions", "sync_econ_results"];
 /// 한국수출입은행 publishes the day's rates around 11:00 KST: read at 12:00,
 /// and at 16:00 for days it is late.
-const EXCHANGE_RATES: &[&str] = &["sync_disclosures", "sync_exchange_rates", "sync_releases"];
+const EXCHANGE_RATES: &[&str] = &["sync_disclosures", "sync_exchange_rates"];
 /// Outcomes of the finance calendar soon after they are out: Korean GDP
 /// (08:00 KST) at 09:00, US reports (21:30 KST in the US summer, else 22:30)
 /// at 22:00 and 23:00, the FOMC (03:00 or 04:00 KST) at 05:00. Without a new
 /// event these runs only read the DB.
-const ECON_RESULTS: &[&str] = &["sync_econ_results", "sync_releases"];
-const DISCLOSURES_AND_RESULTS: &[&str] = &["sync_disclosures", "sync_econ_results", "sync_releases"];
-const LOTTO_AND_RESULTS: &[&str] = &["sync_lotto", "sync_econ_results", "sync_releases"];
+const ECON_RESULTS: &[&str] = &["sync_econ_results"];
+const DISCLOSURES_AND_RESULTS: &[&str] = &["sync_disclosures", "sync_econ_results"];
+const LOTTO_AND_RESULTS: &[&str] = &["sync_lotto", "sync_econ_results"];
 /// Apartment trades alone at 02:00 KST: thousands of calls, done before the
 /// 03:00 KST daily jobs and the 04:30 KST backup.
 const APT_TRADES: &[&str] = &["sync_apt_trades"];
@@ -226,16 +219,14 @@ const APT_TRADES: &[&str] = &["sync_apt_trades"];
 const APT_RENTS: &[&str] = &["sync_apt_rents"];
 /// R-ONE publishes the weekly index on Thursdays at 14:00 KST; a daily run
 /// after that is a handful of calls and picks up revisions.
-const PRICE_INDEX: &[&str] = &["sync_disclosures", "sync_price_index", "sync_releases"];
+const PRICE_INDEX: &[&str] = &["sync_disclosures", "sync_price_index"];
 /// 금융투자협회 figures, stock indices and KRX gold prices appear after 13:00 KST on the next business day; the
 /// 03:00 KST daily run picks up days published late.
-const MARKET_FUNDS: &[&str] = &["sync_disclosures", "sync_market_funds", "sync_gold_price", "sync_stock_index", "sync_releases"];
-/// Releases of our own programs are one small request: every hour from 07:00
-/// to 23:00 KST beside the other jobs, and at 05:00.
-const DISCLOSURES: &[&str] = &["sync_disclosures", "sync_releases"];
+const MARKET_FUNDS: &[&str] = &["sync_disclosures", "sync_market_funds", "sync_gold_price", "sync_stock_index"];
+const DISCLOSURES: &[&str] = &["sync_disclosures"];
 /// World currency figures at 07:00 KST: the CFTC report comes out on Friday
 /// afternoons in the US, 05:30 KST on Saturday at the latest.
-const WORLD_DATA: &[&str] = &["sync_disclosures", "sync_world_data", "sync_releases"];
+const WORLD_DATA: &[&str] = &["sync_disclosures", "sync_world_data"];
 /// 아파트 단지 summaries alone at 06:00 KST: DB only, after the 00:00 KST
 /// rents and 02:00 KST trades, away from the busy 03:00 KST daily jobs.
 const APT_COMPLEXES: &[&str] = &["sync_apt_complexes"];
@@ -243,7 +234,7 @@ const APT_COMPLEXES: &[&str] = &["sync_apt_complexes"];
 /// with the 03:00 KST daily jobs, for prizes announced late). The schedule
 /// has no weekdays, so it runs daily, but when no round or prize is missing
 /// it only reads the DB and makes no request to 동행복권.
-const LOTTO: &[&str] = &["sync_lotto", "sync_releases"];
+const LOTTO: &[&str] = &["sync_lotto"];
 /// An hour after the daily data jobs, so sitemap lastmod values are fresh.
 const INDEXNOW: &[&str] = &["sync_indexnow"];
 const SCHEDULE: &[(u32, &[&str])] = &[
@@ -781,25 +772,25 @@ mod tests {
         assert_eq!(next_run_after(t("2026-12-06T18:00:00Z")), t("2026-12-06T19:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T19:00:00Z")), t("2026-12-06T20:00:00Z"));
         assert_eq!(next_run_after(t("2026-12-06T23:30:00Z")), t("2026-12-07T00:00:00Z"));
-        assert_eq!(jobs_at(18).len(), 13);
+        assert_eq!(jobs_at(18).len(), 14);
         assert_eq!(hours_of("sync_econ_results"), [0, 1, 7, 13, 14, 18, 20]);
         assert_eq!(hours_of("sync_market_funds"), [5, 18]);
         assert_eq!(hours_of("sync_gold_price"), [5, 18]);
         assert_eq!(hours_of("sync_stock_index"), [5, 18]);
         assert_eq!(hours_of("sync_exchange_rates"), [3, 7, 18]);
-        assert_eq!(jobs_at(12), ["sync_lotto", "sync_releases"]);
-        assert_eq!(hours_of("sync_releases"), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20, 22, 23]);
+        assert_eq!(jobs_at(12), ["sync_lotto"]);
+        assert_eq!(hours_of("sync_releases"), [18]);
         assert_eq!(hours_of("sync_lotto"), [12, 14, 18]);
         assert_eq!(jobs_at(21), ["sync_apt_complexes"]);
         assert_eq!(jobs_at(17), ["sync_apt_trades"]);
         assert_eq!(
             jobs_at(1),
-            ["sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions", "sync_econ_results", "sync_releases"]
+            ["sync_interest_rates", "sync_market_data", "sync_disclosures", "sync_apt_subscriptions", "sync_econ_results"]
         );
-        assert_eq!(jobs_at(5), ["sync_disclosures", "sync_market_funds", "sync_gold_price", "sync_stock_index", "sync_releases"]);
-        assert_eq!(jobs_at(3), ["sync_disclosures", "sync_exchange_rates", "sync_releases"]);
+        assert_eq!(jobs_at(5), ["sync_disclosures", "sync_market_funds", "sync_gold_price", "sync_stock_index"]);
+        assert_eq!(jobs_at(3), ["sync_disclosures", "sync_exchange_rates"]);
         assert_eq!(jobs_at(15), ["sync_apt_rents"]);
-        assert_eq!(jobs_at(6), ["sync_disclosures", "sync_price_index", "sync_releases"]);
+        assert_eq!(jobs_at(6), ["sync_disclosures", "sync_price_index"]);
         assert!(jobs_at(16).is_empty());
         assert_eq!(all_jobs().len(), 21);
         assert_eq!(hours_of("sync_world_data"), [22]);
@@ -860,11 +851,8 @@ mod tests {
         assert!(due_between(t("2026-12-07T17:00:30Z"), t("2026-12-07T17:00:00Z")).is_empty(), "clock moved back a little");
         // The clock jumped from 13:30 to 17:10 (NTP after a power cut).
         let late = due_between(t("2026-12-07T13:30:00Z"), t("2026-12-07T17:10:00Z"));
-        assert_eq!(late, ["sync_lotto", "sync_econ_results", "sync_releases", "sync_apt_rents", "sync_apt_trades"]);
-        assert_eq!(
-            due_between(t("2026-12-06T23:59:50Z"), t("2026-12-07T00:00:01Z")),
-            ["sync_disclosures", "sync_econ_results", "sync_releases"]
-        );
+        assert_eq!(late, ["sync_lotto", "sync_econ_results", "sync_apt_rents", "sync_apt_trades"]);
+        assert_eq!(due_between(t("2026-12-06T23:59:50Z"), t("2026-12-07T00:00:01Z")), ["sync_disclosures", "sync_econ_results"]);
         // Months behind: each job once.
         assert_eq!(due_between(t("2026-09-01T00:00:00Z"), t("2026-12-07T17:10:00Z")).len(), all_jobs().len());
     }
