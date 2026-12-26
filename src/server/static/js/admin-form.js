@@ -1,6 +1,8 @@
 // /admin/<resource>/add/ and /change/: TinyMCE editor, slug from title,
 // character counters, category filter, Cmd/Ctrl+S to save and a warning
 // before leaving with unsaved changes.
+// License: PolyForm-Noncommercial-1.0.0 OR GPL-2.0-or-later (this file runs
+// together with TinyMCE, which is GPL-2.0-or-later).
 (function () {
   "use strict";
 
