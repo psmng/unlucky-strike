@@ -7,7 +7,7 @@
 
 {% block content %}
 <h1>무료 웹 도구 전체 목록</h1>
-<p class="lead">설치나 회원가입 없이 브라우저에서 바로 쓰는 도구를 분류별로 모았습니다. 입력값은 대부분 서버로 보내지 않고 브라우저에서 처리합니다.</p>
+<p class="lead">설치나 회원가입 없이 브라우저에서 바로 쓰는 도구를 분류별로 모았습니다. 입력값은 대부분 서버로 보내지 않고 브라우저에서 처리합니다. 설치해서 쓰는 프로그램은 <a href="{{ url('tools_category', 'apps') }}">앱·프로그램</a>에 따로 모았습니다.</p>
 {% for category in tool_categories %}
 <section class="box" aria-labelledby="cat-{{ category.slug }}">
   <h2 id="cat-{{ category.slug }}"><a href="{{ category.url }}">{{ category.title }}</a> <a class="more" href="{{ category.url }}">{{ category.title }} 모두 보기 ›</a></h2>
