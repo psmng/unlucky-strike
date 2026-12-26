@@ -163,6 +163,10 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
          SELECT 'fx_vnd', d::date, 5.13 + (d::date - current_date) / 1000.0, now(), 'bancaditalia'
          FROM generate_series(current_date - 399, current_date - 1, interval '1 day') d",
+        // Foreign portfolio flows, million dollars: stocks -1,300 two months ago, -1,400 the month before.
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
+         SELECT m, (date_trunc('month', current_date) - make_interval(months => n))::date, v - n * 100 * s, now()
+         FROM (VALUES ('ff_stocks', -1100.0, 1), ('ff_bonds', 250.0, 0)) AS t(m, v, s), generate_series(2, 20) n",
         // Weekly customs rates, each from a Sunday.
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
          SELECT 'fx_rub', d::date, 17.02 + (d::date - current_date) / 1000.0, now(), 'customs'
@@ -844,14 +848,36 @@ async fn site_end_to_end() {
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<title>코스피·코스닥 지수 오늘 2,500.00"));
     assert!(body.contains("href=\"/projects/stock-index/kospi/\"") && body.contains("12조 3,456억원") && body.contains("3,380조원"));
-    assert!(body.contains("금융위원회 지수시세정보") && !body.contains("외국인") && !body.contains("ECOS") && !body.contains("noindex"));
+    assert!(body.contains("금융위원회 지수시세정보") && !body.contains("noindex"));
+    // Foreign money by month, with its source and how it differs from net buying.
+    let month = |n: u32| {
+        (unluckystrike::jobs::apt_trade::month_start(unluckystrike::util::today_kst(), 0) - chrono::Months::new(n))
+            .format("%Y-%m")
+            .to_string()
+    };
+    assert!(
+        body.contains("id=\"foreign-funds\"")
+            && body.contains("한국은행 경제통계시스템(ECOS)")
+            && body.contains("외국인 순매수와 다릅니다")
+    );
+    let row = format!(
+        "<tr><td>{}</td><td class=\"num fx-down\">-13.0</td><td class=\"num fx-up\">+2.5</td><td class=\"num fx-down\">-10.5</td></tr>",
+        month(2)
+    );
+    assert!(body.contains(&row) && body.contains(&month(13)) && !body.contains(&format!("<td>{}</td>", month(14))));
     let (status, body, _) = get(&app, "/projects/stock-index/kosdaq/").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("<title>코스닥 지수 오늘 800.00 (-0.06%)") && body.contains("data-chart-panel=\"1y\""));
     assert!(body.contains("코스피·코스닥</a> › <span aria-current=\"page\">코스닥</span>"));
-    assert!(!body.contains("외국인") && !body.contains("ECOS"));
+    assert!(body.contains("href=\"/projects/stock-index/#foreign-funds\"") && !body.contains("ECOS"));
     let (_, body, _) = get(&app, "/projects/finance/").await;
-    assert!(!body.contains("외국인 당일") && body.contains("<th scope=\"col\" class=\"num\">시가총액</th>") && body.contains("3,380조"));
+    // Foreign money: the month, the one before, 3 and 12 months added up.
+    assert!(
+        body.contains("외국인 증권투자 자금")
+            && ["-13.0", "-14.0", "-42.0", "-222.0"].iter().all(|v| body.contains(&format!("<td class=\"num fx-down\">{v}</td>")))
+            && body.contains("<td class=\"num fx-up\">+30.0</td>")
+    );
+    assert!(body.contains("<th scope=\"col\" class=\"num\">시가총액</th>") && body.contains("3,380조"));
     assert!(body.contains("uses the Bureau of Economic Analysis (BEA) Data API"));
     assert_eq!(get(&app, "/projects/stock-index/nikkei/").await.0, StatusCode::NOT_FOUND);
 

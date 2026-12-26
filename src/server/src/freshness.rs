@@ -121,6 +121,15 @@ pub static GROUPS: &[Group] = &[
         limit: Limit::Days(100),
         metrics: &["ir_deposit", "ir_mortgage", "ir_credit", "ir_household"],
     },
+    // Balance of payments: the second week of the month after next, about 100
+    // days after the first of the month before.
+    Group {
+        key: "foreign_flows",
+        name: "외국인 증권자금",
+        job: "sync_interest_rates",
+        limit: Limit::Days(110),
+        metrics: &["ff_stocks", "ff_bonds"],
+    },
     // CPI and jobs by the middle of the next month, PCE by its end.
     Group {
         key: "us_monthly",
@@ -208,7 +217,11 @@ pub async fn latest(db: &sqlx::PgPool) -> anyhow::Result<Vec<(String, NaiveDate)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::jobs::{rates::RATE_SERIES, scheduler, stock_index, us_feeds::MARKET_FEEDS};
+    use crate::jobs::{
+        rates::{FOREIGN_SERIES, RATE_SERIES},
+        scheduler, stock_index,
+        us_feeds::MARKET_FEEDS,
+    };
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
@@ -223,6 +236,7 @@ mod tests {
             // Christmas on a Friday: Thursday's rate stays until Tuesday.
             ("fx_vnd", "2026-12-24", "2026-12-29"),
             ("fx_rub", "2026-12-20", "2026-12-27"),
+            ("ff_stocks", "2026-10-01", "2027-01-12"),
             ("mk_kospi", "2026-12-18", "2026-12-22"),
             ("ir_base", "2026-12-20", "2026-12-22"),
             ("mf_deposit", "2026-12-18", "2026-12-23"),
@@ -247,6 +261,7 @@ mod tests {
         assert!(!is_late("mk_kospi", d("2027-03-02"), d("2027-03-09")));
         assert!(is_late("fx_rub", d("2027-03-07"), d("2027-03-17")), "a customs week was missed");
         assert!(is_late("fx_vnd", d("2027-03-02"), d("2027-03-11")));
+        assert!(is_late("ff_stocks", d("2027-01-01"), d("2027-05-01")), "a month was missed");
         assert!(is_late("wti_oil", d("2027-03-02"), d("2027-03-17")), "a weekly release was missed");
         assert!(is_late("us_t10y", d("2027-03-02"), d("2027-03-11")));
         assert!(is_late("ir_deposit", d("2027-01-01"), d("2027-04-12")));
@@ -265,6 +280,7 @@ mod tests {
                 let known = stock_index::metrics().contains(m)
                     || MARKET_FEEDS.iter().any(|f| f.series().iter().any(|s| s.0 == *m))
                     || RATE_SERIES.iter().any(|s| s.metric() == *m)
+                    || FOREIGN_SERIES.iter().any(|s| s.0 == *m)
                     || m.strip_prefix("fx_").is_some_and(|slug| crate::fx::currency(slug).is_some())
                     || ["mf_deposit", "mf_margin_loan", "mf_securities_loan", "mf_stock_loan", "gk_close"].contains(m);
                 assert!(known, "{m} is not collected by any job");

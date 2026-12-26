@@ -1,14 +1,15 @@
 //! Interest rate job: Bank of Korea ECOS series for the rates page, stored as
 //! `ir_<key>` observations (monthly series on the first day of the month).
 //! New series backfill (2 years daily, 10 years monthly); later runs refresh
-//! the recent part.
+//! the recent part. It also collects the monthly foreign portfolio flows
+//! ([`FOREIGN_SERIES`]) of the balance of payments.
 
 use chrono::{Datelike, Duration, NaiveDate};
 use rust_decimal::Decimal;
 use serde_json::Value;
 use sqlx::PgPool;
 
-use super::macro_data::parse_ecos;
+use super::macro_data::{Point, parse_ecos};
 use super::{Outage, get_json};
 
 const ECOS_API_URL: &str = "https://ecos.bok.or.kr/api/StatisticSearch";
@@ -61,6 +62,11 @@ pub static RATE_SERIES: &[RateSeries] = &[
     s("credit", "일반신용대출", "대출(신규 취급)", "121Y006", "BECBLA03051", Cycle::Monthly),
     s("household", "가계대출", "대출(신규 취급)", "121Y006", "BECBLA03", Cycle::Monthly),
 ];
+
+/// Foreign money into Korean securities: (metric, name, ECOS item) of the
+/// Bank of Korea's balance of payments (301Y013, 증권투자 부채), monthly, net,
+/// in million US dollars. Out in the second week of the month after next.
+pub static FOREIGN_SERIES: &[(&str, &str, &str)] = &[("ff_stocks", "주식", "BOPF22100000"), ("ff_bonds", "채권", "BOPF22200000")];
 
 impl RateSeries {
     pub fn metric(&self) -> String {
@@ -122,6 +128,10 @@ async fn sync_series(db: &PgPool, http: &reqwest::Client, key: &str, series: &Ra
     if points.is_empty() {
         return Ok(0);
     }
+    save(db, &series.metric(), &points).await
+}
+
+async fn save(db: &PgPool, metric: &str, points: &[Point]) -> anyhow::Result<usize> {
     let dates: Vec<NaiveDate> = points.iter().map(|p| p.observed_on).collect();
     let values: Vec<Decimal> = points.iter().map(|p| p.value).collect();
     sqlx::query(
@@ -129,12 +139,31 @@ async fn sync_series(db: &PgPool, http: &reqwest::Client, key: &str, series: &Ra
          SELECT $1, d, v, now() FROM UNNEST($2::date[], $3::numeric[]) AS t(d, v)
          ON CONFLICT (metric, observed_on) DO UPDATE SET value = EXCLUDED.value, fetched_at = EXCLUDED.fetched_at",
     )
-    .bind(series.metric())
+    .bind(metric)
     .bind(&dates)
     .bind(&values)
     .execute(db)
     .await?;
     Ok(points.len())
+}
+
+/// Save the foreign portfolio flows: number of values. `base` is the ECOS
+/// address. The whole period is read each time, as past months are revised.
+pub async fn sync_foreign(base: &str, db: &PgPool, http: &reqwest::Client, key: &str, today: NaiveDate) -> anyhow::Result<usize> {
+    let cycle = Cycle::Monthly;
+    let (start, end) = (period(fetch_start(None, today, cycle), cycle), period(today, cycle));
+    let mut saved = 0;
+    for (metric, _, item) in FOREIGN_SERIES {
+        let url = format!("{base}/{key}/json/kr/1/1000/301Y013/M/{start}/{end}/{item}");
+        let mut payload = get_json(http, &url, &[], "ECOS").await.map_err(anyhow::Error::msg)?;
+        normalize_monthly(&mut payload);
+        let points = parse_ecos(&payload).map_err(anyhow::Error::msg)?;
+        if points.is_empty() {
+            anyhow::bail!("{metric}: no observations were returned");
+        }
+        saved += save(db, metric, &points).await?;
+    }
+    Ok(saved)
 }
 
 /// sync_interest_rates. Saves what succeeds and fails at the end if any
@@ -161,6 +190,12 @@ pub async fn sync(db: &PgPool, http: &reqwest::Client, ecos_key: &str) -> anyhow
         if outage.is_down() {
             failures.push("ECOS is down; the rest was not tried".into());
             break;
+        }
+    }
+    if !outage.is_down() {
+        match sync_foreign(ECOS_API_URL, db, http, ecos_key, today).await {
+            Ok(n) => saved += n,
+            Err(e) => failures.push(e.to_string()),
         }
     }
     println!("Saved {saved} interest rate observation(s); {} problem(s).", failures.len());

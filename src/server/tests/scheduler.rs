@@ -325,6 +325,40 @@ async fn exchange_rates_are_saved(db: &PgPool, http: &reqwest::Client) {
     assert!(macro_data::copy_rates(db, "fx_usd", "usd_krw").await.unwrap().unwrap() < 30, "then only the last weeks");
 }
 
+/// Monthly foreign portfolio flows from a local ECOS, every run in full: the
+/// Bank of Korea revises past months.
+async fn foreign_flows_are_saved(db: &PgPool, http: &reqwest::Client) {
+    use axum::{extract::Path, routing::get};
+    use unluckystrike::jobs::rates;
+    let serve = async |stocks: &'static str| {
+        let answer = move |Path(path): Path<String>| async move {
+            assert!(path.starts_with("key/json/kr/1/1000/301Y013/M/2016"), "{path}");
+            let value = if path.ends_with("/BOPF22100000") { stocks } else { "1454.1" };
+            axum::Json(
+                serde_json::json!({"StatisticSearch": {"row": [{"TIME": "202609", "DATA_VALUE": "-13735"}, {"TIME": "202610", "DATA_VALUE": value}]}}),
+            )
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, axum::Router::new().route("/{*path}", get(answer))).await });
+        base
+    };
+    let stored = async || -> Vec<(String, NaiveDate, f64)> {
+        sqlx::query_as("SELECT metric::text, observed_on, value::float8 FROM projects_macroobservation WHERE metric LIKE 'ff!_%' ESCAPE '!' ORDER BY 1, 2")
+            .fetch_all(db)
+            .await
+            .unwrap()
+    };
+    let today = NaiveDate::from_ymd_opt(2026, 12, 26).unwrap();
+    for stocks in ["-18851", "-18900.5"] {
+        assert_eq!(rates::sync_foreign(&serve(stocks).await, db, http, "key", today).await.unwrap(), 4);
+        let rows = stored().await;
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[3], ("ff_stocks".to_string(), NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(), stocks.parse().unwrap()));
+        assert_eq!(rows[1].0, "ff_bonds");
+    }
+}
+
 /// Index closes from a local server replace the old rows.
 async fn stock_indices_are_saved(db: &PgPool, http: &reqwest::Client) {
     use axum::{extract::Query, routing::get};
@@ -518,6 +552,7 @@ async fn scheduler_against_postgres() {
     gold_prices_are_saved(&db, &http).await;
     agency_rows_replace_old_ones(&db).await;
     exchange_rates_are_saved(&db, &http).await;
+    foreign_flows_are_saved(&db, &http).await;
     stock_indices_are_saved(&db, &http).await;
     price_index_goes_back(&db, &http).await;
     ipo_outcomes_are_saved(&db, &http).await;
