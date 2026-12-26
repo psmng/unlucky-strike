@@ -3,7 +3,7 @@
 
 {% block title %}오늘 환율 - 달러·엔화·유로·위안 환율 조회와 환율 계산기{% endblock title %}
 {% block meta %}
-<meta name="description" content="{% if latest_date %}{{ latest_date }} 기준 {% endif %}달러, 엔화, 유로, 위안화, 베트남 동 등 22개 통화의 원화 환율과 전일 대비 변동을 한 표로 확인하고 환율 계산기로 바로 환산합니다. 한국수출입은행·이탈리아은행·관세청 자료입니다.">
+<meta name="description" content="{% if latest_date %}{{ latest_date }} 기준 {% endif %}달러, 엔화, 유로, 위안화, 베트남 동 등 22개 통화의 원화 환율과 전일 대비 변동을 한 표로 확인하고 환율 계산기로 바로 환산합니다. 한국수출입은행·관세청 자료입니다.">
 {% if not quotes %}<meta name="robots" content="noindex">{% endif %}
 {% endblock meta %}
 {% block structured_data %}{{ webapp_jsonld("환율 조회·계산기", "달러, 엔화, 유로, 위안화 등 22개 통화의 원화 환율과 환율 계산기", "FinanceApplication") }}{% endblock structured_data %}
@@ -11,7 +11,7 @@
 
 {% block content %}
 <h1>오늘 환율</h1>
-<p>주요 22개 통화의 원화 환율입니다. 16개 통화는 그날의 매매기준율, 5개 통화는 이탈리아은행 자료로 계산한 참고 환율, 러시아 루블은 관세청 주간 환율입니다. 통화 이름을 누르면 1년 차트와 금액별 환산표를 볼 수 있습니다.{% if latest_date %} <strong>기준일 {{ latest_date }}</strong>.{% endif %}</p>
+<p>주요 22개 통화의 원화 환율입니다. 16개 통화는 그날의 매매기준율, 6개 통화는 관세청 주간 환율입니다. 통화 이름을 누르면 1년 차트와 금액별 환산표를 볼 수 있습니다.{% if latest_date %} <strong>기준일 {{ latest_date }}</strong>.{% endif %}</p>
 
 {% if quotes %}
 <section class="box fx-converter" id="fx-converter" aria-labelledby="fx-converter-title">
@@ -33,14 +33,14 @@
 </section>
 
 <section class="box" aria-labelledby="fx-table-title">
-  <h2 id="fx-table-title">통화별 환율 <span class="more">한국수출입은행·이탈리아은행·관세청 · 원</span></h2>
+  <h2 id="fx-table-title">통화별 환율 <span class="more">한국수출입은행·관세청 · 원</span></h2>
   <div class="table-scroll">
   <table class="data-table fx-table">
     <thead><tr><th scope="col">통화</th><th scope="col" class="num">환율(원)</th><th scope="col" class="num">전일 대비</th><th scope="col" class="num fx-hide-sm">등락률</th><th scope="col" class="fx-hide-sm">1개월</th><th scope="col" class="num fx-hide-sm">기준일</th></tr></thead>
     <tbody>
       {% for q in quotes %}
       <tr>
-        <th scope="row"><a href="{{ q.currency.url }}">{{ q.currency.label }} 환율</a> <small class="muted">{{ q.currency.unit_label }}{% if q.currency.weekly %} · 주간{% elif q.currency.derived %} · 참고{% endif %}</small></th>
+        <th scope="row"><a href="{{ q.currency.url }}">{{ q.currency.label }} 환율</a> <small class="muted">{{ q.currency.unit_label }}{% if q.currency.weekly %} · 주간{% endif %}</small></th>
         <td class="num"><strong>{{ q.rate }}</strong></td>
         {% if q.change %}
         <td class="num fx-{{ q.change.dir }}">{% if q.change.dir == "up" %}▲{% elif q.change.dir == "down" %}▼{% endif %} {{ q.change.diff|replace("+", "")|replace("-", "") }}</td>
@@ -53,7 +53,7 @@
     </tbody>
   </table>
   </div>
-  <p class="box-note">출처: <a href="https://www.koreaexim.go.kr/" target="_blank" rel="noopener noreferrer">한국수출입은행</a> 현재환율(매매기준율), <a href="https://unipass.customs.go.kr/" target="_blank" rel="noopener noreferrer">관세청</a> 관세환율정보, <a href="https://tassidicambio.bancaditalia.it/" target="_blank" rel="noopener noreferrer">이탈리아은행(Banca d'Italia)</a> 유로 기준 환율. '참고' 표시가 있는 통화는 이탈리아은행이 유럽 영업일마다 공개하는 1유로당 환율 두 개를 나눠 이 사이트가 계산한 값이며, 이탈리아은행이 정한 원화 환율이 아닙니다. '주간' 표시가 있는 통화는 관세청이 매주 일요일부터 적용하는 환율(전주 평균)이라 변동도 전주 대비입니다. 나머지는 영업일마다 한 번 고시되는 값입니다. 모두 실시간 시세가 아닙니다. 투자 권유가 아닙니다.</p>
+  <p class="box-note">출처: <a href="https://www.koreaexim.go.kr/" target="_blank" rel="noopener noreferrer">한국수출입은행</a> 현재환율(매매기준율), <a href="https://unipass.customs.go.kr/" target="_blank" rel="noopener noreferrer">관세청</a> 관세환율정보. '주간' 표시가 있는 통화는 관세청이 매주 일요일부터 적용하는 환율(전주 평균)이라 변동도 전주 대비입니다. 나머지는 영업일마다 한 번 고시되는 값이며, 실시간 시세가 아닙니다. 투자 권유가 아닙니다.</p>
 </section>
 {% if missing %}<p class="muted">아직 수집되지 않은 통화: {% for c in missing %}{{ c.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% else %}
@@ -65,7 +65,7 @@
   <ul>
     <li><strong>매매기준율</strong>은 은행이 그날 외화를 사고팔 때 기준으로 삼는 환율입니다. 실제로 현찰을 살 때(현찰 살 때)와 팔 때(현찰 팔 때), 해외로 송금할 때는 이 값에 은행 수수료(스프레드)가 붙습니다.</li>
     <li><strong>엔화, 베트남 동, 인도네시아 루피아</strong>는 100단위 기준으로 고시합니다. 100엔이 900원이면 1엔은 9원입니다.</li>
-    <li>여기 값은 한국수출입은행이 영업일마다 고시하는 매매기준율, 이탈리아은행의 유로 기준 환율로 계산한 참고 환율(베트남 동, 대만 달러, 필리핀 페소, 인도 루피, 몽골 투그릭), 관세청이 매주 고시하는 환율(러시아 루블)입니다. 장중 실시간 환율은 은행·증권사 앱에서 확인하세요.</li>
+    <li>여기 값은 한국수출입은행이 영업일마다 고시하는 매매기준율과 관세청이 매주 고시하는 환율입니다. 장중 실시간 환율은 은행·증권사 앱에서 확인하세요.</li>
   </ul>
   <p>관련 계산기: <a href="{{ url('percentage_calculator') }}">퍼센트 계산기</a>(환율 변동률), <a href="{{ url('savings_calculator') }}">적금 이자 계산기</a>, <a href="{{ url('loan_calculator') }}">대출 이자 계산기</a>, <a href="{{ url('finance_dashboard') }}">금융 정보 허브</a>.</p>
 </section>

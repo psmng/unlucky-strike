@@ -17,7 +17,7 @@ commands:
   scheduler                 run the data jobs on their schedule (see jobs/scheduler.rs) and admin run requests
   sync-finance-calendar     fetch OpenDART IPO schedules now
   sync-macro-data           fetch ECOS and EIA observations and send alerts now
-  sync-exchange-rates       fetch exchange rates (한국수출입은행·이탈리아은행 daily, 관세청 weekly) now (backfills 2 years)
+  sync-exchange-rates       fetch exchange rates (한국수출입은행 daily, 관세청 weekly) now (backfills 2 years)
   sync-interest-rates       fetch ECOS interest rates now (backfills 2y daily, 10y monthly)
   sync-market-data          fetch oil, US rates and US indicators (EIA, Treasury, Fed, BLS, BEA) now (backfills 2-10 years)
   sync-stock-index          fetch KOSPI/KOSDAQ closes (금융위원회, data.go.kr) now (backfills from 2020)

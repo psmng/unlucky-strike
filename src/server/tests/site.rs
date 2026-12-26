@@ -159,17 +159,13 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, d::date, v, now() FROM (VALUES ('fx_jpy', 900.5), ('fx_cny', 205.5), ('fx_thb', 43.2)) AS t(m, v),
               generate_series(current_date - 2, current_date, interval '1 day') d",
-        // Worked out from rates per euro, a day behind the others.
-        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
-         SELECT 'fx_vnd', d::date, 5.13 + (d::date - current_date) / 1000.0, now(), 'bancaditalia'
-         FROM generate_series(current_date - 399, current_date - 1, interval '1 day') d",
         // Foreign portfolio flows, million dollars: stocks -1,300 two months ago, -1,400 the month before.
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, (date_trunc('month', current_date) - make_interval(months => n))::date, v - n * 100 * s, now()
          FROM (VALUES ('ff_stocks', -1100.0, 1), ('ff_bonds', 250.0, 0)) AS t(m, v, s), generate_series(2, 20) n",
         // Weekly customs rates, each from a Sunday.
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
-         SELECT 'fx_rub', d::date, 17.02 + (d::date - current_date) / 1000.0, now(), 'customs'
+         SELECT 'fx_vnd', d::date, 5.13 + (d::date - current_date) / 1000.0, now(), 'customs'
          FROM generate_series(current_date - 399, current_date, interval '1 day') d WHERE extract(isodow FROM d) = 7",
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at)
          SELECT m, d::date, v + (d::date - current_date) * s, now()
@@ -983,20 +979,11 @@ async fn site_end_to_end() {
     assert!(body.contains("data-chart-panel=\"1y\"") && body.contains("52주 최고") && body.contains("1,000 USD"));
     assert!(body.contains("환율</a> › <span aria-current=\"page\">달러 환율</span>"));
     assert!(body.contains("매매기준율 · 한국수출입은행") && body.contains("전일 대비") && !body.contains("ECOS"));
-    // A rate this site works out says so, and does not pass for the bank's.
-    let (_, body, _) = get(&app, "/projects/exchange-rate/vnd/").await;
-    assert!(body.contains("참고 환율 · 이탈리아은행 자료로 계산") && body.contains("전일 대비") && body.contains("최근 20영업일"));
-    assert!(body.contains("href=\"https://tassidicambio.bancaditalia.it/\"") && body.contains("이 사이트가 계산한 값"));
-    assert!(!body.contains("한국수출입은행") && !body.contains("관세청") && !body.contains("단위 고시") && !body.contains("기준으로 고시"));
-    let (_, body, _) = get(&app, "/projects/exchange-rate/vnd/1000000/").await;
-    assert!(body.contains("참고 환율로 환산") && body.contains("· 이탈리아은행 자료로 계산</p>") && !body.contains("고시 환율 ×"));
-    let (_, body, _) = get(&app, "/projects/exchange-rate/").await;
-    assert!(body.contains("100VND · 참고") && body.contains("1RUB · 주간") && body.contains("tassidicambio.bancaditalia.it"));
     // A currency with weekly rates says so.
-    let (_, body, _) = get(&app, "/projects/exchange-rate/rub/").await;
+    let (_, body, _) = get(&app, "/projects/exchange-rate/vnd/").await;
     assert!(body.contains("주간 고시환율 · 관세청") && body.contains("전주 대비") && body.contains("최근 20주"));
     assert!(!body.contains("전일 대비") && !body.contains("한국수출입은행") && body.contains("data-chart-panel=\"1y\""));
-    let (_, body, _) = get(&app, "/projects/exchange-rate/rub/1000/").await;
+    let (_, body, _) = get(&app, "/projects/exchange-rate/vnd/1000000/").await;
     assert!(body.contains("주간 고시환율로 환산") && body.contains("· 관세청</p>"));
     let (status, body, _) = get(&app, "/projects/exchange-rate/eur/").await;
     assert_eq!(status, StatusCode::OK);
@@ -1548,7 +1535,7 @@ async fn site_end_to_end() {
                 "공시 (OpenDART)",
                 "OpenDART request failed.",
                 "docker compose run --rm scheduler sync-disclosures",
-                "환율 (한국수출입은행, 이탈리아은행, 관세청)",
+                "환율 (한국수출입은행, 관세청)",
                 "매일 03·10·16시",
                 "1.2초",
                 "실행 중 · 25분째",

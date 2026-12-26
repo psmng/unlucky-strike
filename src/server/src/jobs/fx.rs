@@ -3,18 +3,13 @@
 //! - 한국수출입은행 환율정보 (data.go.kr 3068846): 매매기준율 of the day, one
 //!   request per date for every currency, out around 11:00 KST on business
 //!   days. 1,000 requests a day.
-//! - Banca d'Italia (Bank of Italy) for five currencies that list lacks: its
-//!   daily rates per euro, of which the won's is divided by the currency's. One
-//!   request per currency for any period, no key, out shortly after 16:00 CET on
-//!   TARGET business days. Free reuse with the source named; a calculated rate
-//!   must be shown as such, not as the bank's.
-//! - 관세청 관세환율정보 (data.go.kr 15101230) for the rouble, which neither
-//!   quotes: one rate a week, from Sunday, one request per week.
+//! - 관세청 관세환율정보 (data.go.kr 15101230) for the currencies that list
+//!   lacks: one rate a week, from Sunday, one request per week.
 //!
 //! The first run goes back two years (or as far as the rows of the source used
 //! before) and then deletes those old rows; later runs add what is new.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use rust_decimal::Decimal;
@@ -28,24 +23,15 @@ use super::{RETRY, request_text, us_feeds};
 use crate::fx::{CURRENCIES, Currency, Quote};
 
 pub const KEXIM_URL: &str = "https://oapi.koreaexim.go.kr/site/program/financial/exchangeJSON";
-pub const ITALY_URL: &str = "https://tassidicambio.bancaditalia.it/terzevalute-wf-web/rest/v1.0/dailyTimeSeries";
 pub const CUSTOMS_URL: &str = "https://apis.data.go.kr/1220000/retrieveTrifFxrtInfo/getRetrieveTrifFxrtInfo";
 /// `projects_macroobservation.source` of the rows.
 pub const KEXIM: &str = "kexim";
-pub const ITALY: &str = "bancaditalia";
 pub const CUSTOMS: &str = "customs";
 const BACKFILL_DAYS: i64 = 730;
 /// Daily rates are read again this far back, for a day published late.
 const REFRESH_DAYS: i64 = 5;
 /// Business days saved at a time, so a cut-off backfill goes on from there.
 const BATCH: usize = 20;
-
-/// Addresses of the three sources (tests use local servers).
-pub struct Urls<'a> {
-    pub kexim: &'a str,
-    pub italy: &'a str,
-    pub customs: &'a str,
-}
 
 pub struct Keys<'a> {
     pub kexim: &'a str,
@@ -106,35 +92,6 @@ pub fn parse_kexim(body: &str) -> Result<HashMap<String, Decimal>, String> {
     Ok(rates)
 }
 
-/// Day -> units of one currency per euro. Days without a rate ("N.A.") are
-/// left out; the list is empty when the period has none.
-pub fn parse_per_euro(body: &str) -> Result<BTreeMap<NaiveDate, Decimal>, String> {
-    let payload: Value = serde_json::from_str(body).map_err(|_| "Bank of Italy returned invalid JSON.")?;
-    let rows = payload["rates"].as_array().ok_or("Bank of Italy returned no rate list.")?;
-    let mut rates = BTreeMap::new();
-    for row in rows {
-        if text(row, "exchangeConvention") != "Foreign currency amount for 1 Euro." {
-            return Err("Bank of Italy rates are not per euro.".into());
-        }
-        let day: NaiveDate = text(row, "referenceDate").parse().map_err(|_| "Bank of Italy returned an invalid date.")?;
-        if let Some(rate) = text(row, "avgRate").parse::<Decimal>().ok().filter(|r| *r > Decimal::ZERO) {
-            rates.insert(day, rate);
-        }
-    }
-    Ok(rates)
-}
-
-/// Won per `unit` of a currency, on the days both have a rate per euro.
-pub fn cross(won: &BTreeMap<NaiveDate, Decimal>, other: &BTreeMap<NaiveDate, Decimal>, unit: u32) -> Vec<Point> {
-    other
-        .iter()
-        .filter_map(|(day, per_euro)| {
-            let value = (won.get(day)? * Decimal::from(unit) / per_euro).round_dp(6);
-            Some(Point { observed_on: *day, value })
-        })
-        .collect()
-}
-
 /// Rates of one week for the weekly currencies, per [`Currency::unit`].
 pub fn parse_customs(xml: &str) -> Result<Vec<(&'static Currency, Point)>, String> {
     let page = parse_page_with(xml, "Customs API", |item| {
@@ -149,13 +106,13 @@ pub fn parse_customs(xml: &str) -> Result<Vec<(&'static Currency, Point)>, Strin
     Ok(page.rows)
 }
 
-/// What the table holds of one currency: its newest row from `source`, and
-/// the oldest row from any.
-async fn held(db: &PgPool, currency: &Currency, source: &str) -> anyhow::Result<(Option<NaiveDate>, Option<NaiveDate>)> {
+/// What the table holds of one source's first currency: its newest row from
+/// that source, and the oldest row from any.
+async fn held(db: &PgPool, currencies: &[&'static Currency], source: &str) -> anyhow::Result<(Option<NaiveDate>, Option<NaiveDate>)> {
     Ok(sqlx::query_as(
         "SELECT max(observed_on) FILTER (WHERE source = $2), min(observed_on) FROM projects_macroobservation WHERE metric = $1",
     )
-    .bind(currency.metric())
+    .bind(currencies[0].metric())
     .bind(source)
     .fetch_one(db)
     .await?)
@@ -176,7 +133,7 @@ async fn save(db: &PgPool, currencies: &[&'static Currency], source: &str, pendi
 }
 
 /// Once a source has answered for every date, the rows its currencies have
-/// from the sources used before go. Returns currencies it has never quoted.
+/// from the source used before go. Returns currencies it has never quoted.
 async fn drop_old(db: &PgPool, currencies: &[&'static Currency], source: &str) -> anyhow::Result<Vec<&'static str>> {
     let metrics: Vec<String> = currencies.iter().map(|c| c.metric()).collect();
     let filled: Vec<String> =
@@ -185,27 +142,24 @@ async fn drop_old(db: &PgPool, currencies: &[&'static Currency], source: &str) -
             .bind(source)
             .fetch_all(db)
             .await?;
-    let deleted = sqlx::query("DELETE FROM projects_macroobservation WHERE metric = ANY($1) AND source <> $2")
-        .bind(&filled)
-        .bind(source)
-        .execute(db)
-        .await?;
+    let deleted =
+        sqlx::query("DELETE FROM projects_macroobservation WHERE metric = ANY($1) AND source = ''").bind(&filled).execute(db).await?;
     if deleted.rows_affected() > 0 {
-        println!("Replaced {} exchange rate(s) of former sources with {source}.", deleted.rows_affected());
+        println!("Replaced {} exchange rate(s) of the former source with {source}.", deleted.rows_affected());
     }
     Ok(currencies.iter().filter(|c| !filled.contains(&c.metric())).map(|c| c.code).collect())
 }
 
-fn listed(quoted: fn(Quote) -> bool) -> Vec<&'static Currency> {
-    CURRENCIES.iter().filter(|c| quoted(c.quote)).collect()
+fn listed(weekly: bool) -> Vec<&'static Currency> {
+    CURRENCIES.iter().filter(|c| c.weekly() == weekly).collect()
 }
 
 async fn sync_daily(url: &str, db: &PgPool, http: &reqwest::Client, key: &str, today: NaiveDate) -> anyhow::Result<usize> {
     if key.is_empty() {
         anyhow::bail!("KOREAEXIM_API_KEY is not configured");
     }
-    let currencies = listed(|q| matches!(q, Quote::Daily(_)));
-    let (latest, first) = held(db, currencies[0], KEXIM).await?;
+    let currencies = listed(false);
+    let (latest, first) = held(db, &currencies, KEXIM).await?;
     let (mut saved, mut pending, mut newest) = (0, Pending::new(), HashMap::new());
     for (i, day) in weekdays(fetch_start(latest, first, today), today).into_iter().enumerate() {
         let params = [("authkey", key.to_string()), ("searchdate", day.format("%Y%m%d").to_string()), ("data", "AP01".to_string())];
@@ -245,54 +199,12 @@ async fn sync_daily(url: &str, db: &PgPool, http: &reqwest::Client, key: &str, t
     Ok(saved)
 }
 
-async fn sync_per_euro(url: &str, db: &PgPool, http: &reqwest::Client, today: NaiveDate) -> anyhow::Result<usize> {
-    let currencies = listed(|q| q == Quote::PerEuro);
-    let read = async |code: &str, start: NaiveDate| {
-        let params = [
-            ("startDate", start.to_string()),
-            ("endDate", today.to_string()),
-            ("baseCurrencyIsoCode", code.to_string()),
-            ("currencyIsoCode", "EUR".to_string()),
-            ("lang", "en".to_string()),
-        ];
-        // Without this header it answers in CSV.
-        let ask = || http.get(url).query(&params).header("Accept", "application/json");
-        request_text(ask, "Bank of Italy", RETRY).await.and_then(|body| parse_per_euro(&body)).map_err(anyhow::Error::msg)
-    };
-    let mut starts = Vec::new();
-    for cur in &currencies {
-        let (latest, first) = held(db, cur, ITALY).await?;
-        starts.push(fetch_start(latest, first, today));
-    }
-    let won = read("KRW", starts.iter().copied().min().unwrap_or(today)).await?;
-    let (mut saved, mut pending, mut failures, mut missing) = (0, Pending::new(), Vec::new(), Vec::new());
-    for (cur, start) in currencies.iter().zip(starts) {
-        match read(cur.code, start).await.map(|rates| cross(&won, &rates, cur.unit)) {
-            // Every period asked for reaches back to a day that had a rate.
-            Ok(points) if points.is_empty() => missing.push(cur.code),
-            Ok(points) => {
-                pending.insert(cur.slug, points);
-                saved += save(db, &[*cur], ITALY, &mut pending).await?;
-                drop_old(db, &[*cur], ITALY).await?;
-            }
-            Err(e) => failures.push(format!("{}: {e}", cur.code)),
-        }
-    }
-    if !missing.is_empty() {
-        failures.push(format!("no rate for {}", missing.join(", ")));
-    }
-    if !failures.is_empty() {
-        anyhow::bail!("{}", failures.join("; "));
-    }
-    Ok(saved)
-}
-
 async fn sync_weekly(url: &str, db: &PgPool, http: &reqwest::Client, key: &str, today: NaiveDate) -> anyhow::Result<usize> {
     if key.is_empty() {
         anyhow::bail!("DATA_GO_KR_API_KEY is not configured");
     }
-    let currencies = listed(|q| q == Quote::Weekly);
-    let (latest, first) = held(db, currencies[0], CUSTOMS).await?;
+    let currencies = listed(true);
+    let (latest, first) = held(db, &currencies, CUSTOMS).await?;
     let (mut saved, mut pending) = (0, Pending::new());
     let weeks = sundays(latest, first, today);
     for week in &weeks {
@@ -328,18 +240,17 @@ async fn sync_weekly(url: &str, db: &PgPool, http: &reqwest::Client, key: &str, 
 
 /// sync_exchange_rates.
 pub async fn sync(db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyhow::Result<()> {
-    sync_from(&Urls { kexim: KEXIM_URL, italy: ITALY_URL, customs: CUSTOMS_URL }, db, http, keys).await
+    sync_from(KEXIM_URL, CUSTOMS_URL, db, http, keys).await
 }
 
-/// [`sync`] against other servers (tests). The sources do not wait for
-/// each other; it fails at the end if one of them did, so the scheduler retries.
-pub async fn sync_from(urls: &Urls<'_>, db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyhow::Result<()> {
+/// [`sync`] against other servers (tests). The two sources do not wait for
+/// each other; it fails at the end if either did, so the scheduler retries.
+pub async fn sync_from(kexim_url: &str, customs_url: &str, db: &PgPool, http: &reqwest::Client, keys: &Keys<'_>) -> anyhow::Result<()> {
     let today = crate::util::today_kst();
     let mut failures = Vec::new();
     let results = [
-        ("Eximbank", sync_daily(urls.kexim, db, http, keys.kexim, today).await),
-        ("Bank of Italy", sync_per_euro(urls.italy, db, http, today).await),
-        ("Customs", sync_weekly(urls.customs, db, http, keys.data_go_kr, today).await),
+        ("Eximbank", sync_daily(kexim_url, db, http, keys.kexim, today).await),
+        ("Customs", sync_weekly(customs_url, db, http, keys.data_go_kr, today).await),
     ];
     for (source, result) in results {
         match result {
@@ -414,40 +325,12 @@ mod tests {
                 "<item><aplyBgnDt>20261220</aplyBgnDt><cntySgn>XX</cntySgn><currSgn>{code}</currSgn><fxrt>{rate}</fxrt><imexTp>2</imexTp></item>"
             )
         };
-        let xml = customs(&(item("USD", "1337.88") + &item("RUB", "17.02") + &item("TWD", "40.43")));
+        let xml = customs(&(item("USD", "1337.88") + &item("VND", "0.0513") + &item("TWD", "40.43")));
         let got = parse_customs(&xml).unwrap();
         let rows: Vec<(&str, NaiveDate, String)> =
             got.iter().map(|(c, p)| (c.code, p.observed_on, p.value.normalize().to_string())).collect();
-        assert_eq!(rows, [("RUB", d("2026-12-20"), "17.02".to_string())], "the others come from the other sources");
-    }
-
-    /// An answer of the live service (2026-12-26), its long notice cut.
-    fn per_euro(rates: &str) -> String {
-        format!(r#"{{"resultsInfo":{{"totalRecords":2,"currency":"Dong","isoCode":"VND","notice":"DISCLAIMER"}},"rates":[{rates}]}}"#)
-    }
-
-    #[test]
-    fn reads_rates_per_euro() {
-        let day = |date: &str, rate: &str| {
-            format!(r#"{{"referenceDate":"{date}","avgRate":"{rate}","exchangeConvention":"Foreign currency amount for 1 Euro."}}"#)
-        };
-        let got = parse_per_euro(&per_euro(&[day("2026-12-23", "N.A."), day("2026-12-24", "27838")].join(","))).unwrap();
-        assert_eq!(got.into_iter().collect::<Vec<_>>(), [(d("2026-12-24"), Decimal::from(27838))], "a day without a rate is left out");
-        assert!(parse_per_euro(&per_euro("")).unwrap().is_empty(), "weekends and holidays");
-        assert_eq!(parse_per_euro(r#"{"error": "x"}"#).unwrap_err(), "Bank of Italy returned no rate list.");
-        // Turned around, the figures would be wrong without looking wrong.
-        let turned = day("2026-12-24", "0.00003592").replace("Foreign currency amount for 1 Euro.", "Euro amount for 1 unit.");
-        assert_eq!(parse_per_euro(&per_euro(&turned)).unwrap_err(), "Bank of Italy rates are not per euro.");
-    }
-
-    #[test]
-    fn crosses_two_euro_rates_of_the_same_day() {
-        let day = |date: &str, rate: &str| (d(date), rate.parse::<Decimal>().unwrap());
-        let won = BTreeMap::from([day("2026-12-23", "1429.46"), day("2026-12-24", "1427.52")]);
-        let dong = BTreeMap::from([day("2026-12-22", "27918"), day("2026-12-24", "27838")]);
-        let points = cross(&won, &dong, 100);
-        let rows: Vec<(NaiveDate, String)> = points.iter().map(|p| (p.observed_on, p.value.to_string())).collect();
-        assert_eq!(rows, [(d("2026-12-24"), "5.127955".to_string())], "a day only one of them has is left out");
+        // VND is shown per 100; USD comes from the other source.
+        assert_eq!(rows, [("VND", d("2026-12-20"), "5.13".to_string()), ("TWD", d("2026-12-20"), "40.43".to_string())]);
     }
 
     #[test]

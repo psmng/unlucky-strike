@@ -206,20 +206,17 @@ pub async fn fx_quotes(db: &PgPool) -> anyhow::Result<Vec<FxQuote>> {
     Ok(series.into_iter().filter_map(|(c, s)| fx::summarize(&s).map(|sum| quote(c, &sum))).collect())
 }
 
-/// Whether the API that quotes this currency has a key (Banca d'Italia needs none).
+/// Whether the API that quotes this currency has a key.
 fn has_fx_key(app: &Shared, cur: &fx::Currency) -> bool {
-    match cur.quote {
-        fx::Quote::Daily(_) => !app.config.koreaexim_api_key.is_empty(),
-        fx::Quote::PerEuro => true,
-        fx::Quote::Weekly => !app.config.data_go_kr_api_key.is_empty(),
-    }
+    let key = if cur.weekly() { &app.config.data_go_kr_api_key } else { &app.config.koreaexim_api_key };
+    !key.is_empty()
 }
 
 pub async fn exchange_rates(app: &Shared, req: Req) -> HandlerResult {
     let quotes = fx_quotes(&app.db).await?;
-    // The day of the 매매기준율; the other sources' days only count when alone.
-    let latest = |main: bool| quotes.iter().filter(|q| main != (q.currency.weekly || q.currency.derived)).map(|q| q.date.clone()).max();
-    let latest_date = latest(true).or_else(|| latest(false)).unwrap_or_default();
+    // Weekly rates are dated a Sunday, so they only count when alone.
+    let latest = |weekly: bool| quotes.iter().filter(|q| q.currency.weekly == weekly).map(|q| q.date.clone()).max();
+    let latest_date = latest(false).or_else(|| latest(true)).unwrap_or_default();
     let missing: Vec<fx::CurrencyView> =
         fx::CURRENCIES.iter().filter(|c| !quotes.iter().any(|q| q.currency.slug == c.slug)).map(|c| c.view()).collect();
     render(

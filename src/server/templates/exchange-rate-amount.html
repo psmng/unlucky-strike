@@ -23,7 +23,7 @@
 <h1>{{ v.name_topic }} 한국 돈으로 얼마?</h1>
 <div class="fx-headline">
   <p class="fx-now"><span class="fx-unit">{{ v.amount_text }} {{ c.code }} =</span> <strong>{{ v.won }}</strong>원</p>
-  <p class="muted">{{ v.date }} {{ c.rate_name }}({{ c.unit_label }} = {{ (per_unit * c.unit)|round(2) }}원) 기준 · {{ c.source }}{% if c.derived %} 자료로 계산{% endif %}</p>
+  <p class="muted">{{ v.date }} {{ c.rate_name }}({{ c.unit_label }} = {{ (per_unit * c.unit)|round(2) }}원) 기준 · {{ c.source }}</p>
 </div>
 
 <section class="box" aria-labelledby="fx-amount-summary">
@@ -83,9 +83,9 @@
 <section class="tool-guide">
   <h2>{{ v.name }} 계산 방법</h2>
   {% if c.unit == 1 %}
-  <p>{{ c.name_topic }} 1{{ c.code }} 기준으로 {{ "표시" if c.derived else "고시" }}하므로 원화 금액 = {{ v.amount_text }} × 환율입니다. {{ v.date }} 환율 {{ (per_unit)|round(2) }}원을 곱하면 {{ v.won }}원입니다.</p>
+  <p>{{ c.name_topic }} 1{{ c.code }} 기준으로 고시하므로 원화 금액 = {{ v.amount_text }} × 환율입니다. {{ v.date }} 환율 {{ (per_unit)|round(2) }}원을 곱하면 {{ v.won }}원입니다.</p>
   {% else %}
-  <p>{{ c.name_topic }} {{ c.unit_label }} 기준으로 {{ "표시" if c.derived else "고시" }}합니다. {{ v.amount_text }} {{ c.code }}는 {{ c.unit_label }}의 {{ (v.amount / c.unit)|int }}배이므로 {{ c.unit_label }} 환율 × {{ (v.amount / c.unit)|int }} = {{ v.won }}원입니다.</p>
+  <p>{{ c.name_topic }} {{ c.unit_label }} 기준으로 고시합니다. {{ v.amount_text }} {{ c.code }}는 {{ c.unit_label }}의 {{ (v.amount / c.unit)|int }}배이므로 고시 환율 × {{ (v.amount / c.unit)|int }} = {{ v.won }}원입니다.</p>
   {% endif %}
   <p>실제로 은행에서 현찰로 바꾸면 기준 환율에 환전 수수료(스프레드)가 붙습니다. 위 환전 수수료 계산기에 은행 수수료율과 우대율을 넣으면 필요한 원화를 바로 확인할 수 있습니다. 공항 환전소는 보통 시중은행 앱보다 수수료가 높습니다.</p>
 </section>

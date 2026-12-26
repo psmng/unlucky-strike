@@ -45,17 +45,14 @@ pub static GROUPS: &[Group] = &[
         limit: Limit::Korea(4),
         metrics: &["fx_usd", "fx_jpy", "fx_eur", "fx_cny", "fx_gbp", "fx_aud", "fx_hkd"],
     },
-    // Out around midnight KST after a European business day, collected at
-    // 03:00. Easter leaves Thursday's rate until Wednesday.
-    Group {
-        key: "fx_italy",
-        name: "환율(이탈리아은행)",
-        job: "sync_exchange_rates",
-        limit: Limit::Weekdays(6),
-        metrics: &["fx_vnd", "fx_twd", "fx_php", "fx_inr", "fx_mnt"],
-    },
     // One rate a week, from Sunday.
-    Group { key: "fx_weekly", name: "주간 환율(관세청)", job: "sync_exchange_rates", limit: Limit::Days(9), metrics: &["fx_rub"] },
+    Group {
+        key: "fx_weekly",
+        name: "주간 환율(관세청)",
+        job: "sync_exchange_rates",
+        limit: Limit::Days(9),
+        metrics: &["fx_vnd", "fx_twd", "fx_php", "fx_inr"],
+    },
     // The previous business day's close, in ECOS during the next day.
     Group {
         key: "kr_rates",
@@ -233,9 +230,7 @@ mod tests {
         // each source's next release.
         for (metric, last, today) in [
             ("fx_usd", "2026-12-22", "2026-12-22"),
-            // Christmas on a Friday: Thursday's rate stays until Tuesday.
-            ("fx_vnd", "2026-12-24", "2026-12-29"),
-            ("fx_rub", "2026-12-20", "2026-12-27"),
+            ("fx_vnd", "2026-12-20", "2026-12-27"),
             ("ff_stocks", "2026-10-01", "2027-01-12"),
             ("mk_kospi", "2026-12-18", "2026-12-22"),
             ("ir_base", "2026-12-20", "2026-12-22"),
@@ -259,8 +254,7 @@ mod tests {
     fn stuck_series_are_late() {
         assert!(is_late("mk_kospi", d("2027-03-02"), d("2027-03-10")), "6 business days");
         assert!(!is_late("mk_kospi", d("2027-03-02"), d("2027-03-09")));
-        assert!(is_late("fx_rub", d("2027-03-07"), d("2027-03-17")), "a customs week was missed");
-        assert!(is_late("fx_vnd", d("2027-03-02"), d("2027-03-11")));
+        assert!(is_late("fx_vnd", d("2027-03-07"), d("2027-03-17")), "a customs week was missed");
         assert!(is_late("ff_stocks", d("2027-01-01"), d("2027-05-01")), "a month was missed");
         assert!(is_late("wti_oil", d("2027-03-02"), d("2027-03-17")), "a weekly release was missed");
         assert!(is_late("us_t10y", d("2027-03-02"), d("2027-03-11")));
