@@ -205,6 +205,11 @@ async fn app() -> Option<axum::Router> {
         "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
          VALUES ('pr_jp', current_date - 500, 0.5, now(), 'bis'), ('pr_jp', current_date - 5, 1.5, now(), 'bis'),
                 ('cot_jpy', current_date - 12, 4824, now(), 'cftc'), ('cot_jpy', current_date - 5, 17512, now(), 'cftc')",
+        // Fifteen years of house prices and debt: Korea falls, the US rises.
+        "INSERT INTO projects_macroobservation (metric, observed_on, value, fetched_at, source)
+         SELECT m, (date_trunc('quarter', current_date) - make_interval(months => n * 3))::date, v + n * step, now(), 'bis'
+         FROM (VALUES ('hpr_kr', 100, 0.25), ('hpn_kr', 150, -1), ('hpr_us', 160, -0.5), ('hpn_us', 200, -1),
+                      ('hhd_kr', 81, 0.3), ('hhd_us', 67, 0.1)) AS t(m, v, step), generate_series(2, 62) n",
         "INSERT INTO projects_disclosure (receipt_no, corp_code, corp_cls, company_name, report_name, receipt_date, fetched_at)
          VALUES ('20261205000123', '00126380', 'Y', '삼성전자', '주요사항보고서', current_date, now())",
         "INSERT INTO analytics_ga_daily (date, users, new_users, sessions, engaged_sessions, views, engagement_seconds, ad_revenue, ad_impressions, ad_clicks, currency, fetched_at)
@@ -1016,6 +1021,13 @@ async fn site_end_to_end() {
     assert!(body.contains("원화 실질실효환율은 95.19로") && body.contains("href=\"/projects/exchange-rate/jpy/\">일본 엔</a>"));
     assert_eq!(body.matches("class=\"rx-pos\"").count(), 3);
     assert!(body.contains("국제결제은행(BIS), Effective exchange rates") && body.contains("BIS 공식 번역이 아니며"));
+    // World house prices and household debt.
+    let (status, body, _) = get(&app, "/projects/world-house-prices/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<h1>세계 집값 상승률 순위</h1>") && !body.contains("noindex"));
+    assert!(body.contains("2개국 중 2위") && body.contains("2개국 중 1번째로 높음") && body.contains("<strong>81.6%</strong>"));
+    assert!(body.contains("id=\"wh-price-chart\"") && body.contains("id=\"wh-debt-chart\""));
+    assert!(body.contains("국제결제은행(BIS)") && body.contains("BIS 공식 번역이 아니며") && body.contains("투자 권유가 아닙니다"));
     // Amount pages ("1만엔 얼마"): listed amounts only.
     let (status, body, _) = get(&app, "/projects/exchange-rate/jpy/10000/").await;
     assert_eq!(status, StatusCode::OK);

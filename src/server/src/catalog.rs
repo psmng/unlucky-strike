@@ -258,6 +258,12 @@ pub static CATEGORIES: &[ToolCategory] = &[
                 "아파트 실거래가 매매 실거래가 조회 아파트 시세 거래량 신고가 국토부 실거래가 평당가 전월세 실거래가 전세 시세 월세 전세가율 깡통전세 주간 아파트 가격 동향 아파트값 변동률 한국부동산원",
             )),
             new(tool(
+                "world_house_prices",
+                "세계 집값 순위",
+                "57개국 집값 상승률, 가계부채 비율 비교",
+                "세계 집값 상승률 순위 나라별 집값 국가별 집값 상승률 한국 집값 세계 순위 미국 집값 일본 집값 중국 집값 실질 집값 가계부채 비율 순위 gdp 대비 가계부채 oecd 가계부채 bis house price",
+            )),
+            new(tool(
                 "my_apt",
                 "내 관심 아파트",
                 "오늘 올라온 실거래가, 신고가 단지, 관심 단지 저장",
@@ -489,7 +495,11 @@ pub static SEE_ALSO: &[(&str, &[&str])] = &[
     ("ipo", &["stock_index", "finance_dashboard"]),
     ("apt_subscription", &["apt_trade", "mortgage_rates", "acquisition_tax_calculator", "loan_calculator"]),
     ("my_apt", &["apt_trade", "apt_subscription", "mortgage_rates", "jeonse_loan_rates", "acquisition_tax_calculator"]),
-    ("apt_trade", &["my_apt", "apt_subscription", "jeonse_loan_rates", "acquisition_tax_calculator", "mortgage_rates"]),
+    ("world_house_prices", &["apt_trade", "my_apt", "mortgage_rates", "interest_rates", "real_exchange_rate"]),
+    (
+        "apt_trade",
+        &["my_apt", "apt_subscription", "world_house_prices", "jeonse_loan_rates", "acquisition_tax_calculator", "mortgage_rates"],
+    ),
     ("gold_price", &["exchange_rate", "us_interest_rates", "stock_index", "oil_price"]),
     ("oil_price", &["gold_price", "exchange_rate", "stock_index"]),
     ("cd_pressing_decoder", &["saju_test", "lunar_converter"]),

@@ -1,12 +1,13 @@
-//! World currency job: real effective exchange rates and central bank policy
-//! rates of the Bank for International Settlements, and futures positions of
-//! the U.S. CFTC, stored as `projects_macroobservation` rows (metrics in
+//! World data job: real effective exchange rates, central bank policy rates,
+//! house prices and household debt of the Bank for International Settlements,
+//! and futures positions of the U.S. CFTC, stored as `projects_macroobservation` rows (metrics in
 //! [`crate::world`]).
 //!
 //! Terms, read in full on 2026-12-26: BIS statistics may be used without
 //! restriction when the BIS is cited, translations are marked as not
 //! official, no endorsement is implied, and nothing extra is charged for them
-//! (data.bis.org/help/legal). CFTC data is in the public domain.
+//! (data.bis.org/help/legal); its notes on the selected house price series
+//! repeat those terms. CFTC data is in the public domain.
 //!
 //! The BIS offers each data set as one zip, small enough to read whole, and
 //! revises older values, so its series are made equal to the file every day;
@@ -24,7 +25,7 @@ use sqlx::PgPool;
 
 use super::macro_data::Point;
 use super::{RETRY, request_bytes, request_text};
-use crate::world::{AREAS, FUTURES, POLICY_AREAS, futures_metric, policy_metric, reer_metric};
+use crate::world::{self, AREAS, DEBT_AREAS, FUTURES, POLICY_AREAS, futures_metric, policy_metric, reer_metric};
 
 const BIS: &str = "https://data.bis.org/static/bulk";
 /// Commitments of Traders, legacy report, futures only.
@@ -35,6 +36,8 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(90);
 const MAX_CSV: u64 = 100_000_000;
 
 const POLICY_SINCE: NaiveDate = NaiveDate::from_ymd_opt(2000, 1, 1).unwrap();
+/// Enough for a 30-year view of house prices and debt.
+const HOUSING_SINCE: NaiveDate = NaiveDate::from_ymd_opt(1990, 1, 1).unwrap();
 const FUTURES_SINCE: NaiveDate = NaiveDate::from_ymd_opt(2016, 1, 1).unwrap();
 /// Rows of one CFTC answer: 8 contracts a week, enough until the late 2030s.
 const FUTURES_LIMIT: usize = 10_000;
@@ -78,9 +81,13 @@ fn fields(line: &str) -> Vec<Cow<'_, str>> {
     }
 }
 
-/// First day of a BIS period: "2026-11" or "2026-12-21".
+/// First day of a BIS period: "2026-11", "2026-Q3" or "2026-12-21".
 fn period(text: &str) -> Option<NaiveDate> {
     match text.len() {
+        7 if text.as_bytes()[5] == b'Q' => {
+            let quarter: u32 = text[6..].parse().ok()?;
+            NaiveDate::from_ymd_opt(text[..4].parse().ok()?, (quarter * 3).checked_sub(2)?, 1)
+        }
         7 => NaiveDate::parse_from_str(&format!("{text}-01"), "%Y-%m-%d").ok(),
         10 => NaiveDate::parse_from_str(text, "%Y-%m-%d").ok(),
         _ => None,
@@ -149,6 +156,30 @@ pub fn parse_policy(csv: &str) -> Result<SeriesMap, String> {
         }
     }
     wanted(series, POLICY_AREAS.iter().filter_map(|a| Some((*a, policy_metric(a)?))), "BIS policy rates")
+}
+
+/// Real and nominal house price indices of WS_SPP.
+pub fn parse_house_prices(csv: &str) -> Result<SeriesMap, String> {
+    let mut out = SeriesMap::new();
+    for (value, metric) in [("R", world::real_house_metric as fn(&str) -> String), ("N", world::nominal_house_metric)] {
+        let series = since(bis_series(csv, "REF_AREA", &[("FREQ", "Q"), ("VALUE", value), ("UNIT_MEASURE", "628")])?);
+        out.extend(wanted(series, world::house_price_areas().map(|a| (a.code, metric(a.code))), "BIS house prices")?);
+    }
+    Ok(out)
+}
+
+/// Credit to households from all lenders in percent of GDP, of WS_TC.
+pub fn parse_household_debt(csv: &str) -> Result<SeriesMap, String> {
+    let filter = [("FREQ", "Q"), ("TC_BORROWERS", "H"), ("TC_LENDERS", "A"), ("VALUATION", "M"), ("UNIT_TYPE", "770"), ("TC_ADJUST", "A")];
+    let series = since(bis_series(csv, "BORROWERS_CTY", &filter)?);
+    wanted(series, DEBT_AREAS.iter().map(|a| (*a, world::debt_metric(a))), "BIS household debt")
+}
+
+fn since(mut series: HashMap<String, Vec<Point>>) -> HashMap<String, Vec<Point>> {
+    for points in series.values_mut() {
+        points.retain(|p| p.observed_on >= HOUSING_SINCE);
+    }
+    series
 }
 
 #[derive(Deserialize)]
@@ -277,6 +308,8 @@ pub async fn sync_from(db: &PgPool, http: &reqwest::Client, bis_base: &str, cftc
     let outcomes = [
         ("real exchange rates", bis(db, http, bis_base, "WS_EER", parse_reer).await),
         ("policy rates", bis(db, http, bis_base, "WS_CBPOL", parse_policy).await),
+        ("house prices", bis(db, http, bis_base, "WS_SPP", parse_house_prices).await),
+        ("household debt", bis(db, http, bis_base, "WS_TC", parse_household_debt).await),
         ("futures positions", futures(db, http, cftc).await),
     ];
     let mut errors = Vec::new();
@@ -342,6 +375,32 @@ mod tests {
         let expected = [("2026-12-17", "1.25"), ("2026-12-20", "1.5"), ("2026-12-21", "1.5")];
         assert_eq!(values(&series["pr_jp"]), expected.map(|(day, v)| (d(day), v.to_string())));
         assert_eq!(values(&series["pr_xm"]), [(d("2026-12-17"), "3".to_string()), (d("2026-12-21"), "3".to_string())]);
+    }
+
+    #[test]
+    fn quarters() {
+        assert_eq!((d("2026-Q1").to_string(), d("2026-Q4").to_string()), ("2026-01-01".into(), "2026-10-01".into()));
+        assert_eq!((period("2026-Q0"), period("2026-Q5"), period("2026-QX")), (None, None, None));
+    }
+
+    #[test]
+    fn house_prices_and_debt() {
+        let mut csv = "FREQ,REF_AREA,VALUE,UNIT_MEASURE,1989-Q4,2026-Q1,2026-Q2\n".to_string();
+        for area in AREAS {
+            csv += &format!("Q,{0},R,628,50,101.5,\nQ,{0},N,628,40,150,151\nQ,{0},R,771,9,9,9\n", area.code);
+        }
+        let series = parse_house_prices(&csv).unwrap();
+        assert_eq!(series.len(), 57 * 2);
+        assert_eq!(values(&series["hpr_kr"]), [(d("2026-Q1"), "101.5".to_string())], "blank quarters and old ones are left out");
+        assert_eq!(series["hpn_kr"].len(), 2);
+
+        let mut csv = "FREQ,BORROWERS_CTY,TC_BORROWERS,TC_LENDERS,VALUATION,UNIT_TYPE,TC_ADJUST,2026-Q2\n".to_string();
+        for area in DEBT_AREAS {
+            csv += &format!("Q,{area},H,A,M,770,A,81\nQ,{area},N,A,M,770,A,110\nQ,{area},H,A,M,799,A,5\n");
+        }
+        let series = parse_household_debt(&csv).unwrap();
+        assert_eq!(series.len(), 43);
+        assert_eq!(values(&series["hhd_kr"]), [(d("2026-Q2"), "81".to_string())]);
     }
 
     fn futures_row(code: &str, day: &str, long: &str, short: &str) -> String {

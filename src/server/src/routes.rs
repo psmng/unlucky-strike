@@ -73,6 +73,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("exchange_rate", "projects/exchange-rate/"),
     ("exchange_rate_currency", "projects/exchange-rate/<slug:currency>/"),
     ("real_exchange_rate", "projects/real-exchange-rate/"),
+    ("world_house_prices", "projects/world-house-prices/"),
     ("interest_rates", "projects/interest-rates/"),
     ("us_interest_rates", "projects/us-interest-rates/"),
     ("us_economy", "projects/us-economy/"),

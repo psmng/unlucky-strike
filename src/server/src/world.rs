@@ -1,5 +1,5 @@
-//! World currency figures of `jobs::world`: the economies the BIS covers, the
-//! metric names, and where a value stands in its own history.
+//! World figures of `jobs::world`: the economies the BIS covers, the metric
+//! names, and where a value stands in its own history.
 //!
 //! - `reer_<area>`: real effective exchange rate, broad basket, monthly,
 //!   2020 = 100 (BIS WS_EER). Up = the currency buys more abroad.
@@ -7,6 +7,10 @@
 //!   plus the latest day (BIS WS_CBPOL).
 //! - `cot_<slug>`: net futures position of non-commercial traders, in
 //!   contracts (CFTC Commitments of Traders, legacy futures-only).
+//! - `hpr_<area>`, `hpn_<area>`: real (CPI-deflated) and nominal house price
+//!   index, quarterly, 2010 = 100 (BIS WS_SPP). Dated the first day of the
+//!   quarter, like all quarterly series here.
+//! - `hhd_<area>`: household debt in percent of GDP, quarterly (BIS WS_TC).
 
 use chrono::{Datelike, NaiveDate};
 
@@ -109,6 +113,20 @@ pub fn area_of(slug: &str) -> Option<&'static Area> {
 /// Korea and the US come from their own sources (`ir_base`, `us_fed_upper`).
 pub const POLICY_AREAS: &[&str] = &["AU", "CA", "CH", "CN", "GB", "HK", "ID", "IN", "JP", "MY", "NZ", "PH", "RU", "SE", "TH", "XM"];
 
+/// Economies without a house price series.
+const NO_HOUSE_PRICES: &[&str] = &["AE", "AR", "BA", "DZ", "SA", "TW", "XM"];
+/// Economies with a household debt ratio. The euro area is left out: its
+/// members are there one by one.
+pub const DEBT_AREAS: &[&str] = &[
+    "AR", "AT", "AU", "BE", "BR", "CA", "CH", "CL", "CN", "CO", "CZ", "DE", "DK", "ES", "FI", "FR", "GB", "GR", "HK", "HU", "ID", "IE",
+    "IL", "IN", "IT", "JP", "KR", "LU", "MX", "MY", "NL", "NO", "NZ", "PL", "PT", "RU", "SA", "SE", "SG", "TH", "TR", "US", "ZA",
+];
+
+/// The 57 countries with a house price series.
+pub fn house_price_areas() -> impl Iterator<Item = &'static Area> {
+    AREAS.iter().filter(|a| !NO_HOUSE_PRICES.contains(&a.code))
+}
+
 /// (currency slug, CFTC contract market code) of the futures on the site.
 /// The dollar one is the ICE U.S. Dollar Index, the others trade on the CME
 /// against the dollar.
@@ -125,6 +143,18 @@ pub const FUTURES: &[(&str, &str)] = &[
 
 pub fn reer_metric(area: &str) -> String {
     format!("reer_{}", area.to_ascii_lowercase())
+}
+
+pub fn real_house_metric(area: &str) -> String {
+    format!("hpr_{}", area.to_ascii_lowercase())
+}
+
+pub fn nominal_house_metric(area: &str) -> String {
+    format!("hpn_{}", area.to_ascii_lowercase())
+}
+
+pub fn debt_metric(area: &str) -> String {
+    format!("hhd_{}", area.to_ascii_lowercase())
 }
 
 /// Stored policy rate of an area, if there is one.
@@ -209,11 +239,34 @@ impl Position {
     }
 }
 
-/// Percent change of the latest month against the same month `years` before.
+/// Value of exactly this month (or quarter, by its first month).
+pub fn value_at(series: &Series, date: NaiveDate) -> Option<f64> {
+    series.iter().rev().find(|p| p.0 == date).map(|p| p.1)
+}
+
+/// The same month `years` before.
+pub fn years_before(date: NaiveDate, years: i32) -> Option<NaiveDate> {
+    date.with_year(date.year() - years)
+}
+
+/// Percent change at `date` against the same month `years` before.
+pub fn change_at(series: &Series, date: NaiveDate, years: i32) -> Option<f64> {
+    let (now, then) = (value_at(series, date)?, value_at(series, years_before(date, years)?)?);
+    (then > 0.0).then(|| (now / then - 1.0) * 100.0)
+}
+
+/// [`change_at`] the latest month.
 pub fn change_over_years(series: &Series, years: i32) -> Option<f64> {
-    let &(date, last) = series.last()?;
-    let then = series.iter().find(|p| p.0.year() == date.year() - years && p.0.month() == date.month())?.1;
-    (then > 0.0).then(|| (last / then - 1.0) * 100.0)
+    change_at(series, series.last()?.0, years)
+}
+
+/// The newest date that at least nine in ten of the series have reached:
+/// countries report at different speeds, and a ranking must compare the same
+/// quarter.
+pub fn common_date<'a>(series: impl Iterator<Item = &'a Series>) -> Option<NaiveDate> {
+    let mut last: Vec<NaiveDate> = series.filter_map(|s| s.last()).map(|p| p.0).collect();
+    last.sort_unstable();
+    last.get(last.len() / 10).copied()
 }
 
 #[cfg(test)]
@@ -238,6 +291,25 @@ mod tests {
             assert!(crate::fx::CURRENCIES.iter().filter_map(|c| area_of(c.slug)).any(|a| a.code == *code), "{code}");
         }
         assert!(FUTURES.iter().all(|f| crate::fx::currency(f.0).is_some()));
+    }
+
+    #[test]
+    fn ranks_wait_for_most_countries() {
+        let q = |m| NaiveDate::from_ymd_opt(2026, m, 1).unwrap();
+        let series = |lates: usize, total: usize| -> Vec<Series> {
+            (0..total).map(|i| if i < lates { vec![(q(4), 1.0)] } else { vec![(q(4), 1.0), (q(7), 1.0)] }).collect()
+        };
+        assert_eq!(common_date(series(28, 57).iter()), Some(q(4)));
+        assert_eq!(common_date(series(6, 57).iter()), Some(q(4)));
+        assert_eq!(common_date(series(5, 57).iter()), Some(q(7)));
+        assert_eq!(common_date([].iter()), None);
+    }
+
+    #[test]
+    fn housing_areas() {
+        assert_eq!(house_price_areas().count(), 57);
+        assert_eq!(DEBT_AREAS.len(), 43);
+        assert!(DEBT_AREAS.iter().chain(NO_HOUSE_PRICES).all(|c| area(c).is_some()));
     }
 
     #[test]
@@ -276,5 +348,6 @@ mod tests {
         assert!((change_over_years(&s, 1).unwrap() - (124.0 / 112.0 - 1.0) * 100.0).abs() < 1e-9);
         assert!((change_over_years(&s, 2).unwrap() - 24.0).abs() < 1e-9);
         assert_eq!(change_over_years(&s, 3), None);
+        assert!((change_at(&s, s[12].0, 1).unwrap() - 12.0).abs() < 1e-9);
     }
 }
